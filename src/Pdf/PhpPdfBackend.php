@@ -44,6 +44,9 @@ final class PhpPdfBackend implements PdfBackend
 
     private bool $finished = false;
 
+    /** @var array{PdfPage, float}|null The first page and its height in points */
+    private ?array $top = null;
+
     public function __construct(private readonly Warnings $warnings)
     {
         $this->document = Document::new();
@@ -55,6 +58,8 @@ final class PhpPdfBackend implements PdfBackend
     {
         $height = $page->height * self::PT_PER_PX;
         $pdf = $this->document->addPage(customDimensionsPt: [$page->width * self::PT_PER_PX, $height]);
+
+        $this->top ??= [$pdf, $height];
 
         foreach ($page->commands as $command) {
             $this->draw($pdf, $command, $height);
@@ -70,6 +75,14 @@ final class PhpPdfBackend implements PdfBackend
 
         $destinations = $this->document->namedDestinations();
         foreach ($this->internalLinks as $link) {
+            if ($this->top !== null && ! isset($destinations[$link['name']]) && in_array(strtolower($link['name']), ['', 'top'], true)) {
+                // "#" and "#top" lead to the start of the document, as in HTML.
+                $link['name'] = '#top';
+                if (! isset($destinations['#top'])) {
+                    $this->document->registerDestination('#top', $this->top[0], 0.0, $this->top[1]);
+                    $destinations = $this->document->namedDestinations();
+                }
+            }
             if (isset($destinations[$link['name']])) {
                 $link['page']->addInternalLink($link['x'], $link['y'], $link['width'], $link['height'], $link['name']);
             } else {

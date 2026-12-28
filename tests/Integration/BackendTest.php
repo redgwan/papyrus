@@ -145,6 +145,15 @@ final class BackendTest extends TestCase
         self::assertStringContainsString('/Lang (ru)', $pdf);
     }
 
+    public function testHashAndTopLeadToTheFirstPage(): void
+    {
+        $pdf = $this->render([], [new Link(10, 10, 100, 20, '#'), new Link(10, 40, 100, 20, '#Top')]);
+
+        self::assertSame([], $this->warnings->all());
+        self::assertSame(2, substr_count($pdf, '/Dest (#top)'));
+        self::assertStringContainsString('(top)', $this->render([new Destination('top', 0, 50)], [new Link(10, 40, 100, 20, '#top')]));
+    }
+
     public function testInternalLinkToALaterPageAndOutline(): void
     {
         $pdf = $this->render(
