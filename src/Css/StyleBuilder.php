@@ -8,6 +8,7 @@ use Papyrus\Diagnostics\Warnings;
 use Papyrus\Style\BorderStyle;
 use Papyrus\Style\Color;
 use Papyrus\Style\ComputedStyle;
+use Papyrus\Style\Decoration;
 use Papyrus\Style\Length;
 
 /**
@@ -170,13 +171,10 @@ final class StyleBuilder
         }
         [$field, $inherited] = Properties::FIELDS[$name];
         if ($name === 'text-decoration-line') {
-            $lines = match ($keyword) {
-                'value' => $value,
-                'inherit' => explode(' ', $from[$field]),
-                default => [],
-            };
-            $all = array_filter([...explode(' ', $from[$field]), ...$lines]);
-            $fields[$field] = implode(' ', array_unique($all));
+            // The inherited lines stay; the element adds its own, in its own colour and size.
+            foreach ($keyword === 'value' ? array_unique($value) : [] as $line) {
+                $fields[$field][] = new Decoration($line, $fields['color'], $fields['fontSize']);
+            }
         } elseif ($keyword === 'value') {
             $fields[$field] = $value;
         } else {

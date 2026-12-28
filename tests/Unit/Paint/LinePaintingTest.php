@@ -9,7 +9,6 @@ use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\InlineBoxArea;
 use Papyrus\Layout\LineItem;
 use Papyrus\Paint\Bookmark;
-use Papyrus\Paint\Command;
 use Papyrus\Paint\Destination;
 use Papyrus\Paint\DrawImage;
 use Papyrus\Paint\DrawText;
@@ -17,6 +16,7 @@ use Papyrus\Paint\FillRect;
 use Papyrus\Paint\Image;
 use Papyrus\Paint\Link;
 use Papyrus\Style\BorderStyle;
+use Papyrus\Style\Decoration;
 use PHPUnit\Framework\Attributes\Test;
 
 final class LinePaintingTest extends PaintTestCase
@@ -28,13 +28,6 @@ final class LinePaintingTest extends PaintTestCase
         $box->image = new Image('bytes', 4, 4);
 
         return $box;
-    }
-
-    /** @param list<Command> $commands
-     * @return list<class-string> */
-    private static function classes(array $commands): array
-    {
-        return array_map(static fn (Command $c): string => $c::class, $commands);
     }
 
     #[Test]
@@ -69,38 +62,59 @@ final class LinePaintingTest extends PaintTestCase
     }
 
     #[Test]
-    public function decorationsSpanNeighboursOfOneBox(): void
+    public function eachDecorationIsOneLineAcrossItsItems(): void
     {
-        $text = self::box(['textDecoration' => 'underline overline line-through', 'color' => self::red()], BoxKind::Text);
-        $other = self::box(['textDecoration' => 'underline'], BoxKind::Text);
+        $under = new Decoration('underline', self::red(), 16);
+        $over = new Decoration('overline', self::blue(), 16);
+        $through = new Decoration('line-through', self::red(), 16);
+        $a = self::box(['textDecoration' => [$under, $over, $through]], BoxKind::Text);
+        $b = self::box(['textDecoration' => [$under], 'fontSize' => 32.0], BoxKind::Text);
         $line = self::line([
-            self::item($text, 'ab', 0, 20),
-            self::item($text, 'cd', 22),
-            self::item($other, 'e', 38),
+            self::item($a, 'ab', 0),
+            self::item($b, 'c', 26, shift: 5),
+            self::item(self::box(kind: BoxKind::Text), 'd', 50),
+            self::item($a, 'e', 70),
         ]);
         $commands = self::paint(self::fragment(self::box(), lines: [$line]));
 
         self::assertSame([
-            [0.0, 16.1, 38.0, 1.0], // underline: baseline 15 + descent / 2
-            [0.0, 2.2, 38.0, 1.0],  // overline: baseline - ascent
-            [0.0, 10.66, 38.0, 1.0],
-            [38.0, 16.1, 8.0, 1.0],
+            [0.0, 16.1, 42.0, 1.0],  // underline: straight past the gap, shift and size
+            [0.0, 2.2, 16.0, 1.0],   // overline: ascent above the baseline
+            [70.0, 16.1, 8.0, 1.0],
+            [70.0, 2.2, 8.0, 1.0],
+            [0.0, 10.66, 16.0, 1.0],
+            [70.0, 10.66, 8.0, 1.0],
         ], self::rects($commands));
-        self::assertSame(
-            [FillRect::class, FillRect::class, DrawText::class, DrawText::class, FillRect::class, FillRect::class, DrawText::class],
-            self::classes($commands),
+        self::assertEquals(
+            [self::red(), self::blue(), self::red(), self::blue(), self::red(), self::red()],
+            array_column(self::only($commands, FillRect::class), 'color'),
         );
-        self::assertEquals(self::red(), self::only($commands, FillRect::class)[0]->color);
+        self::assertInstanceOf(DrawText::class, $commands[4]);
+        self::assertInstanceOf(FillRect::class, $commands[count($commands) - 1]);
     }
 
     #[Test]
     public function hiddenOrTransparentTextIsSkipped(): void
     {
-        $hidden = self::box(['visible' => false, 'textDecoration' => 'underline'], BoxKind::Text);
+        $hidden = self::box(['visible' => false, 'textDecoration' => [new Decoration('underline', self::red(), 16)]], BoxKind::Text);
         $clear = self::box(['color' => self::red(0)], BoxKind::Text);
         $line = self::line([self::item($hidden, 'a'), self::item($clear, 'b', 10)]);
 
         self::assertSame([], self::paint(self::fragment(self::box(), lines: [$line])));
+    }
+
+    #[Test]
+    public function aLinkCoversTheAreasOfItsDescendants(): void
+    {
+        $big = self::box([], BoxKind::Inline);
+        $a = self::box([], BoxKind::Inline, $big);
+        $a->link = '#x';
+        $line = self::line(boxes: [
+            new InlineBoxArea($a, 0, 8, 40, 18, true, true),
+            new InlineBoxArea($big, 10, 1, 45, 36, true, true),
+        ]);
+
+        self::assertEquals([new Link(0, 1, 55, 36, '#x')], self::paint(self::fragment(self::box(), lines: [$line])));
     }
 
     #[Test]

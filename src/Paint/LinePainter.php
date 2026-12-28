@@ -9,6 +9,7 @@ use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\InlineBoxArea;
 use Papyrus\Layout\Line;
 use Papyrus\Layout\LineItem;
+use Papyrus\Text\FontProvider;
 
 /**
  * Paints one line. An image item's width and height are its border box, without margins,
@@ -16,12 +17,12 @@ use Papyrus\Layout\LineItem;
  */
 final class LinePainter
 {
-    /** @var \WeakMap<Box, \WeakMap<Box, true>> Images inside each linked inline box */
-    private \WeakMap $images;
+    /** @var \WeakMap<Box, \WeakMap<Box, true>> Descendants of each linked inline box */
+    private \WeakMap $inside;
 
-    public function __construct()
+    public function __construct(private readonly FontProvider $fonts)
     {
-        $this->images = new \WeakMap;
+        $this->inside = new \WeakMap;
     }
 
     /**
@@ -37,22 +38,16 @@ final class LinePainter
                 $this->area($line, $area, $page, $x, $y);
             }
         }
-        $count = count($line->items);
-        for ($i = 0; $i < $count; $i = $end) {
-            $item = $line->items[$i];
-            $end = $i + 1;
+        $stretches = $this->stretches($line);
+        $this->decorations($line, $stretches, $page, $x, $y, through: false);
+        foreach ($line->items as $item) {
             if ($item->box->kind === BoxKind::Image) {
                 $this->image($line, $item, $page, $x, $y, $width);
-
-                continue;
+            } else {
+                $this->text($line, $item, $page, $x, $y);
             }
-            $run = [$item];
-            while ($end < $count && $line->items[$end]->box === $item->box
-                && $line->items[$end]->baselineShift === $item->baselineShift) {
-                $run[] = $line->items[$end++];
-            }
-            $this->text($line, $run, $page, $x, $y);
         }
+        $this->decorations($line, $stretches, $page, $x, $y, through: true);
     }
 
     private function area(Line $line, InlineBoxArea $area, Page $page, float $x, float $y): void
@@ -81,12 +76,22 @@ final class LinePainter
 
     private function link(Line $line, InlineBoxArea $area, string $target, Page $page, float $x, float $y): void
     {
+        // The box's own area together with those of everything inside it on this line.
+        $inside = $this->inside($area->box);
         $x1 = $x + $area->x;
         $y1 = $y + $area->y;
         $x2 = $x1 + $area->width;
         $y2 = $y1 + $area->height;
+        foreach ($line->boxes as $other) {
+            if (isset($inside[$other->box])) {
+                $x1 = min($x1, $x + $other->x);
+                $x2 = max($x2, $x + $other->x + $other->width);
+                $y1 = min($y1, $y + $other->y);
+                $y2 = max($y2, $y + $other->y + $other->height);
+            }
+        }
         foreach ($line->items as $item) {
-            if ($item->box->kind === BoxKind::Image && isset($this->imagesIn($area->box)[$item->box])) {
+            if ($item->box->kind === BoxKind::Image && isset($inside[$item->box])) {
                 $bottom = $y + $line->baseline - $item->baselineShift;
                 $x1 = min($x1, $x + $item->x);
                 $x2 = max($x2, $x + $item->x + $item->width);
@@ -100,24 +105,22 @@ final class LinePainter
     }
 
     /** @return \WeakMap<Box, true> */
-    private function imagesIn(Box $box): \WeakMap
+    private function inside(Box $box): \WeakMap
     {
-        if (! isset($this->images[$box])) {
+        if (! isset($this->inside[$box])) {
             /** @var \WeakMap<Box, true> $found */
             $found = new \WeakMap;
-            $stack = [$box];
+            $stack = $box->children;
             while (($current = array_pop($stack)) !== null) {
-                if ($current->kind === BoxKind::Image) {
-                    $found[$current] = true;
-                }
+                $found[$current] = true;
                 foreach ($current->children as $child) {
                     $stack[] = $child;
                 }
             }
-            $this->images[$box] = $found;
+            $this->inside[$box] = $found;
         }
 
-        return $this->images[$box];
+        return $this->inside[$box];
     }
 
     private function image(Line $line, LineItem $item, Page $page, float $x, float $y, float $container): void
@@ -144,38 +147,72 @@ final class LinePainter
         }
     }
 
-    /** @param non-empty-list<LineItem> $items Neighbours from one box, which share their decoration */
-    private function text(Line $line, array $items, Page $page, float $x, float $y): void
+    private function text(Line $line, LineItem $item, Page $page, float $x, float $y): void
     {
-        $first = $items[0];
-        $style = $first->box->style;
-        $font = $first->font;
-        if (! $style->visible || $style->color->alpha <= 0 || $style->fontSize <= 0 || $font === null) {
-            return;
+        $style = $item->box->style;
+        if ($item->text !== '' && $item->font !== null && $style->visible && $style->color->alpha > 0 && $style->fontSize > 0) {
+            $baseline = $y + $line->baseline - $item->baselineShift;
+            $page->add(new DrawText($x + $item->x, $baseline, $item->text, $item->font, $style->fontSize, $style->color, $style->letterSpacing));
         }
-        $baseline = $y + $line->baseline - $first->baselineShift;
-        $last = $items[count($items) - 1];
-        $left = $x + $first->x;
-        $width = $last->x + $last->width - $first->x;
-        $thickness = $style->fontSize / 16;
-        $decorations = explode(' ', $style->textDecoration);
-        $rule = static function (float $top) use ($page, $style, $left, $width, $thickness): void {
-            BorderPainter::background($page, $style->color, $left, $top, $width, $thickness);
-        };
+    }
 
-        if (in_array('underline', $decorations, true)) {
-            $rule($baseline + $font->descent($style->fontSize) / 2 - $thickness / 2);
-        }
-        if (in_array('overline', $decorations, true)) {
-            $rule($baseline - $font->ascent($style->fontSize));
-        }
-        foreach ($items as $item) {
-            if ($item->text !== '' && $item->font !== null) {
-                $page->add(new DrawText($x + $item->x, $baseline, $item->text, $item->font, $style->fontSize, $style->color, $style->letterSpacing));
+    /**
+     * For each decoration, the runs of neighbouring items that carry it. The baseline is that
+     * of the least shifted text, which keeps a line straight past sub and sup.
+     *
+     * @return list<DecorationStretch>
+     */
+    private function stretches(Line $line): array
+    {
+        $stretches = [];
+        /** @var array<int, DecorationStretch> $latest By decoration */
+        $latest = [];
+        foreach ($line->items as $i => $item) {
+            $style = $item->box->style;
+            foreach ($style->textDecoration as $decoration) {
+                $id = spl_object_id($decoration);
+                $stretch = $latest[$id] ?? null;
+                if ($stretch === null || $stretch->last !== $i - 1) {
+                    $stretches[] = $stretch = $latest[$id] = new DecorationStretch($decoration, $item->box, $i, $item->x);
+                }
+                $stretch->last = $i;
+                $stretch->from = min($stretch->from, $item->x);
+                $stretch->to = max($stretch->to, $item->x + $item->width);
+                $stretch->visible = $stretch->visible || $style->visible;
+                if ($item->box->kind !== BoxKind::Image
+                    && ($stretch->shift === null || abs($item->baselineShift) < abs($stretch->shift))) {
+                    $stretch->shift = $item->baselineShift;
+                    $stretch->font = $item->font;
+                }
             }
         }
-        if (in_array('line-through', $decorations, true)) {
-            $rule($baseline - $font->ascent($style->fontSize) * 0.3 - $thickness / 2);
+
+        return $stretches;
+    }
+
+    /**
+     * Underlines and overlines go behind the text, line-throughs over it.
+     *
+     * @param  list<DecorationStretch>  $stretches
+     */
+    private function decorations(Line $line, array $stretches, Page $page, float $x, float $y, bool $through): void
+    {
+        foreach ($stretches as $stretch) {
+            $decoration = $stretch->decoration;
+            if (! $stretch->visible || ($decoration->line === 'line-through') !== $through) {
+                continue;
+            }
+            $size = $decoration->fontSize;
+            $style = $stretch->box->style;
+            $font = $stretch->font ?? $this->fonts->primary($style->fontFamily, $style->fontWeight, $style->italic);
+            $baseline = $y + $line->baseline - ($stretch->shift ?? 0.0);
+            $thickness = $size / 16;
+            $top = match ($decoration->line) {
+                'underline' => $baseline + $font->descent($size) / 2 - $thickness / 2,
+                'overline' => $baseline - $font->ascent($size),
+                default => $baseline - $font->ascent($size) * 0.3 - $thickness / 2,
+            };
+            BorderPainter::background($page, $decoration->color, $x + $stretch->from, $top, $stretch->to - $stretch->from, $thickness);
         }
     }
 }

@@ -8,6 +8,8 @@ use Papyrus\Layout\BlockLayout;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\Constraints;
+use Papyrus\Layout\InlineBoxArea;
+use Papyrus\Layout\LineBuilder;
 use Papyrus\Paint\Bookmark;
 use Papyrus\Paint\Destination;
 use Papyrus\Paint\DrawText;
@@ -18,6 +20,7 @@ use Papyrus\Paint\Painter;
 use Papyrus\Style\BorderStyle;
 use Papyrus\Style\Color;
 use Papyrus\Tests\Unit\Layout\FixedLines;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 final class BoxPaintingTest extends PaintTestCase
@@ -167,6 +170,56 @@ final class BoxPaintingTest extends PaintTestCase
         self::assertCount(1, self::only($pages[0]->commands, Destination::class));
         self::assertCount(0, self::only($pages[1]->commands, Destination::class));
         self::assertSame([[0.0, 0.0, 100.0, 30.0]], self::rects($pages[0]->commands));
+    }
+
+    #[Test]
+    public function allBlockBackgroundsComeBeforeAnyText(): void
+    {
+        $text = self::box(kind: BoxKind::Text);
+        $first = self::fragment(self::box(), height: 5, lines: [self::line([self::item($text, 'a')])]);
+        $second = self::fragment(self::box(['backgroundColor' => self::red()]), 0, 5);
+        $commands = self::paint(self::fragment(self::box(), children: [$first, $second]));
+
+        self::assertInstanceOf(FillRect::class, $commands[0]);
+        self::assertInstanceOf(DrawText::class, $commands[1]);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function inlineContent(): iterable
+    {
+        yield 'no lines' => [''];
+        yield 'white space' => [' '];
+        yield 'after the last break' => ["x\n"];
+    }
+
+    #[Test]
+    #[DataProvider('inlineContent')]
+    public function anchorsWithoutAnAreaGoToTheTopOfTheBlock(string $before): void
+    {
+        $text = self::box(['whiteSpace' => 'pre-line'], BoxKind::Text);
+        $text->text = $before;
+        $anchor = self::box([], BoxKind::Inline);
+        $anchor->id = 'a';
+        $block = self::box([], BoxKind::Block, $text, $anchor);
+        if (str_contains($before, "\n")) {
+            $block->children = [$text, self::box(kind: BoxKind::LineBreak), $anchor];
+        }
+        $fragment = (new BlockLayout(new LineBuilder(new FakeFonts)))->layoutRoot($block, new Constraints(100, 300, true));
+
+        self::assertEquals([new Destination('a', 1, 2)], self::only(self::paint($fragment, 1, 2), Destination::class));
+    }
+
+    #[Test]
+    public function anchorsWithAnAreaAreNotRepeated(): void
+    {
+        $anchor = self::box([], BoxKind::Inline);
+        $anchor->id = 'a';
+        $block = self::box([], BoxKind::Block, $anchor);
+        $line = self::line(boxes: [new InlineBoxArea($anchor, 7, 0, 0, 10, true, true)]);
+
+        self::assertEquals([new Destination('a', 7, 0)], self::paint(self::fragment($block, lines: [$line])));
+        // Split: the area may be on a later page.
+        self::assertSame([], self::paint(self::fragment($block, lines: [self::line()], isLast: false)));
     }
 
     #[Test]

@@ -116,8 +116,23 @@ final class StyleBuilderTest extends CascadeTestCase
             'div { text-decoration: underline } span { text-decoration: none } b { text-decoration: line-through overline }',
         );
 
-        self::assertSame('underline', $this->style('span')->textDecoration);
-        self::assertSame('underline line-through overline', $this->style('b')->textDecoration);
+        $div = $this->style('div');
+        $span = $this->cascade->style($this->element('span'), $div);
+        $outer = $div->textDecoration;
+        $inner = $this->cascade->style($this->element('b'), $span)->textDecoration;
+
+        self::assertSame($outer, $span->textDecoration);
+        self::assertSame(['underline', 'line-through', 'overline'], array_column($inner, 'line'));
+        self::assertSame($outer[0], $inner[0]);
+    }
+
+    #[Test]
+    public function decorationKeepsTheDeclaringElementsColorAndSize(): void
+    {
+        $this->load('<u>a <b>b</b></u>', 'u { text-decoration: underline; color: red; font-size: 20px } b { color: blue; font-size: 30px }');
+        $line = $this->style('b')->textDecoration[0];
+
+        self::assertEquals([new Color(1, 0, 0), 20.0], [$line->color, $line->fontSize]);
     }
 
     #[Test]
