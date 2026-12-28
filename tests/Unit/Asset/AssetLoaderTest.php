@@ -450,6 +450,55 @@ final class AssetLoaderTest extends TestCase
         self::assertStringContainsString('memory_limit', $this->onlyWarning());
     }
 
+    private function underMemoryLimit(int $free, AssetLoader $loader, string $file): ?Image
+    {
+        gc_collect_cycles();
+        gc_mem_caches();
+        $before = (string) ini_get('memory_limit');
+        ini_set('memory_limit', (string) (memory_get_usage(true) + $free));
+        try {
+            return $loader->image($file);
+        } finally {
+            ini_set('memory_limit', $before);
+        }
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testRefusesImageTheBackendCannotUnpackInMemory(bool $gd): void
+    {
+        file_put_contents($this->base . '/p.png', self::build(1900, 1900, 8, 6, 0, self::zeros(1900 * 7601)));
+        $loader = new AssetLoader($this->base, new Limits(), $this->warnings, $gd);
+        self::assertNull($this->underMemoryLimit(44_000_000, $loader, 'p.png'));
+        self::assertStringContainsString('memory_limit', $this->onlyWarning());
+    }
+
+    public function testConvertsWithGdWhenTheBackendWouldNotFit(): void
+    {
+        self::requireGd();
+        file_put_contents($this->base . '/s.png', self::build(1000, 1000, 16, 6, 0, self::zeros(1000 * 8001)));
+        $image = $this->underMemoryLimit(28_000_000, $this->loader(), 's.png');
+        self::assertNotNull($image);
+        self::assertSame(8, ord($image->bytes[24]));
+        self::assertSame([], $this->warnings->all());
+    }
+
+    public function testWarningsStayShort(): void
+    {
+        $loader = $this->loader(new Limits(maxTotalDecodedImageCost: 0));
+        $name = str_repeat('é', 100) . '-end.png';
+        file_put_contents($this->base . '/' . $name, self::build(10, 10, 8, 6, 1, self::zeros(1)));
+        $loader->image($name);
+        $this->loaderWithoutGd(new Limits(maxTotalDecodedImageCost: 0))->image($name);
+        $loader->read('http://' . str_repeat("\xFF", 1000) . '-end.png');
+        self::assertCount(3, $this->warnings->all());
+        foreach ($this->warnings->all() as $warning) {
+            self::assertLessThan(300, strlen($warning));
+            self::assertStringContainsString('-end.png"', $warning);
+            self::assertTrue(mb_check_encoding($warning, 'UTF-8'));
+        }
+    }
+
     public function testChecksImageDataBeforeUsingGd(): void
     {
         file_put_contents($this->base . '/z.png', self::build(100, 100, 8, 6, 0, self::zeros(1_000_000)));

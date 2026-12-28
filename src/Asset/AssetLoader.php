@@ -277,11 +277,15 @@ final class AssetLoader
         $limit = match (true) {
             $cost > $this->limits->maxDecodedImageCost => 'maxDecodedImageCost',
             $cost > $remaining => 'maxTotalDecodedImageCost',
+            $unpacked && !$this->fitsInMemory($this->backendMemory($info, $width, $height)) => 'memory_limit',
             default => null,
         };
         if ($limit !== null && !($this->useGd && function_exists('imagecreatefromstring'))) {
             $remedy = $info['interlaced'] ? 'save it without interlacing, ' : '';
-            $this->warn($url, "image is too slow to embed (over Limits::$limit); {$remedy}make it smaller or enable the gd extension");
+            $problem = $limit === 'memory_limit'
+                ? 'not enough memory to embed the image (see memory_limit)'
+                : "image is too slow to embed (over Limits::$limit)";
+            $this->warn($url, "$problem; {$remedy}make it smaller or enable the gd extension");
 
             return null;
         }
@@ -310,25 +314,30 @@ final class AssetLoader
      */
     private function convert(string $png, int $width, int $height, bool $alpha, string $limit, string $url): ?string
     {
-        $tooSlow = "image is too slow to embed (over Limits::$limit); make it smaller";
+        $named = $limit === 'memory_limit' ? $limit : "Limits::$limit";
+        $refusal = $limit === 'memory_limit'
+            ? 'not enough memory to embed the image (see memory_limit); make it smaller'
+            : "image is too slow to embed (over $named); make it smaller";
         // gd's own time, which shrinking the result does not save.
         $overhead = intdiv($width * $height, 4);
         $available = min($this->limits->maxDecodedImageCost, $this->limits->maxTotalDecodedImageCost - $this->decodedCost - $overhead);
         [$toWidth, $toHeight, $cost] = [$width, $height, 0];
         if ($alpha) {
             // An 8-bit RGBA pixel costs 4.5; rows add a little.
-            $scale = min(1.0, sqrt(max(0, $available) / 4.6 / ($width * $height)));
+            // The backend then needs about 14 bytes per 8-bit RGBA pixel.
+            $pixels = min(max(0, $available) / 4.6, max(0, $this->freeMemory()) / 14);
+            $scale = min(1.0, sqrt($pixels / ($width * $height)));
             $toWidth = max(1, (int) ($width * $scale));
             $toHeight = max(1, (int) ($height * $scale));
             $cost = $this->unpackingCost($toHeight * (1 + 4 * $toWidth), $toWidth, $toHeight);
         }
         $reduced = $toWidth !== $width || $toHeight !== $height;
         if ($available < 0 || $cost > $available || ($reduced && $toWidth * $toHeight < self::MIN_REDUCED_PIXELS)) {
-            $this->warn($url, $tooSlow);
+            $this->warn($url, $refusal);
 
             return null;
         }
-        if (!$this->fitsInMemory($width * $height, $toWidth * $toHeight)) {
+        if (!$this->fitsInMemory(9 * ($width * $height + $toWidth * $toHeight))) {
             $this->warn($url, 'not enough memory to convert the image (see memory_limit); make it smaller');
 
             return null;
@@ -345,25 +354,43 @@ final class AssetLoader
         }
         if ($reduced) {
             $this->warnings->add(sprintf(
-                'Image "%s" was reduced from %dx%d to %dx%d pixels (Limits::%s)',
+                'Image "%s" was reduced from %dx%d to %dx%d pixels (%s)',
                 $this->shorten($url),
                 $width,
                 $height,
                 $toWidth,
                 $toHeight,
-                $limit,
+                $named,
             ));
         }
 
         return $result;
     }
 
-    /** gd needs about 9 bytes per source pixel while decoding and as many again for the target. */
-    private function fitsInMemory(int $sourcePixels, int $targetPixels): bool
+    /**
+     * php-pdf's peak while unpacking, as measured: a multiple of the scanline
+     * bytes, plus per-pixel palette alpha and per-row strings when interlaced.
+     *
+     * @param array{interlaced: bool, palette: bool, size: int, ...} $info
+     */
+    private function backendMemory(array $info, int $width, int $height): int
+    {
+        return ($info['interlaced'] ? 5 * $info['size'] + 80 * $height : intdiv(13 * $info['size'], 4))
+            + ($info['palette'] ? 3 * $width * $height : 0);
+    }
+
+    private function freeMemory(): int
     {
         $limit = ini_parse_quantity((string) ini_get('memory_limit'));
 
-        return $limit <= 0 || 9 * ($sourcePixels + $targetPixels) + 4_000_000 <= $limit - memory_get_usage(true);
+        // The margin covers code loaded later and allocator overhead.
+        return $limit <= 0 ? PHP_INT_MAX : $limit - memory_get_usage(true) - 4_000_000;
+    }
+
+    /** For gd, count about 9 bytes per pixel of the source and again of the target. */
+    private function fitsInMemory(int $bytes): bool
+    {
+        return $bytes <= $this->freeMemory();
     }
 
     private function redraw(string $png, int $width, int $height, bool $alpha): ?string
@@ -394,7 +421,7 @@ final class AssetLoader
     /**
      * What the backend will find in a PNG, or null if it is malformed.
      *
-     * @return array{interlaced: bool, alpha: bool, depth: int, size: int, data: list<array{int, int}>}|null
+     * @return array{interlaced: bool, alpha: bool, palette: bool, depth: int, size: int, data: list<array{int, int}>}|null
      */
     private function inspectPng(string $png, int $width, int $height): ?array
     {
@@ -442,6 +469,7 @@ final class AssetLoader
             'interlaced' => $interlace === 1,
             'alpha' => $colorType === 4 || $colorType === 6
                 || ($colorType === 3 && strspn($transparency, "\xFF") !== strlen($transparency)),
+            'palette' => $colorType === 3,
             'depth' => $depth,
             'size' => $this->scanlineBytes($width, $height, $channels * $depth, $interlace === 1),
             'data' => $data,
@@ -518,14 +546,19 @@ final class AssetLoader
         $this->warnings->add("Cannot load \"{$this->shorten($url)}\": $reason");
     }
 
+    /** At most 100 bytes, so that a whole warning stays under 300. */
     private function shorten(string $url): string
     {
-        $shown = mb_scrub(substr($url, 0, 400), 'UTF-8');
-        $shown = (string) preg_replace('/[\x00-\x1f\x7f]/', '?', $shown);
-        if (mb_strlen($shown, 'UTF-8') > 80 || strlen($url) > 400) {
-            $shown = mb_substr($shown, 0, 80, 'UTF-8') . '...';
+        $cut = strlen($url) > 100;
+        $parts = $cut ? [substr($url, 0, 48), substr($url, -48)] : [$url];
+        foreach ($parts as $i => $part) {
+            $part = (string) preg_replace('/[\x00-\x1f\x7f]/', '?', mb_scrub($part, 'UTF-8'));
+            // Scrubbing can lengthen invalid input, so cut again.
+            $parts[$i] = $i === 0
+                ? mb_strcut($part, 0, $cut ? 48 : 100, 'UTF-8')
+                : mb_strcut($part, max(0, strlen($part) - 48), null, 'UTF-8');
         }
 
-        return $shown;
+        return implode('...', $parts);
     }
 }
