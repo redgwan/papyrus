@@ -14,6 +14,15 @@ final readonly class Limits
         public int $maxAssetBytes = 32 * 1024 * 1024,
         public int $maxImagePixels = 50_000_000,
         public float $maxSeconds = 0.0,
+        /**
+         * Cap on one PNG that the PDF backend must unpack in PHP (transparency
+         * or interlacing), in units of roughly one unpacked byte. The default
+         * fits 2000x2000 8-bit RGBA, about 4 s at worst. With gd, larger images
+         * are reduced to fit; without it they are refused.
+         */
+        public int $maxDecodedImageCost = 18_100_000,
+        /** The same, summed over all images of one document. */
+        public int $maxTotalDecodedImageCost = 55_000_000,
     ) {
     }
 }
