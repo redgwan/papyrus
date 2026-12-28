@@ -5,126 +5,364 @@ declare(strict_types=1);
 namespace Papyrus\Css;
 
 use Papyrus\Diagnostics\Warnings;
+use Papyrus\Limits;
 
 /** Parses stylesheets, including nesting, @media, @layer, @page and @font-face. */
 final class Parser
 {
     private const array MARGIN_BOXES = [
-        'top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right',
+        'top-left-corner', 'top-left', 'top-center', 'top-right', 'top-right-corner',
+        'right-top', 'right-middle', 'right-bottom',
+        'bottom-right-corner', 'bottom-right', 'bottom-center', 'bottom-left', 'bottom-left-corner',
+        'left-bottom', 'left-middle', 'left-top',
     ];
 
-    private const array OTHER_MARGIN_BOXES = [
-        'top-left-corner', 'top-right-corner', 'bottom-left-corner', 'bottom-right-corner', 'left-top',
-        'left-middle', 'left-bottom', 'right-top', 'right-middle', 'right-bottom',
-    ];
+    private const int MAX_SELECTOR_BYTES = 16_384;
+
+    private const int MAX_EXPANDED_BYTES = 4_194_304;
+
+    private const int MAX_LAYERS = 1000;
+
+    private const int MAX_LAYER_BYTES = 1024;
+
+    private const int MAX_PRELUDE_TOKENS = 10_000;
 
     private int $anonymousLayers = 0;
 
-    public function __construct(private readonly Warnings $warnings)
-    {
+    private int $expandedBytes = 0;
+
+    /** @var array{string, string|null}|null The last parent selector and what "&" means for it */
+    private ?array $lastParent = null;
+
+    /** @var list<Token> */
+    private array $tokens = [];
+
+    /** @var array<int, int> Index of each opening bracket => index of its closer, or the token count */
+    private array $ends = [];
+
+    /** @var array<int, true> Closing brackets that close nothing */
+    private array $strays = [];
+
+    public function __construct(
+        private readonly Warnings $warnings,
+        private readonly Limits $limits = new Limits(),
+        private readonly MediaContext $media = new MediaContext(),
+    ) {
     }
 
     /** @param string $directory Where relative font URLs in this sheet are looked up */
     public function parse(string $css, StyleSheet $sheet, string $directory = ''): void
     {
-        $this->rules(Tokenizer::tokenize($css), $sheet, null, null, $directory);
+        $this->expandedBytes = 0;
+        $this->load($css);
+        $this->rules(0, count($this->tokens), $sheet, null, $directory, 0);
+        $this->tokens = $this->ends = $this->strays = [];
     }
 
     /** @return list<Declaration> */
     public function parseInline(string $css): array
     {
-        return $this->block(Tokenizer::tokenize($css))[0];
+        $this->load($css);
+        $declarations = [];
+        foreach ($this->contents(0, count($this->tokens)) as $item) {
+            if ($item instanceof Declaration) {
+                $declarations[] = $item;
+            } else {
+                $this->malformed($item[0]);
+            }
+        }
+
+        return $declarations;
     }
 
-    /** @param list<Token> $tokens */
-    private function rules(array $tokens, StyleSheet $sheet, ?string $parent, ?string $layer, string $directory): void
+    private function load(string $css): void
     {
-        $i = 0;
-        $count = count($tokens);
-        while ($i < $count) {
-            if (in_array($tokens[$i]->type, ['ws', ';', '}'], true)) {
+        $this->tokens = $this->ends = $this->strays = [];
+        $open = [];
+        $closers = [];
+        $this->tokens = Tokenizer::tokenize($css, $this->limits->maxCssTokens);
+        for ($i = 0, $count = count($this->tokens); $i < $count; $i++) {
+            $token = $this->tokens[$i];
+            $closer = match ($token->type) {
+                '(', 'function' => ')',
+                '[' => ']',
+                '{' => '}',
+                default => null,
+            };
+            if ($closer !== null) {
+                $open[] = $i;
+                $closers[] = $closer;
+            } elseif ($token->type === ')' || $token->type === ']' || $token->type === '}') {
+                if ($open !== [] && $closers[count($closers) - 1] === $token->type) {
+                    $this->ends[$open[count($open) - 1]] = $i;
+                    array_pop($open);
+                    array_pop($closers);
+                } else {
+                    $this->strays[$i] = true;
+                }
+            }
+        }
+        foreach ($open as $i) {
+            $this->ends[$i] = $count;
+        }
+    }
+
+    /** A list of rules outside any style rule. Depth 0 is the top of the sheet. */
+    private function rules(int $i, int $end, StyleSheet $sheet, ?string $layer, string $directory, int $depth): void
+    {
+        while ($i < $end) {
+            $type = $this->tokens[$i]->type;
+            if ($type === 'ws' || ($depth === 0 && ($type === 'cdo' || $type === 'cdc')) || ($depth > 0 && $type === ';')) {
                 $i++;
 
                 continue;
             }
-            [$prelude, $body, $i] = $this->rule($tokens, $i);
-            $this->addRule($prelude, $body, $sheet, $parent, $layer, $directory);
+            // At the top of a sheet ";" does not end a qualified rule.
+            $stop = $this->findEnd($i, $end, $depth > 0 || $type === 'at');
+            [$rule, $i] = $this->rule($i, $stop, $end);
+            $this->addRule($rule, $sheet, null, $layer, $directory, $depth);
         }
     }
 
     /**
-     * @param  list<Token>  $prelude
-     * @param  list<Token>|null  $body
+     * The contents of a block: declarations and nested rules, in source order.
+     *
+     * @return \Generator<int, Declaration|array{list<Token>, int|null, int}>
      */
-    private function addRule(array $prelude, ?array $body, StyleSheet $sheet, ?string $parent, ?string $layer, string $directory): void
+    private function contents(int $i, int $end): \Generator
     {
-        $first = $prelude[0] ?? null;
-        if ($first === null) {
-            return;
-        }
-        if ($first->type === 'at') {
-            $this->atRule($first->value, array_slice($prelude, 1), $body, $sheet, $parent, $layer, $directory);
+        while ($i < $end) {
+            $token = $this->tokens[$i];
+            if ($token->type === 'ws' || $token->type === ';') {
+                $i++;
 
-            return;
-        }
-        if ($body === null) {
-            $this->warnings->add('Ignored malformed CSS near "'.substr(Tokenizer::serialize($prelude), 0, 60).'"');
+                continue;
+            }
+            $custom = $token->type === 'ident' && str_starts_with($token->value, '--');
+            $stop = $this->findEnd($i, $end, true, ! $custom);
+            if ($token->type === 'at' || ($this->tokens[$stop] ?? null)?->type === '{' && $stop < $end) {
+                [$rule, $i] = $this->rule($i, $stop, $end);
+                yield $rule;
 
-            return;
+                continue;
+            }
+            $declaration = $this->declaration($i, $stop);
+            if ($declaration !== null) {
+                yield $declaration;
+            }
+            $i = $stop + 1;
         }
-        $selector = $parent === null
-            ? Tokenizer::serialize($prelude)
-            : implode(', ', array_map(static fn (array $s): string => self::nest($s, $parent), Selector::split($prelude)));
-        $this->styleBody($selector, $body, $sheet, $layer, $directory);
     }
 
-    /** @param list<Token> $body */
-    private function styleBody(string $selector, array $body, StyleSheet $sheet, ?string $layer, string $directory): void
+    /**
+     * Reads one rule whose prelude runs from $i to $stop.
+     *
+     * @return array{array{list<Token>, int|null, int}, int} [prelude, body start, body end], next index
+     */
+    private function rule(int $i, int $stop, int $end): array
     {
-        [$declarations, $nested] = $this->block($body);
+        $prelude = self::trim(array_slice($this->tokens, $i, $stop - $i));
+        if ($stop >= $end || $this->tokens[$stop]->type !== '{') {
+            return [[$prelude, null, 0], $stop + 1];
+        }
+        $close = min($this->ends[$stop], $end);
+
+        return [[$prelude, $stop + 1, $close], $close + 1];
+    }
+
+    /** Index of the next top-level "{" or (optionally) ";", or $end. */
+    private function findEnd(int $i, int $end, bool $stopAtSemicolon, bool $stopAtBrace = true): int
+    {
+        for (; $i < $end; $i++) {
+            $type = $this->tokens[$i]->type;
+            if (($type === ';' && $stopAtSemicolon) || ($type === '{' && $stopAtBrace)) {
+                return $i;
+            }
+            $i = $this->ends[$i] ?? $i;
+        }
+
+        return $end;
+    }
+
+    /**
+     * @param  array{list<Token>, int|null, int}  $rule
+     * @param  string|null  $parent  Selector of the enclosing style rule
+     */
+    private function addRule(array $rule, StyleSheet $sheet, ?string $parent, ?string $layer, string $directory, int $depth): void
+    {
+        [$prelude, $start, $end] = $rule;
+        $first = $prelude[0] ?? null;
+        if (count($prelude) > self::MAX_PRELUDE_TOKENS) {
+            $this->warnings->add('Ignored rule: its selector or prelude is too long');
+
+            return;
+        }
+        if ($first?->type === 'at') {
+            $this->atRule($first->value, self::trim(array_slice($prelude, 1)), $start, $end, $sheet, $parent, $layer, $directory, $depth);
+
+            return;
+        }
+        if ($start === null || $first === null) {
+            $this->malformed($prelude);
+
+            return;
+        }
+        if ($depth >= $this->limits->maxDepth) {
+            $this->warnings->add('Ignored CSS nested too deeply');
+
+            return;
+        }
+        $selector = $this->selector($prelude, $parent);
+        if ($selector !== null) {
+            $this->styleBody($selector, $start, $end, $sheet, $layer, $directory, $depth + 1);
+        }
+    }
+
+    /** @param list<Token> $prelude */
+    private function selector(array $prelude, ?string $parent): ?string
+    {
+        $list = Selector::split($prelude);
+        foreach ($list as $selector) {
+            if (! Selector::isValid($selector, $parent !== null)) {
+                $this->warnings->add('Ignored rule with invalid or unsupported selector "'.self::excerpt($prelude).'"');
+
+                return null;
+            }
+        }
+        $usable = [];
+        foreach ($list as $selector) {
+            [$tokens, $unsupported] = Selector::forMatching($selector);
+            if ($unsupported) {
+                $this->warnings->add('Ignored unsupported selector "'.self::excerpt($selector).'"');
+            }
+            if ($tokens !== null) {
+                $usable[] = $tokens;
+            }
+        }
+        if ($usable === []) {
+            return null;
+        }
+        $hasAmpersand = array_any($usable, static fn (array $s): bool => array_any($s, static fn (Token $t): bool => $t->type === '&'));
+        if ($parent === null && ! $hasAmpersand) {
+            return implode(', ', array_map(Tokenizer::serialize(...), $usable));
+        }
+
+        $matching = $parent === null ? ':where(:root)' : $this->matching($parent);
+        if ($matching === null) {
+            $this->warnings->add('Ignored rule nested in a pseudo-element: "'.self::excerpt($prelude).'"');
+
+            return null;
+        }
+
+        $result = [];
+        $bytes = 0;
+        foreach ($usable as $selector) {
+            $amps = count(array_filter($selector, static fn (Token $t): bool => $t->type === '&'));
+            $relative = in_array($selector[0]->type, ['>', '+', '~'], true);
+            $prefix = $parent !== null && ($amps === 0 || $relative);
+            // Checked before building, because repeated "&" grows exponentially with depth.
+            $bytes += strlen($matching) * ($amps + ($prefix ? 1 : 0)) + strlen(Tokenizer::serialize($selector));
+            if ($bytes > self::MAX_SELECTOR_BYTES || $this->expandedBytes + $bytes > self::MAX_EXPANDED_BYTES) {
+                $this->warnings->add('Ignored nested rule: its expanded selector is too long');
+
+                return null;
+            }
+            $text = implode('', array_map(static fn (Token $t): string => $t->type === '&' ? $matching : $t->raw, $selector));
+            $result[] = $prefix ? "$matching $text" : $text;
+        }
+        $this->expandedBytes += $bytes;
+
+        return implode(', ', $result);
+    }
+
+    /** "&" cannot stand for a pseudo-element, so those parts of the parent are left out. */
+    private function matching(string $parent): ?string
+    {
+        if ($this->lastParent === null || $this->lastParent[0] !== $parent) {
+            $parents = [];
+            foreach (Selector::split(Tokenizer::tokenize($parent)) as $tokens) {
+                if (! Selector::hasPseudoElement($tokens)) {
+                    $parents[] = Tokenizer::serialize($tokens);
+                }
+            }
+            $this->lastParent = [$parent, $parents === [] ? null : ':is('.implode(', ', $parents).')'];
+        }
+
+        return $this->lastParent[1];
+    }
+
+    private function styleBody(string $selector, int $start, int $end, StyleSheet $sheet, ?string $layer, string $directory, int $depth): void
+    {
+        $declarations = [];
+        foreach ($this->contents($start, $end) as $item) {
+            if ($item instanceof Declaration) {
+                $declarations[] = $item;
+
+                continue;
+            }
+            // Declarations after a nested rule must stay after it in the cascade.
+            if ($declarations !== []) {
+                $sheet->rules[] = new StyleRule($selector, $declarations, $layer);
+                $declarations = [];
+            }
+            $this->addRule($item, $sheet, $selector, $layer, $directory, $depth);
+        }
         if ($declarations !== []) {
             $sheet->rules[] = new StyleRule($selector, $declarations, $layer);
         }
-        foreach ($nested as [$prelude, $nestedBody]) {
-            $this->addRule($prelude, $nestedBody, $sheet, $selector, $layer, $directory);
-        }
     }
 
-    /**
-     * @param  list<Token>  $prelude
-     * @param  list<Token>|null  $body
-     */
-    private function atRule(string $name, array $prelude, ?array $body, StyleSheet $sheet, ?string $parent, ?string $layer, string $directory): void
+    /** @param list<Token> $prelude */
+    private function atRule(string $name, array $prelude, ?int $start, int $end, StyleSheet $sheet, ?string $parent, ?string $layer, string $directory, int $depth): void
     {
-        $text = Tokenizer::serialize($prelude);
+        if ($depth >= $this->limits->maxDepth) {
+            $this->warnings->add('Ignored CSS nested too deeply');
+
+            return;
+        }
+        if ($parent !== null && ($name === 'font-face' || $name === 'page')) {
+            $this->warnings->add("Ignored @$name inside a style rule");
+
+            return;
+        }
         switch ($name) {
             case 'charset':
                 return;
             case 'media':
-                if ($body !== null && MediaQuery::matches($prelude, $this->warnings)) {
-                    $this->groupBody($body, $sheet, $parent, $layer, $directory);
+                if ($start === null) {
+                    $this->warnings->add('Ignored @media without a block');
+                } elseif (MediaQuery::matches($prelude, $this->warnings, $this->media)) {
+                    $this->groupBody($start, $end, $sheet, $parent, $layer, $directory, $depth + 1);
                 }
 
                 return;
             case 'layer':
-                $prefix = $layer === null ? '' : $layer.'.';
-                $names = $text === '' ? ['anonymous-'.++$this->anonymousLayers] : array_map(trim(...), explode(',', $text));
-                foreach ($names as $layerName) {
-                    if (! in_array($prefix.$layerName, $sheet->layers, true)) {
-                        $sheet->layers[] = $prefix.$layerName;
-                    }
-                }
-                if ($body !== null) {
-                    $this->groupBody($body, $sheet, $parent, $prefix.$names[0], $directory);
-                }
+                $this->layer($prelude, $start, $end, $sheet, $parent, $layer, $directory, $depth);
 
                 return;
             case 'font-face':
-                $sheet->fontFaces[] = ['declarations' => $this->block($body ?? [])[0], 'directory' => $directory];
+                if ($start === null || $prelude !== []) {
+                    $this->warnings->add('Ignored malformed @font-face');
+
+                    return;
+                }
+                $declarations = [];
+                foreach ($this->contents($start, $end) as $item) {
+                    if ($item instanceof Declaration) {
+                        $declarations[] = $item;
+                    } else {
+                        $this->warnings->add('Ignored rule inside @font-face');
+                    }
+                }
+                $sheet->fontFaces[] = ['declarations' => $declarations, 'directory' => $directory];
 
                 return;
             case 'page':
-                $this->page(strtolower($text), $body ?? [], $sheet);
+                if ($start === null) {
+                    $this->warnings->add('Ignored @page without a block');
+                } else {
+                    $this->page(strtolower(Tokenizer::serialize($prelude)), $start, $end, $sheet);
+                }
 
                 return;
             default:
@@ -132,95 +370,123 @@ final class Parser
         }
     }
 
-    /** @param list<Token> $body */
-    private function groupBody(array $body, StyleSheet $sheet, ?string $parent, ?string $layer, string $directory): void
+    /** @param list<Token> $prelude */
+    private function layer(array $prelude, ?int $start, int $end, StyleSheet $sheet, ?string $parent, ?string $layer, string $directory, int $depth): void
     {
-        if ($parent === null) {
-            $this->rules($body, $sheet, null, $layer, $directory);
-        } else {
-            $this->styleBody($parent, $body, $sheet, $layer, $directory);
+        $names = [];
+        foreach ($prelude === [] ? [] : Selector::split($prelude) as $tokens) {
+            $name = Tokenizer::serialize($tokens);
+            foreach ($tokens as $i => $token) {
+                $expected = $i % 2 === 0 ? 'ident' : '.';
+                if ($token->type !== $expected || in_array(strtolower($token->value), ['initial', 'inherit', 'unset', 'revert', 'revert-layer'], true)) {
+                    $name = '';
+                }
+            }
+            if (count($tokens) % 2 === 0) {
+                $name = '';
+            }
+            $names[] = $name;
+        }
+        $invalid = ($start === null && $parent !== null)
+            || in_array('', $names, true)
+            || ($start === null ? $names === [] : count($names) > 1);
+        if ($invalid) {
+            $this->warnings->add('Ignored malformed @layer "'.self::excerpt($prelude).'"');
+
+            return;
+        }
+        // "#" cannot appear in an author's layer name, so anonymous layers never collide.
+        $names = $names === [] ? ['#'.++$this->anonymousLayers] : $names;
+        $prefix = $layer === null ? '' : $layer.'.';
+        $first = null;
+        foreach ($names as $name) {
+            if (strlen($prefix.$name) > self::MAX_LAYER_BYTES) {
+                $this->warnings->add('Ignored @layer: its name is too long');
+
+                return;
+            }
+            $path = '';
+            foreach (explode('.', $prefix.$name) as $part) {
+                $path = $path === '' ? $part : "$path.$part";
+                $known = array_search($path, $sheet->layers, true);
+                if ($known !== false) {
+                    // Reuse the stored string, so that rules do not each hold a copy.
+                    $path = $sheet->layers[$known];
+
+                    continue;
+                }
+                // Bounded, so that the lookup above and the dotted paths stay cheap.
+                if (count($sheet->layers) >= self::MAX_LAYERS) {
+                    $this->warnings->add('Ignored @layer: too many layers');
+
+                    return;
+                }
+                $sheet->layers[] = $path;
+            }
+            $first ??= $path;
+        }
+        if ($start !== null) {
+            $this->groupBody($start, $end, $sheet, $parent, $first, $directory, $depth + 1);
         }
     }
 
-    /** @param list<Token> $body */
-    private function page(string $selector, array $body, StyleSheet $sheet): void
+    private function groupBody(int $start, int $end, StyleSheet $sheet, ?string $parent, ?string $layer, string $directory, int $depth): void
     {
-        $pseudo = ltrim($selector, ':');
-        if (! in_array($pseudo, ['', 'first', 'left', 'right'], true)) {
+        if ($parent === null) {
+            $this->rules($start, $end, $sheet, $layer, $directory, $depth);
+        } else {
+            $this->styleBody($parent, $start, $end, $sheet, $layer, $directory, $depth);
+        }
+    }
+
+    private function page(string $selector, int $start, int $end, StyleSheet $sheet): void
+    {
+        if (! in_array($selector, ['', ':first', ':left', ':right'], true)) {
             $this->warnings->add("Ignored unsupported page selector \"@page $selector\"");
 
             return;
         }
-        [$declarations, $nested] = $this->block($body);
-        $boxes = [];
-        foreach ($nested as [$prelude, $boxBody]) {
-            $name = $prelude[0]->type === 'at' ? $prelude[0]->value : '';
-            if (in_array($name, self::MARGIN_BOXES, true)) {
-                $boxes[$name] = $this->block($boxBody ?? [])[0];
-            } else {
-                $known = in_array($name, self::OTHER_MARGIN_BOXES, true) ? 'unsupported margin box' : 'unknown rule';
-                $this->warnings->add("Ignored $known \"@$name\" in @page");
-            }
-        }
-        $sheet->pages[] = new PageRule($pseudo, $declarations, $boxes);
-    }
-
-    /**
-     * Splits a block into declarations and nested rules.
-     *
-     * @param  list<Token>  $tokens
-     * @return array{list<Declaration>, list<array{non-empty-list<Token>, list<Token>|null}>}
-     */
-    private function block(array $tokens): array
-    {
         $declarations = [];
-        $nested = [];
-        $i = 0;
-        $count = count($tokens);
-        while ($i < $count) {
-            $token = $tokens[$i];
-            if (in_array($token->type, ['ws', ';', '}'], true)) {
-                $i++;
+        $boxes = [];
+        foreach ($this->contents($start, $end) as $item) {
+            if ($item instanceof Declaration) {
+                $declarations[] = $item;
 
                 continue;
             }
-            $end = $this->findEnd($tokens, $i);
-            $custom = $token->type === 'ident' && str_starts_with($token->value, '--');
-            if ($token->type === 'at' || (! $custom && $end < $count && $tokens[$end]->type === '{')) {
-                [$prelude, $body, $i] = $this->rule($tokens, $i);
-                if ($prelude !== []) {
-                    $nested[] = [$prelude, $body];
+            [$prelude, $boxStart, $boxEnd] = $item;
+            $name = ($prelude[0] ?? null)?->type === 'at' ? $prelude[0]->value : '';
+            if ($boxStart === null || $name === '') {
+                $this->malformed($prelude);
+            } elseif (in_array($name, self::MARGIN_BOXES, true)) {
+                $boxes[$name] ??= [];
+                foreach ($this->contents($boxStart, $boxEnd) as $declaration) {
+                    if ($declaration instanceof Declaration) {
+                        $boxes[$name][] = $declaration;
+                    } else {
+                        $this->warnings->add("Ignored rule inside @$name");
+                    }
                 }
-
-                continue;
+            } else {
+                $this->warnings->add("Ignored unknown rule \"@$name\" in @page");
             }
-            if ($custom) {
-                $end = $this->findEnd($tokens, $i, false);
-            }
-            $declaration = $this->declaration(array_slice($tokens, $i, $end - $i));
-            if ($declaration !== null) {
-                $declarations[] = $declaration;
-            }
-            $i = $end + 1;
         }
-
-        return [$declarations, $nested];
+        $sheet->pages[] = new PageRule(ltrim($selector, ':'), $declarations, $boxes);
     }
 
-    /** @param list<Token> $tokens */
-    private function declaration(array $tokens): ?Declaration
+    private function declaration(int $start, int $end): ?Declaration
     {
-        $name = $tokens[0] ?? null;
+        $tokens = array_slice($this->tokens, $start, $end - $start);
+        $name = $tokens[0];
         $colon = 1;
         while (($tokens[$colon] ?? null)?->type === 'ws') {
             $colon++;
         }
-        if ($name?->type !== 'ident' || ($tokens[$colon] ?? null)?->type !== ':') {
-            $this->warnings->add('Ignored malformed declaration "'.substr(Tokenizer::serialize($tokens), 0, 60).'"');
-
-            return null;
+        $bad = $name->type !== 'ident' || ($tokens[$colon] ?? null)?->type !== ':';
+        foreach ($tokens as $i => $token) {
+            $bad = $bad || $token->type === 'bad-string' || $token->type === 'bad-url' || isset($this->strays[$start + $i]);
         }
-        $value = self::trim(array_slice($tokens, $colon + 1));
+        $value = $bad ? [] : self::trim(array_slice($tokens, $colon + 1));
         $important = false;
         $last = count($value) - 1;
         if ($last >= 1 && $value[$last]->isIdent('important')) {
@@ -233,71 +499,26 @@ final class Parser
                 $value = self::trim(array_slice($value, 0, $bang));
             }
         }
-        $property = str_starts_with($name->value, '--') ? $name->value : strtolower($name->value);
+        $custom = str_starts_with($name->value, '--');
+        if ($bad || ($value === [] && ! $custom)) {
+            $this->warnings->add('Ignored malformed declaration "'.self::excerpt($tokens).'"');
 
-        return new Declaration($property, $value, $important);
+            return null;
+        }
+
+        return new Declaration($custom ? $name->value : strtolower($name->value), $value, $important);
     }
 
-    /**
-     * Reads one rule starting at $i.
-     *
-     * @param  list<Token>  $tokens
-     * @return array{list<Token>, list<Token>|null, int} prelude, body, next index
-     */
-    private function rule(array $tokens, int $i): array
+    /** @param list<Token> $tokens */
+    private function malformed(array $tokens): void
     {
-        $end = $this->findEnd($tokens, $i);
-        $prelude = self::trim(array_slice($tokens, $i, $end - $i));
-        if (($tokens[$end] ?? null)?->type !== '{') {
-            return [$prelude, null, $end + 1];
-        }
-        $depth = 0;
-        $count = count($tokens);
-        for ($j = $end; $j < $count; $j++) {
-            $depth += match ($tokens[$j]->type) {
-                '{' => 1, '}' => -1, default => 0,
-            };
-            if ($depth === 0) {
-                break;
-            }
-        }
-
-        return [$prelude, array_slice($tokens, $end + 1, $j - $end - 1), $j + 1];
+        $this->warnings->add('Ignored malformed CSS near "'.self::excerpt($tokens).'"');
     }
 
-    /**
-     * Index of the next top-level ";", "}" or (optionally) "{".
-     *
-     * @param  list<Token>  $tokens
-     */
-    private function findEnd(array $tokens, int $i, bool $stopAtBrace = true): int
+    /** @param list<Token> $tokens */
+    private static function excerpt(array $tokens): string
     {
-        $depth = 0;
-        $count = count($tokens);
-        for (; $i < $count; $i++) {
-            $type = $tokens[$i]->type;
-            if ($depth === 0 && ($type === ';' || $type === '}' || ($type === '{' && $stopAtBrace))) {
-                return $i;
-            }
-            if ($type === '(' || $type === '[' || $type === 'function' || $type === '{') {
-                $depth++;
-            } elseif ($type === ')' || $type === ']' || $type === '}') {
-                $depth = max(0, $depth - 1);
-            }
-        }
-
-        return $count;
-    }
-
-    /** @param list<Token> $selector */
-    private static function nest(array $selector, string $parent): string
-    {
-        $hasAmpersand = array_any($selector, static fn (Token $t): bool => $t->type === '&');
-        if (! $hasAmpersand) {
-            return ":is($parent) ".Tokenizer::serialize($selector);
-        }
-
-        return trim(implode('', array_map(static fn (Token $t): string => $t->type === '&' ? ":is($parent)" : $t->raw, $selector)));
+        return mb_strcut(Tokenizer::serialize(array_slice($tokens, 0, 30)), 0, 60, 'UTF-8');
     }
 
     /**
@@ -306,13 +527,15 @@ final class Parser
      */
     public static function trim(array $tokens): array
     {
-        while ($tokens !== [] && $tokens[0]->type === 'ws') {
-            array_shift($tokens);
+        $start = 0;
+        $end = count($tokens);
+        while ($start < $end && $tokens[$start]->type === 'ws') {
+            $start++;
         }
-        while ($tokens !== [] && $tokens[count($tokens) - 1]->type === 'ws') {
-            array_pop($tokens);
+        while ($end > $start && $tokens[$end - 1]->type === 'ws') {
+            $end--;
         }
 
-        return $tokens;
+        return $start === 0 && $end === count($tokens) ? $tokens : array_slice($tokens, $start, $end - $start);
     }
 }
