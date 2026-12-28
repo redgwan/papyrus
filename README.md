@@ -30,7 +30,15 @@ No browser, no server process, no binaries. Made for shared hosting.
 
 ## About
 
-<img src="docs/images/icons/feather.svg" alt="" width="18" height="18"> Papyrus is being built as an MIT-licensed alternative to mPDF. You give it HTML and CSS, and it lays out the pages and writes the PDF itself, inside PHP.
+<img src="docs/images/icons/feather.svg" alt="" width="18" height="18"> Papyrus turns HTML and CSS into PDF files, entirely inside PHP.
+
+- **Runs almost anywhere:** plain PHP with three common extensions, installed with Composer.
+- **Modern CSS:** variables, nesting, layers, `calc()` and `:has()`, with flexbox and grid on the roadmap.
+- **Built for print:** page breaks are part of the layout, along with page rules, headers, footers and page numbers.
+- **Predictable:** it never uses the server's own fonts, and with a fixed date the same input gives the same file.
+- **Safe with untrusted HTML:** limited file access, no network requests, and caps on pages, elements and image size.
+- **Honest:** it warns you about CSS it can't handle instead of dropping it silently.
+- **Free to use:** MIT licensed, for private and commercial projects.
 
 > **In development.** There is no release yet, and the API may change.
 
@@ -89,7 +97,7 @@ echo $result->pageCount(), " page(s)\n";
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Arabic, Hebrew, Urdu, Hindi and other Indic scripts, CJK | Planned |
 | <img src="docs/images/icons/file-stack.svg" alt="" width="20" height="20"> | Table of contents, footnotes, barcodes, merging, watermarks | Planned |
 | <img src="docs/images/icons/badge-check.svg" alt="" width="20" height="20"> | PDF/A and e-invoices | Planned |
-| <img src="docs/images/icons/puzzle.svg" alt="" width="20" height="20"> | mPDF adapter | Planned |
+| <img src="docs/images/icons/puzzle.svg" alt="" width="20" height="20"> | Adapter for moving existing projects over | Planned |
 
 ## Documentation
 
