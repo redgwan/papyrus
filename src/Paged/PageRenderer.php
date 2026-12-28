@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Paged;
 
+use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Layout\BlockLayout;
 use Papyrus\Layout\Box;
@@ -41,14 +42,18 @@ final class PageRenderer
      */
     public function render(Box $root, PageSetup $setup, PdfBackend $backend): int
     {
-        $started = hrtime(true);
+        return Budget::run($setup->limits->maxSeconds, fn (): int => $this->paginate($root, $setup, $backend));
+    }
+
+    private function paginate(Box $root, PageSetup $setup, PdfBackend $backend): int
+    {
         $styles = new PageStyles($setup, $this->warnings);
         $width = $styles->contentWidth();
         $lines = new LineCache(new LineBuilder($this->fonts));
         $backgrounds = new BackgroundPainter($this->images, $this->warnings, $setup->limits);
         $painter = new Painter($this->fonts, $backgrounds);
         $stamp = new Stamp($lines, $painter);
-        $margins = new MarginBoxes($styles->styler, $lines, $stamp, $this->warnings);
+        $margins = new MarginBoxes($styles->styler, $lines, $stamp, $this->warnings, $setup->limits);
 
         $header = $setup->header;
         $footer = $setup->footer;
@@ -78,9 +83,9 @@ final class PageRenderer
 
             return [$top, $style->height - $top - max($style->marginBottom, $footerHeight)];
         };
-        $counted = function () use ($root, $styles, $area, $lines, $setup, $started): int {
+        $counted = function () use ($root, $styles, $area, $lines, $setup): int {
             $total = 0;
-            foreach ($this->pages($root, $styles, $area, $lines, $setup, $started) as $number => $fragment) {
+            foreach ($this->pages($root, $styles, $area, $lines, $setup) as $number => $fragment) {
                 $total = $number;
             }
 
@@ -100,7 +105,7 @@ final class PageRenderer
         }
 
         $count = 0;
-        foreach ($this->pages($root, $styles, $area, $lines, $setup, $started) as $number => $fragment) {
+        foreach ($this->pages($root, $styles, $area, $lines, $setup) as $number => $fragment) {
             $style = $styles->page($number);
             $page = new Page($style->width, $style->height);
             $backgrounds->canvas($page, $style->style);
@@ -129,23 +134,23 @@ final class PageRenderer
      * @param  \Closure(PageStyle): array{float, float}  $area  top and height of the content area
      * @return \Generator<int, Fragment> by page number
      */
-    private function pages(Box $root, PageStyles $styles, \Closure $area, LineCache $lines, PageSetup $setup, int $started): \Generator
+    private function pages(Box $root, PageStyles $styles, \Closure $area, LineCache $lines, PageSetup $setup): \Generator
     {
         $limits = $setup->limits;
         $token = null;
         $number = 0;
+        /** @var \WeakMap<Box, array{float, int}> $solid */
+        $solid = new \WeakMap;
         do {
             $number++;
             if ($number > $limits->maxPages) {
                 throw new PapyrusException("The document needs more than {$limits->maxPages} pages (Limits::\$maxPages).");
             }
-            if ($limits->maxSeconds > 0 && (hrtime(true) - $started) / 1e9 > $limits->maxSeconds) {
-                throw new PapyrusException("Rendering took longer than {$limits->maxSeconds} seconds (Limits::\$maxSeconds).");
-            }
+            Budget::check();
             $lines->nextPage();
             $constraints = new Constraints($styles->contentWidth(), $area($styles->page($number))[1], true);
             // A new layout for each page, so that only the line cache outlives it.
-            $fragment = (new BlockLayout($lines))->layoutRoot($root, $constraints, $token);
+            $fragment = (new BlockLayout($lines, $solid))->layoutRoot($root, $constraints, $token);
             $token = $fragment->breakToken;
 
             yield $number => $fragment;

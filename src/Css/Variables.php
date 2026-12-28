@@ -100,6 +100,9 @@ final class Variables
 
                 return null;
             }
+            if ($this->stack === []) {
+                $this->budget->chargeUse(count($value));
+            }
             // A value that is one var() and nothing else shares what it refers to.
             if ($i === $start && $close >= $end - 1) {
                 return $value;

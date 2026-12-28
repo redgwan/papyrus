@@ -91,7 +91,7 @@ final class FontRegistry implements FontProvider
         $runs = [];
         $missing = [];
         // A base character keeps its combining marks and joiners.
-        foreach (Clusters::split($text) as $cluster) {
+        foreach (Clusters::each($text) as $cluster) {
             $last = array_key_last($runs);
             if ($last !== null && preg_match('/^\p{Cc}+$/u', $cluster) === 1) {
                 $runs[$last]['text'] .= $cluster;

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Papyrus\Pdf;
 
+use Papyrus\Budget;
+use Papyrus\PapyrusException;
 use Papyrus\Pdf\Engine\Font\Ttf\TtfFile;
 use Papyrus\Pdf\Engine\PdfFont;
-use Papyrus\PapyrusException;
+use Papyrus\Text\Clusters;
 use Papyrus\Text\Font;
 use Papyrus\Text\GlyphRun;
 use Papyrus\Text\Shaping\Shaper;
@@ -15,6 +17,9 @@ use Papyrus\Text\Shaping\Shaper;
 final class PhpPdfFont implements Font
 {
     private const CACHE_MAX = 4096;
+
+    /** Longer strings rarely repeat, and as cache keys they would add up. */
+    private const CACHEABLE = 256;
 
     /** Only used to measure: measuring marks glyphs as used, so documents get their own instance. */
     private readonly PdfFont $measurer;
@@ -114,6 +119,16 @@ final class PhpPdfFont implements Font
 
     public function letters(string $text): int
     {
+        $letters = 0;
+        foreach (Clusters::chunks($text) as $chunk) {
+            $letters += $this->chunkLetters($chunk);
+        }
+
+        return $letters;
+    }
+
+    private function chunkLetters(string $text): int
+    {
         $run = $this->glyphs($text);
 
         return $run === null ? mb_strlen($text, 'UTF-8') : count($run->clusters());
@@ -123,20 +138,37 @@ final class PhpPdfFont implements Font
     {
         $units = $this->widths[$text] ?? null;
         if ($units === null) {
-            $run = $this->glyphs($text);
-            $units = $run?->width($this->ttf->unitsPerEm(), 1000) ?? 0;
-            foreach ($run === null ? $this->segments($text) : [] as $segment) {
-                foreach ($this->clusters($segment) as $cluster) {
-                    $units += $cluster['advance'] - $cluster['kern'];
+            $units = 0;
+            foreach (Clusters::chunks($text) as $chunk) {
+                $units += $this->units($chunk);
+            }
+            if (strlen($text) <= self::CACHEABLE) {
+                if (count($this->widths) >= self::CACHE_MAX) {
+                    unset($this->widths[array_key_first($this->widths)]);
                 }
+                $this->widths[$text] = $units;
             }
-            if (count($this->widths) >= self::CACHE_MAX) {
-                unset($this->widths[array_key_first($this->widths)]);
-            }
-            $this->widths[$text] = $units;
         }
 
         return $units * $size / 1000;
+    }
+
+    /** The advance of one chunk in 1000/em units */
+    private function units(string $text): float|int
+    {
+        Budget::check();
+        $run = $this->glyphs($text);
+        if ($run !== null) {
+            return $run->width($this->ttf->unitsPerEm(), 1000);
+        }
+        $units = 0;
+        foreach ($this->segments($text) as $segment) {
+            foreach ($this->clusters($segment) as $cluster) {
+                $units += $cluster['advance'] - $cluster['kern'];
+            }
+        }
+
+        return $units;
     }
 
     public function unitsPerEm(): int
@@ -169,9 +201,12 @@ final class PhpPdfFont implements Font
     {
         // Controls are drawn as spaces; soft hyphens and variation selectors may be left out.
         $visible = preg_replace('/[\p{Cc}\x{AD}\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}]+/u', '', mb_scrub($text, 'UTF-8')) ?? '';
-        foreach (mb_str_split($visible, 1, 'UTF-8') as $char) {
-            if ($this->ttf->glyphIdForChar((int) mb_ord($char, 'UTF-8')) === 0) {
-                return false;
+        for ($offset = 0, $length = strlen($visible); $offset < $length; $offset += strlen($part)) {
+            $part = mb_strcut($visible, $offset, 4096, 'UTF-8');
+            foreach (mb_str_split($part, 1, 'UTF-8') as $char) {
+                if ($this->ttf->glyphIdForChar((int) mb_ord($char, 'UTF-8')) === 0) {
+                    return false;
+                }
             }
         }
 

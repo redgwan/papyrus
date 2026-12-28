@@ -6,6 +6,7 @@ namespace Papyrus\Css;
 
 use Dom\Element;
 use Dom\HTMLDocument;
+use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Limits;
 use Papyrus\PapyrusException;
@@ -63,6 +64,7 @@ final class RuleSet
     {
         $ranks = self::layerRanks($sheet);
         foreach ($sheet->rules as $rule) {
+            Budget::check();
             $selectors = $this->selectors($rule->selector);
             if ($selectors === []) {
                 continue;
@@ -151,6 +153,7 @@ final class RuleSet
     /** Runs a selector the first time it is seen. Only the matching elements are kept, as group numbers. */
     private function group(string $query, string $pseudo): int|false
     {
+        Budget::check();
         $key = "$pseudo|$query";
         if (isset($this->groups[$key])) {
             return $this->groups[$key];

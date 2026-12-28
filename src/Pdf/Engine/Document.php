@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Pdf\Engine;
 
+use Papyrus\Budget;
 use Papyrus\Pdf\Engine\Style\Orientation;
 use Papyrus\Pdf\Engine\Style\PaperSize;
 
@@ -957,6 +958,7 @@ final class Document
 
         // 4. Build Page objects + content streams + annotations.
         foreach ($this->pages as $i => $page) {
+            Budget::check();
             $contentStreamBody = $page->buildContentStream();
             if ($this->compressStreams && $contentStreamBody !== '') {
                 $compressed = (string) gzcompress($contentStreamBody, 6);

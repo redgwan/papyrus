@@ -10,10 +10,13 @@ use Papyrus\Css\InvalidValue;
 use Papyrus\Css\Token;
 use Papyrus\Css\Tokenizer;
 use Papyrus\Css\Values;
+use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
+use Papyrus\Layout\Fragment;
 use Papyrus\Layout\InlineLayout;
+use Papyrus\Limits;
 use Papyrus\Paint\Page;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Style\CounterFormat;
@@ -49,11 +52,15 @@ final class MarginBoxes
     /** @var \WeakMap<PageStyle, array<string, Spec>> */
     private \WeakMap $specs;
 
+    /** @var array<string, array{list<mixed>, mixed}> The last result for each box, and what it came from */
+    private array $memo = [];
+
     public function __construct(
         private readonly Styler $styler,
         private readonly InlineLayout $inline,
         private readonly Stamp $stamp,
         private readonly Warnings $warnings,
+        private readonly Limits $limits = new Limits(),
     ) {
         $this->specs = new \WeakMap;
     }
@@ -75,6 +82,7 @@ final class MarginBoxes
 
     public function paint(PageStyle $style, int $number, int $total, Page $page): void
     {
+        Budget::check();
         $counter = static fn (string $name, string $format): string => CounterFormat::format(
             match ($name) {
                 'page' => $number, 'pages' => $total, default => 0,
@@ -107,7 +115,7 @@ final class MarginBoxes
                 [$spec, $text] = $boxes[$name];
                 [$dx, $w] = self::fixed(self::dimension($spec['style'], true, $width), $width, $isLeft);
                 [$dy, $h] = self::fixed(self::dimension($spec['style'], false, $height), $height, $isTop);
-                $this->draw($spec, $text, $page, $x + $dx, $y + $dy, $w, $h, $width, $height);
+                $this->draw($name, $spec, $text, $page, $x + $dx, $y + $dy, $w, $h, $width, $height);
             }
         }
         foreach ([['top', 0.0, $top, true], ['bottom', $farY, $bottom, false]] as [$side, $y, $height, $isTop]) {
@@ -116,13 +124,17 @@ final class MarginBoxes
             foreach ($group as $i => $box) {
                 if ($box !== null) {
                     $dimensions[$i] = self::dimension($box[0]['style'], true, $across);
-                    $items[$i] = $this->widths($box[0], $box[1], $dimensions[$i], $across, $height);
+                    $items[$i] = $this->memo(
+                        self::slot("$side$i width", $box[0]),
+                        [$box[0]['style'], $box[1], $across, $height],
+                        fn (): array => $this->widths($box[0], $box[1], $dimensions[$i], $across, $height),
+                    );
                 }
             }
             foreach (self::along($items, $dimensions, $across) as $i => [$start, $w]) {
                 [$spec, $text] = $group[$i] ?? throw new \LogicException();
                 [$dy, $h] = self::fixed(self::dimension($spec['style'], false, $height), $height, $isTop);
-                $this->draw($spec, $text, $page, $left + $start, $y + $dy, $w, $h, $across, $height);
+                $this->draw("$side$i", $spec, $text, $page, $left + $start, $y + $dy, $w, $h, $across, $height);
             }
         }
         foreach ([['left', 0.0, $left, true], ['right', $farX, $right, false]] as [$side, $x, $width, $isLeft]) {
@@ -132,13 +144,17 @@ final class MarginBoxes
                 if ($box !== null) {
                     $horizontal[$i] = self::fixed(self::dimension($box[0]['style'], true, $width), $width, $isLeft);
                     $dimensions[$i] = self::dimension($box[0]['style'], false, $down);
-                    $items[$i] = $this->heights($box[0], $box[1], $dimensions[$i], $horizontal[$i][1], $width, $down);
+                    $items[$i] = $this->memo(
+                        self::slot("$side$i height", $box[0]),
+                        [$box[0]['style'], $box[1], $horizontal[$i][1], $width, $down],
+                        fn (): array => $this->heights($box[0], $box[1], $dimensions[$i], $horizontal[$i][1], $width, $down),
+                    );
                 }
             }
             foreach (self::along($items, $dimensions, $down) as $i => [$start, $h]) {
                 [$spec, $text] = $group[$i] ?? throw new \LogicException();
                 [$dx, $w] = $horizontal[$i] ?? throw new \LogicException();
-                $this->draw($spec, $text, $page, $x + $dx, $top + $start, $w, $h, $width, $down);
+                $this->draw("$side$i", $spec, $text, $page, $x + $dx, $top + $start, $w, $h, $width, $down);
             }
         }
     }
@@ -201,7 +217,13 @@ final class MarginBoxes
     {
         foreach ($spec['content'] as $value) {
             try {
-                return Content::evaluate($value, $this->warnings, $counter);
+                $text = Content::evaluate($value, $this->warnings, $counter);
+                if ($text !== null && strlen($text) > $this->limits->maxMarginContent) {
+                    $this->warnings->add('Cut margin box text that is too long (Limits::$maxMarginContent)');
+                    $text = mb_strcut($text, 0, max(0, $this->limits->maxMarginContent), 'UTF-8');
+                }
+
+                return $text;
             } catch (InvalidValue) {
                 $this->warnings->add('Ignored invalid margin box content: '.mb_strimwidth(Tokenizer::serialize($value), 0, 60, '...', 'UTF-8'));
             }
@@ -423,11 +445,22 @@ final class MarginBoxes
      *
      * @param  Spec  $spec
      */
-    private function draw(array $spec, string $text, Page $page, float $x, float $y, float $width, float $height, float $across, float $down): void
+    private function draw(string $name, array $spec, string $text, Page $page, float $x, float $y, float $width, float $height, float $across, float $down): void
     {
         if ($width <= 0 || $height <= 0) {
             return;
         }
+        $fragment = $this->memo(
+            self::slot("$name draw", $spec),
+            [$spec['style'], $text, $width, $height, $across, $down],
+            fn (): Fragment => $this->layout($spec, $text, $width, $height, $across, $down),
+        );
+        $this->stamp->paint($fragment, $page, $x, $y);
+    }
+
+    /** @param Spec $spec */
+    private function layout(array $spec, string $text, float $width, float $height, float $across, float $down): Fragment
+    {
         $style = $this->inner($spec['style'], $across, $down);
         $shift = max(0.0, ($height - $this->natural($style, $text, $width)) * $spec['align']);
         $style = self::with($style, [
@@ -435,7 +468,37 @@ final class MarginBoxes
             'borderBox' => true,
             'paddingTop' => new Length($style->paddingTop->px + $shift),
         ]);
-        $this->stamp->paint($this->stamp->layout($this->box($style, $text), $width), $page, $x, $y);
+
+        return $this->stamp->layout($this->box($style, $text), $width);
+    }
+
+    /**
+     * Left and right pages have their own styles, so each has its own memory.
+     *
+     * @param  Spec  $spec
+     */
+    private static function slot(string $name, array $spec): string
+    {
+        return $name.' '.spl_object_id($spec['style']);
+    }
+
+    /**
+     * Margin boxes mostly stay the same from page to page, so they are laid out again
+     * only when what they depend on changes.
+     *
+     * @template T
+     *
+     * @param  list<mixed>  $from
+     * @param  \Closure(): T  $make
+     * @return T
+     */
+    private function memo(string $key, array $from, \Closure $make): mixed
+    {
+        if (($this->memo[$key][0] ?? null) !== $from) {
+            $this->memo[$key] = [$from, $make()];
+        }
+
+        return $this->memo[$key][1];
     }
 
     private function box(ComputedStyle $style, string $text): Box

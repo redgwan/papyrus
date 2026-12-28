@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Layout;
 
+use Papyrus\Budget;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Style\Length;
 
@@ -19,8 +20,17 @@ final class BlockLayout
     /** @var \WeakMap<Box, array{float, MarginStrut|null}> */
     private \WeakMap $throughMargins;
 
-    public function __construct(private readonly InlineLayout $inline)
+    /** @var \WeakMap<Box, array{float, int}> */
+    private \WeakMap $lastSolid;
+
+    /** @param \WeakMap<Box, array{float, int}>|null $lastSolid kept from page to page, so that it is found once */
+    public function __construct(private readonly InlineLayout $inline, ?\WeakMap $lastSolid = null)
     {
+        if ($lastSolid === null) {
+            /** @var \WeakMap<Box, array{float, int}> $lastSolid */
+            $lastSolid = new \WeakMap;
+        }
+        $this->lastSolid = $lastSolid;
         $this->lines = new \WeakMap;
         $this->throughMargins = new \WeakMap;
     }
@@ -34,6 +44,7 @@ final class BlockLayout
     /** The first or resumed fragment of a box. Its x and its vertical margins are up to the parent. */
     private function layout(Box $box, Constraints $constraints, ?BreakToken $token, bool $isRoot = false): Fragment
     {
+        Budget::check();
         $style = $box->style;
         $width = $this->borderBoxWidth($style, $constraints->width);
         $fragment = new Fragment($box, width: $width, isFirst: $token === null);
@@ -199,10 +210,7 @@ final class BlockLayout
         $dropMargins = $token !== null && ! $token->forced && $token->inner === null;
         $hasContent = false;
         // The box ends with this child: only boxes without height follow it.
-        $last = $count - 1;
-        while ($last > $start && $this->throughMargins($box->children[$last], $width) !== null) {
-            $last--;
-        }
+        $last = max($start, $this->lastSolid($box, $width));
 
         for ($i = $start; $i < $count; $i++) {
             $child = $box->children[$i];
@@ -258,6 +266,22 @@ final class BlockLayout
 
         // Margins are cut off at the end of the page.
         return $y + min($pending->sum(), max(0.0, $limit - $constraints->reserve - $y));
+    }
+
+    /** Index of the last child that has a height, or 0 */
+    private function lastSolid(Box $box, float $width): int
+    {
+        $cached = $this->lastSolid[$box] ?? null;
+        if ($cached === null || $cached[0] !== $width) {
+            $last = count($box->children) - 1;
+            while ($last > 0 && $this->throughMargins($box->children[$last], $width) !== null) {
+                $last--;
+            }
+            $cached = [$width, $last];
+            $this->lastSolid[$box] = $cached;
+        }
+
+        return $cached[1];
     }
 
     /** Child $i does not fit. Breaks before it, or earlier when "avoid" ties it to the boxes above. */
@@ -390,6 +414,7 @@ final class BlockLayout
 
     private function findThroughMargins(Box $box, float $width): ?MarginStrut
     {
+        Budget::check();
         $style = $box->style;
         if ($style->hasSpacingAbove() || $style->hasSpacingBelow() || $box->marker !== null
             || ! self::isZeroOrIndefinite($style->minHeight)

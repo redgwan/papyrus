@@ -6,6 +6,7 @@ namespace Papyrus\Css;
 
 use Dom\Element;
 use Dom\HTMLDocument;
+use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Limits;
 use Papyrus\Style\ComputedStyle;
@@ -25,6 +26,9 @@ final class Cascade
     private readonly StyleBuilder $builder;
 
     private readonly Parser $parser;
+
+    /** Bytes of ::before and ::after text so far */
+    private int $generated = 0;
 
     /** Bounds the memory held by the two caches of compiled input. */
     private const int MAX_MERGED = 100_000;
@@ -58,7 +62,7 @@ final class Cascade
         private readonly Warnings $warnings,
         float $viewportWidth,
         float $viewportHeight,
-        Limits $limits = new Limits(),
+        private readonly Limits $limits = new Limits(),
     ) {
         $this->compiler = new Compiler($warnings);
         $this->builder = new StyleBuilder($this->compiler, $warnings, $viewportWidth, $viewportHeight, new VariableBudget($limits->maxVariableCost));
@@ -75,6 +79,7 @@ final class Cascade
      */
     public function style(Element $element, ?ComputedStyle $parent, string $hints = ''): ComputedStyle
     {
+        Budget::check();
         $root = $element === $this->document->documentElement;
         $attribute = $element->getAttribute('style') ?? '';
         $signature = $this->ruleSet->signature($element, '');
@@ -136,9 +141,18 @@ final class Cascade
             return null;
         }
         $content = '';
+        $room = $this->limits->maxGeneratedContent - $this->generated;
         foreach ($parts as [$type, $text]) {
             $content .= $type === 'attr' ? ($element->getAttribute($text) ?? '') : $text;
+            if (strlen($content) > $room) {
+                break;
+            }
         }
+        if (strlen($content) > $room) {
+            $content = mb_strcut($content, 0, max(0, $room), 'UTF-8');
+            $this->warnings->add('Cut ::before and ::after text that is too long (Limits::$maxGeneratedContent)');
+        }
+        $this->generated += strlen($content);
 
         return ['style' => $style, 'content' => $content];
     }

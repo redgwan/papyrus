@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Layout;
 
+use Papyrus\Budget;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Style\Length;
 use Papyrus\Text\Clusters;
@@ -57,6 +58,7 @@ final class InlineCollector
     {
         $previous = null;
         foreach ($pieces as $piece) {
+            Budget::check();
             if ($piece->kind !== InlinePieceKind::Text) {
                 $isPlainEdge = in_array($piece->kind, [InlinePieceKind::Open, InlinePieceKind::Close], true) && $piece->width === 0.0;
                 $previous = $isPlainEdge ? $previous : null;
@@ -64,7 +66,9 @@ final class InlineCollector
                 continue;
             }
             if ($previous !== null && ord($piece->text) > 0x7F) {
-                $tail = mb_substr($previous->text, -self::CLUSTER_MAX, null, 'UTF-8');
+                // Cut from the end in bytes first: the text may be very long.
+                $end = mb_strcut($previous->text, max(0, strlen($previous->text) - 4 * self::CLUSTER_MAX), null, 'UTF-8');
+                $tail = mb_substr($end, -self::CLUSTER_MAX, null, 'UTF-8');
                 $end = 0;
                 foreach (Clusters::split($tail.mb_substr($piece->text, 0, self::CLUSTER_MAX, 'UTF-8')) as $cluster) {
                     $end += strlen($cluster);
@@ -87,6 +91,7 @@ final class InlineCollector
 
     private function add(Box $box): void
     {
+        Budget::check();
         match ($box->kind) {
             BoxKind::Text => $this->text($box),
             BoxKind::LineBreak => $this->forceBreak($box),
