@@ -1,0 +1,229 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Papyrus\Text;
+
+use Papyrus\Diagnostics\Warnings;
+
+/** The fonts a document may use: the bundled ones and those added to it. System fonts are never read. */
+final class FontRegistry implements FontProvider
+{
+    private const DEFAULT_FAMILY = 'noto sans';
+
+    private const ALIASES = [
+        'sans-serif' => 'noto sans',
+        'system-ui' => 'noto sans',
+        'arial' => 'noto sans',
+        'helvetica' => 'noto sans',
+        'serif' => 'noto serif',
+        'times' => 'noto serif',
+        'times new roman' => 'noto serif',
+        'georgia' => 'noto serif',
+        'monospace' => 'noto sans',
+        'courier' => 'noto sans',
+    ];
+
+    private const BUNDLED = ['noto sans' => 'NotoSans', 'noto serif' => 'NotoSerif'];
+
+    /** @var array<string, list<array{source: string, isBytes: bool, weight: int, italic: bool, bundled: bool}>> */
+    private array $families = [];
+
+    /** @var array<string, Font|false> Opened faces; false for one that could not be read */
+    private array $fonts = [];
+
+    /** @param \Closure(string, bool): Font $factory Takes a path, or the file's bytes when the flag is true */
+    public function __construct(private readonly Warnings $warnings, private readonly \Closure $factory)
+    {
+        $directory = dirname(__DIR__, 2).'/resources/fonts/';
+        foreach (self::BUNDLED as $family => $file) {
+            foreach (['Regular' => [400, false], 'Bold' => [700, false], 'Italic' => [400, true], 'BoldItalic' => [700, true]] as $style => [$weight, $italic]) {
+                $this->families[$family][] = [
+                    'source' => $directory.$file.'-'.$style.'.ttf',
+                    'isBytes' => false,
+                    'weight' => $weight,
+                    'italic' => $italic,
+                    'bundled' => true,
+                ];
+            }
+        }
+    }
+
+    public function addFile(string $family, string $path, int $weight = 400, bool $italic = false): void
+    {
+        $this->add($family, $path, false, $weight, $italic);
+    }
+
+    public function addBytes(string $family, string $bytes, int $weight = 400, bool $italic = false): void
+    {
+        $this->add($family, $bytes, true, $weight, $italic);
+    }
+
+    public function runs(string $text, array $families, int $weight, bool $italic): array
+    {
+        $text = mb_scrub($text, 'UTF-8');
+        if ($text === '') {
+            return [];
+        }
+        $primary = $this->primary($families, $weight, $italic);
+        if ($primary->supports($text)) {
+            return [['text' => $text, 'font' => $primary]];
+        }
+
+        $names = $this->chain($families);
+        $runs = [];
+        $missing = [];
+        // A base character keeps its combining marks and joiners.
+        preg_match_all('/\X/u', $text, $matches);
+        foreach ($matches[0] as $cluster) {
+            $last = array_key_last($runs);
+            if ($last !== null && preg_match('/^[\s\p{Cc}]+$/u', $cluster) === 1) {
+                $runs[$last]['text'] .= $cluster;
+
+                continue;
+            }
+            $font = $this->find($names, $weight, $italic, $cluster)
+                ?? $this->find($names, $weight, $italic, mb_substr($cluster, 0, 1, 'UTF-8'));
+            foreach (mb_str_split($cluster, 1, 'UTF-8') as $char) {
+                if (!($font ?? $primary)->supports($char)) {
+                    $missing[sprintf('U+%04X', (int) mb_ord($char, 'UTF-8'))] = true;
+                }
+            }
+            $font ??= $primary;
+            if ($last !== null && $runs[$last]['font'] === $font) {
+                $runs[$last]['text'] .= $cluster;
+            } else {
+                $runs[] = ['text' => $cluster, 'font' => $font];
+            }
+        }
+        if ($missing !== []) {
+            $this->warnings->add('No font has a glyph for '.implode(', ', array_keys($missing)));
+        }
+
+        return $runs;
+    }
+
+    public function primary(array $families, int $weight, bool $italic): Font
+    {
+        $requested = false;
+        foreach ($families as $family) {
+            $requested = $requested || $this->resolve($family) !== null;
+        }
+        if (!$requested && $families !== []) {
+            $this->warnings->add('Unknown font family: '.implode(', ', $families));
+        }
+        foreach ($this->chain($families) as $name) {
+            $font = $this->face($name, $weight, $italic);
+            if ($font !== null) {
+                return $font;
+            }
+        }
+
+        throw new \RuntimeException('No usable font, not even the bundled ones.');
+    }
+
+    private function add(string $family, string $source, bool $isBytes, int $weight, bool $italic): void
+    {
+        $name = $this->normalize($family);
+        // A family defined by the document replaces the bundled one of the same name.
+        $faces = array_values(array_filter($this->families[$name] ?? [], static fn (array $face): bool => !$face['bundled']));
+        $faces[] = ['source' => $source, 'isBytes' => $isBytes, 'weight' => $weight, 'italic' => $italic, 'bundled' => false];
+        $this->families[$name] = $faces;
+    }
+
+    private function normalize(string $family): string
+    {
+        return mb_strtolower(trim($family, " \t\n\r\"'"), 'UTF-8');
+    }
+
+    private function resolve(string $family): ?string
+    {
+        $name = $this->normalize($family);
+        if (isset($this->families[$name])) {
+            return $name;
+        }
+        if ($name === 'monospace' || $name === 'courier') {
+            $this->warnings->add('No monospace font is bundled; Noto Sans is used instead');
+        }
+
+        return self::ALIASES[$name] ?? null;
+    }
+
+    /**
+     * Requested families, then the default, then every other one.
+     *
+     * @param  list<string>  $families
+     * @return list<string>
+     */
+    private function chain(array $families): array
+    {
+        $names = [];
+        foreach ($families as $family) {
+            $names[] = $this->resolve($family);
+        }
+        $names[] = self::DEFAULT_FAMILY;
+        array_push($names, ...array_map(strval(...), array_keys($this->families)));
+
+        return array_values(array_unique(array_filter($names, static fn (?string $name): bool => $name !== null)));
+    }
+
+    /** @param list<string> $names */
+    private function find(array $names, int $weight, bool $italic, string $text): ?Font
+    {
+        foreach ($names as $name) {
+            $font = $this->face($name, $weight, $italic);
+            if ($font !== null && $font->supports($text)) {
+                return $font;
+            }
+        }
+
+        return null;
+    }
+
+    /** The closest readable face of a family, following CSS Fonts 4 font matching. */
+    private function face(string $family, int $weight, bool $italic): ?Font
+    {
+        // Later definitions win over earlier ones with the same descriptors.
+        $faces = array_reverse($this->families[$family] ?? [], true);
+        uasort($faces, fn (array $a, array $b): int => [$a['italic'] !== $italic, ...$this->rank($a['weight'], $weight)]
+            <=> [$b['italic'] !== $italic, ...$this->rank($b['weight'], $weight)]);
+
+        foreach ($faces as $face) {
+            $key = $face['isBytes'] ? 'bytes:'.hash('xxh128', $face['source']) : $face['source'];
+            $font = $this->fonts[$key] ??= $this->open($family, $face['source'], $face['isBytes']);
+            if ($font !== false) {
+                return $font;
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array{int, int} Sorts the preferred weights first */
+    private function rank(int $weight, int $desired): array
+    {
+        if ($desired >= 400 && $desired <= 500) {
+            return match (true) {
+                $weight >= $desired && $weight <= 500 => [0, $weight],
+                $weight < $desired => [1, -$weight],
+                default => [2, $weight],
+            };
+        }
+        if ($desired < 400) {
+            return $weight <= $desired ? [0, -$weight] : [1, $weight];
+        }
+
+        return $weight >= $desired ? [0, $weight] : [1, -$weight];
+    }
+
+    private function open(string $family, string $source, bool $isBytes): Font|false
+    {
+        try {
+            return ($this->factory)($source, $isBytes);
+        } catch (\Throwable $error) {
+            $this->warnings->add(sprintf('A font of family "%s" could not be read: %s', $family, $error->getMessage()));
+
+            return false;
+        }
+    }
+}

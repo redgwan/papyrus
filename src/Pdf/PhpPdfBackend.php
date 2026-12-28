@@ -1,0 +1,275 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Papyrus\Pdf;
+
+use Dskripchenko\PhpPdf\Image\PdfImage;
+use Dskripchenko\PhpPdf\Pdf\Document;
+use Dskripchenko\PhpPdf\Pdf\Page as PdfPage;
+use Dskripchenko\PhpPdf\Pdf\PdfFont;
+use Papyrus\Diagnostics\Warnings;
+use Papyrus\Paint\Bookmark;
+use Papyrus\Paint\Command;
+use Papyrus\Paint\Destination;
+use Papyrus\Paint\DrawImage;
+use Papyrus\Paint\DrawText;
+use Papyrus\Paint\FillPolygon;
+use Papyrus\Paint\FillRect;
+use Papyrus\Paint\Image;
+use Papyrus\Paint\Link;
+use Papyrus\Paint\Page;
+use Papyrus\Paint\StrokeLine;
+use Papyrus\Style\Color;
+
+/** Writes pages through php-pdf. One instance makes one document. */
+final class PhpPdfBackend implements PdfBackend
+{
+    private const PT_PER_PX = 0.75;
+
+    /** Scripts that php-pdf shapes or reorders, so their glyphs cannot be placed one by one. */
+    private const COMPLEX_SCRIPT = '/[\x{0590}-\x{0DFF}\x{FB1D}-\x{FDFF}\x{FE70}-\x{FEFF}]/u';
+
+    private readonly Document $document;
+
+    /** @var \WeakMap<PhpPdfFont, PdfFont> */
+    private \WeakMap $fonts;
+
+    /** @var \WeakMap<Image, PdfImage|false> */
+    private \WeakMap $images;
+
+    /** @var list<array{page: PdfPage, x: float, y: float, width: float, height: float, name: string}> */
+    private array $internalLinks = [];
+
+    private bool $finished = false;
+
+    public function __construct(private readonly Warnings $warnings)
+    {
+        $this->document = Document::new();
+        $this->fonts = new \WeakMap();
+        $this->images = new \WeakMap();
+    }
+
+    public function addPage(Page $page): void
+    {
+        $height = $page->height * self::PT_PER_PX;
+        $pdf = $this->document->addPage(customDimensionsPt: [$page->width * self::PT_PER_PX, $height]);
+
+        foreach ($page->commands as $command) {
+            $this->draw($pdf, $command, $height);
+        }
+    }
+
+    public function finish(Metadata $metadata): string
+    {
+        if ($this->finished) {
+            throw new \LogicException('The document is already finished.');
+        }
+        $this->finished = true;
+
+        $destinations = $this->document->namedDestinations();
+        foreach ($this->internalLinks as $link) {
+            if (isset($destinations[$link['name']])) {
+                $link['page']->addInternalLink($link['x'], $link['y'], $link['width'], $link['height'], $link['name']);
+            } else {
+                $this->warnings->add('Link to a missing anchor: #'.$link['name']);
+            }
+        }
+
+        $clean = static fn (?string $value): ?string => $value === null ? null : mb_scrub($value, 'UTF-8');
+        $this->document->metadata(
+            title: $clean($metadata->title),
+            author: $clean($metadata->author),
+            subject: $clean($metadata->subject),
+            keywords: $clean($metadata->keywords),
+            producer: 'Papyrus',
+            creationDate: $metadata->created ?? new \DateTimeImmutable(),
+        );
+        if ($metadata->language !== null && $metadata->language !== '') {
+            $this->document->setLang($metadata->language);
+        }
+
+        return $this->document->toBytes();
+    }
+
+    /** @param float $pageHeight In points */
+    private function draw(PdfPage $pdf, Command $command, float $pageHeight): void
+    {
+        $x = static fn (float $px): float => $px * self::PT_PER_PX;
+        $y = static fn (float $px): float => $pageHeight - $px * self::PT_PER_PX;
+
+        switch (true) {
+            case $command instanceof DrawText:
+                $this->drawText($pdf, $command, $x($command->x), $y($command->y));
+                break;
+
+            case $command instanceof FillRect:
+                $c = $command->color;
+                $this->withAlpha($pdf, $c, static fn () => $pdf->fillRect(
+                    $x($command->x),
+                    $y($command->y + $command->height),
+                    $x($command->width),
+                    $x($command->height),
+                    $c->red,
+                    $c->green,
+                    $c->blue,
+                ));
+                break;
+
+            case $command instanceof FillPolygon:
+                $c = $command->color;
+                $points = array_map(static fn (array $p): array => [$x($p[0]), $y($p[1])], $command->points);
+                $this->withAlpha($pdf, $c, static fn () => $pdf->fillPolygon($points, $c->red, $c->green, $c->blue));
+                break;
+
+            case $command instanceof StrokeLine:
+                $c = $command->color;
+                $dash = array_sum($command->dash) > 0 ? array_map($x, $command->dash) : [];
+                $this->withAlpha($pdf, $c, static fn () => $pdf->strokeDashedLine(
+                    $x($command->x1),
+                    $y($command->y1),
+                    $x($command->x2),
+                    $y($command->y2),
+                    $x($command->width),
+                    $c->red,
+                    $c->green,
+                    $c->blue,
+                    $dash,
+                    lineCap: $command->roundCaps ? 1 : 0,
+                ));
+                break;
+
+            case $command instanceof DrawImage:
+                $image = $this->images[$command->image] ??= $this->decode($command->image);
+                if ($image !== false) {
+                    $pdf->drawImage(
+                        $image,
+                        $x($command->x),
+                        $y($command->y + $command->height),
+                        $x($command->width),
+                        $x($command->height),
+                    );
+                }
+                break;
+
+            case $command instanceof Link:
+                $this->link($pdf, $command, $x($command->x), $y($command->y + $command->height));
+                break;
+
+            case $command instanceof Destination:
+                // The first element with a name wins, as with duplicate HTML ids.
+                if (!isset($this->document->namedDestinations()[$command->name])) {
+                    $this->document->registerDestination($command->name, $pdf, $x($command->x), $y($command->y));
+                }
+                break;
+
+            case $command instanceof Bookmark:
+                $this->document->registerOutlineEntry(
+                    max(1, $command->level),
+                    mb_scrub($command->title, 'UTF-8'),
+                    $pdf,
+                    $x($command->x),
+                    $y($command->y),
+                );
+                break;
+
+            default:
+                throw new \LogicException('Unknown paint command: '.$command::class);
+        }
+    }
+
+    private function drawText(PdfPage $pdf, DrawText $command, float $x, float $baseline): void
+    {
+        $font = $command->font;
+        if (!$font instanceof PhpPdfFont) {
+            throw new \LogicException('This backend cannot draw '.$font::class);
+        }
+        $size = $command->size * self::PT_PER_PX;
+        if ($command->text === '' || $size <= 0) {
+            return;
+        }
+        $spacing = $command->letterSpacing * self::PT_PER_PX;
+        $pdfFont = $this->fonts[$font] ??= $font->createPdfFont();
+        $color = $command->color;
+        $show = static fn (string $text, float $at, float $tracking) => $pdf->showEmbeddedText(
+            $text,
+            $at,
+            $baseline,
+            $pdfFont,
+            $size,
+            $color->red,
+            $color->green,
+            $color->blue,
+            $tracking,
+        );
+
+        if ($color->alpha < 1) {
+            // php-pdf does not see that "Q" restores colour and spacing, so both are set outside it.
+            $show('', $x, $spacing);
+        }
+        $this->withAlpha($pdf, $color, static function () use ($font, $command, $show, $x, $size, $spacing): void {
+            foreach ($font->segments($command->text) as $segment) {
+                $clusters = $font->clusters($segment);
+                $complex = preg_match(self::COMPLEX_SCRIPT, $segment) === 1;
+                // php-pdf drops kerning when it applies spacing, so kerned glyphs are placed here.
+                $byGlyph = $spacing !== 0.0 && !$complex
+                    && array_filter($clusters, static fn (array $c): bool => $c['kern'] !== 0 || $c['length'] > 1) !== [];
+                if (!$byGlyph) {
+                    $show($segment, $x, $spacing);
+                }
+                foreach ($clusters as $cluster) {
+                    $x -= $cluster['kern'] * $size / 1000;
+                    if ($byGlyph) {
+                        $show($cluster['text'], $x, 0.0);
+                    }
+                    $x += $cluster['advance'] * $size / 1000 + $cluster['length'] * $spacing;
+                }
+            }
+        });
+    }
+
+    private function link(PdfPage $pdf, Link $link, float $x, float $bottom): void
+    {
+        $width = $link->width * self::PT_PER_PX;
+        $height = $link->height * self::PT_PER_PX;
+
+        if (str_starts_with($link->target, '#')) {
+            $this->internalLinks[] = [
+                'page' => $pdf,
+                'x' => $x,
+                'y' => $bottom,
+                'width' => $width,
+                'height' => $height,
+                'name' => substr($link->target, 1),
+            ];
+        } elseif ($link->target !== '') {
+            // A URI in a PDF is ASCII.
+            $uri = preg_replace_callback('/[^\x21-\x7E]+/', static fn (array $m): string => rawurlencode($m[0]), $link->target);
+            $pdf->addExternalLink($x, $bottom, $width, $height, (string) $uri);
+        }
+    }
+
+    private function decode(Image $image): PdfImage|false
+    {
+        try {
+            return PdfImage::fromBytes($image->bytes);
+        } catch (\InvalidArgumentException|\RuntimeException $error) {
+            $this->warnings->add('An image could not be embedded: '.$error->getMessage());
+
+            return false;
+        }
+    }
+
+    /** @param \Closure(): mixed $draw */
+    private function withAlpha(PdfPage $pdf, Color $color, \Closure $draw): void
+    {
+        if ($color->alpha >= 1) {
+            $draw();
+
+            return;
+        }
+        $pdf->withOpacity($color->alpha, $color->alpha, static function () use ($draw): void {
+            $draw();
+        });
+    }
+}
