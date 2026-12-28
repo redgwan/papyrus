@@ -51,6 +51,13 @@ final class CascadeLimitsTest extends CascadeTestCase
         return $styles;
     }
 
+    private static function seconds(): float
+    {
+        $usage = getrusage() ?: [];
+
+        return ($usage['ru_utime.tv_sec'] ?? 0) + ($usage['ru_utime.tv_usec'] ?? 0) / 1e6;
+    }
+
     private static function distinct(int $count): string
     {
         $body = '';
@@ -65,11 +72,12 @@ final class CascadeLimitsTest extends CascadeTestCase
     public function manyDistinctSiblingsStayFast(): void
     {
         $this->load(self::distinct(20_000));
-        $start = hrtime(true);
+        // Processor time, which other work on the machine does not change much
+        $start = self::seconds();
 
         self::assertCount(20_000, $this->paragraphs());
         // Copying the cache on every insert took about 7 s here.
-        self::assertLessThan(4.0, (hrtime(true) - $start) / 1e9);
+        self::assertLessThan(4.0, self::seconds() - $start);
     }
 
     #[Test]
