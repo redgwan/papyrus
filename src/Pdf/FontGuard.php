@@ -15,20 +15,33 @@ final class FontGuard
 {
     private const MAX_TABLES = 100;
 
-    private const MAX_CHARACTERS = 0x110000;
+    /** Counted once for every subtable record, as each is parsed into its own array. */
+    private const MAX_CHARACTERS = 400_000;
 
     private const MAX_NAME_BYTES = 2_000_000;
 
     private const MAX_PAIR_SUBTABLES = 2000;
 
-    /** Glyphs, pairs and table bytes that GPOS and GSUB may expand to, all together. */
-    private const MAX_LAYOUT_WORK = 16_000_000;
+    /** php-pdf appends a glyph's pairs into one string and searches it. */
+    private const MAX_PAIR_BYTES_PER_GLYPH = 262_144;
 
-    private const MAX_MATRIX_BYTES = 2_000_000;
+    /** A lookup or subtable reached once costs this much in time, however small it is. */
+    private const REACH = 64;
+
+    /** Glyphs, pairs and table bytes that GPOS and GSUB may expand to, all together. */
+    private const MAX_LAYOUT_WORK = 8_000_000;
+
+    private const MAX_MATRIX_BYTES = 1_000_000;
 
     private const MAX_LIGATURES = 20_000;
 
     private const MAX_LIGATURES_PER_GLYPH = 500;
+
+    private const MAX_COMPONENTS = 64;
+
+    private const MAX_ALL_COMPONENTS = 100_000;
+
+    private const MAX_CFF_DICT_BYTES = 65_536;
 
     private int $size;
 
@@ -44,6 +57,11 @@ final class FontGuard
     private int $pairSubtables = 0;
 
     private int $ligatureCount = 0;
+
+    private int $componentCount = 0;
+
+    /** @var array<int, int> */
+    private array $pairBytesByGlyph = [];
 
     /** @var array<int, int> */
     private array $ligaturesByGlyph = [];
@@ -76,6 +94,8 @@ final class FontGuard
         $this->cmap();
         if (substr($this->bytes, 0, 4) !== 'OTTO') {
             $this->outlines($this->u16($head + 50));
+        } else {
+            $this->cff();
         }
         $this->gpos();
         $this->gsub();
@@ -123,13 +143,8 @@ final class FontGuard
         $start = $this->table('cmap', 4);
         $count = $this->u16($start + 2);
         $this->require($count <= 32, 'too many cmap subtables');
-        $seen = [];
         for ($i = 0; $i < $count; $i++) {
             $offset = $start + $this->u32($start + 8 + $i * 8);
-            if (isset($seen[$offset])) {
-                continue;
-            }
-            $seen[$offset] = true;
             match ($this->u16($offset)) {
                 4 => $this->cmap4($offset),
                 12 => $this->cmap12($offset),
@@ -196,6 +211,32 @@ final class FontGuard
         $this->require($this->characters <= self::MAX_CHARACTERS, 'cmap maps too many characters');
     }
 
+    /** php-pdf turns the CFF name and top dictionaries into arrays, several values per byte of file. */
+    private function cff(): void
+    {
+        $start = $this->table('CFF ', 4);
+        $position = $start + ord($this->bytes[$start + 2]);
+        for ($index = 0; $index < 2; $index++) {
+            $count = $this->u16($position);
+            if ($count === 0) {
+                $position += 2;
+
+                continue;
+            }
+            $this->span($position + 2, 1);
+            $width = ord($this->bytes[$position + 2]);
+            $this->require($width >= 1 && $width <= 4, 'bad CFF index');
+            $last = $position + 3 + $count * $width;
+            $this->span($last, $width);
+            $end = 0;
+            for ($i = 0; $i < $width; $i++) {
+                $end = $end << 8 | ord($this->bytes[$last + $i]);
+            }
+            $this->require($end <= self::MAX_CFF_DICT_BYTES, 'CFF dictionaries too large');
+            $position += 2 + ($count + 1) * $width + $end;
+        }
+    }
+
     /** The loca offsets and composite glyphs, which the subsetter follows. */
     private function outlines(int $format): void
     {
@@ -243,13 +284,13 @@ final class FontGuard
             $lookup = $list + $this->u16($list + 2 + $i * 2);
             $type = $this->u16($lookup);
             $subtables = $this->u16($lookup + 4);
-            $this->work(1);
+            $this->work(self::REACH);
             if ($type !== 2 && $type !== 9) {
                 continue;
             }
             for ($j = 0; $j < $subtables; $j++) {
                 $subtable = $lookup + $this->u16($lookup + 6 + $j * 2);
-                $this->work(1);
+                $this->work(self::REACH);
                 if ($type === 9) {
                     $inner = $this->u16($subtable + 2);
                     // An extension may not point at another extension.
@@ -286,6 +327,8 @@ final class FontGuard
                 $pairs = $this->u16($set);
                 $this->span($set + 2, $pairs * (2 + $record));
                 $this->work($pairs * (2 + $record));
+                $this->pairBytesByGlyph[$covered[$i]] = ($this->pairBytesByGlyph[$covered[$i]] ?? 0) + $pairs * 4;
+                $this->require($this->pairBytesByGlyph[$covered[$i]] <= self::MAX_PAIR_BYTES_PER_GLYPH, 'too many kerning pairs');
             }
 
             return;
@@ -302,6 +345,7 @@ final class FontGuard
 
     private function classes(int $offset, int $classes): void
     {
+        $this->work(self::REACH);
         $format = $this->u16($offset);
         if ($format === 1) {
             $start = $this->u16($offset + 2);
@@ -326,6 +370,7 @@ final class FontGuard
 
     /**
      * A coverage table lists each glyph once, in order, so it cannot exceed the glyph count.
+     * php-pdf may build it as a mask up to its highest glyph, however few it lists.
      *
      * @return list<int>
      */
@@ -351,7 +396,7 @@ final class FontGuard
                 $previous = $end;
             }
         }
-        $this->work(count($glyphs) + 1);
+        $this->work($previous + 1 + self::REACH);
 
         return $glyphs;
     }
@@ -392,13 +437,13 @@ final class FontGuard
     {
         $type = $this->u16($lookup);
         $subtables = $this->u16($lookup + 4);
-        $this->work(1);
+        $this->work(self::REACH);
         if ($type !== 1 && $type !== 4) {
             return;
         }
         for ($i = 0; $i < $subtables; $i++) {
             $subtable = $lookup + $this->u16($lookup + 6 + $i * 2);
-            $this->work(1);
+            $this->work(self::REACH);
             $format = $this->u16($subtable);
             if ($type === 4 && $format !== 1) {
                 continue;
@@ -439,6 +484,11 @@ final class FontGuard
                 $this->require($this->u16($ligature) < $this->glyphs, 'ligature out of range');
                 $components = max(0, $this->u16($ligature + 2) - 1);
                 $this->span($ligature + 4, $components * 2);
+                $this->componentCount += $components;
+                $this->require(
+                    $components < self::MAX_COMPONENTS && $this->componentCount <= self::MAX_ALL_COMPONENTS,
+                    'ligatures too long',
+                );
                 $this->work($components + 1);
             }
         }
