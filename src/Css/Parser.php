@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Css;
 
+use Papyrus\Deadline;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Limits;
 
@@ -116,6 +117,7 @@ final class Parser
     private function rules(int $i, int $end, StyleSheet $sheet, ?string $layer, string $directory, int $depth): void
     {
         while ($i < $end) {
+            Deadline::check();
             $type = $this->tokens[$i]->type;
             if ($type === 'ws' || ($depth === 0 && ($type === 'cdo' || $type === 'cdc')) || ($depth > 0 && $type === ';')) {
                 $i++;
@@ -137,6 +139,7 @@ final class Parser
     private function contents(int $i, int $end): \Generator
     {
         while ($i < $end) {
+            Deadline::check();
             $token = $this->tokens[$i];
             if ($token->type === 'ws' || $token->type === ';') {
                 $i++;

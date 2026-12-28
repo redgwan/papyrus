@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Pdf;
 
-use Papyrus\Pdf\Engine\Image\PdfImage;
-use Papyrus\Pdf\Engine\Document;
-use Papyrus\Pdf\Engine\Page as PdfPage;
-use Papyrus\Pdf\Engine\PdfFont;
+use Papyrus\Deadline;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Paint\Bookmark;
 use Papyrus\Paint\Command;
@@ -23,7 +20,12 @@ use Papyrus\Paint\Page;
 use Papyrus\Paint\StrokeLine;
 use Papyrus\Paint\TileImage;
 use Papyrus\PapyrusException;
+use Papyrus\Pdf\Engine\Document;
+use Papyrus\Pdf\Engine\Image\PdfImage;
+use Papyrus\Pdf\Engine\Page as PdfPage;
+use Papyrus\Pdf\Engine\PdfFont;
 use Papyrus\Style\Color;
+use Papyrus\Text\Clusters;
 
 /** Writes pages through php-pdf. One instance makes one document. */
 final class PhpPdfBackend implements PdfBackend
@@ -64,6 +66,7 @@ final class PhpPdfBackend implements PdfBackend
         $this->top ??= [$pdf, $height];
 
         foreach ($page->commands as $command) {
+            Deadline::check();
             $this->draw($pdf, $command, $height);
         }
     }
@@ -268,7 +271,21 @@ final class PhpPdfBackend implements PdfBackend
         if ($command->text === '' || $size <= 0) {
             return;
         }
-        $run = $font->glyphs($command->text);
+        foreach (Clusters::chunks($command->text) as $chunk) {
+            Deadline::check();
+            $this->drawChunk($pdf, $command, $chunk, $x, $baseline);
+            if ($chunk !== $command->text) {
+                $x += $font->width($chunk, $size) + $font->letters($chunk) * $command->letterSpacing * self::PT_PER_PX;
+            }
+        }
+    }
+
+    private function drawChunk(PdfPage $pdf, DrawText $command, string $text, float $x, float $baseline): void
+    {
+        $font = $command->font;
+        assert($font instanceof PhpPdfFont);
+        $size = $command->size * self::PT_PER_PX;
+        $run = $font->glyphs($text);
         if ($run !== null) {
             $this->drawGlyphs($pdf, new DrawGlyphs($command->x, $command->y, $run, $font, $command->size, $command->color, $command->letterSpacing), $x, $baseline);
 
@@ -302,8 +319,8 @@ final class PhpPdfBackend implements PdfBackend
             });
         };
 
-        PhpPdfFont::guarded(static function () use ($font, $command, $show, $x, $size, $spacing): void {
-            foreach ($font->segments($command->text) as $segment) {
+        PhpPdfFont::guarded(static function () use ($font, $text, $show, $x, $size, $spacing): void {
+            foreach ($font->segments($text) as $segment) {
                 $clusters = $font->clusters($segment);
                 $complex = preg_match(self::COMPLEX_SCRIPT, $segment) === 1;
                 // php-pdf drops kerning when it applies spacing, so kerned glyphs are placed here.

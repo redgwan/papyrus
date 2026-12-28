@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Paint;
 
+use Papyrus\Deadline;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\Fragment;
 use Papyrus\Style\Color;
@@ -57,6 +58,7 @@ final class Painter
         $content = [];
         $stack = [[$root, $x, $y, $containerWidth]];
         while (($entry = array_pop($stack)) !== null) {
+            Deadline::check();
             [$fragment, $left, $top, $container] = $entry;
             if ($container === null) {
                 $content[] = [$fragment, 0.0, 0.0, null];
@@ -110,6 +112,7 @@ final class Painter
                 $markers[] = [$fragment, $left, $top];
             }
             foreach ($fragment->lines as $line) {
+                Deadline::check();
                 $lineTop = $top + $line->y;
                 $this->lines->paint($line, $page, $left, $lineTop, $width);
                 foreach ($markers as [$item, $itemLeft]) {

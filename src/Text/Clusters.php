@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus\Text;
 
+use Papyrus\Deadline;
+
 /**
  * Extended grapheme clusters of UAX #29. \X and \p{} follow the Unicode version of the PCRE2 library,
  * so the rules are spelled out here over explicit code points.
@@ -87,6 +89,9 @@ final class Clusters
     private const string LINKER = '94D 9CD ACD B4D C4D D4D 1039 17D2 1A60 1B44 1BAB 1CF5-1CF6 A9C0 AAF6 10A3F 11133 113D0 1193E 11A3A 11A47 11A99 '
         .'11F42';
 
+    /** Bytes handled at a time by each() and chunks() */
+    private const int CHUNK = 4096;
+
     private static ?string $pattern = null;
 
     /** @return list<string> The clusters of valid UTF-8 text */
@@ -99,6 +104,62 @@ final class Clusters
         preg_match_all(self::$pattern ??= self::pattern(), $text, $matches);
 
         return $matches[0];
+    }
+
+    /**
+     * The clusters of a text of any length, without holding them all at once.
+     *
+     * @return \Generator<int, string>
+     */
+    public static function each(string $text): \Generator
+    {
+        $length = strlen($text);
+        $carry = '';
+        for ($offset = 0; $offset < $length; $offset += strlen($chunk)) {
+            Deadline::check();
+            $chunk = mb_strcut($text, $offset, self::CHUNK, 'UTF-8');
+            $clusters = self::split($carry.$chunk);
+            // The last cluster may go on in the next chunk, unless it is absurdly long already.
+            $carry = (string) array_pop($clusters);
+            foreach ($clusters as $cluster) {
+                yield $cluster;
+            }
+            if (strlen($carry) > self::CHUNK) {
+                yield $carry;
+                $carry = '';
+            }
+        }
+        if ($carry !== '') {
+            yield $carry;
+        }
+    }
+
+    /**
+     * Cuts a very long text into parts that can be measured and drawn one by one, after
+     * a space where there is one and always between clusters. Short text stays whole.
+     *
+     * @return \Generator<int, string>
+     */
+    public static function chunks(string $text): \Generator
+    {
+        if (strlen($text) <= self::CHUNK) {
+            yield $text;
+
+            return;
+        }
+        $part = '';
+        foreach (self::each($text) as $cluster) {
+            if ($part !== '' && strlen($part) + strlen($cluster) > self::CHUNK) {
+                $space = strrpos($part, ' ');
+                $cut = $space !== false && $space >= self::CHUNK / 2 ? $space + 1 : strlen($part);
+                yield substr($part, 0, $cut);
+                $part = substr($part, $cut);
+            }
+            $part .= $cluster;
+        }
+        if ($part !== '') {
+            yield $part;
+        }
     }
 
     private static function pattern(): string

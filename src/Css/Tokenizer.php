@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Css;
 
+use Papyrus\Deadline;
 use Papyrus\PapyrusException;
 
 /** Tokenizer following the shape of CSS Syntax Level 3. */
@@ -56,7 +57,10 @@ final class Tokenizer
         $shared = [];
         $length = strlen($css);
         $offset = 0;
-        while ($offset < $length) {
+        for ($step = 0; $offset < $length; $step++) {
+            if (($step & 1023) === 0) {
+                Deadline::check();
+            }
             // Comments are skipped by hand: one full of "*" would exhaust PCRE's match limit.
             if (substr_compare($css, '/*', $offset, 2) === 0) {
                 $close = strpos($css, '*/', $offset + 2);

@@ -10,9 +10,6 @@ use Papyrus\Text\LineBreakOpportunities;
 /** Cuts pieces into measured words. Generators keep memory flat for very long paragraphs. */
 final class WordSplitter
 {
-    /** Bytes of an overlong word handled at a time */
-    private const int CHUNK = 1024;
-
     public function __construct(private readonly TextMeasurer $measurer)
     {
     }
@@ -229,7 +226,7 @@ final class WordSplitter
     private function split(InlinePiece $piece): \Generator
     {
         assert($piece->font !== null);
-        foreach ($this->clusters($piece->text) as $cluster) {
+        foreach (Clusters::each($piece->text) as $cluster) {
             $width = $this->measurer->width($cluster, $piece->font, $piece->box->style);
             yield new InlinePiece(InlinePieceKind::Text, $piece->box, $cluster, $width, $piece->font);
         }
@@ -287,27 +284,6 @@ final class WordSplitter
                 $width = $this->measurer->width($run['text'], $run['font'], $style);
                 $word->add(new InlinePiece(InlinePieceKind::Space, $box, $run['text'], $width, $run['font']));
             }
-        }
-    }
-
-    /** @return \Generator<int, string> Grapheme clusters */
-    private function clusters(string $text): \Generator
-    {
-        $length = strlen($text);
-        $carry = '';
-        for ($offset = 0; $offset < $length; $offset += strlen($chunk)) {
-            $chunk = mb_strcut($text, $offset, self::CHUNK, 'UTF-8');
-            $clusters = Clusters::split($carry.$chunk);
-            // The last cluster may go on in the next chunk, unless it is absurdly long already.
-            $carry = (string) array_pop($clusters);
-            yield from $clusters;
-            if (strlen($carry) > self::CHUNK) {
-                yield $carry;
-                $carry = '';
-            }
-        }
-        if ($carry !== '') {
-            yield $carry;
         }
     }
 }

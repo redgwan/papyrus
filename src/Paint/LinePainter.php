@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Paint;
 
+use Papyrus\Deadline;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\InlineBoxArea;
@@ -23,6 +24,9 @@ final class LinePainter
     /** @var \WeakMap<Box, array{float, float}> Width of an inline box's first part, and of all parts so far */
     private \WeakMap $sliced;
 
+    /** @var \WeakMap<Line, \WeakMap<Box, list<InlineBoxArea|LineItem>>> What each box has on a line */
+    private \WeakMap $onLine;
+
     private readonly BackgroundPainter $backgrounds;
 
     public function __construct(private readonly FontProvider $fonts, ?BackgroundPainter $backgrounds = null)
@@ -30,6 +34,7 @@ final class LinePainter
         $this->backgrounds = $backgrounds ?? new BackgroundPainter;
         $this->sliced = new \WeakMap;
         $this->inside = new \WeakMap;
+        $this->onLine = new \WeakMap;
     }
 
     /**
@@ -108,26 +113,60 @@ final class LinePainter
         $y1 = $y + $area->y;
         $x2 = $x1 + $area->width;
         $y2 = $y1 + $area->height;
-        foreach ($line->boxes as $other) {
-            if (isset($inside[$other->box])) {
+        foreach ($this->parts($line, $inside) as $other) {
+            if ($other instanceof InlineBoxArea) {
                 $x1 = min($x1, $x + $other->x);
                 $x2 = max($x2, $x + $other->x + $other->width);
                 $y1 = min($y1, $y + $other->y);
                 $y2 = max($y2, $y + $other->y + $other->height);
-            }
-        }
-        foreach ($line->items as $item) {
-            if ($item->box->kind === BoxKind::Image && isset($inside[$item->box])) {
-                $bottom = $y + $line->baseline - $item->baselineShift;
-                $x1 = min($x1, $x + $item->x);
-                $x2 = max($x2, $x + $item->x + $item->width);
-                $y1 = min($y1, $bottom - $item->height);
+            } else {
+                $bottom = $y + $line->baseline - $other->baselineShift;
+                $x1 = min($x1, $x + $other->x);
+                $x2 = max($x2, $x + $other->x + $other->width);
+                $y1 = min($y1, $bottom - $other->height);
                 $y2 = max($y2, $bottom);
             }
         }
         if ($x2 > $x1 && $y2 > $y1) {
             $page->add(new Link($x1, $y1, $x2 - $x1, $y2 - $y1, $target));
         }
+    }
+
+    /**
+     * The areas and images on a line that belong to the given boxes. The shorter of the two
+     * lists is walked, as a line may hold very many links.
+     *
+     * @param  \WeakMap<Box, true>  $boxes
+     * @return list<InlineBoxArea|LineItem>
+     */
+    private function parts(Line $line, \WeakMap $boxes): array
+    {
+        Deadline::check();
+        if (! isset($this->onLine[$line])) {
+            /** @var \WeakMap<Box, list<InlineBoxArea|LineItem>> $index */
+            $index = new \WeakMap;
+            foreach ([...$line->boxes, ...$line->items] as $part) {
+                if ($part instanceof InlineBoxArea || $part->box->kind === BoxKind::Image) {
+                    $index[$part->box] = [...$index[$part->box] ?? [], $part];
+                }
+            }
+            $this->onLine[$line] = $index;
+        }
+        $onLine = $this->onLine[$line];
+        $found = [];
+        if (count($boxes) <= count($onLine)) {
+            foreach ($boxes as $box => $_) {
+                array_push($found, ...$onLine[$box] ?? []);
+            }
+        } else {
+            foreach ($onLine as $box => $parts) {
+                if (isset($boxes[$box])) {
+                    array_push($found, ...$parts);
+                }
+            }
+        }
+
+        return $found;
     }
 
     /** @return \WeakMap<Box, true> */

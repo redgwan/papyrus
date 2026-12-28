@@ -6,6 +6,7 @@ namespace Papyrus\Css;
 
 use Dom\Element;
 use Dom\HTMLDocument;
+use Papyrus\Deadline;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Limits;
 use Papyrus\Style\ComputedStyle;
@@ -58,7 +59,7 @@ final class Cascade
         private readonly Warnings $warnings,
         float $viewportWidth,
         float $viewportHeight,
-        Limits $limits = new Limits(),
+        private readonly Limits $limits = new Limits(),
     ) {
         $this->compiler = new Compiler($warnings);
         $this->builder = new StyleBuilder($this->compiler, $warnings, $viewportWidth, $viewportHeight, new VariableBudget($limits->maxVariableCost));
@@ -75,6 +76,7 @@ final class Cascade
      */
     public function style(Element $element, ?ComputedStyle $parent, string $hints = ''): ComputedStyle
     {
+        Deadline::check();
         $root = $element === $this->document->documentElement;
         $attribute = $element->getAttribute('style') ?? '';
         $signature = $this->ruleSet->signature($element, '');
@@ -138,6 +140,10 @@ final class Cascade
         $content = '';
         foreach ($parts as [$type, $text]) {
             $content .= $type === 'attr' ? ($element->getAttribute($text) ?? '') : $text;
+            // Longer than is ever shown; the box builder cuts it.
+            if (strlen($content) > $this->limits->maxGeneratedContent) {
+                break;
+            }
         }
 
         return ['style' => $style, 'content' => $content];

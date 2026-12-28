@@ -10,6 +10,7 @@ use Papyrus\Css\MediaContext;
 use Papyrus\Css\PageRule;
 use Papyrus\Css\Parser;
 use Papyrus\Css\StyleSheet;
+use Papyrus\Deadline;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Html\BoxBuilder;
 use Papyrus\Html\FontFaces;
@@ -228,6 +229,11 @@ final class Document
 
     public function render(): PdfResult
     {
+        return Deadline::run($this->limits->maxSeconds, $this->produce(...));
+    }
+
+    private function produce(): PdfResult
+    {
         $warnings = new Warnings();
         $fonts = new FontRegistry($warnings, static fn (string $source, bool $isBytes): PhpPdfFont => PhpPdfFont::load($source, $isBytes));
         foreach ($this->fonts as $font) {
@@ -240,7 +246,7 @@ final class Document
 
         $doc = (new HtmlLoader($assets, $warnings, $this->limits, $media))->load($this->html, $this->css);
         // Before any layout, so that the header and footer can use the same faces.
-        (new FontFaces($doc->styles, $assets, $fonts, $warnings))->register();
+        (new FontFaces($doc->styles, $assets, $fonts, $warnings, $this->limits))->register();
 
         // The content width is needed before the tree can be built: its viewport is the page.
         $styles = new PageStyles($this->setup($doc->styles->pages, new ComputedStyle()), new Warnings());

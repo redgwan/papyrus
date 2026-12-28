@@ -11,6 +11,7 @@ use Papyrus\Asset\AssetLoader;
 use Papyrus\Css\Cascade;
 use Papyrus\Css\Declaration;
 use Papyrus\Css\Parser;
+use Papyrus\Deadline;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
@@ -42,6 +43,8 @@ final class BoxBuilder
         'button' => true, 'progress' => true, 'meter' => true,
     ];
 
+    private const int MAX_TITLE = 1000;
+
     private const array SCHEMES = ['http', 'https', 'mailto', 'tel'];
 
     private Cascade $cascade;
@@ -61,6 +64,11 @@ final class BoxBuilder
     private ?array $targets = null;
 
     private int $elements = 0;
+
+    /** Bytes of ::before and ::after text, and of bookmark titles, so far */
+    private int $generated = 0;
+
+    private int $titles = 0;
 
     /** The number of the last list item, and what the next one adds */
     private int $number = 0;
@@ -88,6 +96,7 @@ final class BoxBuilder
         $this->ids = [];
         $this->targets = null;
         $this->elements = $this->number = 0;
+        $this->generated = $this->titles = 0;
         $this->step = 1;
 
         $boxes = [];
@@ -102,6 +111,7 @@ final class BoxBuilder
     /** @param list<Box> $out receives the element's boxes: none, one, or the parts of a split inline */
     private function element(Element $element, ?ComputedStyle $parent, int $depth, array &$out): void
     {
+        Deadline::check();
         if ($depth > $this->limits->maxDepth) {
             throw new PapyrusException("The document is nested more than {$this->limits->maxDepth} elements deep.");
         }
@@ -184,6 +194,10 @@ final class BoxBuilder
         $link = $name === 'a' ? $this->link($element) : null;
         $level = preg_match('/^h([1-6])$/D', $name, $match) === 1 ? (int) $match[1] : null;
         $title = $level === null ? '' : $this->title($children);
+        if ($title !== '' && ($this->titles += strlen($title)) > $this->limits->maxBookmarkBytes) {
+            $this->warnings->add('Left out headings from the bookmarks: their titles are too long (Limits::$maxBookmarkBytes)');
+            $title = '';
+        }
 
         if ($isBlock || ! array_any($children, static fn (Box $child): bool => $child->kind === BoxKind::Block)) {
             $box = new Box($isBlock ? BoxKind::Block : BoxKind::Inline, $style);
@@ -268,6 +282,12 @@ final class BoxBuilder
             return;
         }
         ['style' => $style, 'content' => $content] = $pseudo;
+        $room = $this->limits->maxGeneratedContent - $this->generated;
+        if (strlen($content) > $room) {
+            $content = mb_strcut($content, 0, max(0, $room), 'UTF-8');
+            $this->warnings->add('Cut ::before and ::after text that is too long (Limits::$maxGeneratedContent)');
+        }
+        $this->generated += strlen($content);
         $box = new Box($style->display === 'inline' ? BoxKind::Inline : BoxKind::Block, $style);
         $box->children = $content === '' ? [] : [$this->text($content, $style)];
         $out[] = $box;
@@ -589,21 +609,35 @@ final class BoxBuilder
      */
     private function title(array $boxes): string
     {
-        $text = str_replace(["\u{00AD}", "\u{200B}"], '', $this->textOf($boxes));
+        // Some room for what is removed below.
+        $text = str_replace(["\u{00AD}", "\u{200B}"], '', $this->textOf($boxes, 4 * self::MAX_TITLE));
+        $text = trim((string) preg_replace('/[ \t\r\n\f]+/', ' ', $text), ' ');
+        if (strlen($text) > self::MAX_TITLE) {
+            $this->warnings->add('Shortened a very long heading in the bookmarks');
+            $text = mb_strcut($text, 0, self::MAX_TITLE - 3, 'UTF-8').'…';
+        }
 
-        return trim((string) preg_replace('/[ \t\r\n\f]+/', ' ', $text), ' ');
+        return $text;
     }
 
-    /** @param list<Box> $boxes */
-    private function textOf(array $boxes): string
+    /**
+     * The text of the boxes, up to about $max bytes.
+     *
+     * @param  list<Box>  $boxes
+     */
+    private function textOf(array $boxes, int $max): string
     {
         $text = '';
         foreach ($boxes as $box) {
+            $left = $max - strlen($text);
+            if ($left <= 0) {
+                break;
+            }
             $text .= match ($box->kind) {
-                BoxKind::Text => $box->text,
+                BoxKind::Text => mb_strcut($box->text, 0, $left, 'UTF-8'),
                 BoxKind::LineBreak => ' ',
-                BoxKind::Block => ' '.$this->textOf($box->children).' ',
-                default => $this->textOf($box->children),
+                BoxKind::Block => ' '.$this->textOf($box->children, $left).' ',
+                default => $this->textOf($box->children, $left),
             };
         }
 

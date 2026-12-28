@@ -9,7 +9,9 @@ use Papyrus\Css\Declaration;
 use Papyrus\Css\StyleSheet;
 use Papyrus\Css\Token;
 use Papyrus\Css\Values;
+use Papyrus\Deadline;
 use Papyrus\Diagnostics\Warnings;
+use Papyrus\Limits;
 use Papyrus\Text\FontRegistry;
 
 /**
@@ -20,17 +22,34 @@ final class FontFaces
 {
     private const array FORMATS = ['truetype', 'opentype'];
 
+    private int $faces = 0;
+
+    /** @var array<string, string|null> What each URL gave, so that a file is read once */
+    private array $read = [];
+
+    /** @var array<string, string> One copy of each font file, by its hash */
+    private array $files = [];
+
+    private int $bytes = 0;
+
     public function __construct(
         private readonly StyleSheet $sheet,
         private readonly AssetLoader $assets,
         private readonly FontRegistry $fonts,
         private readonly Warnings $warnings,
+        private readonly Limits $limits = new Limits(),
     ) {
     }
 
     public function register(): void
     {
         foreach ($this->sheet->fontFaces as $face) {
+            Deadline::check();
+            if ($this->faces >= $this->limits->maxFontFaces) {
+                $this->warnings->add("Ignored @font-face rules beyond the first {$this->limits->maxFontFaces} (Limits::\$maxFontFaces)");
+
+                return;
+            }
             $this->face($face['declarations'], $face['directory']);
         }
     }
@@ -64,6 +83,7 @@ final class FontFaces
 
             return;
         }
+        $this->faces++;
         $this->fonts->addBytes($family, $bytes, $weight, $italic);
     }
 
@@ -86,13 +106,36 @@ final class FontFaces
 
                 continue;
             }
-            $bytes = $this->assets->read($url, $directory);
+            $bytes = $this->file($url, $directory);
             if ($bytes !== null) {
                 return $bytes;
             }
         }
 
         return null;
+    }
+
+    private function file(string $url, string $directory): ?string
+    {
+        $key = hash('xxh128', "$directory\0$url");
+        if (array_key_exists($key, $this->read)) {
+            return $this->read[$key];
+        }
+        $bytes = $this->assets->read($url, $directory);
+        if ($bytes !== null) {
+            $hash = hash('xxh128', $bytes);
+            if (isset($this->files[$hash])) {
+                $bytes = $this->files[$hash];
+            } elseif ($this->bytes + strlen($bytes) > $this->limits->maxFontBytes) {
+                $this->warnings->add('Skipped a font file: @font-face loads too much (Limits::$maxFontBytes)');
+                $bytes = null;
+            } else {
+                $this->bytes += strlen($bytes);
+                $this->files[$hash] = $bytes;
+            }
+        }
+
+        return $this->read[$key] = $bytes;
     }
 
     /**

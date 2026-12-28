@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Layout;
 
+use Papyrus\Deadline;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Style\Length;
 
@@ -44,6 +45,7 @@ final class InlineCollector
 
     private function add(Box $box): void
     {
+        Deadline::check();
         match ($box->kind) {
             BoxKind::Text => $this->text($box),
             BoxKind::LineBreak => $this->forceBreak($box),
