@@ -20,12 +20,10 @@ final class HtmlLoaderTest extends HtmlTestCase
         return (new HtmlLoader(new AssetLoader($baseDir, new Limits(), $this->warnings), $this->warnings))->load($html, $css);
     }
 
-    /** @return list<string> selectors of the collected rules, without the built-in ones */
+    /** @return list<string> selectors of the collected rules */
     private static function selectors(LoadedDocument $loaded): array
     {
-        $rules = array_filter($loaded->styles->rules, static fn (StyleRule $rule): bool => $rule->layer !== 'papyrus-hints');
-
-        return array_values(array_map(static fn (StyleRule $rule): string => $rule->selector, $rules));
+        return array_map(static fn (StyleRule $rule): string => $rule->selector, $loaded->styles->rules);
     }
 
     #[Test]

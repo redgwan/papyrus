@@ -39,6 +39,19 @@ final class PipelineTest extends HtmlTestCase
         self::assertSame([[30.0, 40.0, 25.0, 25.0]], $images);
     }
 
+    #[Test]
+    public function center_centres_child_blocks_and_block_images(): void
+    {
+        $root = $this->build('<style>body{margin:0}</style><center><div style="width:40px">a</div>'
+            .self::image('width=20 height=20 style="display:block"').'</center><div align=center><div style="max-width:60px">b</div></div>');
+        $page = (new BlockLayout(new LineBuilder(new FakeFonts())))->layoutRoot($root, new Constraints(100, 500, true));
+        [$center, $div] = $page->children[0]->children;
+
+        self::assertSame([30.0, 0.0], [$center->children[0]->x, $center->children[1]->x]);
+        self::assertSame(40.0, $center->children[1]->lines[0]->items[0]->x);
+        self::assertSame(20.0, $div->children[0]->x);
+    }
+
     /**
      * @param  list<string>  $found
      * @param  list<list<float>>  $images

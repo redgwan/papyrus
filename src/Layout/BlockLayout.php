@@ -234,7 +234,7 @@ final class BlockLayout
                 return $this->breakBefore($fragment, $i, $start, $constraints, $y);
             }
 
-            $placed->x = $left + $this->offsetX($child->style, $width, $placed->width);
+            $placed->x = $left + $this->offsetX($child->style, $width, $placed->width, $box->style->textAlign === '-webkit-center');
             $placed->y = $childY;
             $fragment->children[] = $placed;
             if ($placed->breakToken !== null) {
@@ -493,13 +493,13 @@ final class BlockLayout
         return max(0.0, $this->borderBoxWidth($style, $container) - $this->horizontalEdges($style, $container));
     }
 
-    private function offsetX(ComputedStyle $style, float $container, float $width): float
+    private function offsetX(ComputedStyle $style, float $container, float $width, bool $centre): float
     {
         $left = $style->marginLeft?->resolve($container);
         $right = $style->marginRight?->resolve($container);
         $free = $container - $width - ($left ?? 0.0) - ($right ?? 0.0);
         if ($left !== null) {
-            return $left;
+            return $centre && $right !== null ? $left + max(0.0, $free / 2) : $left;
         }
 
         return max(0.0, $right === null ? $free / 2 : $free);
