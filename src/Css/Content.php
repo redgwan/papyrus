@@ -51,4 +51,40 @@ final class Content
 
         return $parts;
     }
+
+    /**
+     * The text of a page margin box, where counters work and attr() has no element.
+     *
+     * @param  list<Token>  $value  without var()
+     * @param  \Closure(string, string): string  $counter  takes the counter's name and list style
+     * @return string|null null generates no box
+     */
+    public static function evaluate(array $value, Warnings $warnings, \Closure $counter): ?string
+    {
+        if (in_array(Values::keyword($value), ['none', 'normal'], true)) {
+            return null;
+        }
+        $text = '';
+        foreach (Values::components($value) ?: throw new InvalidValue() as $component) {
+            if ($component[0]->type !== 'function' || $component[0]->value !== 'counter') {
+                foreach (self::parse($component, $warnings) ?? throw new InvalidValue() as [$type, $part]) {
+                    $text .= $type === 'string' ? $part : '';
+                }
+
+                continue;
+            }
+            $words = array_values(array_filter(
+                array_slice($component, 1, -1),
+                static fn (Token $token): bool => $token->type !== 'ws',
+            ));
+            $plain = count($words) === 1 && $words[0]->type === 'ident';
+            $styled = count($words) === 3 && $words[0]->type === 'ident' && $words[1]->type === ',' && $words[2]->type === 'ident';
+            if (! $plain && ! $styled) {
+                throw new InvalidValue();
+            }
+            $text .= $counter($words[0]->value, $styled ? strtolower($words[2]->value) : 'decimal');
+        }
+
+        return $text;
+    }
 }

@@ -1,0 +1,33 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Papyrus\Tests\Unit\Paged;
+
+use Papyrus\Paged\CounterFormat;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+
+final class CounterFormatTest extends TestCase
+{
+    /** @return iterable<array{int, string, string}> */
+    public static function values(): iterable
+    {
+        yield [7, 'decimal', '7'];
+        yield [7, 'decimal-leading-zero', '07'];
+        yield [28, 'lower-alpha', 'ab'];
+        yield [3, 'upper-latin', 'C'];
+        yield [1984, 'upper-roman', 'MCMLXXXIV'];
+        yield [4000, 'lower-roman', '4000'];
+        yield [2, 'lower-greek', 'β'];
+        yield [5, 'nonsense', '5'];
+    }
+
+    #[Test]
+    #[DataProvider('values')]
+    public function writes_the_value(int $value, string $style, string $expected): void
+    {
+        self::assertSame($expected, CounterFormat::format($value, $style));
+    }
+}
