@@ -11,7 +11,11 @@ What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php`
 | `border` and its sides, `border-width`, `border-style`, `border-color` | widths (`thin`, `medium`, `thick`); `none`, `solid`, `dashed`, `dotted`, `double`; colours |
 | `width`, `height`, `min-*`, `max-*` | lengths, percentages |
 | `box-sizing` | `content-box`, `border-box` |
-| `color`, `background-color` | colours; `background` sets the colour only as listed here |
+| `color`, `background-color` | colours |
+| `background-image` | `none`, `url()` to PNG or JPEG; up to 8 layers. On `body`, `html` and `@page` it covers the whole page, margins included, on every page |
+| `background-size`, `background-position`, `background-repeat` | all values except `space` and `round` |
+| `background-origin`, `background-clip` | `border-box`, `padding-box`, `content-box` |
+| `background` | the shorthand for all of these |
 | `font` | style, weight, size, line height and family |
 | `font-family` | bundled `serif`, `sans-serif` (default), `monospace`; own fonts through `@font-face` or `Document::font()` |
 | `font-size` | lengths, percentages, `xx-small` to `xxx-large`, `smaller`, `larger` |

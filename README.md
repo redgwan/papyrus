@@ -49,9 +49,9 @@ No browser, no server process, no binaries. Made for shared hosting.
 | <img src="docs/images/icons/file-text.svg" alt="" width="20" height="20"> | Pages | Page sizes, margins, `@page` rules, page breaks |
 | <img src="docs/images/icons/scroll-text.svg" alt="" width="20" height="20"> | Headers and footers | HTML on every page, with `{page}` and `{pages}` |
 | <img src="docs/images/icons/palette.svg" alt="" width="20" height="20"> | Modern CSS | Variables, `calc()`, nesting, `@layer`, `:is()`, `:has()`, `oklch()` |
-| <img src="docs/images/icons/languages.svg" alt="" width="20" height="20"> | Scripts | Latin, Greek and Cyrillic |
+| <img src="docs/images/icons/languages.svg" alt="" width="20" height="20"> | Scripts | Latin, Greek, Cyrillic and Bangla |
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Fonts | Noto Sans, Serif and Mono included; add your own with `font()` or `@font-face` |
-| <img src="docs/images/icons/image.svg" alt="" width="20" height="20"> | Images | PNG and JPEG |
+| <img src="docs/images/icons/image.svg" alt="" width="20" height="20"> | Images | PNG and JPEG, also as backgrounds that fill the page |
 | <img src="docs/images/icons/link.svg" alt="" width="20" height="20"> | Navigation | Links, anchors, and bookmarks from headings |
 | <img src="docs/images/icons/shield-check.svg" alt="" width="20" height="20"> | Safety | Reads files only from the folder you allow, never from the network |
 | <img src="docs/images/icons/triangle-alert.svg" alt="" width="20" height="20"> | Clear warnings | Tells you which CSS it ignored |
@@ -82,6 +82,15 @@ echo $result->pageCount(), " page(s)\n";
 
 `Papyrus::file()` reads an HTML file instead. The page setters, `css()`, `header()` and `font()` are on the returned `Document`. Fonts can be TrueType or OpenType files; WOFF and WOFF2 are not supported yet.
 
+## Samples
+
+| <img src="docs/images/icons/file-text.svg" alt="" width="20" height="20"> | Document | Source |
+| :---: | --- | --- |
+| <img src="docs/images/icons/badge-check.svg" alt="" width="20" height="20"> | [Bangla certificate](examples/bangla-certificate.pdf) with a full-page background | [HTML](examples/bangla-certificate.html) |
+| <img src="docs/images/icons/scroll-text.svg" alt="" width="20" height="20"> | [Bangla notice](examples/bangla-notice.pdf) on letterhead, two pages | [HTML](examples/bangla-notice.html) |
+
+`php examples/render.php` makes both again.
+
 ## CSS support
 
 <img src="docs/images/icons/palette.svg" alt="" width="18" height="18"> Papyrus targets a documented set of print CSS, not everything a browser supports. It reports the CSS it ignores as warnings. See the [list of supported CSS](docs/css-support.md), each entry backed by a test.
@@ -91,7 +100,6 @@ echo $result->pageCount(), " page(s)\n";
 | <img src="docs/images/icons/map.svg" alt="" width="20" height="20"> | Phase | Status |
 | :---: | --- | --- |
 | <img src="docs/images/icons/file-text.svg" alt="" width="20" height="20"> | Basic documents | Almost done |
-| <img src="docs/images/icons/languages.svg" alt="" width="20" height="20"> | Bangla text and background images | In progress |
 | <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Tables, floats and positioning (first release) | Next |
 | <img src="docs/images/icons/layout-grid.svg" alt="" width="20" height="20"> | Flexbox and grid | Planned |
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Arabic, Hebrew, Urdu, Hindi and other Indic scripts, CJK | Planned |
@@ -107,4 +115,4 @@ echo $result->pageCount(), " page(s)\n";
 
 ## License
 
-<img src="docs/images/icons/scale.svg" alt="" width="18" height="18"> [MIT](LICENSE). The bundled Noto fonts are under the [SIL Open Font License](resources/fonts/OFL.txt). Icons are from [Lucide](https://lucide.dev) under the [ISC and MIT licenses](docs/images/icons/LICENSE). Other code from open-source projects is listed in the [third-party notices](THIRD_PARTY_NOTICES.md).
+<img src="docs/images/icons/scale.svg" alt="" width="18" height="18"> [MIT](LICENSE). The bundled Noto fonts are under the [SIL Open Font License](resources/fonts/OFL.txt). Icons are from [Lucide](https://lucide.dev) under the [ISC and MIT licenses](docs/images/icons/LICENSE). Other code and data from open-source projects is listed in the [third-party notices](THIRD_PARTY_NOTICES.md).

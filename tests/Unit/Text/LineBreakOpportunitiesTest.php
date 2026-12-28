@@ -32,7 +32,12 @@ final class LineBreakOpportunitiesTest extends TestCase
         yield 'soft hyphen' => ["ab\u{00AD}|cd"];
         yield 'zero-width space' => ["ab\u{200B}|cd"];
         yield 'no-break space' => ["a\u{00A0}b"];
+        yield 'middle dot' => ["col\u{B7}legi"];
+        yield 'decomposed Vietnamese' => ["Vie\u{302}\u{323}t |Na\u{323}n"];
+        yield 'combining overline' => ["x\u{305}y"];
         yield 'CJK' => ['中|文|字'];
+        yield 'kana' => ['ひ|ら|カ|ター|ｶ|ﾞ|ﾀ'];
+        yield 'shared CJK marks' => ['ア・|イ|゠|ウ|㈠|㍻|年'];
         yield 'CJK and Latin' => ['ab|中|cd'];
         yield 'CJK punctuation' => ['中、|文。|「字」|好！？'];
         yield 'opening bracket' => ['中|（文）|字'];

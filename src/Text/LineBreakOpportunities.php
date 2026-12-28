@@ -9,7 +9,14 @@ final class LineBreakOpportunities
 {
     public const string MARK = "\x01";
 
-    private const string CJK = '\p{Han}\p{Hiragana}\p{Katakana}\x{3000}-\x{303F}\x{30FC}\x{FF00}-\x{FF60}\x{FFFC}';
+    /**
+     * The sc: properties leave out Script_Extensions, which newer Unicode versions give to marks such as
+     * U+00B7 and U+0323. The CJK punctuation and symbols shared between scripts are listed instead.
+     */
+    private const string CJK = '\p{sc:Han}\p{sc:Hiragana}\p{sc:Katakana}\x{2FF0}-\x{303F}\x{3099}-\x{309C}\x{30A0}'
+        .'\x{30FB}\x{30FC}\x{3190}-\x{319F}\x{31C0}-\x{31E5}\x{31EF}\x{3220}-\x{3247}\x{3280}-\x{32B0}\x{32C0}-\x{32CB}'
+        .'\x{32FF}\x{3358}-\x{3370}\x{337B}-\x{337F}\x{33E0}-\x{33FE}\x{FE45}\x{FE46}\x{FF00}-\x{FF65}\x{FF70}\x{FF9E}'
+        .'\x{FF9F}\x{FFFC}\x{1D360}-\x{1D371}\x{1F250}\x{1F251}';
 
     /** Characters that may not end a line */
     private const string OPENING = '\(\[{“‘「『（【〔《〈［｛';
