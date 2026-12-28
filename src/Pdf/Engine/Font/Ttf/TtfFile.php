@@ -117,6 +117,12 @@ final class TtfFile
      * The key includes the modification time and the size: a replaced file is
      * parsed anew rather than served from memory.
      */
+    /** The font file itself. */
+    public function bytes(): string
+    {
+        return $this->bytes;
+    }
+
     public static function fromFile(string $path): self
     {
         if (! is_readable($path)) {

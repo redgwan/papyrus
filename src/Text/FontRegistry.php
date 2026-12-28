@@ -27,7 +27,7 @@ final class FontRegistry implements FontProvider
         'menlo' => 'noto sans mono',
     ];
 
-    /** Upright and italic faces; the mono family has no italic, so italic text is drawn upright. */
+    /** Upright and italic faces; families without italics are drawn upright. */
     private const SANS_FACES = ['Regular' => [400, false], 'Bold' => [700, false], 'Italic' => [400, true], 'BoldItalic' => [700, true]];
 
     /** File prefix and faces of each bundled family */
@@ -35,7 +35,12 @@ final class FontRegistry implements FontProvider
         'noto sans' => ['NotoSans', self::SANS_FACES],
         'noto serif' => ['NotoSerif', self::SANS_FACES],
         'noto sans mono' => ['NotoSansMono', ['Regular' => [400, false], 'Bold' => [700, false]]],
+        'noto sans bengali' => ['NotoSansBengali', ['Regular' => [400, false], 'Bold' => [700, false]]],
+        'noto serif bengali' => ['NotoSerifBengali', ['Regular' => [400, false], 'Bold' => [700, false]]],
     ];
+
+    /** Bundled families that look alike and complete each other's scripts */
+    private const COMPANIONS = ['noto sans' => 'noto sans bengali', 'noto serif' => 'noto serif bengali'];
 
     /** @var array<string, list<array{source: string, isBytes: bool, key: string, weight: int, italic: bool, bundled: bool}>> */
     private array $families = [];
@@ -170,9 +175,10 @@ final class FontRegistry implements FontProvider
     {
         $names = [];
         foreach ($families as $family) {
-            $names[] = $this->resolve($family);
+            $name = $this->resolve($family);
+            array_push($names, $name, self::COMPANIONS[$name ?? ''] ?? null);
         }
-        $names[] = self::DEFAULT_FAMILY;
+        array_push($names, self::DEFAULT_FAMILY, self::COMPANIONS[self::DEFAULT_FAMILY]);
         array_push($names, ...array_map(strval(...), array_keys($this->families)));
 
         return array_values(array_unique(array_filter($names, static fn (?string $name): bool => $name !== null)));

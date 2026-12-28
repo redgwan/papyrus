@@ -15,6 +15,11 @@ final class FakeFonts implements Font, FontProvider
         return mb_strlen($text) * $size / 2;
     }
 
+    public function letters(string $text): int
+    {
+        return mb_strlen($text);
+    }
+
     public function ascent(float $size): float
     {
         return $size * 0.8;

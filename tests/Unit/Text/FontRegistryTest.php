@@ -103,6 +103,11 @@ final class FontRegistryTest extends TestCase
                 return 0;
             }
 
+            public function letters(string $text): int
+            {
+                return mb_strlen($text);
+            }
+
             public function ascent(float $size): float
             {
                 return 0;

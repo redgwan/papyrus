@@ -60,7 +60,7 @@ final class TextMeasurer
             // The backend spaces every character it draws, and never draws soft hyphens
             // or (see WordSplitter) variation selectors.
             $drawn = preg_replace('/[\x{AD}\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}]/u', '', $text) ?? $text;
-            $width += $style->letterSpacing * mb_strlen($drawn, 'UTF-8');
+            $width += $style->letterSpacing * $font->letters($drawn);
         }
         if (strlen($text) <= self::CACHEABLE) {
             $this->widths[$font] ??= [];

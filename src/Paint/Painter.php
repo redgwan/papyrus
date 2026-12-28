@@ -186,7 +186,7 @@ final class Painter
         $runs = [];
         $total = 0.0;
         foreach ($this->fonts->runs($text, $style->fontFamily, $style->fontWeight, $style->italic) as $run) {
-            $width = $run['font']->width($run['text'], $style->fontSize) + $style->letterSpacing * mb_strlen($run['text']);
+            $width = $run['font']->width($run['text'], $style->fontSize) + $style->letterSpacing * $run['font']->letters($run['text']);
             $runs[] = [$run, $width];
             $total += $width;
         }

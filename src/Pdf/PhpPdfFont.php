@@ -8,6 +8,8 @@ use Papyrus\Pdf\Engine\Font\Ttf\TtfFile;
 use Papyrus\Pdf\Engine\PdfFont;
 use Papyrus\PapyrusException;
 use Papyrus\Text\Font;
+use Papyrus\Text\GlyphRun;
+use Papyrus\Text\Shaping\Shaper;
 
 /** A TrueType or OpenType face, measured exactly as php-pdf draws it. */
 final class PhpPdfFont implements Font
@@ -17,8 +19,10 @@ final class PhpPdfFont implements Font
     /** Only used to measure: measuring marks glyphs as used, so documents get their own instance. */
     private readonly PdfFont $measurer;
 
-    /** @var array<string, int> Advance in 1000/em units */
+    /** @var array<string, float|int> Advance in 1000/em units */
     private array $widths = [];
+
+    private ?Shaper $shaper = null;
 
     public function __construct(private readonly TtfFile $ttf)
     {
@@ -89,12 +93,39 @@ final class PhpPdfFont implements Font
         return new PdfFont($this->ttf);
     }
 
+    /**
+     * The glyphs of text in a script that needs shaping; null for text php-pdf can lay out.
+     *
+     * @internal
+     */
+    public function glyphs(string $text): ?GlyphRun
+    {
+        if (!Shaper::handles($text)) {
+            return null;
+        }
+        $text = implode('', $this->segments($text));
+
+        return self::guarded(function () use ($text): GlyphRun {
+            $this->shaper ??= new Shaper($this->ttf->bytes());
+
+            return new GlyphRun($text, $this->shaper->shape($text));
+        });
+    }
+
+    public function letters(string $text): int
+    {
+        $run = $this->glyphs($text);
+
+        return $run === null ? mb_strlen($text, 'UTF-8') : count($run->clusters());
+    }
+
     public function width(string $text, float $size): float
     {
         $units = $this->widths[$text] ?? null;
         if ($units === null) {
-            $units = 0;
-            foreach ($this->segments($text) as $segment) {
+            $run = $this->glyphs($text);
+            $units = $run?->width($this->ttf->unitsPerEm(), 1000) ?? 0;
+            foreach ($run === null ? $this->segments($text) : [] as $segment) {
                 foreach ($this->clusters($segment) as $cluster) {
                     $units += $cluster['advance'] - $cluster['kern'];
                 }

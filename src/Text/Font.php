@@ -10,6 +10,9 @@ interface Font
     /** Width including the kerning and ligatures the PDF backend will apply, without letter-spacing. */
     public function width(string $text, float $size): float;
 
+    /** How many times letter-spacing is applied to the text: once per letter as the reader sees it. */
+    public function letters(string $text): int;
+
     /** Distance from the baseline up to the top of the content area (positive). */
     public function ascent(float $size): float;
 

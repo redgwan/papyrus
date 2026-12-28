@@ -14,6 +14,11 @@ final class FakeFont implements Font
         return (mb_strlen($text) * 10 - substr_count($text, 'AV') * 2) * $size / 10;
     }
 
+    public function letters(string $text): int
+    {
+        return mb_strlen($text);
+    }
+
     public function ascent(float $size): float
     {
         return 0.8 * $size;

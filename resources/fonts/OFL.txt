@@ -1,4 +1,4 @@
-Noto Sans, Noto Serif and Noto Sans Mono
+Noto Sans, Noto Serif, Noto Sans Mono, Noto Sans Bengali and Noto Serif Bengali
 Copyright 2010, 2012-2020 Google Inc.
 Copyright 2015-2020 Google LLC.
 
