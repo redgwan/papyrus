@@ -4,7 +4,7 @@ Models: **H** = Haiku, **S** = Sonnet, **O** = Opus 5.6. Fable is not used.
 
 ## How each task runs
 
-1. A builder works in its own git worktree and touches only the files the task owns.
+1. A builder works in its own session and branch, under the rules in [parallel-work.md](parallel-work.md).
 2. A different agent reviews the change against the acceptance criteria. Sonnet reviews by default; Opus reviews tasks built by Opus.
 3. Tasks marked **sec** get a separate security and privacy review (Sonnet).
 4. The orchestrator merges into the working branch and runs all tests. The user approves merges into the main branch.
