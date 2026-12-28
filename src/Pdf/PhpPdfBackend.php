@@ -20,6 +20,7 @@ use Papyrus\Paint\Image;
 use Papyrus\Paint\Link;
 use Papyrus\Paint\Page;
 use Papyrus\Paint\StrokeLine;
+use Papyrus\Paint\TileImage;
 use Papyrus\PapyrusException;
 use Papyrus\Style\Color;
 
@@ -166,6 +167,32 @@ final class PhpPdfBackend implements PdfBackend
                         $y($command->y + $command->height),
                         $x($command->width),
                         $x($command->height),
+                    );
+                }
+                break;
+
+            case $command instanceof TileImage:
+                $image = $this->images[$command->image] ??= $this->decode($command->image);
+                if ($image !== false) {
+                    $pdf->withClipRect(
+                        $x($command->clipX),
+                        $y($command->clipY + $command->clipHeight),
+                        $x($command->clipWidth),
+                        $x($command->clipHeight),
+                        static function () use ($pdf, $image, $command, $x, $y): void {
+                            for ($row = 0; $row < $command->rows; $row++) {
+                                $bottom = $y($command->y + ($row + 1) * $command->height);
+                                for ($column = 0; $column < $command->columns; $column++) {
+                                    $pdf->drawImage(
+                                        $image,
+                                        $x($command->x + $column * $command->width),
+                                        $bottom,
+                                        $x($command->width),
+                                        $x($command->height),
+                                    );
+                                }
+                            }
+                        },
                     );
                 }
                 break;

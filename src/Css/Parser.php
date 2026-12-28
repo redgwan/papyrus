@@ -31,6 +31,9 @@ final class Parser
 
     private int $expandedBytes = 0;
 
+    /** Of the stylesheet being parsed */
+    private string $directory = '';
+
     /** @var array{string, string|null}|null The last parent selector and what "&" means for it */
     private ?array $lastParent = null;
 
@@ -50,10 +53,11 @@ final class Parser
     ) {
     }
 
-    /** @param string $directory Where relative font URLs in this sheet are looked up */
+    /** @param string $directory Where relative URLs in this sheet are looked up */
     public function parse(string $css, StyleSheet $sheet, string $directory = ''): void
     {
         $this->expandedBytes = 0;
+        $this->directory = $directory;
         $this->load($css);
         $this->rules(0, count($this->tokens), $sheet, null, $directory, 0);
         $this->tokens = $this->ends = $this->strays = [];
@@ -62,6 +66,7 @@ final class Parser
     /** @return list<Declaration> */
     public function parseInline(string $css): array
     {
+        $this->directory = '';
         $this->load($css);
         $declarations = [];
         foreach ($this->contents(0, count($this->tokens)) as $item) {
@@ -506,7 +511,30 @@ final class Parser
             return null;
         }
 
-        return new Declaration($custom ? $name->value : strtolower($name->value), $value, $important);
+        return new Declaration($custom ? $name->value : strtolower($name->value), $this->located($value), $important);
+    }
+
+    /**
+     * Notes on each URL where its stylesheet is, so that it still resolves from there after
+     * var() has carried it elsewhere.
+     *
+     * @param  list<Token>  $value
+     * @return list<Token>
+     */
+    private function located(array $value): array
+    {
+        if ($this->directory === '') {
+            return $value;
+        }
+        $inUrl = false;
+        foreach ($value as $i => $token) {
+            if ($token->type === 'url' || ($inUrl && $token->type === 'string')) {
+                $value[$i] = new Token($token->type, $token->raw, $token->value, directory: $this->directory);
+            }
+            $inUrl = ($token->type === 'function' && $token->value === 'url') || ($inUrl && $token->type === 'ws');
+        }
+
+        return $value;
     }
 
     /** @param list<Token> $tokens */

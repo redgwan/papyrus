@@ -257,7 +257,7 @@ final class Document
         $setup = $this->setup($doc->styles->pages, $box->style, $header, $footer);
 
         $backend = new PhpPdfBackend($warnings);
-        $pages = (new PageRenderer($fonts, $warnings))->render($box, $setup, $backend);
+        $pages = (new PageRenderer($fonts, $warnings, $assets))->render($box, $setup, $backend);
         $bytes = $backend->finish(new Metadata(
             title: $this->title ?? self::nonEmpty($doc->title),
             author: $this->author ?? self::nonEmpty($doc->author),

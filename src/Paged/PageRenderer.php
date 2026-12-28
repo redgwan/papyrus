@@ -11,7 +11,8 @@ use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\Constraints;
 use Papyrus\Layout\Fragment;
 use Papyrus\Layout\LineBuilder;
-use Papyrus\Paint\BorderPainter;
+use Papyrus\Paint\BackgroundPainter;
+use Papyrus\Paint\ImageSource;
 use Papyrus\Paint\Page;
 use Papyrus\Paint\Painter;
 use Papyrus\PapyrusException;
@@ -24,7 +25,11 @@ use Papyrus\Text\FontProvider;
  */
 final class PageRenderer
 {
-    public function __construct(private readonly FontProvider $fonts, private readonly Warnings $warnings)
+    public function __construct(
+        private readonly FontProvider $fonts,
+        private readonly Warnings $warnings,
+        private readonly ?ImageSource $images = null,
+    )
     {
     }
 
@@ -40,7 +45,8 @@ final class PageRenderer
         $styles = new PageStyles($setup, $this->warnings);
         $width = $styles->contentWidth();
         $lines = new LineCache(new LineBuilder($this->fonts));
-        $painter = new Painter($this->fonts);
+        $backgrounds = new BackgroundPainter($this->images, $this->warnings, $setup->limits);
+        $painter = new Painter($this->fonts, $backgrounds);
         $stamp = new Stamp($lines, $painter);
         $margins = new MarginBoxes($styles->styler, $lines, $stamp, $this->warnings);
 
@@ -97,7 +103,7 @@ final class PageRenderer
         foreach ($this->pages($root, $styles, $area, $lines, $setup, $started) as $number => $fragment) {
             $style = $styles->page($number);
             $page = new Page($style->width, $style->height);
-            BorderPainter::background($page, $style->style->backgroundColor, 0, 0, $style->width, $style->height);
+            $backgrounds->canvas($page, $style->style);
             $offset = $root->style->marginLeft?->resolve($width) ?? 0.0;
             $painter->paint($fragment, $page, $style->marginLeft + $offset, $area($style)[0], $width);
             $margins->paint($style, $number, $total, $page);

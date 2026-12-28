@@ -49,13 +49,24 @@ final class ShorthandsTest extends TestCase
     }
 
     #[Test]
-    public function otherBackgroundPartsWarnButKeepTheColor(): void
+    public function backgroundSetsEveryLonghandOfEveryLayer(): void
     {
-        $warnings = new Warnings();
+        self::assertSame([
+            'background-color' => 'red', 'background-image' => 'url(a.png)', 'background-position' => 'center',
+            'background-size' => 'cover', 'background-repeat' => 'no-repeat', 'background-attachment' => 'scroll',
+            'background-origin' => 'padding-box', 'background-clip' => 'border-box',
+        ], self::expand('background', 'url(a.png) no-repeat center / cover red'));
+        $none = self::expand('background', 'none');
+        self::assertSame(['transparent', 'none', '0% 0%', 'auto', 'repeat'], array_slice(array_values($none), 0, 5));
 
-        self::assertSame(['background-color' => 'red'], self::expand('background', 'url(a.png) no-repeat center / cover red', $warnings));
-        self::assertCount(1, $warnings->all());
-        self::assertSame(['background-color' => 'transparent'], self::expand('background', 'none'));
+        $two = self::expand('background', 'url(a.png) right 10px bottom 5px / 20px auto content-box, url(b.png) fixed repeat space padding-box content-box red');
+        self::assertSame('url(a.png),url(b.png)', $two['background-image']);
+        self::assertSame('right 10px bottom 5px,0% 0%', $two['background-position']);
+        self::assertSame('20px auto,auto', $two['background-size']);
+        self::assertSame('repeat,repeat space', $two['background-repeat']);
+        self::assertSame('content-box,padding-box', $two['background-origin']);
+        self::assertSame('content-box,content-box', $two['background-clip']);
+        self::assertSame('red', $two['background-color']);
     }
 
     #[Test]
@@ -86,6 +97,10 @@ final class ShorthandsTest extends TestCase
         yield ['font', 'bold'];
         yield ['font', '12px'];
         yield ['background', 'bogus'];
+        yield ['background', 'red, url(a.png)'];
+        yield ['background', 'url(a.png) / cover'];
+        yield ['background', 'url(a.png) center /'];
+        yield ['background', 'url(a.png) url(b.png)'];
         yield ['page-break-before', 'column'];
         yield ['margin', ''];
     }

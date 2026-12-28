@@ -11,7 +11,7 @@ All sizes are CSS pixels (1px = 0.75pt), with y growing downwards. Only `src/Pdf
 | `Css` | Tokens, rules, cascade | `Style`, `Diagnostics` |
 | `Style` | Computed values (`ComputedStyle`, `Length`, `Color`) | - |
 | `Text` | `Font`, `FontProvider` interfaces and font selection | `Diagnostics` |
-| `Asset` | The only code that reads files or `data:` URLs for a document | `Paint\Image`, `Diagnostics` |
+| `Asset` | The only code that reads files or `data:` URLs for a document | `Paint\Image`, `Paint\ImageSource`, `Diagnostics` |
 | `Layout` | Box tree, fragments, page breaking | `Style`, `Text`, `Paint\Image` |
 | `Paint` | Commands and the painter that produces them | `Layout`, `Style`, `Text` |
 | `Paged` | `@page`, margin boxes, the page loop | `Layout`, `Paint`, `Css` |
@@ -31,6 +31,19 @@ Rules every layout mode must keep:
 2. **Boxes are read-only.** All state lives in fragments and tokens, so a box can be laid out again for measuring or a second pass.
 3. **Lines do not depend on pages.** `InlineLayout::lines()` is a function of the block and its width; tokens store a line index.
 4. **Backgrounds and borders are sliced** at a break: top edges appear on the first fragment only, bottom edges on the last.
+
+## Background images
+
+`Paint\BackgroundPainter` loads images through `ImageSource` (implemented by `AssetLoader`, so its limits apply) while painting. One `TileImage` command holds a whole grid and its clip rectangle, and the PDF stores each image once. A relative URL starts from the folder of the stylesheet that names it: the parser notes that folder on the URL token, so it survives `var()`.
+
+Choices specific to paged media:
+
+- **Root and body** backgrounds cover every page, margins included, and are positioned and sized against the whole page, so `body { background: url(x.jpg) center / cover no-repeat }` fills each page. `background-origin` and `background-clip` do not apply there. `@page` backgrounds do the same, underneath. Header and footer documents do not paint the page; their `body` background stays within their own box.
+- **A block split across pages** treats the part on each page as its own box: the image is positioned and sized against that part, without the cut border and padding. The whole height is not known while pages are laid out one at a time.
+- **An inline box split across lines** takes size and position from its first part; later parts carry the tiling on.
+- **Too many tiles** (`Limits::$maxBackgroundTiles`, `$maxTotalBackgroundTiles`): the image is stretched along the repeating sides, with a warning.
+
+Gradients, `image-set()`, `background-attachment` other than `scroll`, and `space` and `round` are not supported; each warns.
 
 ## Errors
 

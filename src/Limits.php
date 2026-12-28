@@ -29,6 +29,13 @@ final readonly class Limits
         public int $maxSelectorMatches = 5_000_000,
         /** Tokens produced by var() in one document */
         public int $maxVariableCost = 1_000_000,
+        /**
+         * Copies of a background image drawn for one box on one page. A box that needs
+         * more gets the image stretched along the repeating sides instead.
+         */
+        public int $maxBackgroundTiles = 10_000,
+        /** The same, summed over all boxes and pages of one document. */
+        public int $maxTotalBackgroundTiles = 500_000,
     ) {
     }
 }

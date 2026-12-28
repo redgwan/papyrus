@@ -22,10 +22,10 @@ final class Shorthands
         'semi-expanded', 'expanded', 'extra-expanded', 'ultra-expanded',
     ];
 
-    private const array BACKGROUND_KEYWORDS = [
-        'none', 'repeat', 'repeat-x', 'repeat-y', 'no-repeat', 'space', 'round', 'scroll', 'fixed', 'local',
-        'left', 'right', 'top', 'bottom', 'center', 'cover', 'contain', 'auto', 'border-box', 'padding-box',
-        'content-box', 'text',
+    private const array BACKGROUND_INITIAL = [
+        'background-image' => 'none', 'background-position' => '0% 0%', 'background-size' => 'auto',
+        'background-repeat' => 'repeat', 'background-attachment' => 'scroll',
+        'background-origin' => 'padding-box', 'background-clip' => 'border-box',
     ];
 
     /**
@@ -38,7 +38,8 @@ final class Shorthands
             'border-width', 'border-style', 'border-color' => self::sides('border-', substr($name, 6)),
             'border-top', 'border-right', 'border-bottom', 'border-left' => ["$name-width", "$name-style", "$name-color"],
             'border' => [...self::sides('border-', '-width'), ...self::sides('border-', '-style'), ...self::sides('border-', '-color')],
-            'background' => ['background-color'],
+            'background' => ['background-color', 'background-image', 'background-position', 'background-size',
+                'background-repeat', 'background-attachment', 'background-origin', 'background-clip'],
             'font' => ['font-style', 'font-weight', 'font-size', 'line-height', 'font-family'],
             'list-style' => ['list-style-type'],
             'text-decoration' => ['text-decoration-line'],
@@ -69,7 +70,7 @@ final class Shorthands
         return match ($name) {
             'margin', 'padding', 'border-width', 'border-style', 'border-color' => self::box($longhands, $parts),
             'border', 'border-top', 'border-right', 'border-bottom', 'border-left' => self::border($longhands, $parts),
-            'background' => self::background($value, $warnings),
+            'background' => self::background($value),
             'font' => self::font($value, $warnings),
             'list-style' => self::listStyle($parts, $warnings),
             'text-decoration' => self::textDecoration($parts, $warnings),
@@ -169,40 +170,110 @@ final class Shorthands
     }
 
     /**
+     * Each layer is image || position [/ size] || repeat || attachment || origin clip; the
+     * last may also have the colour.
+     *
      * @param  list<Token>  $value
      * @return array<string, list<Token>>
      */
-    private static function background(array $value, Warnings $warnings): array
+    private static function background(array $value): array
     {
         $layers = Selector::split($value);
         $color = null;
-        $ignored = count($layers) > 1;
+        $result = [];
         foreach ($layers as $i => $layer) {
-            foreach (Values::components($layer) as $part) {
-                if (self::isColor($part)) {
-                    // Only the last layer may carry a colour.
-                    if ($color !== null || $i !== count($layers) - 1) {
-                        throw new InvalidValue();
-                    }
-                    $color = $part;
-
-                    continue;
-                }
-                $first = $part[0];
-                $known = in_array(Values::keyword($part), self::BACKGROUND_KEYWORDS, true)
-                    || in_array($first->type, ['url', 'number', 'percentage', 'dimension', '/'], true)
-                    || ($first->type === 'function' && preg_match('/gradient$|^(?:url|image|image-set|calc)$/', $first->value) === 1);
-                if (! $known) {
-                    throw new InvalidValue();
-                }
-                $ignored = $ignored || Values::keyword($part) !== 'none';
+            $found = self::layer(Values::components($layer), $i === count($layers) - 1);
+            $color = $found['color'] ?? $color;
+            unset($found['color']);
+            foreach (self::BACKGROUND_INITIAL as $name => $initial) {
+                $part = $found[$name] ?? array_merge(...array_map(
+                    static fn (string $word): array => [new Token('ws', ' '), ...self::word($word)],
+                    explode(' ', $initial),
+                ));
+                $result[$name] = [...($result[$name] ?? []), ...($i > 0 ? [new Token(',', ',')] : []), ...Parser::trim($part)];
             }
         }
-        if ($ignored) {
-            $warnings->add('Only the colour of the "background" shorthand is supported');
+
+        return ['background-color' => $color ?? self::ident('transparent')] + $result;
+    }
+
+    /**
+     * @param  list<non-empty-list<Token>>  $parts
+     * @return array<string, list<Token>> what this layer sets
+     */
+    private static function layer(array $parts, bool $last): array
+    {
+        $found = [];
+        $set = static function (string $name, array $tokens) use (&$found): void {
+            if (isset($found[$name])) {
+                throw new InvalidValue();
+            }
+            $found[$name] = $tokens;
+        };
+        // Neighbouring parts that one property takes, joined by spaces.
+        $run = static function (int &$i, int $max, \Closure $takes) use ($parts): array {
+            $tokens = [];
+            for ($n = 0; $n < $max && isset($parts[$i]) && $takes($parts[$i]); $n++, $i++) {
+                array_push($tokens, ...($n > 0 ? [new Token('ws', ' ')] : []), ...$parts[$i]);
+            }
+
+            return $tokens;
+        };
+        for ($i = 0; isset($parts[$i]);) {
+            $part = $parts[$i];
+            $keyword = Values::keyword($part);
+            if (BackgroundValues::isImage($part)) {
+                $set('background-image', $part);
+                $i++;
+            } elseif (in_array($keyword, ['repeat-x', 'repeat-y'], true)) {
+                $set('background-repeat', $part);
+                $i++;
+            } elseif (BackgroundValues::isRepeat($part)) {
+                $set('background-repeat', $run($i, 2, BackgroundValues::isRepeat(...)));
+            } elseif (in_array($keyword, ['scroll', 'fixed', 'local'], true)) {
+                $set('background-attachment', $part);
+                $i++;
+            } elseif (in_array($keyword, BackgroundValues::BOXES, true)) {
+                if (isset($found['background-clip'])) {
+                    throw new InvalidValue();
+                }
+                $set(isset($found['background-origin']) ? 'background-clip' : 'background-origin', $part);
+                $i++;
+                if (isset($found['background-clip'])) {
+                    continue;
+                }
+                if (in_array(Values::keyword($parts[$i] ?? []), BackgroundValues::BOXES, true)) {
+                    $set('background-clip', $parts[$i++]);
+                }
+            } elseif (self::isColor($part)) {
+                if (! $last) {
+                    throw new InvalidValue();
+                }
+                $set('color', $part);
+                $i++;
+            } elseif (BackgroundValues::isPosition($part)) {
+                $set('background-position', $run($i, 4, BackgroundValues::isPosition(...)));
+                if (($parts[$i][0]->type ?? '') === '/') {
+                    $i++;
+                    $size = $run($i, 2, BackgroundValues::isSize(...));
+                    $set('background-size', $size === [] ? throw new InvalidValue() : $size);
+                }
+            } else {
+                throw new InvalidValue();
+            }
+        }
+        // One box keyword sets both.
+        if (isset($found['background-origin'])) {
+            $found['background-clip'] ??= $found['background-origin'];
         }
 
-        return ['background-color' => $color ?? self::ident('transparent')];
+        return array_map(array_values(...), $found);
+    }
+
+    /** @return list<Token> */
+    private static function word(string $word): array
+    {
+        return $word === '0%' ? [new Token('percentage', '0%', '%', 0.0)] : self::ident($word);
     }
 
     /**
