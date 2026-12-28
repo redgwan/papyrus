@@ -10,7 +10,7 @@ use Papyrus\Css\MediaContext;
 use Papyrus\Css\PageRule;
 use Papyrus\Css\Parser;
 use Papyrus\Css\StyleSheet;
-use Papyrus\Deadline;
+use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Html\BoxBuilder;
 use Papyrus\Html\FontFaces;
@@ -229,7 +229,7 @@ final class Document
 
     public function render(): PdfResult
     {
-        return Deadline::run($this->limits->maxSeconds, $this->produce(...));
+        return Budget::run($this->limits->maxSeconds, $this->produce(...));
     }
 
     private function produce(): PdfResult

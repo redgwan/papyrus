@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Css;
 
-use Papyrus\Deadline;
+use Papyrus\Budget;
 use Papyrus\PapyrusException;
 
 /** What custom properties may cost over a whole document, in stored entries and built tokens. */
@@ -29,7 +29,7 @@ final class VariableBudget
     /** Values that are used and dropped cost time only, so they are allowed ten times as much. */
     public function chargeUse(int $cost): void
     {
-        Deadline::check();
+        Budget::check();
         $this->passed += $cost;
         if ($this->passed > 10 * $this->limit) {
             throw new PapyrusException("var() is used to produce too many tokens (Limits::\$maxVariableCost)");

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Css;
 
-use Papyrus\Deadline;
+use Papyrus\Budget;
 use Papyrus\PapyrusException;
 
 /** Tokenizer following the shape of CSS Syntax Level 3. */
@@ -59,7 +59,7 @@ final class Tokenizer
         $offset = 0;
         for ($step = 0; $offset < $length; $step++) {
             if (($step & 1023) === 0) {
-                Deadline::check();
+                Budget::check();
             }
             // Comments are skipped by hand: one full of "*" would exhaust PCRE's match limit.
             if (substr_compare($css, '/*', $offset, 2) === 0) {

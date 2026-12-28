@@ -48,3 +48,12 @@ Gradients, `image-set()`, `background-attachment` other than `scroll`, and `spac
 ## Errors
 
 Ignored or unsupported input adds a message to `Diagnostics\Warnings` and rendering continues. Only a document that cannot be produced, or that exceeds `Limits`, throws `PapyrusException`.
+
+### Time and memory
+
+Hostile HTML must end in a finished render or a `PapyrusException`, never in a fatal error.
+
+- `Limits::$maxSeconds` is the time for one render, 120 by default: room for thousands of pages on a slow host. Change it with `Document::limits(new Limits(maxSeconds: 30))`; 0 means no limit. PHP's `max_execution_time` still applies and cannot be caught, so keep it above `maxSeconds`.
+- Long loops call `Budget::check()`, which tests the clock and also throws when less than a tenth of `memory_limit` (at least 8 MB) is left. A new loop over document content needs the call too.
+- A single native call, such as parsing the HTML or running one selector, cannot be interrupted.
+- Text longer than 4 KB with no place to cut it into items is measured and drawn in chunks, split between grapheme clusters.

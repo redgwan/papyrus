@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Paged;
 
-use Papyrus\Deadline;
+use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Layout\BlockLayout;
 use Papyrus\Layout\Box;
@@ -42,7 +42,7 @@ final class PageRenderer
      */
     public function render(Box $root, PageSetup $setup, PdfBackend $backend): int
     {
-        return Deadline::run($setup->limits->maxSeconds, fn (): int => $this->paginate($root, $setup, $backend));
+        return Budget::run($setup->limits->maxSeconds, fn (): int => $this->paginate($root, $setup, $backend));
     }
 
     private function paginate(Box $root, PageSetup $setup, PdfBackend $backend): int
@@ -146,7 +146,7 @@ final class PageRenderer
             if ($number > $limits->maxPages) {
                 throw new PapyrusException("The document needs more than {$limits->maxPages} pages (Limits::\$maxPages).");
             }
-            Deadline::check();
+            Budget::check();
             $lines->nextPage();
             $constraints = new Constraints($styles->contentWidth(), $area($styles->page($number))[1], true);
             // A new layout for each page, so that only the line cache outlives it.

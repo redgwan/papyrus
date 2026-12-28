@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Layout;
 
-use Papyrus\Deadline;
+use Papyrus\Budget;
 use Papyrus\Text\FontProvider;
 
 /** Breaks inline content into lines, filling each as far as it goes. Text stays in logical order. */
@@ -58,7 +58,7 @@ final class LineBuilder implements InlineLayout
         };
 
         foreach ($splitter->words(InlineCollector::collect($block, $width), $block) as $word) {
-            Deadline::check();
+            Budget::check();
             $fit = $word->fit();
             if ($hasContent && $fit > 0 && $used + $fit > $width + self::EPSILON) {
                 $finish(true, true);

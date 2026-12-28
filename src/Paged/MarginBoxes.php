@@ -10,7 +10,7 @@ use Papyrus\Css\InvalidValue;
 use Papyrus\Css\Token;
 use Papyrus\Css\Tokenizer;
 use Papyrus\Css\Values;
-use Papyrus\Deadline;
+use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
@@ -82,7 +82,7 @@ final class MarginBoxes
 
     public function paint(PageStyle $style, int $number, int $total, Page $page): void
     {
-        Deadline::check();
+        Budget::check();
         $counter = static fn (string $name, string $format): string => CounterFormat::format(
             match ($name) {
                 'page' => $number, 'pages' => $total, default => 0,
@@ -125,7 +125,7 @@ final class MarginBoxes
                 if ($box !== null) {
                     $dimensions[$i] = self::dimension($box[0]['style'], true, $across);
                     $items[$i] = $this->memo(
-                        "$side$i width",
+                        self::slot("$side$i width", $box[0]),
                         [$box[0]['style'], $box[1], $across, $height],
                         fn (): array => $this->widths($box[0], $box[1], $dimensions[$i], $across, $height),
                     );
@@ -145,7 +145,7 @@ final class MarginBoxes
                     $horizontal[$i] = self::fixed(self::dimension($box[0]['style'], true, $width), $width, $isLeft);
                     $dimensions[$i] = self::dimension($box[0]['style'], false, $down);
                     $items[$i] = $this->memo(
-                        "$side$i height",
+                        self::slot("$side$i height", $box[0]),
                         [$box[0]['style'], $box[1], $horizontal[$i][1], $width, $down],
                         fn (): array => $this->heights($box[0], $box[1], $dimensions[$i], $horizontal[$i][1], $width, $down),
                     );
@@ -451,7 +451,7 @@ final class MarginBoxes
             return;
         }
         $fragment = $this->memo(
-            "$name draw",
+            self::slot("$name draw", $spec),
             [$spec['style'], $text, $width, $height, $across, $down],
             fn (): Fragment => $this->layout($spec, $text, $width, $height, $across, $down),
         );
@@ -470,6 +470,16 @@ final class MarginBoxes
         ]);
 
         return $this->stamp->layout($this->box($style, $text), $width);
+    }
+
+    /**
+     * Left and right pages have their own styles, so each has its own memory.
+     *
+     * @param  Spec  $spec
+     */
+    private static function slot(string $name, array $spec): string
+    {
+        return $name.' '.spl_object_id($spec['style']);
     }
 
     /**

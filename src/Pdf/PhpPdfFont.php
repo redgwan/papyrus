@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Pdf;
 
-use Papyrus\Deadline;
+use Papyrus\Budget;
 use Papyrus\PapyrusException;
 use Papyrus\Pdf\Engine\Font\Ttf\TtfFile;
 use Papyrus\Pdf\Engine\PdfFont;
@@ -156,7 +156,7 @@ final class PhpPdfFont implements Font
     /** The advance of one chunk in 1000/em units */
     private function units(string $text): float|int
     {
-        Deadline::check();
+        Budget::check();
         $run = $this->glyphs($text);
         if ($run !== null) {
             return $run->width($this->ttf->unitsPerEm(), 1000);

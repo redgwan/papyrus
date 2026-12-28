@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Paint;
 
-use Papyrus\Deadline;
+use Papyrus\Budget;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\InlineBoxArea;
@@ -141,7 +141,7 @@ final class LinePainter
      */
     private function parts(Line $line, \WeakMap $boxes): array
     {
-        Deadline::check();
+        Budget::check();
         if (! isset($this->onLine[$line])) {
             /** @var \WeakMap<Box, list<InlineBoxArea|LineItem>> $index */
             $index = new \WeakMap;

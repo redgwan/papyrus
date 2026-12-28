@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Layout;
 
-use Papyrus\Deadline;
+use Papyrus\Budget;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Style\Length;
 
@@ -44,7 +44,7 @@ final class BlockLayout
     /** The first or resumed fragment of a box. Its x and its vertical margins are up to the parent. */
     private function layout(Box $box, Constraints $constraints, ?BreakToken $token, bool $isRoot = false): Fragment
     {
-        Deadline::check();
+        Budget::check();
         $style = $box->style;
         $width = $this->borderBoxWidth($style, $constraints->width);
         $fragment = new Fragment($box, width: $width, isFirst: $token === null);
@@ -414,7 +414,7 @@ final class BlockLayout
 
     private function findThroughMargins(Box $box, float $width): ?MarginStrut
     {
-        Deadline::check();
+        Budget::check();
         $style = $box->style;
         if ($style->hasSpacingAbove() || $style->hasSpacingBelow() || $box->marker !== null
             || ! self::isZeroOrIndefinite($style->minHeight)

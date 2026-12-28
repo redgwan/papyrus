@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Layout;
 
+use Papyrus\Budget;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Text\Font;
 
@@ -79,6 +80,7 @@ final class LineComposer
         };
 
         foreach ($pieces as $piece) {
+            Budget::check();
             $shift = $this->open === [] ? 0.0 : $this->open[count($this->open) - 1]['shift'];
             switch ($piece->kind) {
                 case InlinePieceKind::Text:
@@ -152,6 +154,7 @@ final class LineComposer
                 $item['height'],
             ), $items),
             array_map(function (int $index, array $area) use ($ends, $x, $spaces, $offset, $stretch, $baseline): InlineBoxArea {
+                Budget::check();
                 [$endX, $endSpaces] = $ends[$index] ?? [$x, $spaces];
 
                 return $this->area(

@@ -11,7 +11,7 @@ use Papyrus\Asset\AssetLoader;
 use Papyrus\Css\Cascade;
 use Papyrus\Css\Declaration;
 use Papyrus\Css\Parser;
-use Papyrus\Deadline;
+use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
@@ -65,9 +65,7 @@ final class BoxBuilder
 
     private int $elements = 0;
 
-    /** Bytes of ::before and ::after text, and of bookmark titles, so far */
-    private int $generated = 0;
-
+    /** Bytes of bookmark titles so far */
     private int $titles = 0;
 
     /** The number of the last list item, and what the next one adds */
@@ -96,7 +94,7 @@ final class BoxBuilder
         $this->ids = [];
         $this->targets = null;
         $this->elements = $this->number = 0;
-        $this->generated = $this->titles = 0;
+        $this->titles = 0;
         $this->step = 1;
 
         $boxes = [];
@@ -111,7 +109,7 @@ final class BoxBuilder
     /** @param list<Box> $out receives the element's boxes: none, one, or the parts of a split inline */
     private function element(Element $element, ?ComputedStyle $parent, int $depth, array &$out): void
     {
-        Deadline::check();
+        Budget::check();
         if ($depth > $this->limits->maxDepth) {
             throw new PapyrusException("The document is nested more than {$this->limits->maxDepth} elements deep.");
         }
@@ -288,12 +286,6 @@ final class BoxBuilder
             return;
         }
         ['style' => $style, 'content' => $content] = $pseudo;
-        $room = $this->limits->maxGeneratedContent - $this->generated;
-        if (strlen($content) > $room) {
-            $content = mb_strcut($content, 0, max(0, $room), 'UTF-8');
-            $this->warnings->add('Cut ::before and ::after text that is too long (Limits::$maxGeneratedContent)');
-        }
-        $this->generated += strlen($content);
         $box = new Box($style->display === 'inline' ? BoxKind::Inline : BoxKind::Block, $style);
         $box->children = $content === '' ? [] : [$this->text($content, $style)];
         $out[] = $box;

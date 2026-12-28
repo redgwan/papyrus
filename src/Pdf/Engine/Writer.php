@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus\Pdf\Engine;
 
+use Papyrus\Budget;
+
 
 /**
  * Minimal format-level PDF emitter (without layout/font logic).
@@ -85,13 +87,16 @@ final class Writer
             return $this->cachedFileIdHex;
         }
         // Deterministic hash from content for stable /ID.
-        $material = '';
+        // Fed piece by piece, so that the bodies are not all copied.
+        $hash = hash_init('md5');
         foreach ($this->objects as $id => $body) {
-            $material .= $id.':'.($body ?? '').'|';
+            hash_update($hash, $id.':');
+            hash_update($hash, $body ?? '');
+            hash_update($hash, '|');
         }
-        $material .= 'root:'.($this->rootId ?? 0).':info:'.($this->infoId ?? 0);
+        hash_update($hash, 'root:'.($this->rootId ?? 0).':info:'.($this->infoId ?? 0));
 
-        return $this->cachedFileIdHex = md5($material);
+        return $this->cachedFileIdHex = hash_final($hash);
     }
 
     /**
@@ -155,7 +160,9 @@ final class Writer
             throw new \RuntimeException('Failed to open php://memory stream');
         }
         try {
-            $this->toStream($mem);
+            $written = $this->toStream($mem);
+            // The result is a second copy of the whole file.
+            Budget::need($written);
             rewind($mem);
             $bytes = stream_get_contents($mem);
             if ($bytes === false) {
@@ -229,6 +236,7 @@ final class Writer
         } else {
             // Standard path: emit objects incrementally; record offsets for xref.
             foreach ($this->objects as $id => $body) {
+                Budget::check();
                 $offsets[$id] = $written;
                 $written += self::writeAll($stream, $id . ' 0 obj' . self::LINE_ENDING);
                 $written += self::writeAll($stream, $body . self::LINE_ENDING);

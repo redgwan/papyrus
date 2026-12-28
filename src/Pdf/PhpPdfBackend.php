@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Pdf;
 
-use Papyrus\Deadline;
+use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Paint\Bookmark;
 use Papyrus\Paint\Command;
@@ -66,7 +66,7 @@ final class PhpPdfBackend implements PdfBackend
         $this->top ??= [$pdf, $height];
 
         foreach ($page->commands as $command) {
-            Deadline::check();
+            Budget::check();
             $this->draw($pdf, $command, $height);
         }
     }
@@ -272,7 +272,7 @@ final class PhpPdfBackend implements PdfBackend
             return;
         }
         foreach (Clusters::chunks($command->text) as $chunk) {
-            Deadline::check();
+            Budget::check();
             $this->drawChunk($pdf, $command, $chunk, $x, $baseline);
             if ($chunk !== $command->text) {
                 $x += $font->width($chunk, $size) + $font->letters($chunk) * $command->letterSpacing * self::PT_PER_PX;

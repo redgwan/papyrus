@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Layout;
 
+use Papyrus\Budget;
 use Papyrus\Text\Clusters;
 use Papyrus\Text\LineBreakOpportunities;
 
@@ -44,6 +45,7 @@ final class WordSplitter
         $boxes = [$block];
         $common = 0;
         foreach ($pieces as $piece) {
+            Budget::check();
             switch ($piece->kind) {
                 case InlinePieceKind::Open:
                     $pending[] = $piece;

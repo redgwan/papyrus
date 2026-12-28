@@ -9,7 +9,7 @@ use Papyrus\Css\Declaration;
 use Papyrus\Css\StyleSheet;
 use Papyrus\Css\Token;
 use Papyrus\Css\Values;
-use Papyrus\Deadline;
+use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Limits;
 use Papyrus\Text\FontRegistry;
@@ -44,7 +44,7 @@ final class FontFaces
     public function register(): void
     {
         foreach ($this->sheet->fontFaces as $face) {
-            Deadline::check();
+            Budget::check();
             if ($this->faces >= $this->limits->maxFontFaces) {
                 $this->warnings->add("Ignored @font-face rules beyond the first {$this->limits->maxFontFaces} (Limits::\$maxFontFaces)");
 

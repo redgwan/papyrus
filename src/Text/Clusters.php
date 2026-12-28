@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Text;
 
-use Papyrus\Deadline;
+use Papyrus\Budget;
 
 /**
  * Extended grapheme clusters of UAX #29. \X and \p{} follow the Unicode version of the PCRE2 library,
@@ -116,7 +116,7 @@ final class Clusters
         $length = strlen($text);
         $carry = '';
         for ($offset = 0; $offset < $length; $offset += strlen($chunk)) {
-            Deadline::check();
+            Budget::check();
             $chunk = mb_strcut($text, $offset, self::CHUNK, 'UTF-8');
             $clusters = self::split($carry.$chunk);
             // The last cluster may go on in the next chunk, unless it is absurdly long already.
