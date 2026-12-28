@@ -26,7 +26,7 @@ final class FontRegistry implements FontProvider
 
     private const BUNDLED = ['noto sans' => 'NotoSans', 'noto serif' => 'NotoSerif'];
 
-    /** @var array<string, list<array{source: string, isBytes: bool, weight: int, italic: bool, bundled: bool}>> */
+    /** @var array<string, list<array{source: string, isBytes: bool, key: string, weight: int, italic: bool, bundled: bool}>> */
     private array $families = [];
 
     /** @var array<string, Font|false> Opened faces; false for one that could not be read */
@@ -41,6 +41,7 @@ final class FontRegistry implements FontProvider
                 $this->families[$family][] = [
                     'source' => $directory.$file.'-'.$style.'.ttf',
                     'isBytes' => false,
+                    'key' => $directory.$file.'-'.$style.'.ttf',
                     'weight' => $weight,
                     'italic' => $italic,
                     'bundled' => true,
@@ -77,7 +78,7 @@ final class FontRegistry implements FontProvider
         preg_match_all('/\X/u', $text, $matches);
         foreach ($matches[0] as $cluster) {
             $last = array_key_last($runs);
-            if ($last !== null && preg_match('/^[\s\p{Cc}]+$/u', $cluster) === 1) {
+            if ($last !== null && preg_match('/^\p{Cc}+$/u', $cluster) === 1) {
                 $runs[$last]['text'] .= $cluster;
 
                 continue;
@@ -85,7 +86,8 @@ final class FontRegistry implements FontProvider
             $font = $this->find($names, $weight, $italic, $cluster)
                 ?? $this->find($names, $weight, $italic, mb_substr($cluster, 0, 1, 'UTF-8'));
             foreach (mb_str_split($cluster, 1, 'UTF-8') as $char) {
-                if (!($font ?? $primary)->supports($char)) {
+                // A missing space is simply drawn as a space.
+                if (preg_match('/\p{Z}/u', $char) !== 1 && !($font ?? $primary)->supports($char)) {
                     $missing[sprintf('U+%04X', (int) mb_ord($char, 'UTF-8'))] = true;
                 }
             }
@@ -127,7 +129,8 @@ final class FontRegistry implements FontProvider
         $name = $this->normalize($family);
         // A family defined by the document replaces the bundled one of the same name.
         $faces = array_values(array_filter($this->families[$name] ?? [], static fn (array $face): bool => !$face['bundled']));
-        $faces[] = ['source' => $source, 'isBytes' => $isBytes, 'weight' => $weight, 'italic' => $italic, 'bundled' => false];
+        $key = $isBytes ? 'bytes:'.hash('xxh128', $source) : $source;
+        $faces[] = ['source' => $source, 'isBytes' => $isBytes, 'key' => $key, 'weight' => $weight, 'italic' => $italic, 'bundled' => false];
         $this->families[$name] = $faces;
     }
 
@@ -189,8 +192,7 @@ final class FontRegistry implements FontProvider
             <=> [$b['italic'] !== $italic, ...$this->rank($b['weight'], $weight)]);
 
         foreach ($faces as $face) {
-            $key = $face['isBytes'] ? 'bytes:'.hash('xxh128', $face['source']) : $face['source'];
-            $font = $this->fonts[$key] ??= $this->open($family, $face['source'], $face['isBytes']);
+            $font = $this->fonts[$face['key']] ??= $this->open($family, $face['source'], $face['isBytes']);
             if ($font !== false) {
                 return $font;
             }
