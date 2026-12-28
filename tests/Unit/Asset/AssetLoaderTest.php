@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Tests\Unit\Asset;
 
+use Dskripchenko\PhpPdf\Image\PdfImage;
 use Papyrus\Asset\AssetLoader;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Limits;
@@ -254,6 +255,90 @@ final class AssetLoaderTest extends TestCase
         self::assertNull($this->loader()->image('two.png'));
         self::assertNull($this->loader()->image('cut.png'));
         self::assertCount(2, $this->warnings->all());
+    }
+
+    private static function chunk(string $type, string $data): string
+    {
+        return pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+    }
+
+    private static function build(int $width, int $height, int $depth, int $colorType, int $interlace, string $idat, string $extra = ''): string
+    {
+        return "\x89PNG\r\n\x1a\n"
+            . self::chunk('IHDR', pack('NNCCCCC', $width, $height, $depth, $colorType, 0, 0, $interlace))
+            . $extra . self::chunk('IDAT', $idat) . self::chunk('IEND', '');
+    }
+
+    private static function zeros(int $length): string
+    {
+        return (string) gzcompress(str_repeat("\0", $length));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function validPngs(): iterable
+    {
+        $palette = self::chunk('PLTE', "\0\0\0\xFF\xFF\xFF") . self::chunk('tRNS', "\0\x80");
+        // Adam7 pass sizes of 8x8 RGB: 4 + 4 + 7 + 14 + 26 + 52 + 100 bytes.
+        yield 'interlaced' => [self::build(8, 8, 8, 2, 1, self::zeros(207))];
+        yield 'interlaced 1x1' => [self::build(1, 1, 8, 0, 1, self::zeros(2))];
+        yield '16-bit RGBA' => [self::build(3, 2, 16, 6, 0, self::zeros(50))];
+        yield 'palette with tRNS' => [self::build(9, 2, 1, 3, 0, self::zeros(6), $palette)];
+        yield 'grey with alpha' => [self::build(3, 2, 8, 4, 0, self::zeros(14))];
+    }
+
+    #[DataProvider('validPngs')]
+    public function testAcceptsValidPngs(string $png): void
+    {
+        file_put_contents($this->base . '/v.png', $png);
+        self::assertNotNull($this->loader()->image('v.png'));
+        self::assertSame([], $this->warnings->all());
+        PdfImage::fromBytes($png);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function brokenData(): iterable
+    {
+        yield 'too short' => [self::build(4, 4, 8, 2, 0, self::zeros(51))];
+        yield 'too long' => [self::build(4, 4, 8, 2, 0, self::zeros(5000))];
+        yield 'not zlib' => [self::build(4, 4, 8, 2, 0, 'garbage')];
+        yield 'unfinished stream' => [self::build(4, 4, 8, 2, 0, substr(self::zeros(52), 0, -4))];
+        yield 'bad bit depth' => [self::build(4, 4, 4, 2, 0, self::zeros(28))];
+    }
+
+    #[DataProvider('brokenData')]
+    public function testRejectsBrokenImageData(string $png): void
+    {
+        file_put_contents($this->base . '/x.png', $png);
+        self::assertNull($this->loader()->image('x.png'));
+        self::assertStringContainsString('corrupt image', $this->onlyWarning());
+    }
+
+    public function testRejectsInflationBombWithoutHoldingIt(): void
+    {
+        $deflater = deflate_init(ZLIB_ENCODING_DEFLATE);
+        self::assertNotFalse($deflater);
+        $block = str_repeat("\0", 1_000_000);
+        $idat = '';
+        for ($i = 0; $i < 200; $i++) {
+            $idat .= deflate_add($deflater, $block, ZLIB_NO_FLUSH);
+        }
+        $idat .= deflate_add($deflater, '', ZLIB_FINISH);
+        file_put_contents($this->base . '/z.png', self::build(10, 10, 8, 6, 0, $idat));
+
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+        self::assertNull($this->loader()->image('z.png'));
+        self::assertLessThan(8_000_000, memory_get_peak_usage() - $before);
+        self::assertStringContainsString('corrupt image', $this->onlyWarning());
+    }
+
+    #[TestWith([1000, 1000, 6, 0])]
+    #[TestWith([1, 100_000, 0, 1])]
+    public function testBoundsDecodedMemory(int $width, int $height, int $colorType, int $interlace): void
+    {
+        file_put_contents($this->base . '/m.png', self::build($width, $height, 8, $colorType, $interlace, self::zeros(1)));
+        self::assertNull($this->loader(new Limits(maxImagePixels: 2_000_000))->image('m.png'));
+        self::assertStringContainsString('too much memory', $this->onlyWarning());
     }
 
     public function testWarningsTruncateLongUrls(): void

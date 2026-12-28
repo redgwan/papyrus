@@ -248,8 +248,9 @@ final class AssetLoader
 
             return null;
         }
-        if ($type === IMAGETYPE_PNG && !$this->hasSoundChunks($bytes)) {
-            $this->warn($url, 'corrupt image');
+        $problem = $type === IMAGETYPE_PNG ? $this->pngProblem($bytes, $width, $height) : null;
+        if ($problem !== null) {
+            $this->warn($url, $problem);
 
             return null;
         }
@@ -257,31 +258,113 @@ final class AssetLoader
         return new Image($bytes, $width, $height);
     }
 
-    /**
-     * The size checked above is the one in the leading IHDR. A decoder may honour
-     * a later IHDR instead, so there must be exactly one.
-     */
-    private function hasSoundChunks(string $png): bool
+    /** Why a PNG of this size is unsafe to hand to the PDF backend, or null if it is safe. */
+    private function pngProblem(string $png, int $width, int $height): ?string
     {
-        if (substr($png, 8, 8) !== "\0\0\0\x0DIHDR") {
-            return false;
+        // The size checked above is the one in the leading IHDR. A decoder may
+        // honour a later IHDR instead, so there must be exactly one.
+        if (strlen($png) < 33 || substr($png, 8, 8) !== "\0\0\0\x0DIHDR") {
+            return 'corrupt image';
         }
+        $depth = ord($png[24]);
+        $colorType = ord($png[25]);
+        $interlace = ord($png[28]);
+        [$channels, $depths] = match ($colorType) {
+            0 => [1, [1, 2, 4, 8, 16]],
+            2 => [3, [8, 16]],
+            3 => [1, [1, 2, 4, 8]],
+            4 => [2, [8, 16]],
+            6 => [4, [8, 16]],
+            default => [0, []],
+        };
+        if (!in_array($depth, $depths, true) || $png[26] !== "\0" || $png[27] !== "\0" || $interlace > 1) {
+            return 'corrupt image';
+        }
+
         $length = strlen($png);
-        $hasData = false;
+        $data = [];
+        $transparency = '';
         // 33 = signature (8) + IHDR chunk (25).
         for ($at = 33; $at + 8 <= $length; $at += 12 + $size) {
             $size = (ord($png[$at]) << 24) | (ord($png[$at + 1]) << 16) | (ord($png[$at + 2]) << 8) | ord($png[$at + 3]);
             $type = substr($png, $at + 4, 4);
             if ($type === 'IHDR') {
-                return false;
+                return 'corrupt image';
             }
             if ($type === 'IEND') {
                 break;
             }
-            $hasData = $hasData || ($type === 'IDAT' && $size > 0);
+            if ($type === 'IDAT') {
+                $data[] = [$at + 8, min($size, $length - $at - 8)];
+            } elseif ($type === 'tRNS') {
+                $transparency = substr($png, $at + 8, min($size, 256));
+            }
         }
 
-        return $hasData;
+        $bits = $channels * $depth;
+        $expected = $this->scanlineBytes($width, $height, $bits, $interlace === 1);
+        // These are unpacked into PHP strings when embedded, at several times their size.
+        $unpacked = $interlace === 1 || $colorType === 4 || $colorType === 6
+            || ($colorType === 3 && strspn($transparency, "\xFF") !== strlen($transparency));
+        // Interlaced images are also held as one string per row.
+        $cost = max($expected, $width * $height) + ($interlace === 1 ? $height * 64 : 0);
+        if ($unpacked && $cost > $this->limits->maxImagePixels) {
+            return 'image needs too much memory to decode';
+        }
+
+        return $this->inflatesTo($png, $data, $expected) ? null : 'corrupt image';
+    }
+
+    /** The inflated size of the image data: each row is one filter byte plus its pixels. */
+    private function scanlineBytes(int $width, int $height, int $bits, bool $interlaced): int
+    {
+        // Adam7 passes: x start, y start, x step, y step.
+        $passes = $interlaced
+            ? [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]]
+            : [[0, 0, 1, 1]];
+        $total = 0;
+        foreach ($passes as [$x, $y, $dx, $dy]) {
+            $columns = intdiv($width - $x + $dx - 1, $dx);
+            $rows = intdiv($height - $y + $dy - 1, $dy);
+            if ($columns > 0 && $rows > 0) {
+                $total += $rows * (1 + intdiv($columns * $bits + 7, 8));
+            }
+        }
+
+        return $total;
+    }
+
+    /**
+     * Whether the image data is a complete zlib stream of about $expected bytes.
+     * The output is only counted, and small inputs keep each piece of it small.
+     *
+     * @param list<array{int, int}> $data offset and length of each IDAT payload
+     */
+    private function inflatesTo(string $png, array $data, int $expected): bool
+    {
+        $inflater = inflate_init(ZLIB_ENCODING_DEFLATE);
+        if ($inflater === false) {
+            return false;
+        }
+        $total = 0;
+        foreach ($data as [$offset, $size]) {
+            for ($done = 0; $done < $size; $done += 512) {
+                $piece = @inflate_add($inflater, substr($png, $offset + $done, min(512, $size - $done)));
+                if ($piece === false) {
+                    return false;
+                }
+                $total += strlen($piece);
+                if ($total > $expected + 1024) {
+                    return false;
+                }
+                // Input after the end would silently start a new stream.
+                if (inflate_get_status($inflater) === ZLIB_STREAM_END) {
+                    return $total >= $expected;
+                }
+            }
+        }
+
+        return false;
     }
 
     private function unsupportedFormat(string $bytes): ?string
