@@ -84,7 +84,7 @@ echo $result->pageCount(), " page(s)\n";
 
 ## CSS support
 
-<img src="docs/images/icons/palette.svg" alt="" width="18" height="18"> Papyrus targets a documented set of print CSS, not everything a browser supports. It reports the CSS it ignores as warnings.
+<img src="docs/images/icons/palette.svg" alt="" width="18" height="18"> Papyrus targets a documented set of print CSS, not everything a browser supports. It reports the CSS it ignores as warnings. See the [list of supported CSS](docs/css-support.md), each entry backed by a test.
 
 ## Roadmap
 
