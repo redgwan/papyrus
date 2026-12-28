@@ -101,4 +101,15 @@ final class PageStylesTest extends TestCase
         self::assertEquals(40, $styles->page(2)->marginLeft);
         self::assertCount(5, $this->warnings->all());
     }
+
+    #[Test]
+    public function em_and_variables_come_from_the_page_context(): void
+    {
+        $page = $this->styles('@page{size:10em 10em;margin:1em;font-size:40px}')->page(1);
+        self::assertEquals([400, 400, 40], [$page->width, $page->height, $page->marginLeft]);
+
+        $page = $this->styles('@page{--m:100px;margin:var(--m);size:var(--s);--s:500px}')->page(1);
+        self::assertEquals([500, 100], [$page->width, $page->marginTop]);
+        self::assertSame([], $this->warnings->all());
+    }
 }

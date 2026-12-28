@@ -22,13 +22,14 @@ use Papyrus\Style\Length;
  * The sixteen margin boxes of CSS Paged Media 3. Each is an ordinary box tree, laid out in
  * the rectangle it is given in the page margins.
  *
- * The three boxes of a side share it as in section 5.3 of the specification, simplified:
- * a centre box is centred, sized from its content against twice the larger side box, and the
- * side boxes each get half of the rest. Without one, the two side boxes divide the whole side
- * in proportion to their content. An explicit width (height on the left and right) is used
- * as it is. min- and max- sizes do not take part in the distribution.
+ * Sizes follow section 5.3: the three boxes of a side share its length by their content,
+ * with the centre one kept centred; in the other direction, and in the corners, a box fills
+ * the margin unless it has a size, and then auto margins take up the rest. Without them the
+ * box stays next to the page area.
  *
  * @phpstan-type Spec array{style: ComputedStyle, content: list<list<Token>>, align: float}
+ * @phpstan-type Dimension array{float|null, float|null, float, float|null, float, float|null}
+ * @phpstan-type Item array{float, float, float|null}
  */
 final class MarginBoxes
 {
@@ -51,7 +52,6 @@ final class MarginBoxes
         private readonly Styler $styler,
         private readonly InlineLayout $inline,
         private readonly Stamp $stamp,
-        private readonly ComputedStyle $rootStyle,
         private readonly Warnings $warnings,
     ) {
         $this->specs = new \WeakMap;
@@ -97,27 +97,47 @@ final class MarginBoxes
         $farX = $style->width - $right;
         $farY = $style->height - $bottom;
         foreach ([
-            'top-left-corner' => [0.0, 0.0, $left, $top], 'top-right-corner' => [$farX, 0.0, $right, $top],
-            'bottom-left-corner' => [0.0, $farY, $left, $bottom], 'bottom-right-corner' => [$farX, $farY, $right, $bottom],
-        ] as $name => [$x, $y, $width, $height]) {
+            'top-left-corner' => [0.0, 0.0, $left, $top, true, true],
+            'top-right-corner' => [$farX, 0.0, $right, $top, false, true],
+            'bottom-left-corner' => [0.0, $farY, $left, $bottom, true, false],
+            'bottom-right-corner' => [$farX, $farY, $right, $bottom, false, false],
+        ] as $name => [$x, $y, $width, $height, $isLeft, $isTop]) {
             if (isset($boxes[$name])) {
-                $this->draw($boxes[$name], $page, $x, $y, $width, $height);
+                [$spec, $text] = $boxes[$name];
+                [$dx, $w] = self::fixed(self::dimension($spec['style'], true, $width), $width, $isLeft);
+                [$dy, $h] = self::fixed(self::dimension($spec['style'], false, $height), $height, $isTop);
+                $this->draw($spec, $text, $page, $x + $dx, $y + $dy, $w, $h, $width, $height);
             }
         }
-        foreach ([['top', 0.0, $top], ['bottom', $farY, $bottom]] as [$side, $y, $height]) {
+        foreach ([['top', 0.0, $top, true], ['bottom', $farY, $bottom, false]] as [$side, $y, $height, $isTop]) {
             $group = [$boxes["$side-left"] ?? null, $boxes["$side-center"] ?? null, $boxes["$side-right"] ?? null];
-            foreach ($this->share($group, $across, fn (array $box): array => $this->widths($box, $across)) as $i => [$start, $size]) {
-                if ($group[$i] !== null) {
-                    $this->draw($group[$i], $page, $left + $start, $y, $size, $height);
+            $dimensions = $items = [];
+            foreach ($group as $i => $box) {
+                if ($box !== null) {
+                    $dimensions[$i] = self::dimension($box[0]['style'], true, $across);
+                    $items[$i] = $this->widths($box[0], $box[1], $dimensions[$i], $across, $height);
                 }
             }
+            foreach (self::along($items, $dimensions, $across) as $i => [$start, $w]) {
+                [$spec, $text] = $group[$i] ?? throw new \LogicException();
+                [$dy, $h] = self::fixed(self::dimension($spec['style'], false, $height), $height, $isTop);
+                $this->draw($spec, $text, $page, $left + $start, $y + $dy, $w, $h, $across, $height);
+            }
         }
-        foreach ([['left', 0.0, $left], ['right', $farX, $right]] as [$side, $x, $width]) {
+        foreach ([['left', 0.0, $left, true], ['right', $farX, $right, false]] as [$side, $x, $width, $isLeft]) {
             $group = [$boxes["$side-top"] ?? null, $boxes["$side-middle"] ?? null, $boxes["$side-bottom"] ?? null];
-            foreach ($this->share($group, $down, fn (array $box): array => $this->heights($box, $width, $down)) as $i => [$start, $size]) {
-                if ($group[$i] !== null) {
-                    $this->draw($group[$i], $page, $x, $top + $start, $width, $size);
+            $dimensions = $items = $horizontal = [];
+            foreach ($group as $i => $box) {
+                if ($box !== null) {
+                    $horizontal[$i] = self::fixed(self::dimension($box[0]['style'], true, $width), $width, $isLeft);
+                    $dimensions[$i] = self::dimension($box[0]['style'], false, $down);
+                    $items[$i] = $this->heights($box[0], $box[1], $dimensions[$i], $horizontal[$i][1], $width, $down);
                 }
+            }
+            foreach (self::along($items, $dimensions, $down) as $i => [$start, $h]) {
+                [$spec, $text] = $group[$i] ?? throw new \LogicException();
+                [$dx, $w] = $horizontal[$i] ?? throw new \LogicException();
+                $this->draw($spec, $text, $page, $x + $dx, $top + $start, $w, $h, $width, $down);
             }
         }
     }
@@ -128,7 +148,6 @@ final class MarginBoxes
         if (isset($this->specs[$page])) {
             return $this->specs[$page];
         }
-        $context = $this->styler->compute($page->context, $this->rootStyle);
         $specs = [];
         foreach (self::DEFAULTS as $name => [$textAlign, $verticalAlign]) {
             $declarations = $page->marginBoxes[$name] ?? [];
@@ -147,7 +166,7 @@ final class MarginBoxes
             if ($content === []) {
                 continue;
             }
-            $style = self::with($this->styler->compute($rest, $context), ['display' => 'block']);
+            $style = self::with($this->styler->compute($rest, $page->style), ['display' => 'block']);
             $vertical = self::ALIGN[$verticalAlign];
             foreach (self::strongestFirst($align) as $declaration) {
                 $keyword = Values::keyword($this->substitute($declaration, $style) ?? []);
@@ -191,22 +210,161 @@ final class MarginBoxes
     }
 
     /**
-     * @param  array{Spec, string}  $box
-     * @return array{float, float, float|null} min-content, max-content and explicit width, with margins
+     * One direction of a box, with percentages of the containing block resolved: the start and
+     * end margins (null is auto), borders and padding, and the border-box size, minimum and maximum.
+     *
+     * @return Dimension
      */
-    private function widths(array $box, float $across): array
+    private static function dimension(ComputedStyle $style, bool $horizontal, float $base): array
     {
-        [$spec, $text] = $box;
-        $style = $spec['style'];
-        $margins = ($style->marginLeft?->resolve($across) ?? 0.0) + ($style->marginRight?->resolve($across) ?? 0.0);
-        $edges = $style->borderLeftWidth + $style->borderRightWidth
-            + $style->paddingLeft->resolve($across) + $style->paddingRight->resolve($across);
-        if ($style->width !== null) {
-            $width = $style->width->resolve($across) + $margins + ($style->borderBox ? 0.0 : $edges);
+        [$first, $last, $size, $min, $max] = $horizontal
+            ? [$style->marginLeft, $style->marginRight, $style->width, $style->minWidth, $style->maxWidth]
+            : [$style->marginTop, $style->marginBottom, $style->height, $style->minHeight, $style->maxHeight];
+        $edges = $horizontal
+            ? $style->borderLeftWidth + $style->borderRightWidth + $style->paddingLeft->resolve($base) + $style->paddingRight->resolve($base)
+            : $style->borderTopWidth + $style->borderBottomWidth + $style->paddingTop->resolve($base) + $style->paddingBottom->resolve($base);
+        $outer = static fn (?Length $length): ?float => $length === null ? null
+            : ($style->borderBox ? max($edges, $length->resolve($base)) : $edges + $length->resolve($base));
 
-            return [$width, $width, $width];
+        return [$first?->resolve($base), $last?->resolve($base), $edges, $outer($size), (float) $outer($min), $outer($max)];
+    }
+
+    /**
+     * Where a box sits across a page margin, or in either direction of a corner (section 5.3.3).
+     *
+     * @param  Dimension  $dimension
+     * @param  bool  $areaAfter  The page area follows the margin, as at the top and the left
+     * @return array{float, float} offset and size of the border box
+     */
+    private static function fixed(array $dimension, float $length, bool $areaAfter): array
+    {
+        [$first, $last, $edges, $size, $min, $max] = $dimension;
+        $solve = static function (?float $size) use ($first, $last, $edges, $length, $areaAfter): array {
+            if ($size === null) {
+                return [$first ?? 0.0, max($edges, $length - ($first ?? 0.0) - ($last ?? 0.0))];
+            }
+            [$a, $b] = [$first, $last];
+            if ($size + ($a ?? 0.0) + ($b ?? 0.0) > $length) {
+                [$a, $b] = [$a ?? 0.0, $b ?? 0.0];
+            }
+            // Over-constrained: the margin away from the page area gives way.
+            if ($a !== null && $b !== null) {
+                [$a, $b] = $areaAfter ? [null, $b] : [$a, null];
+            }
+
+            return [$a ?? ($b === null ? ($length - $size) / 2 : $length - $size - $b), $size];
+        };
+        $result = $solve($size);
+        if ($max !== null && $result[1] > $max) {
+            $result = $solve($max);
         }
-        $block = $this->box(self::with($style, ['textAlign' => 'left']), $text);
+
+        return $result[1] < $min ? $solve($min) : $result;
+    }
+
+    /**
+     * The boxes of one side along its length (section 5.3.2).
+     *
+     * @param  array<int, Item>  $items  by position: 0 start, 1 centre, 2 end
+     * @param  array<int, Dimension>  $dimensions
+     * @return array<int, array{float, float}> offset and size of each border box
+     */
+    private static function along(array $items, array $dimensions, float $length): array
+    {
+        $sizes = self::share($items, $length);
+        foreach ([[5, 1], [4, -1]] as [$limit, $sign]) {
+            $changed = false;
+            foreach ($dimensions as $i => $dimension) {
+                if ($dimension[$limit] === null) {
+                    continue;
+                }
+                $outer = $dimension[$limit] + ($dimension[0] ?? 0.0) + ($dimension[1] ?? 0.0);
+                if (($sizes[$i] - $outer) * $sign > 0.001) {
+                    $items[$i] = [$outer, $outer, $outer];
+                    $changed = true;
+                }
+            }
+            $sizes = $changed ? self::share($items, $length) : $sizes;
+        }
+        $result = [];
+        foreach ($dimensions as $i => [$first, $last]) {
+            $start = [0.0, ($length - $sizes[$i]) / 2, $length - $sizes[$i]][$i];
+            $result[$i] = [$start + ($first ?? 0.0), $sizes[$i] - ($first ?? 0.0) - ($last ?? 0.0)];
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param  array<int, Item>  $items
+     * @return array<int, float> outer sizes
+     */
+    private static function share(array $items, float $length): array
+    {
+        $none = [0.0, 0.0, 0.0];
+        $start = $items[0] ?? $none;
+        $end = $items[2] ?? $none;
+        if (! isset($items[1])) {
+            [$first, $last] = self::pair($start, $end, $length);
+
+            return array_intersect_key([0 => $first, 2 => $last], $items);
+        }
+        // The centre box against an imaginary one, twice the larger of the sides.
+        $sides = array_intersect_key($items, [0 => true, 2 => true]);
+        $fixed = array_all($sides, static fn (array $item): bool => $item[2] !== null);
+        $both = [
+            2 * max($start[0], $end[0]),
+            2 * max($start[1], $end[1]),
+            $fixed ? 2 * (float) max($start[2] ?? 0.0, $end[2] ?? 0.0) : null,
+        ];
+        $centre = self::pair($items[1], $both, $length)[0];
+        $rest = max(0.0, ($length - $centre) / 2);
+
+        return array_intersect_key([0 => $start[2] ?? $rest, 1 => $centre, 2 => $end[2] ?? $rest], $items);
+    }
+
+    /**
+     * Two boxes share a length in proportion to their content.
+     *
+     * @param  Item  $a
+     * @param  Item  $b
+     * @return array{float, float}
+     */
+    private static function pair(array $a, array $b, float $length): array
+    {
+        [$minA, $maxA, $fixedA] = $a;
+        [$minB, $maxB, $fixedB] = $b;
+        if ($fixedA !== null || $fixedB !== null) {
+            $first = $fixedA ?? max(0.0, $length - (float) $fixedB);
+
+            return [$first, $fixedB ?? max(0.0, $length - $first)];
+        }
+        $min = $minA + $minB;
+        $max = $maxA + $maxB;
+        if ($max <= $length) {
+            $first = $max > 0 ? $maxA + ($length - $max) * $maxA / $max : $length / 2;
+        } elseif ($min <= $length) {
+            $first = $minA + ($length - $min) * ($maxA - $minA) / ($max - $min);
+        } else {
+            $first = $length * $minA / $min;
+        }
+
+        return [$first, $length - $first];
+    }
+
+    /**
+     * @param  Spec  $spec
+     * @param  Dimension  $dimension
+     * @return Item
+     */
+    private function widths(array $spec, string $text, array $dimension, float $across, float $margin): array
+    {
+        [$first, $last, $edges, $size] = $dimension;
+        $margins = ($first ?? 0.0) + ($last ?? 0.0);
+        if ($size !== null) {
+            return [$size + $margins, $size + $margins, $size + $margins];
+        }
+        $block = $this->box(self::with($this->inner($spec['style'], $across, $margin), ['textAlign' => 'left']), $text);
         $extent = function (float $width) use ($block): float {
             $widest = 0.0;
             foreach ($block->children === [] ? [] : $this->inline->lines($block, $width) as $line) {
@@ -224,107 +382,59 @@ final class MarginBoxes
     }
 
     /**
-     * @param  array{Spec, string}  $box
-     * @return array{float, float, float|null}
+     * @param  Spec  $spec
+     * @param  Dimension  $dimension
+     * @return Item
      */
-    private function heights(array $box, float $width, float $down): array
+    private function heights(array $spec, string $text, array $dimension, float $width, float $margin, float $down): array
     {
-        [$spec, $text] = $box;
-        $style = $spec['style'];
-        if ($style->height !== null) {
-            $edges = $style->borderTopWidth + $style->borderBottomWidth
-                + $style->paddingTop->resolve($width) + $style->paddingBottom->resolve($width);
-            $height = $style->height->resolve($down) + ($style->borderBox ? 0.0 : $edges)
-                + ($style->marginTop?->resolve($width) ?? 0.0) + ($style->marginBottom?->resolve($width) ?? 0.0);
+        [$first, $last, , $size] = $dimension;
+        $margins = ($first ?? 0.0) + ($last ?? 0.0);
+        $height = $size ?? $this->natural($this->inner($spec['style'], $margin, $down), $text, $width);
 
-            return [$height, $height, $height];
-        }
-        $natural = $this->stamp->layout($this->box($style, $text), $width)->height;
-
-        return [$natural, $natural, null];
+        return [$height + $margins, $height + $margins, $size === null ? null : $height + $margins];
     }
 
     /**
-     * @param  array{array{Spec, string}|null, array{Spec, string}|null, array{Spec, string}|null}  $group  start, centre, end
-     * @param  \Closure(array{Spec, string}): array{float, float, float|null}  $measure
-     * @return array<int, array{float, float}> offset and size along the side
+     * The style without what has been applied from outside: margins and sizes. Padding is
+     * resolved against the containing block.
      */
-    private function share(array $group, float $length, \Closure $measure): array
+    private function inner(ComputedStyle $style, float $across, float $down): ComputedStyle
     {
-        [$start, $centre, $end] = array_map(static fn (?array $box): ?array => $box === null ? null : $measure($box), $group);
-        if ($centre !== null) {
-            $sides = [2 * max($start[0] ?? 0.0, $end[0] ?? 0.0), 2 * max($start[1] ?? 0.0, $end[1] ?? 0.0)];
-            $middle = $centre[2] ?? ($sides[1] > 0 ? self::flex([$centre, $sides], $length)[0] : $length);
-            $middle = max(0.0, min($length, $middle));
-            $rest = ($length - $middle) / 2;
-            $first = $start[2] ?? $rest;
-            $last = $end[2] ?? $rest;
+        return self::with($style, [
+            'marginTop' => new Length(0), 'marginRight' => new Length(0), 'marginBottom' => new Length(0), 'marginLeft' => new Length(0),
+            'paddingTop' => new Length($style->paddingTop->resolve($down)),
+            'paddingRight' => new Length($style->paddingRight->resolve($across)),
+            'paddingBottom' => new Length($style->paddingBottom->resolve($down)),
+            'paddingLeft' => new Length($style->paddingLeft->resolve($across)),
+            'width' => null, 'height' => null, 'minWidth' => new Length(0), 'minHeight' => new Length(0),
+            'maxWidth' => null, 'maxHeight' => null,
+        ]);
+    }
 
-            return [[0.0, $first], [($length - $middle) / 2, $middle], [$length - $last, $last]];
-        }
-        if ($start !== null && $end !== null) {
-            [$first, $last] = self::flex([$start, $end], $length);
-            if ($start[2] !== null || $end[2] !== null) {
-                $first = $start[2] ?? max(0.0, $length - (float) $end[2]);
-                $last = $end[2] ?? max(0.0, $length - $first);
-            }
-        } else {
-            $first = $start === null ? 0.0 : $start[2] ?? $length;
-            $last = $end === null ? 0.0 : $end[2] ?? $length;
-        }
-
-        return [0 => [0.0, $first], 2 => [$length - $last, $last]];
+    private function natural(ComputedStyle $style, string $text, float $width): float
+    {
+        return $this->stamp->layout($this->box($style, $text), $width)->children[0]->height;
     }
 
     /**
-     * Two boxes with min- and max-content sizes share a length (CSS Paged Media 3, 5.3).
+     * Draws a box in its border box. $across and $down are the size of the containing block.
      *
-     * @param  array{array<int, float|null>, array<int, float|null>}  $items
-     * @return array{float, float}
+     * @param  Spec  $spec
      */
-    private static function flex(array $items, float $length): array
+    private function draw(array $spec, string $text, Page $page, float $x, float $y, float $width, float $height, float $across, float $down): void
     {
-        [[0 => $minA, 1 => $maxA], [0 => $minB, 1 => $maxB]] = $items;
-        $min = $minA + $minB;
-        $max = $maxA + $maxB;
-        if ($max <= $length) {
-            $a = $max > 0 ? $maxA + ($length - $max) * $maxA / $max : $length / 2;
-        } elseif ($min <= $length) {
-            $a = $minA + ($length - $min) * ($maxA - $minA) / ($max - $min);
-        } else {
-            $a = $length * $minA / $min;
-        }
-
-        return [(float) $a, $length - (float) $a];
-    }
-
-    /** @param array{Spec, string} $box */
-    private function draw(array $box, Page $page, float $x, float $y, float $width, float $height): void
-    {
-        [$spec, $text] = $box;
-        $style = $spec['style'];
         if ($width <= 0 || $height <= 0) {
             return;
         }
-        // The rectangle sets the width, so the box's own has done its part.
-        $free = ['width' => null, 'height' => null, 'minHeight' => new Length(0), 'maxHeight' => null,
-            'minWidth' => new Length(0), 'maxWidth' => null];
-        if ($style->height !== null) {
-            $edges = $style->borderTopWidth + $style->borderBottomWidth
-                + $style->paddingTop->resolve($width) + $style->paddingBottom->resolve($width);
-            $target = $style->height->resolve($height) + ($style->borderBox ? 0.0 : $edges);
-        } else {
-            $target = $height - ($style->marginTop?->resolve($width) ?? 0.0) - ($style->marginBottom?->resolve($width) ?? 0.0);
-        }
-        $natural = $this->stamp->layout($this->box(self::with($style, $free), $text), $width)->children[0]->height;
-        $shift = max(0.0, ($target - $natural) * $spec['align']);
-        $final = self::with($style, [
-            ...$free,
-            'height' => new Length(max(0.0, $target)),
+        $style = $this->inner($spec['style'], $across, $down);
+        $shift = max(0.0, ($height - $this->natural($style, $text, $width)) * $spec['align']);
+        $style = self::with($style, [
+            'height' => new Length($height),
             'borderBox' => true,
-            'paddingTop' => new Length($style->paddingTop->resolve($width) + $shift),
+            'paddingTop' => new Length($style->paddingTop->px + $shift),
         ]);
-        $this->stamp->paint($this->stamp->layout($this->box($final, $text), $width), $page, $x, $y);
+        $this->stamp->paint($this->stamp->layout($this->box($style, $text), $width), $page, $x, $y);
     }
 
     private function box(ComputedStyle $style, string $text): Box

@@ -42,37 +42,54 @@ final class PageRenderer
         $lines = new LineCache(new LineBuilder($this->fonts));
         $painter = new Painter($this->fonts);
         $stamp = new Stamp($lines, $painter);
-        $first = $styles->page(1);
-        $styler = new Styler($setup->rootStyle->fontSize, $width, max(0.0, $first->height - $first->marginTop - $first->marginBottom), $this->warnings, $setup->limits);
-        $margins = new MarginBoxes($styler, $lines, $stamp, $setup->rootStyle, $this->warnings);
+        $margins = new MarginBoxes($styles->styler, $lines, $stamp, $this->warnings);
 
-        // Measured with the widest numbers expected, so the content area is known before the count.
-        $widest = min($setup->limits->maxPages, 9999);
-        $measure = static fn (?Box $box): float => $box === null ? 0.0 : $stamp->layout(self::numbered($box, $widest, $widest), $width)->height;
         $header = $setup->header;
         $footer = $setup->footer;
-        $headerHeight = $measure($header);
-        $footerHeight = $measure($footer);
-        foreach ([1, 2, 3] as $number) {
-            $style = $styles->page($number);
-            if ($style->height - max($style->marginTop, $headerHeight) - max($style->marginBottom, $footerHeight) < 1) {
-                $this->warnings->add('Ignored header and footer: they leave no room for content');
-                $header = $footer = null;
-                $headerHeight = $footerHeight = 0.0;
-                break;
-            }
-        }
+        // Measured with numbers as wide as allowed, so the content area is known before the count.
+        $measure = function (int $largest) use (&$header, &$footer, $styles, $stamp, $width): array {
+            $number = (int) str_repeat('8', min(18, strlen((string) $largest)));
+            $heights = array_map(
+                static fn (?Box $box): float => $box === null ? 0.0 : $stamp->layout(self::numbered($box, $number, $number), $width)->height,
+                [$header, $footer],
+            );
+            foreach ([1, 2, 3] as $page) {
+                $style = $styles->page($page);
+                if ($style->height - max($style->marginTop, $heights[0]) - max($style->marginBottom, $heights[1]) < 1) {
+                    $this->warnings->add('Ignored header and footer: they leave no room for content');
+                    $header = $footer = null;
 
-        $area = static fn (PageStyle $style): array => [
-            max($style->marginTop, $headerHeight),
-            $style->height - max($style->marginTop, $headerHeight) - max($style->marginBottom, $footerHeight),
-        ];
+                    return [0.0, 0.0];
+                }
+            }
+
+            return $heights;
+        };
+        [$headerHeight, $footerHeight] = $measure($setup->limits->maxPages);
+
+        $area = static function (PageStyle $style) use (&$headerHeight, &$footerHeight): array {
+            $top = max($style->marginTop, $headerHeight);
+
+            return [$top, $style->height - $top - max($style->marginBottom, $footerHeight)];
+        };
+        $counted = function () use ($root, $styles, $area, $lines, $setup, $started): int {
+            $total = 0;
+            foreach ($this->pages($root, $styles, $area, $lines, $setup, $started) as $number => $fragment) {
+                $total = $number;
+            }
+
+            return $total;
+        };
 
         $total = 0;
         if (self::showsPageCount($header) || self::showsPageCount($footer)
             || array_any([1, 2, 3], static fn (int $number): bool => $margins->usesPageCount($styles->page($number)))) {
-            foreach ($this->pages($root, $styles, $area, $lines, $setup, $started) as $number => $fragment) {
-                $total = $number;
+            $total = $counted();
+            // The real count may need less room than the widest one; then the pages are counted again.
+            $heights = $measure($total);
+            if ($heights !== [$headerHeight, $footerHeight]) {
+                [$headerHeight, $footerHeight] = $heights;
+                $total = $counted();
             }
         }
 
@@ -80,8 +97,7 @@ final class PageRenderer
         foreach ($this->pages($root, $styles, $area, $lines, $setup, $started) as $number => $fragment) {
             $style = $styles->page($number);
             $page = new Page($style->width, $style->height);
-            $background = $styler->compute($style->context, $setup->rootStyle)->backgroundColor;
-            BorderPainter::background($page, $background, 0, 0, $style->width, $style->height);
+            BorderPainter::background($page, $style->style->backgroundColor, 0, 0, $style->width, $style->height);
             $offset = $root->style->marginLeft?->resolve($width) ?? 0.0;
             $painter->paint($fragment, $page, $style->marginLeft + $offset, $area($style)[0], $width);
             $margins->paint($style, $number, $total, $page);

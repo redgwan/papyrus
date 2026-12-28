@@ -216,6 +216,17 @@ final class PageRendererTest extends TestCase
     }
 
     #[Test]
+    public function page_variables_reach_margin_boxes(): void
+    {
+        $parser = new Parser($this->warnings);
+        $rule = new PageRule('', $parser->parseInline('--t: "v"; --w: 100px'), ['top-center' => $parser->parseInline('content: var(--t); width: var(--w); background: #000')]);
+        $backend = $this->render(self::block(), self::options([$rule]));
+
+        self::assertSame([[150.0, 0.0, 100.0, 50.0]], $backend->rects(1));
+        self::assertSame(['v'], array_keys($backend->texts(1)));
+    }
+
+    #[Test]
     public function stops_at_the_page_limit(): void
     {
         $this->expectException(PapyrusException::class);
@@ -262,5 +273,74 @@ final class PageRendererTest extends TestCase
         self::assertGreaterThan(500, $count);
         // Without releasing lines and pages this grows by many megabytes.
         self::assertLessThan(2 * 1024 * 1024, $backend->usage[$count - 1] - $backend->usage[20] - 8 * $count);
+    }
+
+    #[Test]
+    public function a_body_header_never_paints_the_page(): void
+    {
+        $header = self::block('h', ['backgroundColor' => new Color(1, 0, 0), 'breakBefore' => 'page']);
+        $header->isBody = true;
+        $footer = self::block();
+        $footer->children = [self::block('a', ['breakAfter' => 'page']), self::block('b', ['breakBefore' => 'page'])];
+        $backend = $this->render(self::block(), self::options(header: $header, footer: $footer));
+
+        self::assertSame([[50.0, 25.0, 300.0, 20.0]], $backend->rects(1));
+        self::assertSame(['h', 'a', 'b'], array_keys($backend->texts(1)));
+        self::assertSame([], $this->warnings->all());
+    }
+
+    /**
+     * @param  array<string, string>  $boxes  name => declarations
+     * @return list<array{float, float, float, float}> their backgrounds on one page
+     */
+    private function boxes(array $boxes): array
+    {
+        $rules = [];
+        foreach ($boxes as $name => $css) {
+            $rules[$name] = 'background-color: blue; content: ""; '.$css;
+        }
+
+        return $this->render(self::block(), self::options([$this->rule($rules)]))->rects(1);
+    }
+
+    #[Test]
+    public function a_size_across_a_margin_leaves_the_rest_to_auto_margins(): void
+    {
+        // The box stays next to the page area unless its margins are auto, even when it is too big.
+        self::assertSame([[50.0, 40.0, 300.0, 10.0]], $this->boxes(['top-center' => 'height: 10px']));
+        self::assertSame([[50.0, 250.0, 300.0, 10.0]], $this->boxes(['bottom-center' => 'height: 10px']));
+        self::assertSame([[50.0, 20.0, 300.0, 10.0]], $this->boxes(['top-center' => 'height: 10px; margin: auto 0']));
+        self::assertSame([[50.0, -30.0, 300.0, 80.0]], $this->boxes(['top-center' => 'height: 80px']));
+        self::assertSame([[40.0, 50.0, 10.0, 200.0]], $this->boxes(['left-middle' => 'width: 10px']));
+        self::assertSame([[350.0, 50.0, 10.0, 200.0]], $this->boxes(['right-middle' => 'width: 20%; min-width: 0; max-width: 10px']));
+        self::assertSame([[30.0, 45.0, 20.0, 5.0]], $this->boxes(['top-left-corner' => 'width: 20px; height: 5px']));
+        self::assertSame([[362.5, 250.0, 25.0, 25.0]], $this->boxes(['bottom-right-corner' => 'width: 50%; height: 50%; margin: 0 auto']));
+    }
+
+    #[Test]
+    public function sizes_along_a_side_keep_the_centre_box_centred(): void
+    {
+        self::assertSame([[50.0, 0.0, 30.0, 50.0], [300.0, 0.0, 50.0, 50.0]], $this->boxes(['top-left' => 'width: 10%', 'top-right' => 'width: 50px']));
+        self::assertSame(
+            [[50.0, 0.0, 100.0, 50.0], [150.0, 0.0, 100.0, 50.0]],
+            $this->boxes(['top-left' => 'width: 100px', 'top-center' => '']),
+        );
+        self::assertSame([[150.0, 0.0, 100.0, 50.0]], $this->boxes(['top-center' => 'width: 100px']));
+        self::assertSame([[175.0, 0.0, 50.0, 50.0]], $this->boxes(['top-center' => 'max-width: 50px']));
+        self::assertSame([[0.0, 100.0, 50.0, 100.0]], $this->boxes(['left-middle' => 'height: 50%']));
+        self::assertSame([[0.0, 210.0, 50.0, 40.0]], $this->boxes(['left-bottom' => 'height: 40px']));
+        // min-width takes its share first, and the other box gets what remains.
+        self::assertSame([[50.0, 0.0, 250.0, 50.0], [300.0, 0.0, 50.0, 50.0]], $this->boxes(['top-left' => 'min-width: 250px', 'top-right' => '']));
+    }
+
+    #[Test]
+    public function the_header_is_measured_with_the_real_page_count(): void
+    {
+        // 18 characters fit the 300px line with one-digit numbers, but not with four.
+        $header = self::block('abcdefghijk{page} of {pages}');
+        $backend = $this->render(self::document(2), self::options(header: $header));
+
+        self::assertCount(2, $backend->pages);
+        self::assertSame(39.8, $backend->texts(1)['abcdefghijk1 of 2'][1] ?? null);
     }
 }

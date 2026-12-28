@@ -11,10 +11,8 @@ use Papyrus\Css\Token;
 use Papyrus\Css\Tokenizer;
 use Papyrus\Css\ValueContext;
 use Papyrus\Css\Values;
-use Papyrus\Css\VariableBudget;
-use Papyrus\Css\Variables;
-use Papyrus\Css\VariableScope;
 use Papyrus\Diagnostics\Warnings;
+use Papyrus\Style\ComputedStyle;
 
 /**
  * Cascades @page rules: :first beats :left and :right, which beat rules without a pseudo-class.
@@ -41,9 +39,13 @@ final class PageStyles
     /** @var array{PageStyle, PageStyle, PageStyle} first, other left, other right */
     private array $pages;
 
+    /** Computes the page context and margin boxes, which inherit its custom properties */
+    public readonly Styler $styler;
+
     public function __construct(private readonly PageSetup $setup, private readonly Warnings $warnings)
     {
         [$width, $height] = $this->size();
+        $this->styler = $this->stylerFor($width, $height);
         $base = $this->resolve([''], $width, $height);
         $first = $this->resolve(['', 'right', 'first'], $width, $height);
         $left = $this->resolve(['', 'left'], $width, $height);
@@ -59,7 +61,7 @@ final class PageStyles
             $this->warnings->add('@page margins must give every page the same content width; left and right margins were kept');
             $from = $keeps($side) ? $side : $base;
 
-            return new PageStyle($page->width, $page->height, $page->marginTop, $from->marginRight, $page->marginBottom, $from->marginLeft, $page->context, $page->marginBoxes);
+            return new PageStyle($page->width, $page->height, $page->marginTop, $from->marginRight, $page->marginBottom, $from->marginLeft, $page->style, $page->marginBoxes);
         };
         $left = $fix($left, $base);
         $right = $fix($right, $base);
@@ -87,7 +89,11 @@ final class PageStyles
     {
         $size = [$this->setup->width, $this->setup->height];
         $declarations = [];
+        $context = [];
         foreach ($this->setup->pageRules as $rule) {
+            if ($rule->pseudo === '') {
+                array_push($context, ...$this->context($rule));
+            }
             foreach ($rule->declarations as $declaration) {
                 if (in_array($declaration->name, ['marks', 'bleed'], true)) {
                     $this->warnings->add("Ignored unsupported @page property \"{$declaration->name}\"");
@@ -100,11 +106,13 @@ final class PageStyles
                 }
             }
         }
+        $styler = $this->stylerFor($size[0], $size[1]);
+        $style = $styler->compute($context, $this->setup->rootStyle);
         // Important declarations last, so that they win.
         usort($declarations, static fn (Declaration $a, Declaration $b): int => $a->important <=> $b->important);
         foreach ($declarations as $declaration) {
             try {
-                $size = $this->parseSize($this->value($declaration));
+                $size = $this->parseSize($this->value($declaration, $styler, $style), $style);
             } catch (InvalidValue) {
                 $this->invalid($declaration);
             }
@@ -117,7 +125,7 @@ final class PageStyles
      * @param  list<Token>  $value
      * @return array{float, float}
      */
-    private function parseSize(array $value): array
+    private function parseSize(array $value, ComputedStyle $style): array
     {
         $name = $orientation = null;
         $lengths = [];
@@ -131,7 +139,7 @@ final class PageStyles
             } elseif ($keyword === 'auto' && count($parts) === 1) {
                 return [$this->setup->width, $this->setup->height];
             } else {
-                $length = Values::length($part, $this->context(), false, false)->px;
+                $length = Values::length($part, $this->units($style), false, false)->px;
                 $lengths[] = $length > 0 && $length <= self::MAX_SIZE ? $length : throw new InvalidValue();
             }
         }
@@ -160,31 +168,30 @@ final class PageStyles
         // Stable, so that later rules win among equals.
         usort($rules, static fn (PageRule $a, PageRule $b): int => self::SPECIFICITY[$a->pseudo] <=> self::SPECIFICITY[$b->pseudo]);
 
+        $context = [];
+        $boxes = [];
+        foreach ($rules as $rule) {
+            array_push($context, ...$this->context($rule));
+            foreach ($rule->marginBoxes as $name => $declarations) {
+                $boxes[$name] = [...($boxes[$name] ?? []), ...$declarations];
+            }
+        }
+        $style = $this->styler->compute($context, $this->setup->rootStyle);
+
         $margins = [
             'top' => $this->setup->marginTop, 'right' => $this->setup->marginRight,
             'bottom' => $this->setup->marginBottom, 'left' => $this->setup->marginLeft,
         ];
         $important = [];
-        $context = [];
-        $boxes = [];
         foreach ($rules as $rule) {
             foreach ($rule->declarations as $declaration) {
-                if ($declaration->name === 'margin' || str_starts_with($declaration->name, 'margin-')) {
-                    $set = $this->margins($declaration, $width, $height);
+                if (self::isMargin($declaration)) {
+                    $set = $this->margins($declaration, $style, $width, $height);
                     $margins = array_replace($margins, $set);
                     if ($declaration->important) {
                         $important = array_replace($important, $set);
                     }
-                } elseif (! in_array($declaration->name, ['size', 'marks', 'bleed'], true)) {
-                    if (preg_match(self::CONTEXT_PROPERTIES, $declaration->name) === 1) {
-                        $context[] = $declaration;
-                    } else {
-                        $this->warnings->add("Ignored unsupported @page property \"{$declaration->name}\"");
-                    }
                 }
-            }
-            foreach ($rule->marginBoxes as $name => $declarations) {
-                $boxes[$name] = [...($boxes[$name] ?? []), ...$declarations];
             }
         }
         $margins = array_replace($margins, $important);
@@ -192,7 +199,27 @@ final class PageStyles
         [$left, $right] = $this->fitting($margins['left'], $margins['right'], $this->setup->marginLeft, $this->setup->marginRight, $width);
         [$top, $bottom] = $this->fitting($margins['top'], $margins['bottom'], $this->setup->marginTop, $this->setup->marginBottom, $height);
 
-        return new PageStyle($width, $height, $top, $right, $bottom, $left, $context, $boxes);
+        return new PageStyle($width, $height, $top, $right, $bottom, $left, $style, $boxes);
+    }
+
+    /** @return list<Declaration> those of a rule that style the page context */
+    private function context(PageRule $rule): array
+    {
+        $context = [];
+        foreach ($rule->declarations as $declaration) {
+            if (preg_match(self::CONTEXT_PROPERTIES, $declaration->name) === 1) {
+                $context[] = $declaration;
+            } elseif (! self::isMargin($declaration) && ! in_array($declaration->name, ['size', 'marks', 'bleed'], true)) {
+                $this->warnings->add("Ignored unsupported @page property \"{$declaration->name}\"");
+            }
+        }
+
+        return $context;
+    }
+
+    private static function isMargin(Declaration $declaration): bool
+    {
+        return $declaration->name === 'margin' || str_starts_with($declaration->name, 'margin-');
     }
 
     /** @return array{float, float} Margins that leave room for content */
@@ -207,10 +234,10 @@ final class PageStyles
     }
 
     /** @return array<string, float> by side; empty when the declaration is invalid */
-    private function margins(Declaration $declaration, float $width, float $height): array
+    private function margins(Declaration $declaration, ComputedStyle $style, float $width, float $height): array
     {
         try {
-            $parts = Values::components($this->value($declaration));
+            $parts = Values::components($this->value($declaration, $this->styler, $style));
             if ($declaration->name === 'margin') {
                 $count = count($parts);
                 if ($count < 1 || $count > 4) {
@@ -231,7 +258,7 @@ final class PageStyles
             foreach ($sides as $side => $part) {
                 if (Values::keyword($part) !== 'auto') {
                     $base = $side === 'left' || $side === 'right' ? $width : $height;
-                    $result[$side] = max(0.0, Values::length($part, $this->context(), true, false)->resolve($base));
+                    $result[$side] = max(0.0, Values::length($part, $this->units($style), true, false)->resolve($base));
                 }
             }
 
@@ -244,24 +271,28 @@ final class PageStyles
     }
 
     /** @return list<Token> */
-    private function value(Declaration $declaration): array
+    private function value(Declaration $declaration, Styler $styler, ComputedStyle $style): array
     {
         if (! $declaration->hasVar) {
             return $declaration->value;
         }
 
-        $scope = new VariableScope($this->setup->rootStyle->custom);
-        $budget = new VariableBudget($this->setup->limits->maxVariableCost);
-
-        return (new Variables([], $scope, $this->warnings, $budget))->substitute($declaration->value)
-            ?? throw new InvalidValue();
+        return $styler->variables($style)->substitute($declaration->value) ?? throw new InvalidValue();
     }
 
-    private function context(): ValueContext
+    /** "em" is the font size of the page context. */
+    private function units(ComputedStyle $style): ValueContext
     {
-        $size = $this->setup->rootStyle->fontSize;
+        return new ValueContext($style->fontSize, $this->setup->rootStyle->fontSize, $this->setup->width, $this->setup->height);
+    }
 
-        return new ValueContext($size, $size, $this->setup->width, $this->setup->height);
+    private function stylerFor(float $pageWidth, float $pageHeight): Styler
+    {
+        // Viewport units refer to the page less the default margins.
+        $across = $pageWidth - $this->setup->marginLeft - $this->setup->marginRight;
+        $down = $pageHeight - $this->setup->marginTop - $this->setup->marginBottom;
+
+        return new Styler($this->setup->rootStyle->fontSize, max(0.0, $across), max(0.0, $down), $this->warnings, $this->setup->limits);
     }
 
     private function invalid(Declaration $declaration): void

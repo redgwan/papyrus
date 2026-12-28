@@ -28,7 +28,8 @@ final class Stamp
     {
         $style = new ComputedStyle(display: 'block');
         $wrapper = new Box(BoxKind::Block, $style);
-        $wrapper->children = [$box];
+        // The body's background belongs to the content pages, not to what is stamped on them.
+        $wrapper->children = [self::unbroken($box)];
 
         return (new BlockLayout($this->inline))->layoutRoot($wrapper, new Constraints($width, 1e9, true));
     }
@@ -43,5 +44,30 @@ final class Stamp
                 $page->add($command);
             }
         }
+    }
+
+    /** The box without forced breaks and the body mark; itself when it has neither. */
+    private static function unbroken(Box $box): Box
+    {
+        $children = array_map(self::unbroken(...), $box->children);
+        $style = $box->style;
+        $forced = $style->breakBefore === 'page' || $style->breakAfter === 'page';
+        if (! $forced && ! $box->isBody && $children === $box->children) {
+            return $box;
+        }
+        if ($forced) {
+            $style = new ComputedStyle(...array_replace(get_object_vars($style), ['breakBefore' => 'auto', 'breakAfter' => 'auto']));
+        }
+        // The style is readonly, so the box is built anew.
+        $copy = new Box($box->kind, $style);
+        foreach (get_object_vars($box) as $name => $value) {
+            if ($name !== 'kind' && $name !== 'style') {
+                $copy->$name = $value;
+            }
+        }
+        $copy->children = $children;
+        $copy->isBody = false;
+
+        return $copy;
     }
 }
