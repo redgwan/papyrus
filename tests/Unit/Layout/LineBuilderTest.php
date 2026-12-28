@@ -454,7 +454,7 @@ final class LineBuilderTest extends TestCase
         self::assertSame(['ক্ষ', 'ক্ষ'], self::texts(self::lines('ক্ষক্ষ', 10, $style)));
         self::assertSame(["क्\u{200D}ष", 'क'], self::texts(self::lines("क्\u{200D}षक", 10, $style)));
         $lines = self::lines([self::text('ক্', $style), self::span([], self::text('ষক', $style))], 10, $style);
-        self::assertSame(['ক্|ষ', 'ক'], self::texts($lines));
+        self::assertSame(['ক্ষ', 'ক'], self::texts($lines));
     }
 
     #[Test]
@@ -464,7 +464,7 @@ final class LineBuilderTest extends TestCase
         foreach ([$style, []] as $markStyle) {
             $lines = self::lines([self::text('aaaae', $style), self::span([], self::text("\u{301}", $markStyle))], 40, $style);
 
-            self::assertSame(['aaaa', "e|\u{301}"], self::texts($lines));
+            self::assertSame(['aaaa', "e\u{301}"], self::texts($lines));
         }
     }
 

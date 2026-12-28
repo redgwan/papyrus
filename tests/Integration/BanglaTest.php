@@ -77,6 +77,36 @@ final class BanglaTest extends TestCase
         self::assertSame(3, $font->letters('abc'));
     }
 
+    /** @return iterable<string, array{string, string}> */
+    public static function splitSyllables(): iterable
+    {
+        yield 'comment before a vowel sign' => ['ক<!--x-->ি', 'কি'];
+        yield 'comment before a prefix sign' => ['আম<!--x-->ে', 'আমে'];
+        yield 'two spans' => ['<span>ক</span><span>ি</span>', '<span>কি</span>'];
+        yield 'nested spans' => ['ক<span><span>্ষ</span></span><span>্ম</span>', 'ক্ষ্ম'];
+        yield 'two-part vowel' => ['ক<span style="color:red">ো</span>', 'কো'];
+        yield 'conjunct in bold' => ['ক<b>্ষ</b>', 'ক্ষ'];
+        yield 'reph' => ['র্<span style="color:red">ক</span>', 'র্ক'];
+        yield 'accent' => ["e<i>\u{301}</i>", "e\u{301}"];
+    }
+
+    #[Test]
+    #[DataProvider('splitSyllables')]
+    public function aSyllableIsNotTornByTheMarkupInsideIt(string $split, string $whole): void
+    {
+        $content = static fn (string $body): array => PdfInspector::contents(self::render("<p>$body</p>")->bytes());
+
+        self::assertSame($content($whole), $content($split));
+    }
+
+    #[Test]
+    public function paddingInsideASyllableKeepsItsPartsApart(): void
+    {
+        $words = self::words(self::render('<p>ক<span style="padding-left:50px">ি</span></p>'));
+
+        self::assertCount(2, $words);
+    }
+
     #[Test]
     public function aNarrowBoxNeverSplitsASyllable(): void
     {

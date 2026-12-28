@@ -6,6 +6,7 @@ namespace Papyrus\Layout;
 
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Style\Length;
+use Papyrus\Text\Clusters;
 
 /**
  * Flattens a block's inline boxes into pieces, applying white-space and text-transform.
@@ -14,6 +15,9 @@ use Papyrus\Style\Length;
 final class InlineCollector
 {
     private const int TAB_SIZE = 8;
+
+    /** Characters looked at on either side of an element's edge */
+    private const int CLUSTER_MAX = 16;
 
     /** @var list<InlinePiece> */
     private array $pieces = [];
@@ -39,7 +43,46 @@ final class InlineCollector
             $collector->add($child);
         }
 
-        return $collector->pieces;
+        return self::joinClusters($collector->pieces);
+    }
+
+    /**
+     * A syllable or accented letter that goes on in the next element is drawn whole, in the style
+     * of the element it starts in. Its parts could not join otherwise.
+     *
+     * @param  list<InlinePiece>  $pieces
+     * @return list<InlinePiece>
+     */
+    private static function joinClusters(array $pieces): array
+    {
+        $previous = null;
+        foreach ($pieces as $piece) {
+            if ($piece->kind !== InlinePieceKind::Text) {
+                $isPlainEdge = in_array($piece->kind, [InlinePieceKind::Open, InlinePieceKind::Close], true) && $piece->width === 0.0;
+                $previous = $isPlainEdge ? $previous : null;
+
+                continue;
+            }
+            if ($previous !== null && ord($piece->text) > 0x7F) {
+                $tail = mb_substr($previous->text, -self::CLUSTER_MAX, null, 'UTF-8');
+                $end = 0;
+                foreach (Clusters::split($tail.mb_substr($piece->text, 0, self::CLUSTER_MAX, 'UTF-8')) as $cluster) {
+                    $end += strlen($cluster);
+                    if ($end >= strlen($tail)) {
+                        break;
+                    }
+                }
+                $size = $end - strlen($tail);
+                $previous->text .= substr($piece->text, 0, $size);
+                $piece->text = substr($piece->text, $size);
+            }
+            $previous = $piece->text === '' ? $previous : $piece;
+        }
+
+        return array_values(array_filter(
+            $pieces,
+            static fn (InlinePiece $piece): bool => $piece->kind !== InlinePieceKind::Text || $piece->text !== '',
+        ));
     }
 
     private function add(Box $box): void
