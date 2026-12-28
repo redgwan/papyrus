@@ -35,6 +35,9 @@ final class Parser
     /** Of the stylesheet being parsed */
     private string $directory = '';
 
+    /** Whether the stylesheet is a file, whose text warnings must not quote */
+    private bool $linked = false;
+
     /** @var array{string, string|null}|null The last parent selector and what "&" means for it */
     private ?array $lastParent = null;
 
@@ -55,8 +58,9 @@ final class Parser
     }
 
     /** @param string $directory Where relative URLs in this sheet are looked up */
-    public function parse(string $css, StyleSheet $sheet, string $directory = ''): void
+    public function parse(string $css, StyleSheet $sheet, string $directory = '', bool $linked = false): void
     {
+        $this->linked = $linked;
         $this->expandedBytes = 0;
         $this->directory = $directory;
         $this->load($css);
@@ -67,6 +71,7 @@ final class Parser
     /** @return list<Declaration> */
     public function parseInline(string $css): array
     {
+        $this->linked = false;
         $this->directory = '';
         $this->load($css);
         $declarations = [];
@@ -232,7 +237,7 @@ final class Parser
         $list = Selector::split($prelude);
         foreach ($list as $selector) {
             if (! Selector::isValid($selector, $parent !== null)) {
-                $this->warnings->add('Ignored rule with invalid or unsupported selector "'.self::excerpt($prelude).'"');
+                $this->warnings->add('Ignored rule with invalid or unsupported selector'.$this->quote($prelude));
 
                 return null;
             }
@@ -241,7 +246,7 @@ final class Parser
         foreach ($list as $selector) {
             [$tokens, $unsupported] = Selector::forMatching($selector);
             if ($unsupported) {
-                $this->warnings->add('Ignored unsupported selector "'.self::excerpt($selector).'"');
+                $this->warnings->add('Ignored unsupported selector'.$this->quote($selector));
             }
             if ($tokens !== null) {
                 $usable[] = $tokens;
@@ -257,7 +262,7 @@ final class Parser
 
         $matching = $parent === null ? ':where(:root)' : $this->matching($parent);
         if ($matching === null) {
-            $this->warnings->add('Ignored rule nested in a pseudo-element: "'.self::excerpt($prelude).'"');
+            $this->warnings->add('Ignored rule nested in a pseudo-element:'.$this->quote($prelude));
 
             return null;
         }
@@ -399,7 +404,7 @@ final class Parser
             || in_array('', $names, true)
             || ($start === null ? $names === [] : count($names) > 1);
         if ($invalid) {
-            $this->warnings->add('Ignored malformed @layer "'.self::excerpt($prelude).'"');
+            $this->warnings->add('Ignored malformed @layer'.$this->quote($prelude));
 
             return;
         }
@@ -509,7 +514,9 @@ final class Parser
         }
         $custom = str_starts_with($name->value, '--');
         if ($bad || ($value === [] && ! $custom)) {
-            $this->warnings->add('Ignored malformed declaration "'.self::excerpt($tokens).'"');
+            // In a file, only the name of a property that has its ":" is quoted.
+            $quoted = $this->linked && $name->type === 'ident' && ($tokens[$colon] ?? null)?->type === ':' ? [$name] : $tokens;
+            $this->warnings->add('Ignored malformed declaration'.$this->quote($quoted, $quoted !== $tokens));
 
             return null;
         }
@@ -543,13 +550,15 @@ final class Parser
     /** @param list<Token> $tokens */
     private function malformed(array $tokens): void
     {
-        $this->warnings->add('Ignored malformed CSS near "'.self::excerpt($tokens).'"');
+        $this->warnings->add('Ignored malformed CSS near'.$this->quote($tokens));
     }
 
     /** @param list<Token> $tokens */
-    private static function excerpt(array $tokens): string
+    private function quote(array $tokens, bool $safe = false): string
     {
-        return mb_strcut(Tokenizer::serialize(array_slice($tokens, 0, 30)), 0, 60, 'UTF-8');
+        return $this->linked && ! $safe
+            ? ' (in a linked stylesheet)'
+            : ' "'.mb_strcut(Tokenizer::serialize(array_slice($tokens, 0, 30)), 0, 60, 'UTF-8').'"';
     }
 
     /**

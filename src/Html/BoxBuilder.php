@@ -182,7 +182,13 @@ final class BoxBuilder
             if ($node instanceof Element) {
                 $this->element($node, $style, $depth + 1, $children);
             } elseif ($node instanceof Text && $node->data !== '') {
-                $children[] = $this->text($node->data, $style);
+                $last = $children === [] ? null : $children[count($children) - 1];
+                if ($last?->kind === BoxKind::Text && $last->style === $style) {
+                    // Only a comment stands between the two.
+                    $last->text .= $node->data;
+                } else {
+                    $children[] = $this->text($node->data, $style);
+                }
             }
         }
         $this->pseudo($element, 'after', $style, $children);

@@ -9,7 +9,7 @@ final readonly class Limits
 {
     public function __construct(
         public int $maxPages = 5000,
-        public int $maxElements = 500_000,
+        public int $maxElements = 100_000,
         public int $maxDepth = 200,
         public int $maxAssetBytes = 32 * 1024 * 1024,
         public int $maxImagePixels = 50_000_000,
