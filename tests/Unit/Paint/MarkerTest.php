@@ -8,6 +8,7 @@ use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\Line;
 use Papyrus\Paint\DrawText;
+use Papyrus\Paint\FillPolygon;
 use PHPUnit\Framework\Attributes\Test;
 
 final class MarkerTest extends PaintTestCase
@@ -81,5 +82,24 @@ final class MarkerTest extends PaintTestCase
     public function hiddenItemsHaveNoMarker(): void
     {
         self::assertSame([], self::paint(self::fragment(self::li(['visible' => false]))));
+    }
+
+    #[Test]
+    public function bulletsAreShapesAroundHalfTheXHeight(): void
+    {
+        foreach (['•' => 24, '◦' => 50] as $bullet => $count) {
+            $commands = self::paint(self::fragment(self::li(marker: $bullet), lines: [self::words('a')]), 50, 0);
+            $shape = self::only($commands, FillPolygon::class)[0];
+
+            self::assertCount($count, $shape->points);
+            $xs = array_column($shape->points, 0);
+            $ys = array_column($shape->points, 1);
+            // 3.5 wide, ending 5 left of the content; centred 2.7 above the baseline at 15.
+            self::assertEqualsWithDelta([41.5, 45.0, 10.55, 14.05], [min($xs), max($xs), min($ys), max($ys)], 0.001);
+            self::assertSame([['a', 50.0, 15.0]], self::texts($commands));
+        }
+        $square = self::paint(self::fragment(self::li(marker: '▪'), lines: [self::words('a')]), 50, 0);
+
+        self::assertSame([[41.5, 10.55, 3.5, 3.5]], self::rects($square));
     }
 }

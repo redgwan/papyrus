@@ -18,7 +18,7 @@ final readonly class ComputedStyle
      * @param  list<string>  $fontFamily  Lowercase names in order of preference
      * @param  float  $lineHeight  Used line height in px, already multiplied out
      * @param  float  $baselineShift  From vertical-align, relative to the parent, positive is up
-     * @param  string  $textDecoration  Space-separated lines in effect here, including ancestors', or ''
+     * @param  list<Decoration>  $textDecoration  Lines in effect here, outermost element's first
      * @param  string  $breakBefore  auto, avoid or page
      * @param  string  $breakAfter  auto, avoid or page
      * @param  string  $breakInside  auto or avoid
@@ -63,7 +63,7 @@ final readonly class ComputedStyle
         public float $baselineShift = 0.0,
         public string $textAlign = 'left',
         public Length $textIndent = new Length(0),
-        public string $textDecoration = '',
+        public array $textDecoration = [],
         public string $textTransform = 'none',
         public string $whiteSpace = 'normal',
         public bool $breakWords = false,

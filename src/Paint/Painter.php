@@ -7,16 +7,25 @@ namespace Papyrus\Paint;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\Fragment;
+use Papyrus\Style\Color;
 use Papyrus\Text\FontProvider;
 
 /** Turns one page's fragments into drawing commands. */
 final class Painter
 {
+    /** Bullets drawn as shapes, since many fonts lack the glyphs */
+    private const array BULLETS = ['•', '◦', '▪'];
+
+    private const int CIRCLE_POINTS = 24;
+
     private LinePainter $lines;
+
+    private LostAnchors $anchors;
 
     public function __construct(private readonly FontProvider $fonts)
     {
-        $this->lines = new LinePainter;
+        $this->lines = new LinePainter($fonts);
+        $this->anchors = new LostAnchors;
     }
 
     /**
@@ -30,24 +39,30 @@ final class Painter
             BorderPainter::background($page, $canvas->style->backgroundColor, 0, 0, $page->width, $page->height);
         }
 
-        /** @var list<array{Fragment, float, float}> $markers List items still waiting for a line */
-        $markers = [];
-        // A null container width marks the way out of a list item.
+        // Every block's background and borders come first, then the content (CSS 2.2 appendix E).
+        $this->content($this->blocks($root, $page, $x, $y, $containerWidth, $canvas), $page);
+    }
+
+    /**
+     * Paints the block boxes in tree order.
+     *
+     * @return list<array{Fragment, float, float, float|null}> Fragments with lines or a marker, with the
+     *                                                         origin and width of their content box;
+     *                                                         a null width marks the end of a list item
+     */
+    private function blocks(Fragment $root, Page $page, float $x, float $y, float $containerWidth, ?Box $canvas): array
+    {
+        $content = [];
         $stack = [[$root, $x, $y, $containerWidth]];
         while (($entry = array_pop($stack)) !== null) {
             [$fragment, $left, $top, $container] = $entry;
-            $box = $fragment->box;
-            $style = $box->style;
             if ($container === null) {
-                $last = $markers[count($markers) - 1] ?? null;
-                if ($last !== null && $last[0] === $fragment) {
-                    array_pop($markers);
-                    $this->markerWithoutLine($box, $page, $last[1], $last[2]);
-                }
+                $content[] = [$fragment, 0.0, 0.0, null];
 
                 continue;
             }
-
+            $box = $fragment->box;
+            $style = $box->style;
             $this->box($fragment, $page, $left, $top, $box === $canvas);
             $paddingLeft = $style->paddingLeft->resolve($container);
             $contentLeft = $left + $style->borderLeftWidth + $paddingLeft;
@@ -55,22 +70,61 @@ final class Painter
             $contentWidth = max(0.0, $fragment->width - $style->borderLeftWidth - $style->borderRightWidth
                 - $paddingLeft - $style->paddingRight->resolve($container));
 
-            if ($box->marker !== null && $fragment->isFirst) {
-                $markers[] = [$fragment, $contentLeft, $contentTop];
+            $isItem = $box->marker !== null && $fragment->isFirst;
+            if ($isItem || $fragment->lines !== []) {
+                $content[] = [$fragment, $contentLeft, $contentTop, $contentWidth];
+            }
+            if ($isItem) {
                 $stack[] = [$fragment, 0.0, 0.0, null];
             }
-            foreach ($fragment->lines as $line) {
-                $lineTop = $contentTop + $line->y;
-                $this->lines->paint($line, $page, $contentLeft, $lineTop, $contentWidth);
-                foreach ($markers as [$item, $itemLeft]) {
-                    $this->marker($item->box, $page, $itemLeft, $lineTop + $line->baseline);
-                }
-                $markers = [];
+            foreach ($this->anchors->of($fragment) as $anchor) {
+                $this->anchor($anchor, $page, $left, $top);
             }
             for ($i = count($fragment->children) - 1; $i >= 0; $i--) {
                 $child = $fragment->children[$i];
                 $stack[] = [$child, $left + $child->x, $top + $child->y, $contentWidth];
             }
+        }
+
+        return $content;
+    }
+
+    /** @param list<array{Fragment, float, float, float|null}> $content */
+    private function content(array $content, Page $page): void
+    {
+        /** @var list<array{Fragment, float, float}> $markers List items still waiting for a line */
+        $markers = [];
+        foreach ($content as [$fragment, $left, $top, $width]) {
+            if ($width === null) {
+                $last = $markers[count($markers) - 1] ?? null;
+                if ($last !== null && $last[0] === $fragment) {
+                    array_pop($markers);
+                    $this->markerWithoutLine($fragment->box, $page, $last[1], $last[2]);
+                }
+
+                continue;
+            }
+            if ($fragment->box->marker !== null && $fragment->isFirst) {
+                $markers[] = [$fragment, $left, $top];
+            }
+            foreach ($fragment->lines as $line) {
+                $lineTop = $top + $line->y;
+                $this->lines->paint($line, $page, $left, $lineTop, $width);
+                foreach ($markers as [$item, $itemLeft]) {
+                    $this->marker($item->box, $page, $itemLeft, $lineTop + $line->baseline);
+                }
+                $markers = [];
+            }
+        }
+    }
+
+    private function anchor(Box $box, Page $page, float $x, float $y): void
+    {
+        if ($box->id !== null) {
+            $page->add(new Destination($box->id, $x, $y));
+        }
+        if ($box->bookmarkLevel !== null) {
+            $page->add(new Bookmark($box->bookmarkLevel, $box->bookmarkTitle, $x, $y));
         }
     }
 
@@ -89,12 +143,7 @@ final class Painter
         $box = $fragment->box;
         $style = $box->style;
         if ($fragment->isFirst) {
-            if ($box->id !== null) {
-                $page->add(new Destination($box->id, $x, $y));
-            }
-            if ($box->bookmarkLevel !== null) {
-                $page->add(new Bookmark($box->bookmarkLevel, $box->bookmarkTitle, $x, $y));
-            }
+            $this->anchor($box, $page, $x, $y);
         }
         if (! $style->visible) {
             return;
@@ -125,6 +174,11 @@ final class Painter
         if (! $style->visible || $style->color->alpha <= 0 || $style->fontSize <= 0 || $text === '') {
             return;
         }
+        if (in_array($text, self::BULLETS, true)) {
+            $this->bullet($text, $page, $contentLeft, $baseline, $style->fontSize, $style->color);
+
+            return;
+        }
         $runs = [];
         $total = 0.0;
         foreach ($this->fonts->runs($text, $style->fontFamily, $style->fontWeight, $style->italic) as $run) {
@@ -137,5 +191,34 @@ final class Painter
             $page->add(new DrawText($x, $baseline, $run['text'], $run['font'], $style->fontSize, $style->color, $style->letterSpacing));
             $x += $width;
         }
+    }
+
+    /** A disc, ring or square 0.35em wide, around half the x-height, ending 0.5em left of the content. */
+    private function bullet(string $bullet, Page $page, float $contentLeft, float $baseline, float $size, Color $color): void
+    {
+        $width = $size * 0.35;
+        $left = $contentLeft - $size / 2 - $width;
+        $middle = $baseline - $size * 0.27;
+        if ($bullet === '▪') {
+            $page->add(new FillRect($left, $middle - $width / 2, $width, $width, $color));
+
+            return;
+        }
+        $circle = static function (float $radius) use ($left, $width, $middle): array {
+            $points = [];
+            for ($i = 0; $i < self::CIRCLE_POINTS; $i++) {
+                $angle = 2 * M_PI * $i / self::CIRCLE_POINTS;
+                $points[] = [$left + $width / 2 + $radius * cos($angle), $middle + $radius * sin($angle)];
+            }
+
+            return $points;
+        };
+        $points = $circle($width / 2);
+        if ($bullet === '◦') {
+            // One outline: round the outside, then back round the inside.
+            $inner = $circle($width / 2 - $size / 20);
+            $points = [...$points, $points[0], $inner[0], ...array_reverse($inner)];
+        }
+        $page->add(new FillPolygon($points, $color));
     }
 }
