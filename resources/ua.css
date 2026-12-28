@@ -34,6 +34,7 @@ sub { vertical-align: sub; font-size: smaller }
 sup { vertical-align: super; font-size: smaller }
 mark { background-color: yellow; color: black }
 pre, code, kbd, samp { font-family: monospace; font-size: .8125em }
+pre code, pre kbd, pre samp, code code { font-size: inherit }
 pre { white-space: pre-wrap; margin: 1em 0 }
 center { text-align: -webkit-center }
 textarea { white-space: pre-wrap }
