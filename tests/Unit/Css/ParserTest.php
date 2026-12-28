@@ -364,16 +364,23 @@ final class ParserTest extends TestCase
         self::assertSame([], $this->warnings->all());
     }
 
+    public function testAllMarginBoxesAreKept(): void
+    {
+        $sheet = $this->parse('@page { @left-top { content: "a" } @bottom-right-corner { content: "b" } }');
+
+        self::assertSame(['left-top', 'bottom-right-corner'], array_keys($sheet->pages[0]->marginBoxes));
+        self::assertSame([], $this->warnings->all());
+    }
+
     public function testUnsupportedPageContent(): void
     {
-        $sheet = $this->parse('@page first {} @page :blank {} @page { @left-top { x: 1 } @nope {} a {} }');
+        $sheet = $this->parse('@page first {} @page :blank {} @page { @nope {} a {} }');
 
         self::assertCount(1, $sheet->pages);
         self::assertSame([], $sheet->pages[0]->marginBoxes);
         self::assertSame([
             'Ignored unsupported page selector "@page first"',
             'Ignored unsupported page selector "@page :blank"',
-            'Ignored unknown rule "@left-over" in @page',
             'Ignored unknown rule "@nope" in @page',
             'Ignored malformed CSS near "a"',
         ], $this->warnings->all());
