@@ -1,0 +1,98 @@
+# CSS support
+
+What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php` or the other tests; what is not listed has not been verified. Ignored input does not stop rendering: it is reported in `PdfResult::warnings()`.
+
+## Properties
+
+| Property | Values |
+|---|---|
+| `display` | `block`, `inline`, `list-item`, `none` |
+| `margin`, `padding` and their sides | lengths, percentages; `auto` margins centre a box with a width |
+| `border` and its sides, `border-width`, `border-style`, `border-color` | widths (`thin`, `medium`, `thick`); `none`, `solid`, `dashed`, `dotted`, `double`; colours |
+| `width`, `height`, `min-*`, `max-*` | lengths, percentages |
+| `box-sizing` | `content-box`, `border-box` |
+| `color`, `background-color` | colours; `background` sets the colour only as listed here |
+| `font` | style, weight, size, line height and family |
+| `font-family` | bundled `serif`, `sans-serif` (default), `monospace`; own fonts through `@font-face` or `Document::font()` |
+| `font-size` | lengths, percentages, `xx-small` to `xxx-large`, `smaller`, `larger` |
+| `font-weight` | numbers, `normal`, `bold`, `bolder`, `lighter` |
+| `font-style` | `normal`, `italic` |
+| `line-height` | number, length, percentage |
+| `vertical-align` | `baseline`, `sub`, `super`, lengths |
+| `text-align` | `left`, `right`, `start`, `end`, `center`, `justify` |
+| `text-indent`, `letter-spacing` | lengths |
+| `text-decoration`, `text-decoration-line` | `underline`, `overline`, `line-through` |
+| `text-transform` | `uppercase`, `lowercase`, `capitalize` |
+| `white-space` | `normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line` |
+| `overflow-wrap`, `word-wrap`, `word-break` | `break-word`, `anywhere`, `break-all` |
+| `visibility` | `visible`, `hidden` |
+| `list-style`, `list-style-type` | `none`, `disc`, `circle`, `square`, `decimal`, `decimal-leading-zero`, `lower-alpha`, `upper-alpha`, `lower-latin`, `upper-latin`, `lower-roman`, `upper-roman`, `lower-greek` |
+| `content` | strings, `attr()`, quote keywords; `counter()` in page margin boxes only |
+| `break-before`, `break-after`, `page-break-*` | `auto`, `avoid`, `page`, `always`; `left` and `right` break like `page` |
+| `break-inside`, `page-break-inside` | `auto`, `avoid` |
+| `orphans`, `widows` | positive integers |
+| `all`, custom properties | `var()` with fallbacks |
+
+All properties accept `inherit`, `initial`, `unset` and `revert`, and `!important`.
+
+## Values
+
+| Kind | Supported |
+|---|---|
+| Units | `px`, `pt`, `pc`, `in`, `cm`, `mm`, `q`, `em`, `rem`, `ex` and `ch` (half an em), `vw`, `vh`, `vmin`, `vmax`, `%` |
+| Functions | `calc()`, `min()`, `max()`, `clamp()`, `var()` |
+| Colours | names, `#rgb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `transparent`, `currentcolor` |
+
+## Selectors
+
+| Kind | Supported |
+|---|---|
+| Simple | type, `*`, `.class`, `#id`, attribute selectors (`=`, `~=`, `^=`, `$=`, `*=`, `\|=`) |
+| Combinators | descendant, `>`, `+`, `~`, lists, CSS nesting with `&` |
+| Pseudo-classes | `:root`, `:empty`, `:link`, `:any-link`, `:first-child`, `:last-child`, `:only-child`, `:first-of-type`, `:last-of-type`, `:only-of-type`, `:nth-child()`, `:nth-last-child()`, `:nth-of-type()`, `:nth-last-of-type()`, `:not()`, `:is()`, `:where()`, `:has()` |
+| Pseudo-elements | `::before`, `::after` |
+
+`:hover`, `:focus`, `::selection` and other screen-only selectors never match and are not reported.
+
+## At-rules
+
+| Rule | Supported |
+|---|---|
+| `@media` | `print`, `screen` (never matches), size features such as `min-width` |
+| `@layer` | yes |
+| `@font-face` | TrueType and OpenType files |
+| `@page` | `size`, `margin`, `:first`, `:left`, `:right` |
+| Margin boxes | all sixteen, with `counter(page)` and `counter(pages)` in any list style |
+
+Every page has the same content width, so left and right margins must have the same sum.
+
+## HTML
+
+| Kind | Elements and attributes |
+|---|---|
+| Blocks | `address`, `article`, `aside`, `blockquote`, `center`, `dd`, `details`, `dialog` (when open), `div`, `dl`, `dt`, `fieldset`, `figcaption`, `figure`, `footer`, `form`, `h1`–`h6` (bookmarks), `header`, `hgroup`, `hr`, `main`, `menu`, `nav`, `p`, `pre`, `search`, `section`, `summary` |
+| Lists | `ul`, `ol` (`start`, `reversed`, `type`), `li` (`value`) |
+| Text | `a` (web, `mailto`, `tel`, `#id` links), `b`, `strong`, `i`, `em`, `cite`, `var`, `dfn`, `u`, `ins`, `s`, `del`, `strike`, `small`, `big`, `sub`, `sup`, `mark`, `code`, `kbd`, `samp`, `br`, `wbr`, `font` |
+| Images | `img` with PNG or JPEG from a `data:` URL or a file under the base directory; `width`, `height` |
+| Other | `style`, `link rel="stylesheet"`, `style=""`, `hidden`, `align`, `bgcolor` |
+
+## Ignored with a warning
+
+| Input | What happens |
+|---|---|
+| `float`, `clear`, `position`, `top`, `z-index`, `overflow`, `opacity`, `transform`, `box-shadow`, `text-shadow`, `border-radius`, `word-spacing`, `font-variant`, `direction`, `hyphens`, `tab-size`, `column-count`, `flex-direction`, `gap`, `border-collapse`, `quotes`, `counter-reset`, `text-overflow` | the declaration is dropped |
+| `display: flex`, `grid`, `flow-root` | laid out as a block |
+| `display: inline-block`, `inline-flex`, `inline-grid`, `contents` | laid out inline |
+| Tables | laid out as blocks |
+| `vertical-align: top`, `middle`, `bottom`, `text-top`, `text-bottom` | treated as `baseline` |
+| `revert-layer` | treated as `revert` |
+| `min()`, `max()`, `clamp()` mixing lengths and percentages; `color-mix()`; `counter()` in `::before` | the value is dropped |
+| `::first-line`, `::first-letter`, `::marker` | the rule is dropped |
+| `@supports`, `@container`, `@keyframes`, `@import`, `@page :blank` | the rule is dropped |
+| `marks`, `bleed`, `size` on `@page :first`, `:left`, `:right` | the declaration is dropped |
+| `svg`, `math`, `iframe`, `embed`, `input`, `select` | not shown |
+| `video`, `audio`, `canvas`, `object`, `textarea`, `button`, `progress`, `meter` | only their content is shown |
+| GIF and other image formats, remote images | the `alt` text is shown |
+| Relative links without `Document::baseUrl()` | the link is dropped |
+
+Screen-only properties (`cursor`, `transition`, `animation`, `outline`, `user-select`, `pointer-events`, `scroll-*`, `will-change`, vendor-prefixed) are dropped without a warning.

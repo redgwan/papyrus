@@ -29,14 +29,32 @@ jobs:
           extensions: dom, mbstring, zlib, gd
           coverage: none
 
-      - name: Install poppler-utils
-        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - name: Install poppler-utils and qpdf
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils qpdf
 
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist
 
       - name: Run tests
         run: composer test
+
+  benchmark:
+    name: Benchmark
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: dom, mbstring, zlib, gd
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Run benchmark
+        run: composer bench
 
   static-analysis:
     name: Static analysis

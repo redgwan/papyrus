@@ -19,6 +19,7 @@
     "autoload-dev": { "psr-4": { "Papyrus\\Tests\\": "tests/" } },
     "scripts": {
         "test": "phpunit",
+        "bench": "phpunit --testsuite performance",
         "analyse": "phpstan analyse --memory-limit=1G"
     },
     "config": { "sort-packages": true }
