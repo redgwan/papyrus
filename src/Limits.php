@@ -15,7 +15,7 @@ final readonly class Limits
         public int $maxImagePixels = 50_000_000,
         /**
          * Time for one render. The default leaves room for thousands of pages on a slow
-         * host; 0 means no limit. PHP's own max_execution_time still applies.
+         * host; 0 means no limit. Rendering also stops at 90% of max_execution_time.
          */
         public float $maxSeconds = 120.0,
         /**

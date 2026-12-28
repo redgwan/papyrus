@@ -21,7 +21,8 @@ final class Budget
     private static int $memory = PHP_INT_MAX;
 
     /**
-     * Runs $work with at most $seconds for it; 0 adds no time limit. An outer limit still applies.
+     * Runs $work with at most $seconds for it; 0 adds no time limit. An outer limit still applies,
+     * and so does max_execution_time, whose fatal error could not be caught.
      *
      * @template T
      *
@@ -31,6 +32,8 @@ final class Budget
     public static function run(float $seconds, \Closure $work): mixed
     {
         $outer = [self::$end, self::$seconds, self::$memory];
+        $allowed = 0.9 * (int) ini_get('max_execution_time');
+        $seconds = $allowed > 0 && ($seconds <= 0 || $allowed < $seconds) ? $allowed : $seconds;
         if ($seconds > 0) {
             $end = hrtime(true) + (int) min($seconds * 1e9, 1e18);
             if (self::$end === null || $end < self::$end) {
@@ -50,7 +53,7 @@ final class Budget
     {
         if (self::$end !== null && hrtime(true) > self::$end) {
             $seconds = self::$seconds;
-            throw new PapyrusException("Rendering took longer than $seconds seconds (Limits::\$maxSeconds).");
+            throw new PapyrusException("Rendering took longer than $seconds seconds (Limits::\$maxSeconds, or max_execution_time in PHP).");
         }
         if (memory_get_usage(true) > self::$memory) {
             self::need(0);

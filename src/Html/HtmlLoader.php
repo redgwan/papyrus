@@ -13,6 +13,7 @@ use Papyrus\Css\Parser;
 use Papyrus\Css\StyleSheet;
 use Papyrus\Css\Tokenizer;
 use Papyrus\Diagnostics\Warnings;
+use Papyrus\Budget;
 use Papyrus\Limits;
 use Papyrus\PapyrusException;
 
@@ -33,6 +34,7 @@ final class HtmlLoader
      */
     public function load(string $html, array $css = []): LoadedDocument
     {
+        Budget::need(3 * strlen($html));
         $html = $this->decode($html);
         $html = MarkupGuard::check($html, $this->limits);
         $document = HTMLDocument::createFromString($html, LIBXML_NOERROR, 'UTF-8');

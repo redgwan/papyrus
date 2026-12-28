@@ -126,4 +126,25 @@ final class HostileInputTest extends TestCase
     {
         self::assertStringContainsString($part, implode("\n", $result->warnings()));
     }
+
+    public function testRenderingStopsBeforePhpsOwnTimeLimit(): void
+    {
+        $before = ini_get('max_execution_time');
+        set_time_limit(1);
+        try {
+            \Papyrus\Budget::run(120, static function (): void {
+                $start = hrtime(true);
+                // Sleeping does not count towards PHP's own limit, so the test cannot be killed.
+                while (hrtime(true) - $start < 3e9) {
+                    usleep(20_000);
+                    \Papyrus\Budget::check();
+                }
+            });
+            self::fail('The render went on.');
+        } catch (\Papyrus\PapyrusException $error) {
+            self::assertStringContainsString('0.9 seconds', $error->getMessage());
+        } finally {
+            set_time_limit((int) $before);
+        }
+    }
 }

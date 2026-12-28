@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Html;
 
+use Papyrus\Budget;
 use Papyrus\Limits;
 use Papyrus\PapyrusException;
 
@@ -95,6 +96,12 @@ final class MarkupGuard
 
     private int $oddities = 0;
 
+    /** Memory that PHP's parser takes for an element with its text, as measured with PHP 8.4 */
+    private const int ELEMENT_BYTES = 850;
+
+    /** The same for an attribute or comment */
+    private const int HALF_BYTES = 350;
+
     private int $elements = 0;
 
     /** Attributes and comments */
@@ -131,6 +138,7 @@ final class MarkupGuard
         $maxDepth = max(self::MIN_DEPTH, $limits->maxDepth * 5);
         $offset = 0;
         while (preg_match(self::TOKEN, $html, $match, PREG_OFFSET_CAPTURE, $offset) === 1) {
+            Budget::check();
             $at = $match[0][1];
             $this->progress = $this->progress || strspn($html, "\t\n\f\r ", $offset, $at - $offset) < $at - $offset;
             $offset = $at + strlen($match[0][0]);
@@ -212,7 +220,11 @@ final class MarkupGuard
             throw new PapyrusException('The document markup is too malformed to read.');
         }
 
-        return $this->copied === 0 ? $html : $this->output.substr($html, $this->copied);
+        $markup = $this->copied === 0 ? $html : $this->output.substr($html, $this->copied);
+        // The parser cannot be stopped once it runs.
+        Budget::need($this->elements * self::ELEMENT_BYTES + $this->halves * self::HALF_BYTES + 2 * strlen($markup));
+
+        return $markup;
     }
 
     private function count(int $elements, Limits $limits): void
