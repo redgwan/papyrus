@@ -368,7 +368,7 @@ final class AssetLoader
     }
 
     /**
-     * php-pdf's peak while unpacking, as measured: a multiple of the scanline
+     * the PDF engine's peak while unpacking, as measured: a multiple of the scanline
      * bytes, plus per-pixel palette alpha and per-row strings when interlaced.
      *
      * @param array{interlaced: bool, palette: bool, size: int, ...} $info

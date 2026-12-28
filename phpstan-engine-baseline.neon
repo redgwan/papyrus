@@ -1,0 +1,278 @@
+# Errors the code copied into src/Pdf/Engine already had. Fix them rather than adding to this list.
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Offset 3 might not exist on array\{0\: string, 1\: float, 2\: float, 3\?\: float, 4\?\: float, 5\?\: float, 6\?\: float\}\.$#'
+			identifier: offsetAccess.notFound
+			count: 1
+			path: src/Pdf/Engine/ContentStream.php
+
+		-
+			message: '#^Offset 4 might not exist on array\{0\: string, 1\: float, 2\: float, 3\?\: float, 4\?\: float, 5\?\: float, 6\?\: float\}\.$#'
+			identifier: offsetAccess.notFound
+			count: 1
+			path: src/Pdf/Engine/ContentStream.php
+
+		-
+			message: '#^Offset 5 might not exist on array\{0\: string, 1\: float, 2\: float, 3\?\: float, 4\?\: float, 5\?\: float, 6\?\: float\}\.$#'
+			identifier: offsetAccess.notFound
+			count: 1
+			path: src/Pdf/Engine/ContentStream.php
+
+		-
+			message: '#^Offset 6 might not exist on array\{0\: string, 1\: float, 2\: float, 3\?\: float, 4\?\: float, 5\?\: float, 6\?\: float\}\.$#'
+			identifier: offsetAccess.notFound
+			count: 1
+			path: src/Pdf/Engine/ContentStream.php
+
+		-
+			message: '#^Parameter \#1 \$pageIds of method Papyrus\\Pdf\\Engine\\Document\:\:buildPageTree\(\) expects list\<int\>, array\<int\<0, max\>, int\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/Pdf/Engine/Document.php
+
+		-
+			message: '#^Parameter \#2 \$pageObjectIdMap of method Papyrus\\Pdf\\Engine\\Document\:\:emitOutlineTree\(\) expects SplObjectStorage\<Papyrus\\Pdf\\Engine\\Page, int\>, SplObjectStorage\<object, mixed\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/Pdf/Engine/Document.php
+
+		-
+			message: '#^Cannot access offset 1 on array\|false\.$#'
+			identifier: offsetAccess.nonOffsetAccessible
+			count: 4
+			path: src/Pdf/Engine/Font/Ttf/BinaryReader.php
+
+		-
+			message: '#^Offset int\<min, \-1\>\|int\<1, max\> might not exist on list\<int\>\.$#'
+			identifier: offsetAccess.notFound
+			count: 1
+			path: src/Pdf/Engine/Font/Ttf/CffTable.php
+
+		-
+			message: '#^Cannot access offset 1 on array\|false\.$#'
+			identifier: offsetAccess.nonOffsetAccessible
+			count: 1
+			path: src/Pdf/Engine/Font/Ttf/CompositeGlyph.php
+
+		-
+			message: '#^Offset ''componentEnd'' does not exist on array\{flags\: int, glyphIndex\: int, arg1\: int, arg2\: int, byteOffset\: int, argSize\: int, isXY\: bool\}\.$#'
+			identifier: offsetAccess.notFound
+			count: 1
+			path: src/Pdf/Engine/Font/Ttf/CompositeGlyph.php
+
+		-
+			message: '#^Offset ''componentStart'' does not exist on array\{flags\: int, glyphIndex\: int, arg1\: int, arg2\: int, byteOffset\: int, argSize\: int, isXY\: bool\}\.$#'
+			identifier: offsetAccess.notFound
+			count: 1
+			path: src/Pdf/Engine/Font/Ttf/CompositeGlyph.php
+
+		-
+			message: '#^Parameter \#1 \.\.\.\$arg1 of function max expects non\-empty\-array, array given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/Pdf/Engine/Font/Ttf/GposReader.php
+
+		-
+			message: '#^Property Papyrus\\Pdf\\Engine\\Font\\Ttf\\KerningTable\:\:\$layers \(list\<array\{''classes'', string, string, string, int, string\}\|array\{''pairs'', array\<int, string\>\}\>\) does not accept non\-empty\-list\<array\{''classes'', non\-empty\-array\<int, string\>\|string, string, string, int, string\}\|array\{''pairs'', array\<int, string\>\|non\-empty\-string\}\>\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: src/Pdf/Engine/Font/Ttf/KerningTable.php
+
+		-
+			message: '#^Cannot access offset 1 on array\|false\.$#'
+			identifier: offsetAccess.nonOffsetAccessible
+			count: 1
+			path: src/Pdf/Engine/Font/Ttf/TtfFile.php
+
+		-
+			message: '#^Method Papyrus\\Pdf\\Engine\\Font\\Ttf\\TtfFile\:\:namedInstances\(\) should return list\<array\{nameId\: int, coordinates\: array\<string, float\>, postScriptNameId\: int\|null, flags\: int\}\> but returns list\<array\<string, mixed\>\>\.$#'
+			identifier: return.type
+			count: 1
+			path: src/Pdf/Engine/Font/Ttf/TtfFile.php
+
+		-
+			message: '#^Method Papyrus\\Pdf\\Engine\\Font\\Ttf\\TtfFile\:\:variationAxes\(\) should return list\<array\{tag\: string, min\: float, default\: float, max\: float, nameId\: int, flags\: int\}\> but returns list\<array\<string, mixed\>\>\.$#'
+			identifier: return.type
+			count: 1
+			path: src/Pdf/Engine/Font/Ttf/TtfFile.php
+
+		-
+			message: '#^Offset int\<min, \-2\>\|int\<0, max\> might not exist on array\<int\<0, max\>, mixed\>\.$#'
+			identifier: offsetAccess.notFound
+			count: 1
+			path: src/Pdf/Engine/Font/Ttf/TtfFile.php
+
+		-
+			message: '#^Property Papyrus\\Pdf\\Engine\\Font\\Ttf\\TtfFile\:\:\$advanceWidths \(list\<int\>\) does not accept non\-empty\-array\<int, mixed\>\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: src/Pdf/Engine/Font/Ttf/TtfFile.php
+
+		-
+			message: '#^Property Papyrus\\Pdf\\Engine\\Font\\Ttf\\TtfFile\:\:\$advanceWidths \(list\<int\>\) does not accept non\-empty\-array\<int\<0, max\>, mixed\>\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: src/Pdf/Engine/Font/Ttf/TtfFile.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between non\-empty\-string and false will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: src/Pdf/Engine/Font/Ttf/TtfFile.php
+
+		-
+			message: '#^Call to function is_int\(\) with int will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: src/Pdf/Engine/Font/Ttf/TtfSubsetter.php
+
+		-
+			message: '#^Cannot access offset 1 on array\|false\.$#'
+			identifier: offsetAccess.nonOffsetAccessible
+			count: 3
+			path: src/Pdf/Engine/Font/Ttf/TtfSubsetter.php
+
+		-
+			message: '#^Method Papyrus\\Pdf\\Engine\\Font\\Ttf\\TtfSubsetter\:\:normalizeUsedGlyphs\(\) should return array\<int, bool\> but returns array\<int, bool\|int\>\.$#'
+			identifier: return.type
+			count: 1
+			path: src/Pdf/Engine/Font/Ttf/TtfSubsetter.php
+
+		-
+			message: '#^Parameter \#1 \$array of function array_sum expects array, array\|false given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/Pdf/Engine/Font/Ttf/TtfSubsetter.php
+
+		-
+			message: '#^Parameter &\$used by\-ref type of method Papyrus\\Pdf\\Engine\\Font\\Ttf\\TtfSubsetter\:\:addCompositeComponents\(\) expects array\<int, bool\>, array\<bool\> given\.$#'
+			identifier: parameterByRef.type
+			count: 1
+			path: src/Pdf/Engine/Font/Ttf/TtfSubsetter.php
+
+		-
+			message: '#^Cannot call method glyphDeltas\(\) on Papyrus\\Pdf\\Engine\\Font\\Ttf\\GvarReader\|null\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: src/Pdf/Engine/Font/Ttf/VariableInstance.php
+
+		-
+			message: '#^Parameter \#1 \$newCoords of static method Papyrus\\Pdf\\Engine\\Font\\Ttf\\VariableInstance\:\:iupContour\(\) expects list\<int\>, array\<int, int\> given\.$#'
+			identifier: argument.type
+			count: 2
+			path: src/Pdf/Engine/Font/Ttf/VariableInstance.php
+
+		-
+			message: '#^Parameter \#1 \$xCoords of method Papyrus\\Pdf\\Engine\\Font\\Ttf\\SimpleGlyph\:\:serialize\(\) expects list\<int\>\|null, array\<int, int\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/Pdf/Engine/Font/Ttf/VariableInstance.php
+
+		-
+			message: '#^Parameter \#2 \$yCoords of method Papyrus\\Pdf\\Engine\\Font\\Ttf\\SimpleGlyph\:\:serialize\(\) expects list\<int\>\|null, array\<int, int\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/Pdf/Engine/Font/Ttf/VariableInstance.php
+
+		-
+			message: '#^Parameter &\$newCoords by\-ref type of method Papyrus\\Pdf\\Engine\\Font\\Ttf\\VariableInstance\:\:iupRange\(\) expects list\<int\>, non\-empty\-array\<int, int\> given\.$#'
+			identifier: parameterByRef.type
+			count: 3
+			path: src/Pdf/Engine/Font/Ttf/VariableInstance.php
+
+		-
+			message: '#^Parameter \#5 \$hexString of method Papyrus\\Pdf\\Engine\\ContentStream\:\:textHexString\(\) expects string, int\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/Pdf/Engine/Page.php
+
+		-
+			message: '#^Parameter \#1 \$array of function array_values expects array, array\|false given\.$#'
+			identifier: argument.type
+			count: 2
+			path: src/Pdf/Engine/PdfFont.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between int and false will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: src/Pdf/Engine/PdfFont.php
+
+		-
+			message: '#^Method Papyrus\\Pdf\\Engine\\Text\\ArabicShaper\:\:shapeCodepoints\(\) should return list\<int\> but returns array\<int\<0, max\>, int\>\.$#'
+			identifier: return.type
+			count: 1
+			path: src/Pdf/Engine/Text/ArabicShaper.php
+
+		-
+			message: '#^Negated boolean expression is always true\.$#'
+			identifier: booleanNot.alwaysTrue
+			count: 1
+			path: src/Pdf/Engine/Text/ArabicShaper.php
+
+		-
+			message: '#^Offset ''0644\-0622''\|''0644\-0623''\|''0644\-0625''\|''0644\-0627'' on array\{''0644\-0622''\: array\{65269, 65270\}, ''0644\-0623''\: array\{65271, 65272\}, ''0644\-0625''\: array\{65273, 65274\}, ''0644\-0627''\: array\{65275, 65276\}\} on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: src/Pdf/Engine/Text/ArabicShaper.php
+
+		-
+			message: '#^Offset 0\|1\|2\|3 on array\{65152\|65153\|65155\|65157\|65159\|65161\|65165\|65167\|65171\|65173\|65177\|65181\|65185\|65189\|65193\|65195\|65197\|65199\|65201\|65205\|65209\|65213\|65217\|65221\|65225\|65229\|65233\|65237\|65241\|65245\|65249\|65253\|65257\|65261\|65263\|65265, 0\|65154\|65156\|65158\|65160\|65162\|65166\|65168\|65172\|65174\|65178\|65182\|65186\|65190\|65194\|65196\|65198\|65200\|65202\|65206\|65210\|65214\|65218\|65222\|65226\|65230\|65234\|65238\|65242\|65246\|65250\|65254\|65258\|65262\|65264\|65266, 0\|65163\|65169\|65175\|65179\|65183\|65187\|65191\|65203\|65207\|65211\|65215\|65219\|65223\|65227\|65231\|65235\|65239\|65243\|65247\|65251\|65255\|65259\|65267, 0\|65164\|65170\|65176\|65180\|65184\|65188\|65192\|65204\|65208\|65212\|65216\|65220\|65224\|65228\|65232\|65236\|65240\|65244\|65248\|65252\|65256\|65260\|65268\} on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: src/Pdf/Engine/Text/ArabicShaper.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between array\{65269, 65270\}\|array\{65271, 65272\}\|array\{65273, 65274\}\|array\{65275, 65276\} and null will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: src/Pdf/Engine/Text/ArabicShaper.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between ''C''\|''D''\|''R''\|''T''\|''U'' and ''L'' will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: src/Pdf/Engine/Text/ArabicShaper.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between array\{65269, 65270\}\|array\{65271, 65272\}\|array\{65273, 65274\}\|array\{65275, 65276\} and null will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: src/Pdf/Engine/Text/ArabicShaper.php
+
+		-
+			message: '#^Method Papyrus\\Pdf\\Engine\\Text\\BidiAlgorithm\:\:applyL3\(\) should return list\<int\> but returns array\<int\<0, max\>, int\>\.$#'
+			identifier: return.type
+			count: 1
+			path: src/Pdf/Engine/Text/BidiAlgorithm.php
+
+		-
+			message: '#^Parameter \#1 \.\.\.\$arg1 of function max expects non\-empty\-array, list\<int\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/Pdf/Engine/Text/BidiAlgorithm.php
+
+		-
+			message: '#^Parameter &\$types by\-ref type of method Papyrus\\Pdf\\Engine\\Text\\BidiAlgorithm\:\:applyN\(\) expects list\<string\>, non\-empty\-array\<int\<0, max\>, string\> given\.$#'
+			identifier: parameterByRef.type
+			count: 1
+			path: src/Pdf/Engine/Text/BidiAlgorithm.php
+
+		-
+			message: '#^Method Papyrus\\Pdf\\Engine\\Text\\IndicShaper\:\:reorderPreBaseMatras\(\) should return list\<int\> but returns array\<int, int\>\.$#'
+			identifier: return.type
+			count: 1
+			path: src/Pdf/Engine/Text/IndicShaper.php
+
+		-
+			message: '#^Method Papyrus\\Pdf\\Engine\\Writer\:\:buildObjectStream\(\) should return array\{list\<int\>, array\<int, string\>, int, string\|null\} but returns array\{array\{\}, array\<int, string\|null\>, int, null\}\.$#'
+			identifier: return.type
+			count: 1
+			path: src/Pdf/Engine/Writer.php
+
+		-
+			message: '#^Offset 9 might not exist on list\{0\: non\-falsy\-string, 1\: non\-falsy\-string&numeric\-string, 2\?\: ''''\|\(non\-falsy\-string&numeric\-string\), 3\?\: ''''\|\(non\-falsy\-string&numeric\-string\), 4\?\: ''''\|\(non\-falsy\-string&numeric\-string\), 5\?\: ''''\|\(non\-falsy\-string&numeric\-string\), 6\?\: ''''\|\(non\-falsy\-string&numeric\-string\), 7\?\: ''''\|''Z'', \.\.\.\}\.$#'
+			identifier: offsetAccess.notFound
+			count: 1
+			path: src/Pdf/Engine/XmpPacket.php

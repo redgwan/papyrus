@@ -4,7 +4,7 @@
 HTML -> DOM -> cascade -> box tree -> layout (per page) -> commands (per page) -> PDF backend
 ```
 
-All sizes are CSS pixels (1px = 0.75pt), with y growing downwards. Only `src/Pdf` knows about points or php-pdf.
+All sizes are CSS pixels (1px = 0.75pt), with y growing downwards. Only `src/Pdf` knows about points or the PDF engine in `src/Pdf/Engine`, our copy of php-pdf's PDF layer.
 
 | Namespace | Owns | May use |
 |---|---|---|
@@ -15,7 +15,7 @@ All sizes are CSS pixels (1px = 0.75pt), with y growing downwards. Only `src/Pdf
 | `Layout` | Box tree, fragments, page breaking | `Style`, `Text`, `Paint\Image` |
 | `Paint` | Commands and the painter that produces them | `Layout`, `Style`, `Text` |
 | `Paged` | `@page`, margin boxes, the page loop | `Layout`, `Paint`, `Css` |
-| `Pdf` | php-pdf adapter | `Paint`, `Text` |
+| `Pdf` | Backend over the PDF engine, font checks | `Paint`, `Text` |
 
 ## Page breaking
 

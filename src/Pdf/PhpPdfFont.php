@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus\Pdf;
 
-use Dskripchenko\PhpPdf\Font\Ttf\TtfFile;
-use Dskripchenko\PhpPdf\Pdf\PdfFont;
+use Papyrus\Pdf\Engine\Font\Ttf\TtfFile;
+use Papyrus\Pdf\Engine\PdfFont;
 use Papyrus\PapyrusException;
 use Papyrus\Text\Font;
 
@@ -106,6 +106,22 @@ final class PhpPdfFont implements Font
         }
 
         return $units * $size / 1000;
+    }
+
+    public function unitsPerEm(): int
+    {
+        return $this->ttf->unitsPerEm();
+    }
+
+    public function glyphCount(): int
+    {
+        return $this->ttf->numGlyphs();
+    }
+
+    /** The advance width of a glyph in font units, as the font's metrics give it, without kerning. */
+    public function glyphAdvance(int $gid): int
+    {
+        return $this->ttf->advanceWidth($gid);
     }
 
     public function ascent(float $size): float
