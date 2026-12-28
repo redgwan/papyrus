@@ -51,4 +51,4 @@ Papyrus targets a documented set of print CSS, not everything a browser supports
 
 ## License
 
-[MIT](LICENSE). Bundled Noto fonts are under the [SIL Open Font License](resources/fonts/OFL.txt).
+[MIT](LICENSE). Bundled Noto fonts are under the [SIL Open Font License](resources/fonts/OFL.txt). Unicode data is covered in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

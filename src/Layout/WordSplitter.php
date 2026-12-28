@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Layout;
 
+use Papyrus\Text\Clusters;
 use Papyrus\Text\LineBreakOpportunities;
 
 /** Cuts pieces into measured words. Generators keep memory flat for very long paragraphs. */
@@ -11,16 +12,6 @@ final class WordSplitter
 {
     /** Bytes of an overlong word handled at a time */
     private const int CHUNK = 1024;
-
-    /** Ends in a virama of a script whose Indic_Conjunct_Break is Linker */
-    private const string LINKED = '/[\x{094D}\x{09CD}\x{0ACD}\x{0B4D}\x{0C4D}\x{0D4D}][\p{M}\x{200D}]*$/u';
-
-    /** Starts with a consonant of one of those scripts */
-    private const string CONSONANT = '/^[\x{0915}-\x{0939}\x{0958}-\x{095F}\x{0978}-\x{097F}'
-        .'\x{0995}-\x{09A8}\x{09AA}-\x{09B0}\x{09B2}\x{09B6}-\x{09B9}\x{09DC}\x{09DD}\x{09DF}\x{09F0}\x{09F1}'
-        .'\x{0A95}-\x{0AA8}\x{0AAA}-\x{0AB0}\x{0AB2}\x{0AB3}\x{0AB5}-\x{0AB9}\x{0AF9}'
-        .'\x{0B15}-\x{0B28}\x{0B2A}-\x{0B30}\x{0B32}\x{0B33}\x{0B35}-\x{0B39}\x{0B5C}\x{0B5D}\x{0B5F}\x{0B71}'
-        .'\x{0C15}-\x{0C28}\x{0C2A}-\x{0C39}\x{0C58}-\x{0C5A}\x{0D15}-\x{0D3A}]/u';
 
     public function __construct(private readonly TextMeasurer $measurer)
     {
@@ -247,12 +238,15 @@ final class WordSplitter
     /** Whether the start of $next belongs to the last cluster of $previous. */
     private function joins(string $previous, string $next): bool
     {
-        preg_match_all('/\X/u', $previous, $matches);
-        preg_match('/^\X/u', $next, $start);
-        $last = $matches[0] === [] ? '' : $matches[0][count($matches[0]) - 1];
+        $end = 0;
+        foreach (Clusters::split($previous.(Clusters::split(mb_substr($next, 0, 16, 'UTF-8'))[0] ?? '')) as $cluster) {
+            $end += strlen($cluster);
+            if ($end >= strlen($previous)) {
+                break;
+            }
+        }
 
-        return preg_match('/^\X$/u', $last.($start[0] ?? '')) === 1
-            || (preg_match(self::LINKED, $previous) === 1 && preg_match(self::CONSONANT, $next) === 1);
+        return $end > strlen($previous);
     }
 
     /** @param list<InlinePiece> $pending */
@@ -303,25 +297,14 @@ final class WordSplitter
         $carry = '';
         for ($offset = 0; $offset < $length; $offset += strlen($chunk)) {
             $chunk = mb_strcut($text, $offset, self::CHUNK, 'UTF-8');
-            preg_match_all('/\X/u', $carry.$chunk, $matches);
-            $clusters = [];
-            $previous = null;
-            foreach ($matches[0] as $cluster) {
-                // PCRE lacks rule GB9c of UAX #29: a virama ties the next consonant to it.
-                if ($previous !== null && strlen($previous) < self::CHUNK
-                    && preg_match(self::LINKED, $previous) === 1 && preg_match(self::CONSONANT, $cluster) === 1) {
-                    $previous .= $cluster;
-
-                    continue;
-                }
-                if ($previous !== null) {
-                    $clusters[] = $previous;
-                }
-                $previous = $cluster;
-            }
-            // The last cluster may go on in the next chunk.
-            $carry = (string) $previous;
+            $clusters = Clusters::split($carry.$chunk);
+            // The last cluster may go on in the next chunk, unless it is absurdly long already.
+            $carry = (string) array_pop($clusters);
             yield from $clusters;
+            if (strlen($carry) > self::CHUNK) {
+                yield $carry;
+                $carry = '';
+            }
         }
         if ($carry !== '') {
             yield $carry;
