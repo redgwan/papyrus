@@ -173,6 +173,11 @@ final class PdfFont
      */
     public static int $compressedCacheLimit = 24;
 
+    /** A compressed font may be megabytes, so their number alone does not limit the memory. */
+    private const COMPRESSED_CACHE_MAX_BYTES = 8_000_000;
+
+    private static int $compressedCacheBytes = 0;
+
     /**
      * zlib level for embedded font bodies: 0-9, or -1 for zlib's own default.
      *
@@ -212,19 +217,27 @@ final class PdfFont
             return self::$compressedCache[$key];
         }
 
+        $compressed = (string) gzcompress($fontBytes, self::$compressionLevel);
+        $size = strlen($compressed);
+        if ($size > self::COMPRESSED_CACHE_MAX_BYTES) {
+            return $compressed;
+        }
         // Evict the oldest: the insertion order IS the access order, since a hit
         // does not move the entry.
-        if (count(self::$compressedCache) >= self::$compressedCacheLimit) {
-            array_shift(self::$compressedCache);
+        while (self::$compressedCache !== [] && (count(self::$compressedCache) >= self::$compressedCacheLimit
+            || self::$compressedCacheBytes + $size > self::COMPRESSED_CACHE_MAX_BYTES)) {
+            self::$compressedCacheBytes -= strlen((string) array_shift(self::$compressedCache));
         }
+        self::$compressedCacheBytes += $size;
 
-        return self::$compressedCache[$key] = (string) gzcompress($fontBytes, self::$compressionLevel);
+        return self::$compressedCache[$key] = $compressed;
     }
 
     /** Forgets the compressed font bodies. */
     public static function forgetCompressedCache(): void
     {
         self::$compressedCache = [];
+        self::$compressedCacheBytes = 0;
     }
 
     public function registerWith(Writer $writer, bool $compressStreams = true): int

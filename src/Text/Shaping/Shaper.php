@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Papyrus\Text\Shaping;
 
+use Papyrus\Text\FontBudget;
+
 /**
  * Turns text into positioned glyphs with the OpenType features of one font. It is for text with
  * Bangla in it, which other scripts, digits and punctuation may surround.
  *
- * The font is not trusted: a damaged table is ignored, and what a lookup may cost is limited.
+ * The font is not trusted: a damaged table is ignored, and what its lookups may cost and how many
+ * glyphs they may make is limited for all fonts that share a budget.
  */
 final class Shaper
 {
@@ -29,8 +32,8 @@ final class Shaper
 
     private const MAX_CACHED_GLYPHS = 50_000;
 
-    /** Lookup steps a font may use on all texts together; one that needs more is damaged or hostile */
-    private const FREE_STEPS = 500_000;
+    /** What the dotted circles and split vowels of a short word may add */
+    private const SMALL_SURPLUS = 8;
 
     private const STEPS_PER_GLYPH = 128;
 
@@ -59,18 +62,22 @@ final class Shaper
     /** @var array<string, list<ShapedGlyph>> Glyphs of words shaped before, by script and word */
     private array $words = [];
 
+    /** @var array<string, int> Glyphs beyond the allowed number that each remembered word adds */
+    private array $surplus = [];
+
     private int $cachedGlyphs = 0;
 
-    private int $allowance = self::FREE_STEPS;
+    private readonly FontBudget $budget;
 
     /** @param string $fontBytes A TrueType or OpenType font file */
-    public function __construct(string $fontBytes)
+    public function __construct(string $fontBytes, ?FontBudget $budget = null)
     {
+        $this->budget = $budget ?? new FontBudget();
         $this->font = new FontData($fontBytes);
         $this->sets = new GlyphSets($this->font);
         $this->classes = new GlyphClasses($this->font, $this->sets);
-        $this->gsub = new LayoutTable($this->font, $this->sets, false);
-        $this->gpos = new LayoutTable($this->font, $this->sets, true);
+        $this->gsub = new LayoutTable($this->font, $this->sets, false, $this->budget);
+        $this->gpos = new LayoutTable($this->font, $this->sets, true, $this->budget);
         $this->substitution = new Substitution($this->font, $this->sets, $this->classes, $this->gsub);
         $this->positioning = new Positioning($this->font, $this->sets, $this->classes, $this->gpos);
     }
@@ -175,7 +182,7 @@ final class Shaper
                 default => [$script],
             };
             $plan = ShapePlan::create($this->gsub, $this->gpos, $tags, $isBengali);
-            $plan->wordsAreIndependent = SpaceCheck::wordsAreIndependent($plan, $this->font, $this->sets, $this->classes);
+            $plan->wordsAreIndependent = SpaceCheck::wordsAreIndependent($plan, $this->font, $this->sets, $this->classes, $this->budget);
             $this->plans[$script] = $plan;
         }
 
@@ -187,13 +194,32 @@ final class Shaper
     {
         $key = $script.$word;
         if (isset($this->words[$key])) {
-            return $this->words[$key];
+            $surplus = $this->surplus[$key] ?? 0;
+            // A repeated word takes as much memory as a new one. One that was multiplied while
+            // that was still allowed is shaped again once it is not.
+            if ($surplus <= self::SMALL_SURPLUS || $this->budget->glyphs >= 0) {
+                $this->budget->glyphs -= $surplus;
+
+                return $this->words[$key];
+            }
         }
         $glyphs = $this->shapeAnew($plan, $word);
-        $this->cachedGlyphs += 1 + count($glyphs);
+        $length = mb_strlen($word, 'UTF-8');
+        $surplus = count($glyphs) - $length - ($length >> 2);
+        if ($surplus > 0) {
+            $this->budget->glyphs -= $surplus;
+        }
+        // Long words count for their text too, which a font may turn into no glyphs at all.
+        $size = 1 + count($glyphs) + (strlen($word) >> 6);
+        $this->cachedGlyphs += $size;
         if ($this->cachedGlyphs > self::MAX_CACHED_GLYPHS) {
-            $this->words = [];
-            $this->cachedGlyphs = 1 + count($glyphs);
+            $this->words = $this->surplus = [];
+            $this->cachedGlyphs = $size;
+        }
+        if ($surplus > 0) {
+            $this->surplus[$key] = $surplus;
+        } else {
+            unset($this->surplus[$key]);
         }
 
         return $this->words[$key] = $glyphs;
@@ -202,7 +228,8 @@ final class Shaper
     /** @return list<ShapedGlyph> */
     private function shapeAnew(ShapePlan $plan, string $text): array
     {
-        $buffer = new Buffer($this->characters($text));
+        // Once an allowance is used up, a word gets no more than real fonts need of it.
+        $buffer = new Buffer($this->characters($text), $this->budget->glyphs >= 0, $this->budget->steps >= 0);
         $length = count($buffer->glyphs);
         $indic = null;
         if ($plan->isIndic) {
@@ -230,8 +257,11 @@ final class Shaper
             }
         }
         $this->position($plan, $buffer);
-        $this->allowance += self::STEPS_PER_GLYPH * $length - $buffer->stepsUsed();
-        if ($this->allowance < 0) {
+        $used = $buffer->stepsUsed();
+        $earned = self::STEPS_PER_GLYPH * $length;
+        $this->budget->steps += $earned - $used;
+        // Another font may have used up the allowance, so only one that needs more than usual stops.
+        if ($this->budget->steps < 0 && $used > $earned) {
             foreach ($this->plans as $known) {
                 $known->clear();
             }

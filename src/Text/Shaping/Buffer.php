@@ -28,11 +28,16 @@ final class Buffer
     /** Number of ligatures formed so far, which also names them */
     public int $ligatures = 0;
 
-    /** @param list<Glyph> $glyphs */
-    public function __construct(public array $glyphs)
+    /**
+     * @param list<Glyph> $glyphs
+     * @param bool        $mayGrow  Whether substitutions may multiply the glyphs
+     * @param bool        $generous Whether lookups may take far more steps than fonts need
+     */
+    public function __construct(public array $glyphs, bool $mayGrow = true, bool $generous = true)
     {
-        $this->steps = $this->budget = self::MIN_STEPS + self::STEPS_PER_GLYPH * count($glyphs);
-        $this->maxLength = 64 + self::MAX_GROWTH * count($glyphs);
+        $perGlyph = $generous ? self::STEPS_PER_GLYPH : self::STEPS_PER_GLYPH >> 1;
+        $this->steps = $this->budget = self::MIN_STEPS + $perGlyph * count($glyphs);
+        $this->maxLength = $mayGrow ? 64 + self::MAX_GROWTH * count($glyphs) : 8 + count($glyphs);
     }
 
     public function stepsUsed(): int

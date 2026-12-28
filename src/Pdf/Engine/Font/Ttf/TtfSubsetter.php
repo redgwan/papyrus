@@ -50,6 +50,11 @@ final class TtfSubsetter
     /** LRU cache size limit (oldest entries evicted on overflow). */
     private const CACHE_MAX = 32;
 
+    /** The cache outlives documents, and a subset may be megabytes. */
+    private const CACHE_MAX_BYTES = 8_000_000;
+
+    private static int $cacheBytes = 0;
+
     /**
      * Each source font's id in cache keys. Ids are never reused, and an
      * entry goes away with its font.
@@ -64,6 +69,7 @@ final class TtfSubsetter
     public static function clearCache(): void
     {
         self::$cache = [];
+        self::$cacheBytes = 0;
     }
 
     /** Current cache size (for testing / monitoring). */
@@ -145,15 +151,20 @@ final class TtfSubsetter
         );
         $newLoca = $this->packLoca($newLocaOffsets, $indexToLocFormat);
 
-        // Emit subset TTF. All tables (except glyf/loca) are copied as-is.
+        // Emit subset TTF.
         $result = $this->buildOutputTtf($sourceBytes, $tables, $newGlyf, $newLoca);
 
-        // Store in LRU cache; evict oldest if over limit.
-        if (count(self::$cache) >= self::CACHE_MAX) {
-            // PHP arrays preserve insertion order — array_shift evicts oldest.
-            array_shift(self::$cache);
+        // Store in LRU cache; evict the oldest while over a limit.
+        $size = strlen($result) + strlen($cacheKey);
+        if ($size <= self::CACHE_MAX_BYTES) {
+            while (self::$cache !== [] && (count(self::$cache) >= self::CACHE_MAX || self::$cacheBytes + $size > self::CACHE_MAX_BYTES)) {
+                $oldest = array_key_first(self::$cache);
+                self::$cacheBytes -= strlen(self::$cache[$oldest]) + strlen($oldest);
+                unset(self::$cache[$oldest]);
+            }
+            self::$cache[$cacheKey] = $result;
+            self::$cacheBytes += $size;
         }
-        self::$cache[$cacheKey] = $result;
 
         return $result;
     }
@@ -408,8 +419,8 @@ final class TtfSubsetter
     }
 
     /**
-     * Emit final TTF with replaced glyf + loca tables. All other tables
-     * are copied bytes-as-is (except `post` — see postWithoutGlyphNames).
+     * Emit final TTF with replaced glyf + loca tables. The other tables a
+     * PDF needs are copied bytes-as-is (except `post` — see postWithoutGlyphNames).
      *
      * Table directory: each entry is 16 bytes (tag + checksum + offset + length).
      * Tables are aligned on a 4-byte boundary in the file.
@@ -418,32 +429,14 @@ final class TtfSubsetter
      */
     private function buildOutputTtf(string $sourceBytes, array $tables, string $newGlyf, string $newLoca): string
     {
-        // Tables not needed by a PDF reader — we do not embed them, which
-        // significantly reduces the final bundle:
-        //  - GPOS/GSUB/GDEF — kerning/ligatures/glyph classes. PDF readers
-        //    do not apply them (kerning is done by the caller via the
-        //    TJ-operator). They are parsed OUTSIDE the subset, at
-        //    TextMeasurer time.
-        //  - DSIG — digital signature. Not needed.
-        //  - kern (legacy) — same as GPOS kerning; not needed for PDF.
-        //  - hdmx, VDMX, vhea, vmtx — horizontal/vertical metrics specific
-        //    to screen rendering. Not needed by PDF readers.
-        //
-        // cmap and name are kept — formally needed for TTF validity
-        // (some tools require them, plus our own parser).
-        // Variation tables are dropped in the subset — outlines are
-        // frozen to the specific instance (or default if no variation
-        // applied). PDF readers cannot apply variations dynamically; they
-        // expect static glyph outlines in the embedded font.
-        $dropTables = ['GPOS', 'GSUB', 'GDEF', 'DSIG',
-            'kern', 'hdmx', 'VDMX', 'vhea', 'vmtx', 'BASE', 'JSTF',
-            'LTSH', 'PCLT', 'gasp', 'FFTM',
-            'fvar', 'avar', 'gvar', 'HVAR', 'MVAR', 'VVAR',
-            'CFF2', 'STAT', 'cvar'];
+        // Only what a reader of an embedded TrueType font needs, and what this library reads
+        // back. Layout, kerning, variation and device tables are applied before this or not at
+        // all, and a font may carry tables of any name and size that nothing reads.
+        $keptTables = ['OS/2', 'cmap', 'cvt ', 'fpgm', 'glyf', 'head', 'hhea', 'hmtx', 'loca', 'maxp', 'name', 'post', 'prep'];
 
         $newTableData = [];
         foreach ($tables as $tag => $info) {
-            if (in_array(trim($tag), $dropTables, true)) {
+            if (! in_array($tag, $keptTables, true)) {
                 continue;
             }
             $bytes = match ($tag) {

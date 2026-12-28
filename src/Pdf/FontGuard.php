@@ -54,6 +54,8 @@ final class FontGuard
 
     private int $work = 0;
 
+    private int $nameBytes = 0;
+
     private int $pairSubtables = 0;
 
     private int $ligatureCount = 0;
@@ -71,10 +73,19 @@ final class FontGuard
         $this->size = strlen($bytes);
     }
 
-    /** @throws \RuntimeException when the font must not be parsed */
-    public static function check(string $bytes): void
+    /**
+     * @return int Roughly how many bytes of memory the parsed font takes, beyond the file
+     *
+     * @throws \RuntimeException when the font must not be parsed
+     */
+    public static function check(string $bytes): int
     {
-        (new self($bytes))->run();
+        $guard = new self($bytes);
+        $guard->run();
+
+        // A character costs a map entry and, when text is shaped, the same again the other way round.
+        return 65_536 + 70 * $guard->characters + 32 * $guard->glyphs + $guard->work
+            + 200 * $guard->ligatureCount + $guard->nameBytes;
     }
 
     private function run(): void
@@ -113,10 +124,13 @@ final class FontGuard
             $offset = $this->u32($record + 8);
             $length = $this->u32($record + 12);
             $this->span($offset, $length);
-            $this->tables[substr($this->bytes, $record, 4)] = [$offset, $length];
+            $tag = substr($this->bytes, $record, 4);
+            // Readers differ in which of two they take, and only one would have been checked.
+            $this->require(!isset($this->tables[$tag]), 'a table listed twice');
+            $this->tables[$tag] = [$offset, $length];
             $total += $length;
         }
-        // The subsetter copies every table, so they must not share their bytes over and over.
+        // The subsetter copies tables, so they must not share their bytes over and over.
         $this->require($total <= 2 * $this->size, 'tables overlap');
     }
 
@@ -136,6 +150,7 @@ final class FontGuard
             $total += $length;
         }
         $this->require($total <= self::MAX_NAME_BYTES, 'name table too large');
+        $this->nameBytes = $total;
     }
 
     private function cmap(): void

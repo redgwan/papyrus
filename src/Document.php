@@ -24,6 +24,7 @@ use Papyrus\Pdf\Metadata;
 use Papyrus\Pdf\PhpPdfBackend;
 use Papyrus\Pdf\PhpPdfFont;
 use Papyrus\Style\ComputedStyle;
+use Papyrus\Text\FontBudget;
 use Papyrus\Text\FontRegistry;
 
 /**
@@ -229,7 +230,8 @@ final class Document
     public function render(): PdfResult
     {
         $warnings = new Warnings();
-        $fonts = new FontRegistry($warnings, static fn (string $source, bool $isBytes): PhpPdfFont => PhpPdfFont::load($source, $isBytes));
+        $budget = new FontBudget();
+        $fonts = new FontRegistry($warnings, static fn (string $source, bool $isBytes): PhpPdfFont => PhpPdfFont::load($source, $isBytes, $budget));
         foreach ($this->fonts as $font) {
             $fonts->addFile($font['family'], $font['path'], $font['weight'], $font['italic']);
         }

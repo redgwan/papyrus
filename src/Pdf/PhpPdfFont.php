@@ -8,6 +8,7 @@ use Papyrus\Pdf\Engine\Font\Ttf\TtfFile;
 use Papyrus\Pdf\Engine\PdfFont;
 use Papyrus\PapyrusException;
 use Papyrus\Text\Font;
+use Papyrus\Text\FontBudget;
 use Papyrus\Text\GlyphRun;
 use Papyrus\Text\Shaping\Shaper;
 
@@ -24,30 +25,39 @@ final class PhpPdfFont implements Font
 
     private ?Shaper $shaper = null;
 
-    public function __construct(private readonly TtfFile $ttf)
+    public function __construct(private readonly TtfFile $ttf, private readonly ?FontBudget $budget = null)
     {
         $this->measurer = new PdfFont($ttf);
     }
 
-    /** @var array<string, true> Files that passed FontGuard */
+    private const MAX_CHECKED = 256;
+
+    /** @var array<string, int> Files that passed FontGuard, with what it estimated */
     private static array $checked = [];
 
     /**
-     * @param string $source A file path, or the font file itself when $isBytes is true
+     * @param string     $source A file path, or the font file itself when $isBytes is true
+     * @param FontBudget $budget Shared by the fonts of one document
      *
      * @throws PapyrusException when the font is unreadable, damaged or out of proportion
      */
-    public static function load(string $source, bool $isBytes = false): self
+    public static function load(string $source, bool $isBytes = false, ?FontBudget $budget = null): self
     {
-        return self::guarded(static function () use ($source, $isBytes): self {
+        return self::guarded(static function () use ($source, $isBytes, $budget): self {
             if ($isBytes) {
-                FontGuard::check($source);
+                self::charge($budget, FontGuard::check($source));
                 $ttf = new TtfFile($source);
             } else {
                 $key = $source.'@'.filemtime($source).':'.filesize($source);
                 if (!isset(self::$checked[$key])) {
-                    FontGuard::check((string) file_get_contents($source));
-                    self::$checked[$key] = true;
+                    if (count(self::$checked) >= self::MAX_CHECKED) {
+                        self::$checked = [];
+                    }
+                    self::$checked[$key] = FontGuard::check((string) file_get_contents($source));
+                }
+                // The bundled fonts are always there to fall back on.
+                if (!str_starts_with($source, dirname(__DIR__, 2).'/resources/fonts/')) {
+                    self::charge($budget, self::$checked[$key]);
                 }
                 $ttf = TtfFile::fromFile($source);
             }
@@ -56,8 +66,19 @@ final class PhpPdfFont implements Font
             $ttf->ligatures();
             $ttf->singleSubstitutionsForFeature('rphf');
 
-            return new self($ttf);
+            return new self($ttf, $budget);
         });
+    }
+
+    private static function charge(?FontBudget $budget, int $memory): void
+    {
+        if ($budget === null) {
+            return;
+        }
+        if ($memory > $budget->memory) {
+            throw new \RuntimeException('the fonts of this document would take too much memory');
+        }
+        $budget->memory -= $memory;
     }
 
     /**
@@ -106,7 +127,7 @@ final class PhpPdfFont implements Font
         $text = implode('', $this->segments($text));
 
         return self::guarded(function () use ($text): GlyphRun {
-            $this->shaper ??= new Shaper($this->ttf->bytes());
+            $this->shaper ??= new Shaper($this->ttf->bytes(), $this->budget);
 
             return new GlyphRun($text, $this->shaper->shape($text));
         });
