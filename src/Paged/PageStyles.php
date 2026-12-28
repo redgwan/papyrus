@@ -11,7 +11,9 @@ use Papyrus\Css\Token;
 use Papyrus\Css\Tokenizer;
 use Papyrus\Css\ValueContext;
 use Papyrus\Css\Values;
+use Papyrus\Css\VariableBudget;
 use Papyrus\Css\Variables;
+use Papyrus\Css\VariableScope;
 use Papyrus\Diagnostics\Warnings;
 
 /**
@@ -248,7 +250,10 @@ final class PageStyles
             return $declaration->value;
         }
 
-        return (new Variables([], $this->setup->rootStyle->custom, $this->warnings))->substitute($declaration->value)
+        $scope = new VariableScope($this->setup->rootStyle->custom);
+        $budget = new VariableBudget($this->setup->limits->maxVariableCost);
+
+        return (new Variables([], $scope, $this->warnings, $budget))->substitute($declaration->value)
             ?? throw new InvalidValue();
     }
 

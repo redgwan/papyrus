@@ -9,6 +9,7 @@ use Papyrus\Css\Declaration;
 use Papyrus\Css\RuleSet;
 use Papyrus\Css\StyleBuilder;
 use Papyrus\Css\VariableBudget;
+use Papyrus\Css\Variables;
 use Papyrus\Css\Token;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Limits;
@@ -34,6 +35,11 @@ final class Styler
     public function compute(array $declarations, ComputedStyle $parent): ComputedStyle
     {
         return $this->build($declarations, $parent, false);
+    }
+
+    public function variables(ComputedStyle $style): Variables
+    {
+        return $this->builder->variables($style);
     }
 
     /** @param list<Declaration> $declarations */

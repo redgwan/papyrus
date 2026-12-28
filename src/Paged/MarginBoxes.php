@@ -10,7 +10,6 @@ use Papyrus\Css\InvalidValue;
 use Papyrus\Css\Token;
 use Papyrus\Css\Tokenizer;
 use Papyrus\Css\Values;
-use Papyrus\Css\Variables;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
@@ -344,7 +343,7 @@ final class MarginBoxes
     private function substitute(Declaration $declaration, ComputedStyle $style): ?array
     {
         return $declaration->hasVar
-            ? (new Variables([], $style->custom, $this->warnings))->substitute($declaration->value)
+            ? $this->styler->variables($style)->substitute($declaration->value)
             : $declaration->value;
     }
 
