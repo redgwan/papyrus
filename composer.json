@@ -20,7 +20,9 @@
     "scripts": {
         "test": "phpunit",
         "bench": "phpunit --testsuite performance",
-        "analyse": "phpstan analyse --memory-limit=1G"
+        "analyse": "phpstan analyse --memory-limit=1G",
+        "deps": "@php tools/check-dependencies.php",
+        "review": ["Composer\\Config::disableProcessTimeout", "@php tools/review-packet.php"]
     },
     "config": { "sort-packages": true }
 }

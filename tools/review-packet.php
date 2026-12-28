@@ -1,0 +1,114 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Collects the facts for a review into one file, so that every review starts from the same evidence.
+ *
+ *   composer review -- [--base=origin/main] [--topic="Table layout"]
+ *
+ * Writes build/review/<commit>.md. See docs/review/README.md.
+ */
+
+$root = dirname(__DIR__);
+$options = getopt('', ['base:', 'topic:']);
+$base = is_string($options['base'] ?? null) ? $options['base'] : 'origin/main';
+$topic = is_string($options['topic'] ?? null) ? $options['topic'] : 'General review';
+
+/** @return array{int, string} */
+$run = static function (string $command) use ($root): array {
+    exec('cd '.escapeshellarg($root)." && $command 2>&1", $output, $status);
+
+    // Without colours and progress lines
+    return [$status, trim((string) preg_replace('/\e\[[\d;]*m/', '', implode("\n", $output)))];
+};
+$last = static fn (string $text, int $lines): string => implode("\n", array_slice(array_filter(explode("\n", $text), static fn (string $l): bool => trim($l) !== ''), -$lines));
+
+[$status, $commit] = $run('git rev-parse HEAD');
+if ($status !== 0) {
+    fwrite(STDERR, "This needs a git checkout.\n");
+    exit(2);
+}
+[$status] = $run('git rev-parse --verify --quiet '.escapeshellarg("$base^{commit}"));
+if ($status !== 0) {
+    fwrite(STDERR, "Unknown base \"$base\".\n");
+    exit(2);
+}
+$range = escapeshellarg("$base...HEAD");
+$packet = "# Review packet: $topic\n\n";
+$packet .= "- Commit: `$commit`\n- Compared with: `$base`\n- PHP: ".PHP_VERSION."\n";
+if ($run('git status --porcelain')[1] !== '') {
+    $packet .= "- **Warning:** the checkout has changes that are not committed.\n";
+}
+
+echo "Running the checks; this takes about a minute.\n";
+$checks = [
+    'Unit tests' => ['vendor/bin/phpunit --no-progress --testsuite unit', 2],
+    'Other tests' => ['vendor/bin/phpunit --no-progress --exclude-testsuite unit,performance', 2],
+    'Static analysis' => ['composer analyse -- --no-progress', 1],
+];
+$running = [];
+foreach ($checks as $name => [$command, $lines]) {
+    // A file takes any amount of output without blocking the check.
+    $output = tmpfile();
+    $process = $output === false ? false : proc_open($command, [['file', '/dev/null', 'r'], $output, $output], $pipes, $root);
+    if ($output === false || $process === false) {
+        fwrite(STDERR, "Cannot run \"$command\".\n");
+        exit(2);
+    }
+    $running[$name] = [$process, $output, $lines];
+}
+$packet .= "\n## Checks\n\n| Check | Result | Last lines |\n|---|---|---|\n";
+$row = static fn (string $name, int $status, string $output, int $lines): string => "| $name | ".($status === 0 ? 'Passed' : '**Failed**').' | '
+    .str_replace(["\n", '|'], ['<br>', '\|'], $last((string) preg_replace('/\e\[[\d;]*m/', '', $output), $lines))." |\n";
+foreach ($running as $name => [$process, $output, $lines]) {
+    $status = proc_close($process);
+    rewind($output);
+    $packet .= $row($name, $status, (string) stream_get_contents($output), $lines);
+}
+// On its own, so that nothing else slows it down
+[$status, $output] = $run('vendor/bin/phpunit --no-progress --testsuite performance');
+$packet .= $row('Benchmark', $status, $output, 6);
+$packet .= "\nCI runs the tests on every supported PHP version.\n";
+
+[$status, $output] = $run('php tools/check-dependencies.php');
+$packet .= "\n## Licences and dependencies\n\nOverall: ".($status === 0 ? 'passed' : '**failed**')."\n\n$output\n";
+
+$packet .= "\n## Decisions\n\n";
+foreach (glob("$root/docs/adr/[0-9]*.md") ?: [] as $file) {
+    $text = (string) file_get_contents($file);
+    preg_match('/^# (.+)$/m', $text, $title);
+    preg_match('/^- Status: (.+)$/m', $text, $state);
+    $packet .= '- '.($title[1] ?? basename($file)).' ('.($state[1] ?? 'no status').")\n";
+}
+
+$packet .= "\n## Test coverage gaps to look at\n\nClasses in `src/` that no test names. Some are covered through others, so this is a hint only.\n\n";
+$tests = '';
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$root/tests", FilesystemIterator::SKIP_DOTS)) as $file) {
+    $tests .= $file->getExtension() === 'php' ? file_get_contents($file->getPathname()) : '';
+}
+$largest = [];
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$root/src", FilesystemIterator::SKIP_DOTS)) as $file) {
+    if ($file->getExtension() === 'php') {
+        $largest[substr($file->getPathname(), strlen($root) + 1)] = count(file($file->getPathname()) ?: []);
+    }
+}
+ksort($largest);
+foreach (array_keys($largest) as $path) {
+    $packet .= preg_match('/\b'.basename($path, '.php').'\b/', $tests) === 1 ? '' : "- `$path`\n";
+}
+arsort($largest);
+$packet .= "\n## Largest files\n\n";
+foreach (array_slice($largest, 0, 15) as $path => $lines) {
+    $packet .= "- `$path`: $lines lines\n";
+}
+
+$packet .= "\n## Changed files\n\n```\n".$run("git diff --stat=120 $range")[1]."\n```\n\n## Commits\n\n```\n".$run('git log --no-merges --oneline '.escapeshellarg("$base..HEAD"))[1]."\n```\n";
+// Nothing about the machine it ran on.
+$packet = str_replace([$root.'/', $root], '', $packet);
+
+$folder = "$root/build/review";
+is_dir($folder) || mkdir($folder, 0777, true);
+$target = "$folder/".substr($commit, 0, 12).'.md';
+file_put_contents($target, $packet);
+echo "Wrote $target\n";

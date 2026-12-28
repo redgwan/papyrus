@@ -76,3 +76,6 @@ jobs:
 
       - name: Static analysis
         run: composer analyse
+
+      - name: Licences and dependencies
+        run: composer deps
