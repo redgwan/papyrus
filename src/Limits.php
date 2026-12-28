@@ -14,6 +14,8 @@ final readonly class Limits
         public int $maxAssetBytes = 32 * 1024 * 1024,
         public int $maxImagePixels = 50_000_000,
         public float $maxSeconds = 0.0,
+        public int $maxSelectorMatches = 5_000_000,
+        public int $maxVariableCost = 1_000_000,
     ) {
     }
 }

@@ -21,6 +21,12 @@ abstract class CascadeTestCase extends TestCase
 
     protected Cascade $cascade;
 
+    /** PHPUnit keeps test objects alive, so documents must be let go of by hand. */
+    protected function tearDown(): void
+    {
+        unset($this->cascade, $this->document, $this->warnings);
+    }
+
     protected function load(string $body, string $css = '', string $userAgent = ''): void
     {
         $this->warnings = new Warnings();

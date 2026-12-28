@@ -182,7 +182,9 @@ final class Properties
                 'table-header-group', 'table-footer-group', 'table-column', 'table-column-group'], true) => 'block',
             default => throw new InvalidValue(),
         };
-        $context->warnings->add("Unsupported display value \"$keyword\"; treated as $used");
+        $context->warnings->add(str_contains((string) $keyword, 'table')
+            ? 'Tables are laid out as blocks for now'
+            : "Unsupported display value \"$keyword\"; treated as $used");
 
         return $used;
     }

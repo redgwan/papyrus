@@ -57,6 +57,12 @@ final class Compiler
     {
         $name = $declaration->name;
         $value = $declaration->value;
+        // Custom properties start with "-" like vendor prefixes, but are not silent.
+        if (Values::keyword($value) === 'revert-layer' && (str_starts_with($name, '--') || preg_match(self::SILENT, $name) !== 1)) {
+            $this->warnings->add("Ignored unsupported value \"revert-layer\" for \"$name\"");
+
+            return [];
+        }
         if (str_starts_with($name, '--')) {
             return [$name => [$value, null]];
         }
