@@ -34,7 +34,7 @@ final class HtmlLoader
     public function load(string $html, array $css = []): LoadedDocument
     {
         $html = $this->decode($html);
-        MarkupGuard::check($html, $this->limits);
+        $html = MarkupGuard::check($html, $this->limits);
         $document = HTMLDocument::createFromString($html, LIBXML_NOERROR, 'UTF-8');
         $this->checkLimits($document);
 
@@ -131,9 +131,16 @@ final class HtmlLoader
 
             return;
         }
+        // Only files named .css, so that a link cannot read other files, such as scripts with secrets.
+        $data = strncasecmp($href, 'data:', 5) === 0;
+        if (! $data && ! str_ends_with(strtolower(rawurldecode(substr($href, 0, strcspn($href, '?#')))), '.css')) {
+            $this->warnings->add('Cannot load "'.mb_strcut($href, 0, 100, 'UTF-8').'": a stylesheet file must have a name ending in .css');
+
+            return;
+        }
         $css = $this->assets->read($href);
         if ($css !== null) {
-            $parser->parse($this->decode($css), $sheet, $this->assets->directoryOf($href));
+            $parser->parse($this->decode($css), $sheet, $this->assets->directoryOf($href), ! $data);
         }
     }
 }
