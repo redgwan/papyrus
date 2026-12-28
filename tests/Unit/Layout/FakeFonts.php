@@ -21,12 +21,13 @@ final class FakeFonts implements FontProvider
         $this->greek = new FakeFont;
     }
 
+    // sc: keeps out marks that newer PCRE2 also lists as Greek, such as U+0301.
     public function runs(string $text, array $families, int $weight, bool $italic): array
     {
-        preg_match_all('/\p{Greek}+|\P{Greek}+/u', $text, $matches);
+        preg_match_all('/\p{sc:Greek}+|\P{sc:Greek}+/u', $text, $matches);
 
         return array_map(
-            fn (string $run): array => ['text' => $run, 'font' => preg_match('/^\p{Greek}/u', $run) === 1 ? $this->greek : $this->latin],
+            fn (string $run): array => ['text' => $run, 'font' => preg_match('/^\p{sc:Greek}/u', $run) === 1 ? $this->greek : $this->latin],
             $matches[0],
         );
     }

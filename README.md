@@ -107,4 +107,4 @@ echo $result->pageCount(), " page(s)\n";
 
 ## License
 
-<img src="docs/images/icons/scale.svg" alt="" width="18" height="18"> [MIT](LICENSE). The bundled Noto fonts are under the [SIL Open Font License](resources/fonts/OFL.txt). Icons are from [Lucide](https://lucide.dev) under the [ISC and MIT licenses](docs/images/icons/LICENSE).
+<img src="docs/images/icons/scale.svg" alt="" width="18" height="18"> [MIT](LICENSE). The bundled Noto fonts are under the [SIL Open Font License](resources/fonts/OFL.txt). Icons are from [Lucide](https://lucide.dev) under the [ISC and MIT licenses](docs/images/icons/LICENSE). Other code and data from open-source projects is listed in the [third-party notices](THIRD_PARTY_NOTICES.md).
