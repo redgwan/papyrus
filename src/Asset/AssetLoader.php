@@ -17,8 +17,8 @@ final class AssetLoader
 {
     private const string NOT_FOUND = 'file not found or not allowed';
     private const string SPACE = " \t\r\n\f";
-    /** Keeps a conversion through gd near 64 MB. */
-    private const int MAX_CONVERTED_PIXELS = 6_000_000;
+    /** Below this a reduced image is no longer worth showing. */
+    private const int MIN_REDUCED_PIXELS = 10_000;
 
     private readonly ?string $root;
 
@@ -31,6 +31,7 @@ final class AssetLoader
         ?string $baseDir,
         private readonly Limits $limits,
         private readonly Warnings $warnings,
+        private readonly bool $useGd = true,
     ) {
         if ($baseDir === null) {
             $this->root = null;
@@ -271,24 +272,16 @@ final class AssetLoader
         // Other PNGs are embedded as they are and cost nothing to speak of.
         $unpacked = $info['interlaced'] || $info['alpha'];
         // Deinterlacing doubles the work per byte; splitting pixels and rows add to it.
-        $cost = $unpacked
-            ? $info['size'] * ($info['interlaced'] ? 2 : 1) + intdiv($width * $height, 2) + $height * 2
-            : 0;
-        $convert = false;
-        $limit = null;
-        if ($cost > $this->limits->maxDecodedImageCost) {
-            // Without interlacing an opaque image needs no unpacking, and gd removes it quickly.
-            $convert = !$info['alpha'] && $info['depth'] <= 8
-                && $width * $height <= self::MAX_CONVERTED_PIXELS && extension_loaded('gd');
-            $cost = intdiv($width * $height, 2);
-            $limit = $convert ? null : 'maxDecodedImageCost';
-        }
-        if ($limit === null && $cost > $this->limits->maxTotalDecodedImageCost - $this->decodedCost) {
-            $limit = 'maxTotalDecodedImageCost';
-        }
-        if ($limit !== null) {
-            $remedy = $info['interlaced'] ? 'save it without interlacing' : 'remove its transparency';
-            $this->warn($url, "image is too slow to embed (over Limits::$limit); $remedy or make it smaller");
+        $cost = $unpacked ? $this->unpackingCost($info['size'] * ($info['interlaced'] ? 2 : 1), $width, $height) : 0;
+        $remaining = $this->limits->maxTotalDecodedImageCost - $this->decodedCost;
+        $limit = match (true) {
+            $cost > $this->limits->maxDecodedImageCost => 'maxDecodedImageCost',
+            $cost > $remaining => 'maxTotalDecodedImageCost',
+            default => null,
+        };
+        if ($limit !== null && !($this->useGd && function_exists('imagecreatefromstring'))) {
+            $remedy = $info['interlaced'] ? 'save it without interlacing, ' : '';
+            $this->warn($url, "image is too slow to embed (over Limits::$limit); {$remedy}make it smaller or enable the gd extension");
 
             return null;
         }
@@ -297,30 +290,105 @@ final class AssetLoader
 
             return null;
         }
-        $this->decodedCost += $cost;
+        if ($limit === null) {
+            $this->decodedCost += $cost;
 
-        return $convert ? $this->deinterlace($png, $width, $height, $url) : $png;
+            return $png;
+        }
+
+        return $this->convert($png, $width, $height, $info['alpha'], $limit, $url);
     }
 
-    private function deinterlace(string $png, int $width, int $height, string $url): ?string
+    private function unpackingCost(int $bytes, int $width, int $height): int
     {
-        $image = @imagecreatefromstring($png);
-        $result = '';
-        if ($image !== false) {
-            imageinterlace($image, false);
-            ob_start();
-            imagepng($image);
-            $result = (string) ob_get_clean();
+        return $bytes + intdiv($width * $height, 2) + $height * 2;
+    }
+
+    /**
+     * Rewrites a PNG with gd so that it is cheap enough to embed: without
+     * interlacing, and with fewer pixels if it has transparency to unpack.
+     */
+    private function convert(string $png, int $width, int $height, bool $alpha, string $limit, string $url): ?string
+    {
+        $tooSlow = "image is too slow to embed (over Limits::$limit); make it smaller";
+        // gd's own time, which shrinking the result does not save.
+        $overhead = intdiv($width * $height, 4);
+        $available = min($this->limits->maxDecodedImageCost, $this->limits->maxTotalDecodedImageCost - $this->decodedCost - $overhead);
+        [$toWidth, $toHeight, $cost] = [$width, $height, 0];
+        if ($alpha) {
+            // An 8-bit RGBA pixel costs 4.5; rows add a little.
+            $scale = min(1.0, sqrt(max(0, $available) / 4.6 / ($width * $height)));
+            $toWidth = max(1, (int) ($width * $scale));
+            $toHeight = max(1, (int) ($height * $scale));
+            $cost = $this->unpackingCost($toHeight * (1 + 4 * $toWidth), $toWidth, $toHeight);
         }
-        // gd may express a transparent colour in a way that needs unpacking again.
-        $info = $this->inspectPng($result, $width, $height);
-        if ($info === null || $info['interlaced'] || $info['alpha']) {
-            $this->warn($url, 'image cannot be converted; save it without interlacing');
+        $reduced = $toWidth !== $width || $toHeight !== $height;
+        if ($available < 0 || $cost > $available || ($reduced && $toWidth * $toHeight < self::MIN_REDUCED_PIXELS)) {
+            $this->warn($url, $tooSlow);
 
             return null;
         }
+        if (!$this->fitsInMemory($width * $height, $toWidth * $toHeight)) {
+            $this->warn($url, 'not enough memory to convert the image (see memory_limit); make it smaller');
+
+            return null;
+        }
+        $this->decodedCost += $overhead + $cost;
+
+        $result = $this->redraw($png, $toWidth, $toHeight, $alpha);
+        // gd may express a transparent colour in a way that needs unpacking again.
+        $info = $result === null ? null : $this->inspectPng($result, $toWidth, $toHeight);
+        if ($info === null || $info['interlaced'] || ($info['alpha'] && !$alpha)) {
+            $this->warn($url, 'image cannot be converted; save it without interlacing or make it smaller');
+
+            return null;
+        }
+        if ($reduced) {
+            $this->warnings->add(sprintf(
+                'Image "%s" was reduced from %dx%d to %dx%d pixels (Limits::%s)',
+                $this->shorten($url),
+                $width,
+                $height,
+                $toWidth,
+                $toHeight,
+                $limit,
+            ));
+        }
 
         return $result;
+    }
+
+    /** gd needs about 9 bytes per source pixel while decoding and as many again for the target. */
+    private function fitsInMemory(int $sourcePixels, int $targetPixels): bool
+    {
+        $limit = ini_parse_quantity((string) ini_get('memory_limit'));
+
+        return $limit <= 0 || 9 * ($sourcePixels + $targetPixels) + 4_000_000 <= $limit - memory_get_usage(true);
+    }
+
+    private function redraw(string $png, int $width, int $height, bool $alpha): ?string
+    {
+        $image = @imagecreatefromstring($png);
+        if ($image === false) {
+            return null;
+        }
+        if ($alpha) {
+            $target = imagecreatetruecolor(max(1, $width), max(1, $height));
+            if ($target === false || !imagepalettetotruecolor($image)) {
+                return null;
+            }
+            imagealphablending($target, false);
+            imagesavealpha($target, true);
+            imagecopyresampled($target, $image, 0, 0, 0, 0, $width, $height, imagesx($image), imagesy($image));
+            $image = $target;
+        }
+        imageinterlace($image, false);
+        ob_start();
+        // Unfiltered rows are far quicker for the backend to unpack.
+        imagepng($image, null, 6, $alpha ? PNG_NO_FILTER : PNG_ALL_FILTERS);
+        $result = (string) ob_get_clean();
+
+        return $result === '' ? null : $result;
     }
 
     /**
@@ -447,11 +515,17 @@ final class AssetLoader
 
     private function warn(string $url, string $reason): void
     {
+        $this->warnings->add("Cannot load \"{$this->shorten($url)}\": $reason");
+    }
+
+    private function shorten(string $url): string
+    {
         $shown = mb_scrub(substr($url, 0, 400), 'UTF-8');
         $shown = (string) preg_replace('/[\x00-\x1f\x7f]/', '?', $shown);
         if (mb_strlen($shown, 'UTF-8') > 80 || strlen($url) > 400) {
             $shown = mb_substr($shown, 0, 80, 'UTF-8') . '...';
         }
-        $this->warnings->add("Cannot load \"$shown\": $reason");
+
+        return $shown;
     }
 }
