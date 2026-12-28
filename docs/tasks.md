@@ -1,0 +1,97 @@
+# Task breakdown
+
+Models: **H** = Haiku, **S** = Sonnet, **O** = Opus 5.6. Fable is not used.
+
+## How each task runs
+
+1. A builder works in its own git worktree and touches only the files the task owns.
+2. A different agent reviews the change against the acceptance criteria. Sonnet reviews by default; Opus reviews tasks built by Opus.
+3. Tasks marked **sec** get a separate security and privacy review (Sonnet).
+4. The orchestrator merges into the working branch and runs all tests. The user approves merges into the main branch.
+5. Escalation: Haiku to Sonnet, or Sonnet to Opus, only after one failed fix attempt or a design problem.
+
+## Phase 1: basic documents
+
+| ID | Task | Needs | Model | Why this model | Done when |
+|---|---|---|---|---|---|
+| 1.1 | Layout contracts: fragments, break tokens, display list, font and backend interfaces | - | O | Every later phase builds on it | Interfaces and `docs/architecture.md` exist; static analysis passes |
+| 1.2 | Finish and test the drafted CSS parser | - | S | Edge cases, but the spec is clear | Tests cover nesting, layers, `@page`, malformed CSS and specificity |
+| 1.3 | Named-colour table | - | H | Data entry from the CSS spec | All 148 names present; spot-check test passes |
+| 1.4 | Values, `calc()`, `var()`, shorthands, cascade | 1.1, 1.2, 1.3 | S | Large but fully specified | Computed-style tests pass; invalid or unknown CSS gives a warning |
+| 1.5 | Fonts, text measuring, fallback, php-pdf backend | 1.1 | S | Standard adapter work | Measured width matches PDF text width; no system fonts are read |
+| 1.6 | Asset loader and limits (**sec**) | 1.1 | S | Small, security-sensitive | Traversal, symlink, `phar://` and oversize tests fail safely |
+| 1.7 | Block layout: margin collapsing and page breaks | 1.4 | O | Hardest logic in the phase | Break, orphan, widow and forced-break tests pass; no input loops forever |
+| 1.8 | Inline layout and line breaking | 1.4, 1.5 | S | Known algorithms | Wrapping, whitespace, alignment and mixed-font tests pass |
+| 1.9 | Painting: backgrounds, borders, lists, images, links, bookmarks (**sec**) | 1.6, 1.7, 1.8 | S | Standard feature work | Display-list tests pass; unsafe link schemes are rejected |
+| 1.10 | `@page`, headers, footers, page numbers | 1.7, 1.8 | S | Moderate, builds on 1.7 | "Page X of Y" is right on every page |
+| 1.11 | Public API | 1.9, 1.10 | H | Thin wrapper with a fixed signature | README example runs |
+| 1.12 | PHPUnit, PHPStan and GitHub Actions setup | - | H | Boilerplate | CI runs on PHP 8.4, 8.5 and 8.6 |
+| 1.13 | End-to-end tests and speed budget | 1.11, 1.12 | S | Needs judgement about coverage | Text extraction matches; 50 pages stay under 128 MB and 30 s |
+
+## Phase 2: tables, floats, positioning (release 0.1)
+
+| ID | Task | Needs | Model | Why this model | Done when |
+|---|---|---|---|---|---|
+| 2.1 | Table column sizing, spans, `border-collapse` | 1.13 | S | Well-documented algorithm | Width and border-conflict tests pass |
+| 2.2 | Tables across pages: repeated headers, split rows, rowspans | 2.1 | O | Interacts with every breaking rule | Long and nested tables lose no rows |
+| 2.3 | Floats and `clear` | 1.13 | O | Changes block, inline and breaking logic together | Text wraps beside and below floats, across pages |
+| 2.4 | Positioning and `inline-block` | 2.3 | S | Contained feature | Position tests pass |
+| 2.5 | Browser-test runner (web-platform-tests) | 1.13 | S | Tooling with some design | Runs a chosen list and reports a pass rate |
+| 2.6 | Generated CSS support table | 2.5 | H | Formats existing results | Table regenerates from test output |
+| 2.7 | Sample invoice and report templates | 2.2 | H | Simple HTML | Both render without warnings |
+
+## Phase 3: flex and grid
+
+| ID | Task | Needs | Model | Why this model | Done when |
+|---|---|---|---|---|---|
+| 3.1 | Flex on a single page | 2.4, 2.5 | S | The spec gives the algorithm step by step | Chosen flex tests pass |
+| 3.2 | Grid on a single page | 2.4, 2.5 | S | Same as 3.1 | Chosen grid tests pass, including areas |
+| 3.3 | Flex and grid across pages | 3.1, 3.2, 2.2 | O | The spec leaves room for judgement | No lost or overlapping content over many pages |
+| 3.4 | Select and list flex/grid tests | 2.5 | H | Mechanical filtering | List excludes tests that need JavaScript |
+
+## Phase 4: world scripts
+
+| ID | Task | Needs | Model | Why this model | Done when |
+|---|---|---|---|---|---|
+| 4.1 | Draw outside-shaped glyphs; subset CFF fonts | Decision A | S | Contained change in known files | Copied text is correct; a CJK page is under 200 KB |
+| 4.2 | OpenType substitution and positioning engine (**sec**, parses font files) | 1.5 | O | Complex binary format; all scripts rely on it | Matches HarfBuzz on feature tests |
+| 4.3 | Right-to-left text and mixed direction | 1.8 | S | Unicode supplies the algorithm and tests | Unicode bidi test file passes |
+| 4.4 | Arabic, Urdu, Hebrew | 4.1, 4.2, 4.3 | S | Rules are well documented | Word lists match HarfBuzz |
+| 4.5 | Bangla, Hindi and other Indic | 4.1, 4.2 | O | Hardest shaping rules, subtle errors | Word lists match HarfBuzz; a fluent reader approves |
+| 4.6 | CJK line breaking and font collections | 4.1 | S | Table-driven rules | Line-break tests pass |
+| 4.7 | HarfBuzz comparison script and word lists | - | H | Extends the Phase 0 script | At least 200 words per script in CI |
+
+## Phase 5: document features
+
+| ID | Task | Needs | Model | Why this model | Done when |
+|---|---|---|---|---|---|
+| 5.1 | Counters, `target-counter()`, table of contents | 1.13 | S | Two-pass approach already decided | Page numbers are right even when the TOC grows |
+| 5.2 | Footnotes | 2.2 | O | Notes change where the page ends | Every note sits on its reference's page or continues |
+| 5.3 | Running headers and `string-set` | 5.1 | S | Builds on margin boxes | Chapter title is right on each page |
+| 5.4 | Barcodes: QR, Code 128, EAN-13 | 1.9 | H | Wraps existing encoders | An independent decoder reads each one |
+| 5.5 | Merge, letterhead, watermark (**sec**, reads outside PDFs) | 1.11 | S | Uses the import tested in Phase 0 | Hostile PDFs fail cleanly |
+
+## Phase 6: archives and e-invoices
+
+| ID | Task | Needs | Model | Why this model | Done when |
+|---|---|---|---|---|---|
+| 6.1 | PDF/A-3b with attachments | Decision A | S | The failing rules are known | veraPDF passes with an attachment |
+| 6.2 | Factur-X / ZUGFeRD | 6.1 | S | Published standard | An independent invoice validator accepts it |
+| 6.3 | veraPDF in CI | 1.12 | H | Setup already worked in Phase 0 | CI fails on a broken file |
+
+## Phases 7 and 8: migration and 1.0
+
+| ID | Task | Needs | Model | Why this model | Done when |
+|---|---|---|---|---|---|
+| 7.1 | mPDF adapter (**sec**, licence check) | 5.5 | S | Maps calls; no mPDF code may be used | Listed calls work; others throw a clear error |
+| 7.2 | Migration guide | 7.1 | H | Documents finished behaviour | Every listed call has an example |
+| 8.1 | Gradients, radius, shadows, transforms, blend modes | 1.9 | S | Independent visual features | Reference images match |
+| 8.2 | Basic SVG (**sec**) | 8.1 | S | Contained subset | Samples match; no outside files load |
+| 8.3 | User documentation | 7.1, 8.2 | H | Describes finished features | Every code sample runs |
+| 8.4 | Whole-project review and 1.0 sign-off | all | O | Judges the system as a whole | All checks pass; user approves release |
+
+## Decisions and inputs from the user
+
+- **A (before Phase 4):** how to change php-pdf. Recommended: offer the changes to its author, and keep our own MIT copy of the PDF layer if they are not accepted in time.
+- **B:** a real cPanel account for the speed test.
+- **C (Phase 4):** a fluent reader for Bangla, Hindi, Arabic and Urdu.
