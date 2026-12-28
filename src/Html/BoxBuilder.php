@@ -1,0 +1,641 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Papyrus\Html;
+
+use Dom\Element;
+use Dom\HTMLDocument;
+use Dom\Text;
+use Papyrus\Asset\AssetLoader;
+use Papyrus\Css\Cascade;
+use Papyrus\Css\Declaration;
+use Papyrus\Css\Parser;
+use Papyrus\Diagnostics\Warnings;
+use Papyrus\Layout\Box;
+use Papyrus\Layout\BoxKind;
+use Papyrus\Limits;
+use Papyrus\PapyrusException;
+use Papyrus\Style\ComputedStyle;
+use Papyrus\Style\Length;
+
+/**
+ * Turns a document into the box tree: a block's children are all block-level or all inline-level.
+ *
+ * An inline element with a block inside is split around it, as CSS does: the block becomes a
+ * sibling of the inline parts and takes over the element's link. Only the first part keeps the
+ * left margin, border and padding, and only the last keeps the right ones.
+ */
+final class BoxBuilder
+{
+    private const string HTML = 'http://www.w3.org/1999/xhtml';
+
+    private const array NEVER_RENDERED = [
+        'head', 'script', 'style', 'template', 'title', 'meta', 'link', 'datalist', 'param', 'source', 'track',
+    ];
+
+    /** Unsupported elements => whether their content is shown instead */
+    private const array UNSUPPORTED = [
+        'iframe' => false, 'embed' => false, 'input' => false, 'select' => false,
+        'video' => true, 'audio' => true, 'canvas' => true, 'object' => true, 'textarea' => true,
+        'button' => true, 'progress' => true, 'meter' => true,
+    ];
+
+    private const array SCHEMES = ['http', 'https', 'mailto', 'tel'];
+
+    private const array LIST_TYPES = [
+        '1' => 'decimal', 'a' => 'lower-alpha', 'A' => 'upper-alpha', 'i' => 'lower-roman', 'I' => 'upper-roman',
+        'disc' => 'disc', 'circle' => 'circle', 'square' => 'square',
+    ];
+
+    private const array ROMAN = [
+        'm' => 1000, 'cm' => 900, 'd' => 500, 'cd' => 400, 'c' => 100, 'xc' => 90, 'l' => 50,
+        'xl' => 40, 'x' => 10, 'ix' => 9, 'v' => 5, 'iv' => 4, 'i' => 1,
+    ];
+
+    private Cascade $cascade;
+
+    private HTMLDocument $document;
+
+    /** @var \WeakMap<ComputedStyle, ComputedStyle> parent style => style of its anonymous blocks */
+    private \WeakMap $anonymous;
+
+    /** @var list<Declaration> */
+    private readonly array $blockDeclarations;
+
+    /** @var array<string, true> */
+    private array $ids = [];
+
+    private int $elements = 0;
+
+    /** The number of the last list item, and what the next one adds */
+    private int $number = 0;
+
+    private int $step = 1;
+
+    public function __construct(
+        private readonly AssetLoader $assets,
+        private readonly Warnings $warnings,
+        private readonly Limits $limits = new Limits(),
+        private readonly ?string $baseUrl = null,
+    ) {
+        if ($baseUrl !== null && preg_match('~^https?://[^/?#\s]+[^\s]*$~iD', $baseUrl) !== 1) {
+            throw new PapyrusException('The base URL must be an absolute http or https URL.');
+        }
+        $this->blockDeclarations = (new Parser($warnings))->parseInline('display: block');
+    }
+
+    /** The box of the root element. */
+    public function build(HTMLDocument $document, Cascade $cascade): Box
+    {
+        $this->document = $document;
+        $this->cascade = $cascade;
+        $this->anonymous = new \WeakMap();
+        $this->ids = [];
+        $this->elements = $this->number = 0;
+        $this->step = 1;
+
+        $boxes = [];
+        if ($document->documentElement !== null) {
+            $this->element($document->documentElement, null, 1, $boxes);
+        }
+
+        // The root is always a block, so there is no box only when it is not displayed.
+        return $boxes[0] ?? new Box(BoxKind::Block, new ComputedStyle(display: 'block'));
+    }
+
+    /** @param list<Box> $out receives the element's boxes: none, one, or the parts of a split inline */
+    private function element(Element $element, ?ComputedStyle $parent, int $depth, array &$out): void
+    {
+        if ($depth > $this->limits->maxDepth) {
+            throw new PapyrusException("The document is nested more than {$this->limits->maxDepth} elements deep.");
+        }
+        if (++$this->elements > $this->limits->maxElements) {
+            throw new PapyrusException("The document has more than {$this->limits->maxElements} elements.");
+        }
+        $name = $element->localName;
+        $isHtml = $element->namespaceURI === self::HTML;
+        if ($isHtml && in_array($name, self::NEVER_RENDERED, true)) {
+            return;
+        }
+        $style = $this->cascade->style($element, $parent);
+        if ($style->display === 'none' || ($name === 'dialog' && ! $element->hasAttribute('open'))) {
+            return;
+        }
+        if (! $isHtml && ($name === 'svg' || $name === 'math')) {
+            $this->warnings->add("Unsupported element <$name>");
+            if ($name === 'svg') {
+                return;
+            }
+        }
+        $shown = $isHtml ? self::UNSUPPORTED[$name] ?? null : null;
+        if ($shown !== null && ! ($name === 'input' && strcasecmp($element->getAttribute('type') ?? '', 'hidden') === 0)) {
+            $this->warnings->add("Unsupported element <$name>");
+        }
+        if ($shown === false) {
+            return;
+        }
+
+        if ($name === 'br') {
+            $out[] = new Box(BoxKind::LineBreak, $style);
+        } elseif ($name === 'wbr') {
+            $out[] = $this->text("\u{200B}", $style);
+        } elseif ($name === 'img' && $isHtml) {
+            $this->image($element, $style, $parent ?? $style, $out);
+        } else {
+            $this->container($element, $style, $depth, $out);
+        }
+    }
+
+    /** @param list<Box> $out */
+    private function container(Element $element, ComputedStyle $style, int $depth, array &$out): void
+    {
+        $name = $element->localName;
+        $isBlock = $style->display !== 'inline';
+        $marker = $style->display === 'list-item' ? $this->marker($element, $style) : null;
+
+        $list = $name === 'ol' || $name === 'ul' || $name === 'menu';
+        $outer = [$this->number, $this->step];
+        if ($list) {
+            $this->startList($element, $style);
+        }
+
+        $children = [];
+        $this->pseudo($element, 'before', $style, $children);
+        for ($node = $element->firstChild; $node !== null; $node = $node->nextSibling) {
+            if ($node instanceof Element) {
+                $this->element($node, $style, $depth + 1, $children);
+            } elseif ($node instanceof Text && $node->data !== '') {
+                $children[] = $this->text($node->data, $style);
+            }
+        }
+        $this->pseudo($element, 'after', $style, $children);
+
+        if ($list) {
+            [$this->number, $this->step] = $outer;
+        }
+
+        $id = $this->id($element);
+        $link = $name === 'a' ? $this->link($element) : null;
+        $level = preg_match('/^h([1-6])$/D', $name, $match) === 1 ? (int) $match[1] : null;
+        $title = $level === null ? '' : $this->title($children);
+
+        if ($isBlock || ! array_any($children, static fn (Box $child): bool => $child->kind === BoxKind::Block)) {
+            $box = new Box($isBlock ? BoxKind::Block : BoxKind::Inline, $style);
+            $box->id = $id;
+            $box->link = $link;
+            $box->marker = $marker;
+            $box->children = $isBlock ? $this->normalize($style, $children) : $children;
+            $boxes = [$box];
+        } else {
+            $boxes = $this->split($style, $link, $children);
+            if ($boxes !== []) {
+                $boxes[0]->id ??= $id;
+            }
+        }
+        if ($title !== '' && $boxes !== []) {
+            $boxes[0]->bookmarkLevel = $level;
+            $boxes[0]->bookmarkTitle = $title;
+        }
+        array_push($out, ...$boxes);
+    }
+
+    private function text(string $text, ComputedStyle $style): Box
+    {
+        $box = new Box(BoxKind::Text, $style);
+        $box->text = $text;
+
+        return $box;
+    }
+
+    /** @param list<Box> $out */
+    private function pseudo(Element $element, string $which, ComputedStyle $parent, array &$out): void
+    {
+        $pseudo = $this->cascade->pseudo($element, $which, $parent);
+        if ($pseudo === null) {
+            return;
+        }
+        ['style' => $style, 'content' => $content] = $pseudo;
+        $box = new Box($style->display === 'inline' ? BoxKind::Inline : BoxKind::Block, $style);
+        $box->children = $content === '' ? [] : [$this->text($content, $style)];
+        $out[] = $box;
+    }
+
+    /**
+     * Wraps runs of inline content that stand beside blocks in anonymous blocks.
+     *
+     * @param  list<Box>  $children
+     * @return list<Box>
+     */
+    private function normalize(ComputedStyle $style, array $children): array
+    {
+        if (! array_any($children, static fn (Box $child): bool => $child->kind === BoxKind::Block)) {
+            return $this->matters($children) ? $children : [];
+        }
+        $result = [];
+        $run = [];
+        $wrap = function () use ($style, &$result, &$run): void {
+            if ($this->matters($run)) {
+                $wrapper = new Box(BoxKind::Block, $this->anonymous($style));
+                $wrapper->children = $run;
+                $result[] = $wrapper;
+            }
+            $run = [];
+        };
+        foreach ($children as $child) {
+            if ($child->kind === BoxKind::Block) {
+                $wrap();
+                $result[] = $child;
+            } else {
+                $run[] = $child;
+            }
+        }
+        $wrap();
+
+        return $result;
+    }
+
+    /**
+     * Whether inline content must be kept: it shows something, or something may link to it.
+     *
+     * @param  list<Box>  $run
+     */
+    private function matters(array $run): bool
+    {
+        return ! $this->isBlank($run) || $this->hasAnchor($run);
+    }
+
+    /**
+     * Whether the boxes would leave no trace in a line: only collapsible white space.
+     *
+     * @param  list<Box>  $boxes
+     */
+    private function isBlank(array $boxes): bool
+    {
+        foreach ($boxes as $box) {
+            $style = $box->style;
+            $blank = match ($box->kind) {
+                BoxKind::Text => ! in_array($style->whiteSpace, ['pre', 'pre-wrap'], true)
+                    && strspn($box->text, $style->whiteSpace === 'pre-line' ? " \t\r\f" : " \t\r\n\f") === strlen($box->text),
+                BoxKind::Inline => ! $this->hasSides($style) && $this->isBlank($box->children),
+                default => false,
+            };
+            if (! $blank) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function hasSides(ComputedStyle $style): bool
+    {
+        foreach ([$style->marginLeft, $style->marginRight, $style->paddingLeft, $style->paddingRight] as $length) {
+            if ($length !== null && ($length->px !== 0.0 || $length->percent !== 0.0)) {
+                return true;
+            }
+        }
+
+        return $style->borderLeftWidth > 0 || $style->borderRightWidth > 0;
+    }
+
+    /** @param list<Box> $boxes */
+    private function hasAnchor(array $boxes): bool
+    {
+        return array_any($boxes, fn (Box $box): bool => $box->id !== null || $this->hasAnchor($box->children));
+    }
+
+    /**
+     * Splits an inline element around the blocks inside it.
+     *
+     * @param  list<Box>  $children
+     * @return list<Box>
+     */
+    private function split(ComputedStyle $style, ?string $link, array $children): array
+    {
+        /** @var list<Box|list<Box>> $parts */
+        $parts = [];
+        $run = [];
+        foreach ($children as $child) {
+            if ($child->kind !== BoxKind::Block) {
+                $run[] = $child;
+
+                continue;
+            }
+            if ($this->matters($run)) {
+                $parts[] = $run;
+            }
+            $run = [];
+            $child->link ??= $link;
+            $parts[] = $child;
+        }
+        if ($this->matters($run)) {
+            $parts[] = $run;
+        }
+
+        $runs = array_keys(array_filter($parts, is_array(...)));
+        $first = $runs[0] ?? null;
+        $last = $runs === [] ? null : $runs[count($runs) - 1];
+        $boxes = [];
+        foreach ($parts as $i => $part) {
+            if ($part instanceof Box) {
+                $boxes[] = $part;
+
+                continue;
+            }
+            $cut = [];
+            if ($i !== $first) {
+                $cut += ['marginLeft' => new Length(0), 'paddingLeft' => new Length(0), 'borderLeftWidth' => 0.0];
+            }
+            if ($i !== $last) {
+                $cut += ['marginRight' => new Length(0), 'paddingRight' => new Length(0), 'borderRightWidth' => 0.0];
+            }
+            $box = new Box(BoxKind::Inline, $cut === [] ? $style : $this->restyle($style, $cut));
+            $box->link = $link;
+            $box->children = $part;
+            $boxes[] = $box;
+        }
+
+        return $boxes;
+    }
+
+    private function anonymous(ComputedStyle $parent): ComputedStyle
+    {
+        return $this->anonymous[$parent] ??= $this->cascade->compute($this->blockDeclarations, $parent);
+    }
+
+    /** @param array<string, mixed> $changes */
+    private function restyle(ComputedStyle $style, array $changes): ComputedStyle
+    {
+        return new ComputedStyle(...[...get_object_vars($style), ...$changes]);
+    }
+
+    /** @param list<Box> $out */
+    private function image(Element $element, ComputedStyle $style, ComputedStyle $parent, array &$out): void
+    {
+        $src = $element->getAttribute('src') ?? '';
+        $image = trim($src) === '' ? null : $this->assets->image($src);
+        $id = $this->id($element);
+        $isBlock = $style->display !== 'inline';
+        if ($image === null) {
+            $alt = $element->getAttribute('alt') ?? '';
+            if ($alt === '' && $id === null) {
+                return;
+            }
+            $box = new Box($isBlock ? BoxKind::Block : BoxKind::Inline, $style);
+            $box->id = $id;
+            $box->children = $alt === '' ? [] : [$this->text($alt, $style)];
+            $out[] = $box;
+
+            return;
+        }
+
+        if ($style->width === null && $style->height === null) {
+            $width = $this->dimension($element, 'width');
+            $height = $this->dimension($element, 'height');
+            if ($width !== null || $height !== null) {
+                $style = $this->restyle($style, ['width' => $width, 'height' => $height]);
+            }
+        }
+        if (! $isBlock) {
+            $box = new Box(BoxKind::Image, $style);
+            $box->image = $image;
+            $box->id = $id;
+            $out[] = $box;
+
+            return;
+        }
+
+        // A block image is a block, which has the margins, around the image, which has the rest.
+        $zero = new Length(0);
+        $inner = new Box(BoxKind::Image, $this->restyle($style, [
+            'display' => 'inline', 'marginTop' => $zero, 'marginRight' => $zero,
+            'marginBottom' => $zero, 'marginLeft' => $zero, 'baselineShift' => 0.0,
+        ]));
+        $inner->image = $image;
+        $wrapper = new Box(BoxKind::Block, $this->restyle($this->anonymous($parent), [
+            'marginTop' => $style->marginTop,
+            'marginRight' => $style->marginRight ?? $zero,
+            'marginBottom' => $style->marginBottom,
+            'marginLeft' => $style->marginLeft ?? $zero,
+            'breakBefore' => $style->breakBefore,
+            'breakAfter' => $style->breakAfter,
+            'breakInside' => $style->breakInside,
+            'visible' => $style->visible,
+            'textAlign' => match (true) {
+                $style->marginLeft !== null => 'left',
+                $style->marginRight === null => 'center',
+                default => 'right',
+            },
+            'textIndent' => $zero,
+            // No strut, so that the line is exactly as high as the image.
+            'fontSize' => 0.0,
+            'lineHeight' => 0.0,
+        ]));
+        $wrapper->id = $id;
+        $wrapper->children = [$inner];
+        $out[] = $wrapper;
+    }
+
+    /** A width or height attribute: pixels or a percentage. */
+    private function dimension(Element $element, string $name): ?Length
+    {
+        if (preg_match('/^\s*(\d{1,7}(?:\.\d+)?)\s*(%?)/', $element->getAttribute($name) ?? '', $match) !== 1) {
+            return null;
+        }
+
+        return $match[2] === '%' ? new Length(0, (float) $match[1]) : new Length((float) $match[1]);
+    }
+
+    private function id(Element $element): ?string
+    {
+        $id = $element->getAttribute('id') ?? '';
+        if ($id === '' && $element->localName === 'a') {
+            $id = $element->getAttribute('name') ?? '';
+        }
+        if ($id === '' || isset($this->ids[$id])) {
+            return null;
+        }
+        $this->ids[$id] = true;
+
+        return $id;
+    }
+
+    /** The link of an <a href>: "#" is the top of the document. */
+    private function link(Element $element): ?string
+    {
+        $href = $element->getAttribute('href');
+        if ($href === null) {
+            return null;
+        }
+        $href = trim(mb_scrub($href, 'UTF-8'), "\x00..\x20");
+        $href = str_replace(' ', '%20', (string) preg_replace('/[\x00-\x1f\x7f]+/', '', $href));
+        if ($href === '') {
+            return null;
+        }
+        if ($href[0] === '#') {
+            $fragment = mb_scrub(rawurldecode(substr($href, 1)), 'UTF-8');
+            $top = $fragment === '' || (strcasecmp($fragment, 'top') === 0 && $this->document->getElementById($fragment) === null);
+
+            return $top ? '#' : "#$fragment";
+        }
+        if (preg_match('/^([a-z][a-z0-9+.\-]*):/i', $href, $match) === 1) {
+            if (in_array(strtolower($match[1]), self::SCHEMES, true)) {
+                return $href;
+            }
+            $this->warnings->add('Ignored link with unsupported scheme "'.substr(strtolower($match[1]), 0, 20).'"');
+
+            return null;
+        }
+        if ($this->baseUrl === null) {
+            $this->warnings->add('Ignored relative links: no base URL was given');
+
+            return null;
+        }
+
+        return $this->absolute($this->baseUrl, $href);
+    }
+
+    /** Resolves a relative reference (RFC 3986 section 5.2). */
+    private function absolute(string $base, string $href): string
+    {
+        preg_match('~^([^:]+:)(//[^/?#]*)([^?#]*)~', $base, $from);
+        [, $scheme, $authority, $path] = $from + ['', '', '', ''];
+        if (str_starts_with($href, '//')) {
+            return $scheme.$href;
+        }
+        if (str_starts_with($href, '?')) {
+            return $scheme.$authority.$path.$href;
+        }
+        $cut = strcspn($href, '?#');
+        $target = substr($href, 0, $cut);
+        if (! str_starts_with($target, '/')) {
+            $slash = strrpos($path, '/');
+            $target = ($slash === false ? '/' : substr($path, 0, $slash + 1)).$target;
+        }
+        $segments = [];
+        $parts = explode('/', substr($target, 1));
+        foreach ($parts as $i => $part) {
+            if ($part === '..') {
+                array_pop($segments);
+            }
+            if ($part !== '.' && $part !== '..') {
+                $segments[] = $part;
+            } elseif ($i === count($parts) - 1) {
+                $segments[] = '';
+            }
+        }
+
+        return $scheme.$authority.'/'.implode('/', $segments).substr($href, $cut);
+    }
+
+    /**
+     * The collapsed text of a heading, without what is not displayed.
+     *
+     * @param  list<Box>  $boxes
+     */
+    private function title(array $boxes): string
+    {
+        $text = str_replace(["\u{00AD}", "\u{200B}"], '', $this->textOf($boxes));
+
+        return trim((string) preg_replace('/[ \t\r\n\f]+/', ' ', $text), ' ');
+    }
+
+    /** @param list<Box> $boxes */
+    private function textOf(array $boxes): string
+    {
+        $text = '';
+        foreach ($boxes as $box) {
+            $text .= match ($box->kind) {
+                BoxKind::Text => $box->text,
+                BoxKind::LineBreak => ' ',
+                BoxKind::Block => ' '.$this->textOf($box->children).' ',
+                default => $this->textOf($box->children),
+            };
+        }
+
+        return $text;
+    }
+
+    private function startList(Element $element, ComputedStyle $style): void
+    {
+        $ordered = $element->localName === 'ol';
+        $this->step = $ordered && $element->hasAttribute('reversed') ? -1 : 1;
+        $start = $ordered ? $this->integer($element, 'start') : null;
+        if ($start === null && $this->step < 0) {
+            $start = 0;
+            for ($child = $element->firstElementChild; $child !== null; $child = $child->nextElementSibling) {
+                if ($child->localName === 'li' && $this->cascade->style($child, $style)->display === 'list-item') {
+                    $start++;
+                }
+            }
+        }
+        $this->number = ($start ?? 1) - $this->step;
+    }
+
+    private function integer(Element $element, string $name): ?int
+    {
+        return preg_match('/^\s*([+-]?\d{1,9})/', $element->getAttribute($name) ?? '', $match) === 1 ? (int) $match[1] : null;
+    }
+
+    private function marker(Element $element, ComputedStyle $style): ?string
+    {
+        $isItem = $element->localName === 'li';
+        $this->number = ($isItem ? $this->integer($element, 'value') : null) ?? $this->number + $this->step;
+        $type = $style->listStyleType;
+        if ($type === 'none') {
+            return null;
+        }
+        if ($isItem) {
+            $attribute = $element->getAttribute('type') ?? $element->parentElement?->getAttribute('type') ?? '';
+            $type = self::LIST_TYPES[$attribute] ?? self::LIST_TYPES[strtolower($attribute)] ?? $type;
+        }
+        $number = $this->number;
+
+        return match ($type) {
+            'disc' => "\u{2022}",
+            'circle' => "\u{25E6}",
+            'square' => "\u{25AA}",
+            'decimal-leading-zero' => ($number < 0 ? '-' : '').str_pad((string) abs($number), 2, '0', STR_PAD_LEFT).'.',
+            'lower-alpha', 'lower-latin' => $this->alphabetic($number, range('a', 'z')).'.',
+            'upper-alpha', 'upper-latin' => $this->alphabetic($number, range('A', 'Z')).'.',
+            'lower-greek' => $this->alphabetic($number, mb_str_split('αβγδεζηθικλμνξοπρστυφχψω')).'.',
+            'lower-roman' => $this->roman($number).'.',
+            'upper-roman' => strtoupper($this->roman($number)).'.',
+            default => $number.'.',
+        };
+    }
+
+    /**
+     * a … z, aa, ab and so on; other numbers are written in digits.
+     *
+     * @param  list<string>  $letters
+     */
+    private function alphabetic(int $number, array $letters): string
+    {
+        if ($number < 1) {
+            return (string) $number;
+        }
+        $result = '';
+        for (; $number > 0; $number = intdiv($number - 1, count($letters))) {
+            $result = $letters[($number - 1) % count($letters)].$result;
+        }
+
+        return $result;
+    }
+
+    private function roman(int $number): string
+    {
+        if ($number < 1 || $number > 3999) {
+            return (string) $number;
+        }
+        $result = '';
+        foreach (self::ROMAN as $digit => $value) {
+            for (; $number >= $value; $number -= $value) {
+                $result .= $digit;
+            }
+        }
+
+        return $result;
+    }
+}

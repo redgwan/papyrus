@@ -1,0 +1,331 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Papyrus\Tests\Unit\Html;
+
+use Papyrus\Asset\AssetLoader;
+use Papyrus\Html\BoxBuilder;
+use Papyrus\Layout\Box;
+use Papyrus\Layout\BoxKind;
+use Papyrus\Limits;
+use Papyrus\PapyrusException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+
+final class BoxBuilderTest extends HtmlTestCase
+{
+    #[Test]
+    public function the_root_holds_only_the_body(): void
+    {
+        $root = $this->build('<title>t</title><style>p{}</style><!-- c --><p>a<!-- c --><script>x()</script><template><p>no</p></template></p>');
+
+        self::assertSame("block[block[block['a']]]", self::tree($root));
+    }
+
+    #[Test]
+    public function display_none_drops_the_subtree(): void
+    {
+        $body = $this->body('<style>.x{display:none}</style><div class="x"><p>no</p></div><p hidden>no</p><p>yes</p><dialog>no</dialog>');
+
+        self::assertSame("block[block['yes']]", self::tree($body));
+    }
+
+    #[Test]
+    public function noscript_is_shown_unless_css_hides_it(): void
+    {
+        self::assertSame("block[inline['ns']]", self::tree($this->body('<body><noscript>ns</noscript>')));
+        self::assertSame('block', self::tree($this->body('<style>noscript{display:none}</style><body><noscript>ns</noscript>')));
+        self::assertSame('block', self::tree($this->body('<body><noscript hidden>ns</noscript>')));
+    }
+
+    #[Test]
+    public function inline_runs_beside_blocks_get_anonymous_blocks(): void
+    {
+        $body = $this->body("<div style='color:red; border:1px solid'>a <b>b</b><p>c</p> \n <p>d</p>e</div>");
+        $div = $body->children[0];
+
+        self::assertSame("block[block['a ' inline['b']] block['c'] block['d'] block['e']]", self::tree($div));
+        $anonymous = $div->children[0]->style;
+        self::assertSame('block', $anonymous->display);
+        self::assertSame(1.0, $anonymous->color->red);
+        self::assertSame(0.0, $anonymous->borderTopWidth);
+    }
+
+    #[Test]
+    public function preserved_white_space_between_blocks_stays(): void
+    {
+        $body = $this->body('<div style="white-space:pre"><p>a</p>  <p>b</p></div>');
+
+        self::assertSame("block[block['a'] block['  '] block['b']]", self::tree($body->children[0]));
+    }
+
+    #[Test]
+    public function an_inline_with_a_block_is_split_and_keeps_its_link_and_sides(): void
+    {
+        $body = $this->body('<a href="https://x.test/" id="l" style="border:2px solid; padding:0 3px">before<div>inside</div>after</a>');
+
+        self::assertSame("block[block[inline['before']] block['inside'] block[inline['after']]]", self::tree($body));
+        [$first, $block, $last] = $body->children;
+        foreach ([$first->children[0], $block, $last->children[0]] as $box) {
+            self::assertSame('https://x.test/', $box->link);
+        }
+        self::assertSame('l', $first->children[0]->id);
+        self::assertSame(2.0, $first->children[0]->style->borderLeftWidth);
+        self::assertSame(0.0, $first->children[0]->style->borderRightWidth);
+        self::assertSame(0.0, $last->children[0]->style->borderLeftWidth);
+        self::assertSame(3.0, $last->children[0]->style->paddingRight->px);
+        self::assertSame(2.0, $last->children[0]->style->borderTopWidth);
+    }
+
+    #[Test]
+    public function breaks_and_word_breaks(): void
+    {
+        $body = $this->body('<p>a<br>b<wbr>c</p>');
+
+        self::assertSame("block[block['a' br 'b' '\u{200B}' 'c']]", self::tree($body));
+    }
+
+    #[Test]
+    public function pseudo_elements_are_inline_or_block_boxes(): void
+    {
+        $body = $this->body('<style>p::before{content:"> "} p::after{content:attr(title);display:block}</style><p title="T">x</p>');
+
+        self::assertSame("block[block[block[inline['> '] 'x'] block['T']]]", self::tree($body));
+    }
+
+    /** @param list<?string> $expected */
+    #[Test]
+    #[DataProvider('lists')]
+    public function list_markers(string $html, array $expected): void
+    {
+        self::assertSame($expected, self::markers($this->build($html)));
+    }
+
+    /** @return iterable<string, array{string, list<?string>}> */
+    public static function lists(): iterable
+    {
+        $three = '<li>a<li>b<li>c';
+        yield 'bullets by depth' => ['<ul><li>a<ul><li>b<ul><li>c</ul></ul></ul>', ["\u{2022}", "\u{25E6}", "\u{25AA}"]];
+        yield 'decimal' => ["<ol>$three</ol>", ['1.', '2.', '3.']];
+        yield 'start' => ["<ol start=5>$three</ol>", ['5.', '6.', '7.']];
+        yield 'reversed' => ["<ol reversed>$three<li hidden>d</ol>", ['3.', '2.', '1.']];
+        yield 'reversed start' => ["<ol reversed start=10>$three</ol>", ['10.', '9.', '8.']];
+        yield 'value' => ['<ol><li>a<li value=7>b<li>c</ol>', ['1.', '7.', '8.']];
+        yield 'nested' => ['<ol><li>a<ol><li>b<li>c</ol><li>d</ol>', ['1.', '1.', '2.', '2.']];
+        yield 'leading zero' => ["<ol style='list-style-type:decimal-leading-zero' start=9>$three</ol>", ['09.', '10.', '11.']];
+        yield 'alpha' => ["<ol style='list-style-type:lower-alpha' start=26>$three</ol>", ['z.', 'aa.', 'ab.']];
+        yield 'upper latin' => ["<ol style='list-style-type:upper-latin' start=0>$three</ol>", ['0.', 'A.', 'B.']];
+        yield 'roman' => ["<ol style='list-style-type:lower-roman' start=1949>$three</ol>", ['mcmxlix.', 'mcml.', 'mcmli.']];
+        yield 'upper roman' => ["<ol style='list-style-type:upper-roman' start=3999>$three</ol>", ['MMMCMXCIX.', '4000.', '4001.']];
+        yield 'greek' => ["<ol style='list-style-type:lower-greek' start=24>$three</ol>", ['ω.', 'αα.', 'αβ.']];
+        yield 'type attribute' => ['<ol type=A><li>a<li type=i>b</ol>', ['A.', 'ii.']];
+        yield 'none' => ["<ul style='list-style-type:none'>$three</ul>", [null, null, null]];
+    }
+
+    #[Test]
+    public function images_take_size_attributes_only_when_css_gives_no_size(): void
+    {
+        $body = $this->body(self::image('width=30 height="50%"').self::image('width=30 style="height:9px"'));
+        [$hinted, $styled] = $body->children;
+
+        self::assertSame(BoxKind::Image, $hinted->kind);
+        self::assertNotNull($hinted->image);
+        self::assertSame(30.0, $hinted->style->width?->px);
+        self::assertSame(50.0, $hinted->style->height?->percent);
+        self::assertNull($styled->style->width);
+        self::assertSame(9.0, $styled->style->height?->px);
+    }
+
+    #[Test]
+    public function a_block_image_is_wrapped_so_that_edges_are_not_doubled(): void
+    {
+        $body = $this->body(self::image('id="i" style="display:block; margin:5px auto; border:1px solid; padding:2px"'));
+        $wrapper = $body->children[0];
+        $image = $wrapper->children[0];
+
+        self::assertSame(BoxKind::Block, $wrapper->kind);
+        self::assertSame('i', $wrapper->id);
+        self::assertSame(5.0, $wrapper->style->marginTop?->px);
+        self::assertSame('center', $wrapper->style->textAlign);
+        self::assertSame(0.0, $wrapper->style->borderTopWidth);
+        self::assertSame(0.0, $wrapper->style->paddingTop->px);
+        self::assertSame(0.0, $image->style->marginTop?->px);
+        self::assertSame(1.0, $image->style->borderTopWidth);
+    }
+
+    #[Test]
+    public function a_missing_image_shows_its_alternative_text(): void
+    {
+        $body = $this->body('<p><img src="none.png" alt="Logo"><img src="none.png"></p><picture><source srcset="x.webp">'.self::image().'</picture>', __DIR__);
+
+        self::assertSame("block[block[inline['Logo']] block[inline[image]]]", self::tree($body));
+        self::assertNotEmpty($this->warnings->all());
+    }
+
+    #[Test]
+    #[DataProvider('hrefs')]
+    public function links(string $href, ?string $expected, ?string $base = null): void
+    {
+        $body = $this->body('<p><a href="'.$href.'">x</a></p>', baseUrl: $base);
+
+        self::assertSame($expected, self::parentOf($body, 'x')->link);
+    }
+
+    /** @return iterable<array{0: string, 1: ?string, 2?: string}> */
+    public static function hrefs(): iterable
+    {
+        yield ['https://x.test/a b', 'https://x.test/a%20b'];
+        yield [" \n HT&#9;TPS://x.test/ ", 'HTTPS://x.test/'];
+        yield ['mailto:a@x.test', 'mailto:a@x.test'];
+        yield ['tel:+123', 'tel:+123'];
+        yield ['#a%C3%A9', '#aé'];
+        yield ['#', '#'];
+        yield ['#TOP', '#'];
+        yield ['java&#10;script:alert(1)', null];
+        yield ['file:///etc/passwd', null];
+        yield ['page.html', null];
+        yield ['', null];
+        $base = 'https://x.test/dir/sub/page?q=1';
+        yield ['other?a=1#f', 'https://x.test/dir/sub/other?a=1#f', $base];
+        yield ['../up', 'https://x.test/dir/up', $base];
+        yield ['/root/./x', 'https://x.test/root/x', $base];
+        yield ['..', 'https://x.test/dir/', $base];
+        yield ['//y.test/z', 'https://y.test/z', $base];
+        yield ['?p=2', 'https://x.test/dir/sub/page?p=2', $base];
+        yield ['a', 'http://x.test/a', 'http://x.test'];
+    }
+
+    #[Test]
+    public function the_base_url_must_be_http(): void
+    {
+        $this->expectException(PapyrusException::class);
+        new BoxBuilder(new AssetLoader(null, new Limits(), $this->warnings), $this->warnings, baseUrl: 'file:///tmp/');
+    }
+
+    #[Test]
+    public function the_first_id_or_anchor_name_wins(): void
+    {
+        $body = $this->body('<p id="a">1</p><p id="a">2</p><p><a name="n">3</a></p>');
+
+        self::assertSame(['a', null], [$body->children[0]->id, $body->children[1]->id]);
+        self::assertSame('n', $body->children[2]->children[0]->id);
+    }
+
+    #[Test]
+    public function empty_anchors_are_kept_in_their_own_block(): void
+    {
+        $body = $this->body("<a id='x'></a>\n<h2>h</h2> <a name='y'> </a> <p>p</p><div><a id='z'></a></div>");
+
+        self::assertSame("block[block[inline '\n'] block['h'] block[' ' inline[' '] ' '] block['p'] block[inline]]", self::tree($body));
+        self::assertSame('x', $body->children[0]->children[0]->id);
+        self::assertNull($body->children[1]->id);
+        self::assertSame('y', $body->children[2]->children[1]->id);
+        self::assertSame('z', $body->children[4]->children[0]->id);
+    }
+
+    #[Test]
+    public function headings_become_bookmarks(): void
+    {
+        $body = $this->body("<h1> A <span style='display:none'>no</span>\n <b>B</b><br>C </h1><h6>x</h6><h2></h2>");
+        [$h1, $h6, $h2] = $body->children;
+
+        self::assertSame([1, 'A B C'], [$h1->bookmarkLevel, $h1->bookmarkTitle]);
+        self::assertSame(6, $h6->bookmarkLevel);
+        self::assertNull($h2->bookmarkLevel);
+    }
+
+    #[Test]
+    public function presentational_attributes_yield_to_css(): void
+    {
+        $body = $this->body('<style>.r{text-align:right}</style><p align="CENTER">a</p><p align=center class=r>b</p>'
+            .'<div bgcolor="ff0000"><font color="#00ff00" size="+2" face="Times New Roman, serif">c</font></div><center>d</center>');
+        [$a, $b, $div, $center] = $body->children;
+        $font = $div->children[0]->style;
+
+        self::assertSame('center', $a->style->textAlign);
+        self::assertSame('right', $b->style->textAlign);
+        self::assertSame('center', $center->style->textAlign);
+        self::assertSame(1.0, $div->style->backgroundColor->red);
+        self::assertSame(1.0, $font->color->green);
+        self::assertSame(24.0, $font->fontSize);
+        self::assertSame(['times new roman', 'serif'], $font->fontFamily);
+    }
+
+    #[Test]
+    public function unsupported_elements_warn_once_and_show_their_fallback(): void
+    {
+        $body = $this->body('<p><input><input><input type=hidden><svg><text>no</text></svg><iframe>no</iframe><video><source>video</video><button>ok</button></p>');
+
+        self::assertSame("block[block[inline['video'] inline['ok']]]", self::tree($body));
+        self::assertSame(
+            ['Unsupported element <input>', 'Unsupported element <svg>', 'Unsupported element <iframe>', 'Unsupported element <video>', 'Unsupported element <button>'],
+            $this->warnings->all(),
+        );
+    }
+
+    #[Test]
+    public function tables_render_as_blocks(): void
+    {
+        $body = $this->body('<table><tr><td>a</td><td>b</td></tr></table>');
+
+        self::assertSame("block[block[block[block[block['a'] block['b']]]]]", self::tree($body));
+    }
+
+    #[Test]
+    public function too_many_elements_are_refused(): void
+    {
+        $this->expectException(PapyrusException::class);
+        $this->expectExceptionMessage('more than 10 elements');
+        $this->build(str_repeat('<p>x</p>', 20), limits: new Limits(maxElements: 10));
+    }
+
+    #[Test]
+    #[DataProvider('hostile')]
+    public function hostile_markup_is_refused_quickly(string $html, string $message): void
+    {
+        $started = microtime(true);
+        try {
+            $this->build($html);
+            self::fail('accepted');
+        } catch (PapyrusException $e) {
+            self::assertStringContainsString($message, $e->getMessage());
+        }
+        self::assertLessThan(5.0, microtime(true) - $started);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function hostile(): iterable
+    {
+        yield 'just too deep' => [str_repeat('<div>', 200), 'deep'];
+        yield 'very deep' => [str_repeat('<div>', 200_000), 'deep'];
+        yield 'deep lists' => [str_repeat('<ul><li>', 100_000), 'deep'];
+        yield 'spans closed by the wrong tag' => [str_repeat('<span><div></span>', 100_000), 'deep'];
+        $reopened = '';
+        for ($i = 0; $i < 5000; $i++) {
+            $reopened .= "<div><b id=$i>x</div>";
+        }
+        yield 'reopened formatting' => [$reopened, 'unclosed'];
+        yield 'attributes' => ['<p '.implode(' ', array_map(static fn (int $i): string => "a$i", range(1, 100_000))).'>', 'attributes'];
+    }
+
+    #[Test]
+    public function ordinary_sloppy_markup_is_accepted(): void
+    {
+        $html = str_repeat('<p>a<br/><img/><li>b<font color=red>c</font><!-- <div> -->', 3000)
+            .str_repeat('<table><tr><td><b>x<td><i>y</table>', 500).str_repeat('<p><b>z</p>', 500)
+            .'<script>'.str_repeat('"<div>"', 3000).'</script><svg>'.str_repeat('<path/>', 3000).'</svg>';
+
+        self::assertSame(BoxKind::Block, $this->build($html)->kind);
+    }
+
+    #[Test]
+    public function twenty_thousand_elements_build_quickly(): void
+    {
+        $html = '<style>p{margin:2px} .a b{color:red}</style>'.str_repeat('<div class="a"><p>Some <b>bold</b> <i>text</i> <a href="#x">link</a></p></div>', 4000);
+        $started = microtime(true);
+        $this->build($html);
+
+        self::assertLessThan(3.0, microtime(true) - $started);
+    }
+}
