@@ -43,11 +43,6 @@ final class BoxBuilder
 
     private const array SCHEMES = ['http', 'https', 'mailto', 'tel'];
 
-    private const array LIST_TYPES = [
-        '1' => 'decimal', 'a' => 'lower-alpha', 'A' => 'upper-alpha', 'i' => 'lower-roman', 'I' => 'upper-roman',
-        'disc' => 'disc', 'circle' => 'circle', 'square' => 'square',
-    ];
-
     private const array ROMAN = [
         'm' => 1000, 'cm' => 900, 'd' => 500, 'cd' => 400, 'c' => 100, 'xc' => 90, 'l' => 50,
         'xl' => 40, 'x' => 10, 'ix' => 9, 'v' => 5, 'iv' => 4, 'i' => 1,
@@ -63,8 +58,11 @@ final class BoxBuilder
     /** @var list<Declaration> */
     private readonly array $blockDeclarations;
 
-    /** @var array<string, true> */
+    /** @var array<string, true> ids already given to a box */
     private array $ids = [];
+
+    /** @var array<string, true>|null every id and anchor name in the document, once a link asks */
+    private ?array $targets = null;
 
     private int $elements = 0;
 
@@ -92,6 +90,7 @@ final class BoxBuilder
         $this->cascade = $cascade;
         $this->anonymous = new \WeakMap();
         $this->ids = [];
+        $this->targets = null;
         $this->elements = $this->number = 0;
         $this->step = 1;
 
@@ -118,13 +117,15 @@ final class BoxBuilder
         if ($isHtml && in_array($name, self::NEVER_RENDERED, true)) {
             return;
         }
-        $style = $this->cascade->style($element, $parent);
+        $style = $this->style($element, $parent);
         if ($style->display === 'none' || ($name === 'dialog' && ! $element->hasAttribute('open'))) {
             return;
         }
         if (! $isHtml && ($name === 'svg' || $name === 'math')) {
             $this->warnings->add("Unsupported element <$name>");
             if ($name === 'svg') {
+                $this->anchor($element, $style, $out);
+
                 return;
             }
         }
@@ -133,13 +134,14 @@ final class BoxBuilder
             $this->warnings->add("Unsupported element <$name>");
         }
         if ($shown === false) {
+            $this->anchor($element, $style, $out);
+
             return;
         }
 
-        if ($name === 'br') {
-            $out[] = new Box(BoxKind::LineBreak, $style);
-        } elseif ($name === 'wbr') {
-            $out[] = $this->text("\u{200B}", $style);
+        if ($name === 'br' || $name === 'wbr') {
+            $this->anchor($element, $style, $out);
+            $out[] = $name === 'br' ? new Box(BoxKind::LineBreak, $style) : $this->text("\u{200B}", $style);
         } elseif ($name === 'img' && $isHtml) {
             $this->image($element, $style, $parent ?? $style, $out);
         } else {
@@ -160,9 +162,17 @@ final class BoxBuilder
             $this->startList($element, $style);
         }
 
+        // Taken before the children, so that the first occurrence wins.
+        $id = $this->id($element);
         $children = [];
         $this->pseudo($element, 'before', $style, $children);
+        // A closed <details> shows its summary only.
+        $closed = $name === 'details' && ! $element->hasAttribute('open');
+        $first = $closed ? $this->summary($element) : null;
         for ($node = $element->firstChild; $node !== null; $node = $node->nextSibling) {
+            if ($closed && $node !== $first) {
+                continue;
+            }
             if ($node instanceof Element) {
                 $this->element($node, $style, $depth + 1, $children);
             } elseif ($node instanceof Text && $node->data !== '') {
@@ -175,7 +185,6 @@ final class BoxBuilder
             [$this->number, $this->step] = $outer;
         }
 
-        $id = $this->id($element);
         $link = $name === 'a' ? $this->link($element) : null;
         $level = preg_match('/^h([1-6])$/D', $name, $match) === 1 ? (int) $match[1] : null;
         $title = $level === null ? '' : $this->title($children);
@@ -190,8 +199,13 @@ final class BoxBuilder
             $boxes = [$box];
         } else {
             $boxes = $this->split($style, $link, $children);
-            if ($boxes !== []) {
-                $boxes[0]->id ??= $id;
+            if ($id !== null && $boxes !== []) {
+                if ($boxes[0]->id === null) {
+                    $boxes[0]->id = $id;
+                } else {
+                    // The first part has an id of its own.
+                    array_unshift($boxes, $this->emptyAnchor($id, $style));
+                }
             }
         }
         if ($title !== '' && $boxes !== []) {
@@ -199,6 +213,47 @@ final class BoxBuilder
             $boxes[0]->bookmarkTitle = $title;
         }
         array_push($out, ...$boxes);
+    }
+
+    private function style(Element $element, ?ComputedStyle $parent): ComputedStyle
+    {
+        return $this->cascade->style($element, $parent, PresentationalHints::of($element));
+    }
+
+    private function summary(Element $details): ?Element
+    {
+        for ($child = $details->firstElementChild; $child !== null; $child = $child->nextElementSibling) {
+            if ($child->localName === 'summary') {
+                return $child;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Keeps the id of an element that has no box of its own reachable.
+     *
+     * @param  list<Box>  $out
+     */
+    private function anchor(Element $element, ComputedStyle $style, array &$out): void
+    {
+        $id = $this->id($element);
+        if ($id !== null) {
+            $out[] = $this->emptyAnchor($id, $style);
+        }
+    }
+
+    private function emptyAnchor(string $id, ComputedStyle $style): Box
+    {
+        $zero = new Length(0);
+        $box = new Box(BoxKind::Inline, $this->restyle($style, [
+            'display' => 'inline', 'marginLeft' => $zero, 'marginRight' => $zero, 'paddingLeft' => $zero,
+            'paddingRight' => $zero, 'borderLeftWidth' => 0.0, 'borderRightWidth' => 0.0,
+        ]));
+        $box->id = $id;
+
+        return $box;
     }
 
     private function text(string $text, ComputedStyle $style): Box
@@ -391,13 +446,6 @@ final class BoxBuilder
             return;
         }
 
-        if ($style->width === null && $style->height === null) {
-            $width = $this->dimension($element, 'width');
-            $height = $this->dimension($element, 'height');
-            if ($width !== null || $height !== null) {
-                $style = $this->restyle($style, ['width' => $width, 'height' => $height]);
-            }
-        }
         if (! $isBlock) {
             $box = new Box(BoxKind::Image, $style);
             $box->image = $image;
@@ -424,6 +472,7 @@ final class BoxBuilder
             'breakInside' => $style->breakInside,
             'visible' => $style->visible,
             'textAlign' => match (true) {
+                $style->marginLeft !== null && $style->marginRight !== null && $parent->textAlign === '-webkit-center' => 'center',
                 $style->marginLeft !== null => 'left',
                 $style->marginRight === null => 'center',
                 default => 'right',
@@ -436,16 +485,6 @@ final class BoxBuilder
         $wrapper->id = $id;
         $wrapper->children = [$inner];
         $out[] = $wrapper;
-    }
-
-    /** A width or height attribute: pixels or a percentage. */
-    private function dimension(Element $element, string $name): ?Length
-    {
-        if (preg_match('/^\s*(\d{1,7}(?:\.\d+)?)\s*(%?)/', $element->getAttribute($name) ?? '', $match) !== 1) {
-            return null;
-        }
-
-        return $match[2] === '%' ? new Length(0, (float) $match[1]) : new Length((float) $match[1]);
     }
 
     private function id(Element $element): ?string
@@ -470,16 +509,14 @@ final class BoxBuilder
             return null;
         }
         $href = trim(mb_scrub($href, 'UTF-8'), "\x00..\x20");
-        $href = str_replace(' ', '%20', (string) preg_replace('/[\x00-\x1f\x7f]+/', '', $href));
+        $href = (string) preg_replace('/[\x00-\x1f\x7f]+/', '', $href);
         if ($href === '') {
             return null;
         }
         if ($href[0] === '#') {
-            $fragment = mb_scrub(rawurldecode(substr($href, 1)), 'UTF-8');
-            $top = $fragment === '' || (strcasecmp($fragment, 'top') === 0 && $this->document->getElementById($fragment) === null);
-
-            return $top ? '#' : "#$fragment";
+            return $this->fragment(substr($href, 1));
         }
+        $href = str_replace(' ', '%20', $href);
         if (preg_match('/^([a-z][a-z0-9+.\-]*):/i', $href, $match) === 1) {
             if (in_array(strtolower($match[1]), self::SCHEMES, true)) {
                 return $href;
@@ -495,6 +532,25 @@ final class BoxBuilder
         }
 
         return $this->absolute($this->baseUrl, $href);
+    }
+
+    /** An id may be written as it is or percent-encoded; as it is wins. */
+    private function fragment(string $fragment): string
+    {
+        if ($this->targets === null) {
+            $this->targets = [];
+            foreach ($this->document->querySelectorAll('[id], a[name]') as $element) {
+                $this->targets[(string) ($element->getAttribute('id') ?: $element->getAttribute('name'))] = true;
+            }
+        }
+        if (! isset($this->targets[$fragment])) {
+            $fragment = mb_scrub(rawurldecode($fragment), 'UTF-8');
+            if (strcasecmp($fragment, 'top') === 0 && ! isset($this->targets[$fragment])) {
+                return '#';
+            }
+        }
+
+        return "#$fragment";
     }
 
     /** Resolves a relative reference (RFC 3986 section 5.2). */
@@ -566,7 +622,7 @@ final class BoxBuilder
         if ($start === null && $this->step < 0) {
             $start = 0;
             for ($child = $element->firstElementChild; $child !== null; $child = $child->nextElementSibling) {
-                if ($child->localName === 'li' && $this->cascade->style($child, $style)->display === 'list-item') {
+                if ($child->localName === 'li' && $this->style($child, $style)->display === 'list-item') {
                     $start++;
                 }
             }
@@ -586,10 +642,6 @@ final class BoxBuilder
         $type = $style->listStyleType;
         if ($type === 'none') {
             return null;
-        }
-        if ($isItem) {
-            $attribute = $element->getAttribute('type') ?? $element->parentElement?->getAttribute('type') ?? '';
-            $type = self::LIST_TYPES[$attribute] ?? self::LIST_TYPES[strtolower($attribute)] ?? $type;
         }
         $number = $this->number;
 

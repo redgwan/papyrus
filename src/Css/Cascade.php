@@ -39,13 +39,13 @@ final class Cascade
      */
     private \WeakMap $cache;
 
-    /** @var array<string, CompiledRule> style="" attributes by their text */
+    /** @var array<string, CompiledRule> style="" attributes and hints by their text */
     private array $inline = [];
 
     /**
      * The stylesheet rules of a match set already in cascade order.
      *
-     * @var array<string, array{array<string, Entry>, array<string, Entry>, array<string, Entry>, array<string, Entry>}>
+     * @var array<string, array{array<string, Entry>, array<string, Entry>, array<string, Entry>, array<string, Entry>, array<string, Entry>}>
      */
     private array $merged = [];
 
@@ -69,12 +69,16 @@ final class Cascade
         $this->cache = new \WeakMap();
     }
 
-    public function style(Element $element, ?ComputedStyle $parent): ComputedStyle
+    /**
+     * @param  string  $hints  declarations from presentational attributes: they count as author
+     *                         rules of zero specificity that come before all others
+     */
+    public function style(Element $element, ?ComputedStyle $parent, string $hints = ''): ComputedStyle
     {
         $root = $element === $this->document->documentElement;
         $attribute = $element->getAttribute('style') ?? '';
         $signature = $this->ruleSet->signature($element, '');
-        $key = ($root ? '^' : '').$signature.'|'.$attribute;
+        $key = ($root ? '^' : '').$signature.'|'.strlen($hints).':'.$hints.$attribute;
         $siblings = null;
         if ($parent !== null) {
             $siblings = $this->cache[$parent] ??= new \ArrayObject();
@@ -83,23 +87,32 @@ final class Cascade
             }
         }
 
-        $inline = null;
-        if ($attribute !== '') {
-            $inline = $this->inline[$attribute] ?? null;
-            if ($inline === null) {
-                if (count($this->inline) >= self::MAX_INLINE) {
-                    $this->inline = [];
-                }
-                $inline = $this->inline[$attribute] = $this->compiler->rule($this->parser->parseInline($attribute), RuleSet::AUTHOR);
-            }
-        }
-        [$winners, $userAgent] = $this->winners($signature, '', $inline);
+        [$winners, $userAgent] = $this->winners(
+            $signature,
+            '',
+            $attribute === '' ? null : $this->declarations($attribute),
+            $hints === '' ? null : $this->declarations($hints),
+        );
         $style = $this->builder->build($winners, $userAgent, $parent, $root);
         if ($siblings !== null) {
             $siblings[$key] = $style;
         }
 
         return $style;
+    }
+
+    /** The compiled form of the text of a style attribute. */
+    private function declarations(string $text): CompiledRule
+    {
+        $rule = $this->inline[$text] ?? null;
+        if ($rule === null) {
+            if (count($this->inline) >= self::MAX_INLINE) {
+                $this->inline = [];
+            }
+            $rule = $this->inline[$text] = $this->compiler->rule($this->parser->parseInline($text), RuleSet::AUTHOR);
+        }
+
+        return $rule;
     }
 
     /**
@@ -112,7 +125,7 @@ final class Cascade
         if ($signature === 0 && ! $this->ruleSet->hasUniversal($which)) {
             return null;
         }
-        [$winners, $userAgent] = $this->winners($signature, $which, null);
+        [$winners, $userAgent] = $this->winners($signature, $which, null, null);
         if (! isset($winners['content'])) {
             return null;
         }
@@ -143,14 +156,17 @@ final class Cascade
     }
 
     /**
-     * Cascade order: normal, style attribute, important author, important style attribute,
-     * important user agent.
+     * Cascade order: normal user agent, hints, normal author, style attribute, important author,
+     * important style attribute, important user agent.
      *
      * @return array{array<string, Entry>, array<string, Entry>} all winners, and user-agent winners
      */
-    private function winners(int $signature, string $pseudo, ?CompiledRule $inline): array
+    private function winners(int $signature, string $pseudo, ?CompiledRule $inline, ?CompiledRule $hints): array
     {
-        [$normal, $important, $agentNormal, $agentImportant] = $this->merged["$pseudo$signature"] ?? $this->merge($signature, $pseudo);
+        [$normal, $important, $agentNormal, $agentImportant, $authorNormal] = $this->merged["$pseudo$signature"] ?? $this->merge($signature, $pseudo);
+        if ($hints !== null) {
+            $normal = array_replace($normal, $hints->normal, $authorNormal);
+        }
 
         return [
             array_replace($normal, $inline->normal ?? [], $important, $inline->important ?? [], $agentImportant),
@@ -161,8 +177,8 @@ final class Cascade
     /**
      * Merges the stylesheet declarations of one match set, from weakest to strongest.
      *
-     * @return array{array<string, Entry>, array<string, Entry>, array<string, Entry>, array<string, Entry>}
-     *             normal, important author, normal user agent, important user agent
+     * @return array{array<string, Entry>, array<string, Entry>, array<string, Entry>, array<string, Entry>, array<string, Entry>}
+     *             normal, important author, normal user agent, important user agent, normal author
      */
     private function merge(int $signature, string $pseudo): array
     {
@@ -179,19 +195,18 @@ final class Cascade
         ksort($normal);
         ksort($important);
 
-        $result = [[], [], [], []];
+        $result = [[], [], [], [], []];
         foreach ($normal as $rule) {
             $result[0] = array_replace($result[0], $rule->normal);
-            if ($rule->origin === RuleSet::USER_AGENT) {
-                $result[2] = array_replace($result[2], $rule->normal);
-            }
+            $at = $rule->origin === RuleSet::USER_AGENT ? 2 : 4;
+            $result[$at] = array_replace($result[$at], $rule->normal);
         }
         foreach ($important as $rule) {
             $at = $rule->origin === RuleSet::USER_AGENT ? 3 : 1;
             $result[$at] = array_replace($result[$at], $rule->important);
         }
 
-        $size = 1 + count($result[0]) + count($result[1]) + count($result[2]) + count($result[3]);
+        $size = 1 + count($result[0]) + count($result[1]) + count($result[2]) + count($result[3]) + count($result[4]);
         if ($this->mergedSize + $size > self::MAX_MERGED) {
             $this->merged = [];
             $this->mergedSize = 0;

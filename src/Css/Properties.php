@@ -138,7 +138,8 @@ final class Properties
             'text-align' => match ($keyword) {
                 'left', 'start' => 'left',
                 'right', 'end' => 'right',
-                'center', 'justify' => $keyword,
+                // -webkit-center also centres child blocks, as <center> and align=center do.
+                'center', 'justify', '-webkit-center' => $keyword,
                 default => throw new InvalidValue(),
             },
             'text-indent' => Values::length($part, $values),

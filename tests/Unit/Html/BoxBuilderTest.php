@@ -124,7 +124,7 @@ final class BoxBuilderTest extends HtmlTestCase
     }
 
     #[Test]
-    public function images_take_size_attributes_only_when_css_gives_no_size(): void
+    public function css_beats_size_attributes_property_by_property(): void
     {
         $body = $this->body(self::image('width=30 height="50%"').self::image('width=30 style="height:9px"'));
         [$hinted, $styled] = $body->children;
@@ -133,7 +133,7 @@ final class BoxBuilderTest extends HtmlTestCase
         self::assertNotNull($hinted->image);
         self::assertSame(30.0, $hinted->style->width?->px);
         self::assertSame(50.0, $hinted->style->height?->percent);
-        self::assertNull($styled->style->width);
+        self::assertSame(30.0, $styled->style->width?->px);
         self::assertSame(9.0, $styled->style->height?->px);
     }
 
@@ -243,9 +243,9 @@ final class BoxBuilderTest extends HtmlTestCase
         [$a, $b, $div, $center] = $body->children;
         $font = $div->children[0]->style;
 
-        self::assertSame('center', $a->style->textAlign);
+        self::assertSame('-webkit-center', $a->style->textAlign);
         self::assertSame('right', $b->style->textAlign);
-        self::assertSame('center', $center->style->textAlign);
+        self::assertSame('-webkit-center', $center->style->textAlign);
         self::assertSame(1.0, $div->style->backgroundColor->red);
         self::assertSame(1.0, $font->color->green);
         self::assertSame(24.0, $font->fontSize);
@@ -306,7 +306,86 @@ final class BoxBuilderTest extends HtmlTestCase
             $reopened .= "<div><b id=$i>x</div>";
         }
         yield 'reopened formatting' => [$reopened, 'unclosed'];
+        $bomb = '<p>';
+        for ($i = 0; $i < 150; $i++) {
+            $bomb .= "<b a=$i>";
+        }
+        $bomb .= str_repeat('</p><p>x', 30000);
+        $prefixes = [
+            'an svg title' => '<svg><title/></svg>', 'a comment ended with a bang' => '<!-- x --!>',
+            'an svg plaintext' => '<svg><plaintext/></svg>', 'an empty comment' => '<!-->',
+            'a dash comment' => '<!--->', 'a bogus comment' => '<! <script>>', 'a quote after a stray sign' => '<a =">', 'a script in a script' => '<script><!--<script></script></script>',
+        ];
+        foreach ($prefixes as $key => $prefix) {
+            yield "bomb after $key" => [$prefix.$bomb, 'unclosed'];
+        }
+        yield 'self-closing tags after leaving svg' => ['<svg><p></p>'.str_repeat('<div/>', 100_000), 'deep'];
+        yield 'bare signs' => [str_repeat('<', 1_000_000), 'malformed'];
+        yield 'empty end tags' => [str_repeat('</>', 300_000), 'malformed'];
+        yield 'stray end tags' => [str_repeat('</div>', 200_000), 'malformed'];
+        yield 'references' => [str_repeat('&x;', 600_000), 'references'];
         yield 'attributes' => ['<p '.implode(' ', array_map(static fn (int $i): string => "a$i", range(1, 100_000))).'>', 'attributes'];
+    }
+
+    #[Test]
+    public function size_attributes_are_hints_that_keep_the_ratio(): void
+    {
+        $body = $this->body(self::image('width=400 height=200 style="max-width:30%;height:auto;display:block"'));
+        $image = $body->children[0]->children[0];
+
+        self::assertSame(400.0, $image->style->width?->px);
+        self::assertNull($image->style->height);
+    }
+
+    #[Test]
+    public function equal_elements_with_different_hints_do_not_share_a_style(): void
+    {
+        $body = $this->body('<p align=right>a</p><p align=center>b</p><p>c</p>');
+
+        self::assertSame(['right', '-webkit-center', 'left'], array_map(static fn (Box $p): string => $p->style->textAlign, $body->children));
+    }
+
+    #[Test]
+    public function author_css_beats_a_list_type_attribute(): void
+    {
+        $root = $this->build('<ol type=a><li style="list-style-type:decimal">x<li>y</ol><style>ul li{list-style-type:square}</style><ul type=circle><li>z</ul>');
+
+        self::assertSame(['1.', 'b.', "\u{25AA}"], self::markers($root));
+    }
+
+    #[Test]
+    public function no_id_is_lost(): void
+    {
+        $body = $this->body('<a id=x><div id=y>1</div></a><span id=w><div id=v>2</div></span><p>a<br id=b>c<input id=i></p>');
+        $ids = array_filter(array_map(static fn (Box $box): ?string => $box->id, self::all($body)));
+
+        self::assertSame(['x', 'y', 'w', 'v', 'b', 'i'], array_values($ids));
+    }
+
+    #[Test]
+    public function a_fragment_matches_an_id_as_written_before_decoding_it(): void
+    {
+        $body = $this->body('<p><a href="#a%20b">1</a><a href="#c%20d">2</a><a href="#e f">3</a></p><p id="a%20b"></p><p id="c d"></p><p id="e f"></p>');
+
+        foreach (['1' => '#a%20b', '2' => '#c d', '3' => '#e f'] as $text => $link) {
+            self::assertSame($link, self::parentOf($body, (string) $text)->link);
+        }
+    }
+
+    #[Test]
+    public function closed_details_show_the_summary_only(): void
+    {
+        $body = $this->body('<details>no<summary>S</summary><p>no</p><summary>no</summary></details><details open><summary>T</summary>yes</details>');
+
+        self::assertSame("block[block[block['S']] block[block['T'] block['yes']]]", 'block['.self::tree($body->children[0]).' '.self::tree($body->children[1]).']');
+    }
+
+    #[Test]
+    public function textarea_keeps_line_breaks(): void
+    {
+        $body = $this->body("<textarea>a\nb</textarea>");
+
+        self::assertSame('pre-wrap', self::parentOf($body, "a\nb")->style->whiteSpace);
     }
 
     #[Test]

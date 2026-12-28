@@ -136,7 +136,7 @@ final class LineComposer
         $stretch = $justify && $spaces > 0 && $free > 0 ? $free / $spaces : 0.0;
         $offset = $indent + match ($this->style->textAlign) {
             'right' => max(0.0, $free),
-            'center' => max(0.0, $free / 2),
+            'center', '-webkit-center' => max(0.0, $free / 2),
             default => 0.0,
         };
         $baseline = $this->above;

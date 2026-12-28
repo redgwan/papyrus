@@ -9,9 +9,9 @@ use Papyrus\PapyrusException;
 
 /**
  * Looks over the markup before the HTML parser does. The parser has no limits of its own: it takes
- * quadratic time on deep nesting or huge tags, and reopening unclosed formatting tags lets a few
- * kilobytes grow into millions of elements. Nesting is only estimated here; HtmlLoader checks the
- * real depth of the parsed document.
+ * quadratic time on deep nesting or huge tags, reopening unclosed formatting tags lets a few
+ * kilobytes grow into millions of elements, and each error or comment costs memory. Nesting is
+ * only estimated here; HtmlLoader checks the real depth of the parsed document.
  */
 final class MarkupGuard
 {
@@ -21,7 +21,25 @@ final class MarkupGuard
 
     private const int MAX_ATTRIBUTES = 1000;
 
-    private const string TOKEN = '~<(?:!--|(/?+)([a-zA-Z][^\s/>]*+)((?:[^>=]++|=(?:\s*+(?:"[^"]*+"?+|\'[^\']*+\'?+))?+)*+)>?+)~';
+    /** Comments, doctypes, processing instructions and tags with a bad name */
+    private const int MAX_ODDITIES = 100_000;
+
+    private const int MAX_REFERENCES = 500_000;
+
+    /** Groups: comment, CDATA, other bogus comment, slash, tag name, attributes */
+    private const string TOKEN = '~<(?:(!--)|(!\[CDATA\[)|([!?]|/(?![a-zA-Z]))|(/?+)([a-zA-Z][^\t\n\f\r />]*+)'
+        .'((?:[\t\n\f\r /]++|[^\t\n\f\r />][^\t\n\f\r />=]*+'
+        .'(?:[\t\n\f\r ]*+=[\t\n\f\r ]*+(?:"[^"]*+"?+|\'[^\']*+\'?+|[^\t\n\f\r >]++)?+)?+)*+)>?+)~';
+
+    /** Start tags that end SVG and MathML content */
+    private const array BREAKOUT = [
+        'b', 'big', 'blockquote', 'body', 'br', 'center', 'code', 'dd', 'div', 'dl', 'dt', 'em', 'embed', 'h1', 'h2',
+        'h3', 'h4', 'h5', 'h6', 'head', 'hr', 'i', 'img', 'li', 'listing', 'menu', 'meta', 'nobr', 'ol', 'p', 'pre',
+        'ruby', 's', 'small', 'span', 'strong', 'strike', 'sub', 'sup', 'table', 'tt', 'u', 'ul', 'var',
+    ];
+
+    /** Elements of SVG and MathML whose content is HTML again */
+    private const array HTML_POINTS = ['foreignobject', 'desc', 'title', 'mi', 'mo', 'mn', 'ms', 'mtext'];
 
     private const array VOID = [
         'area', 'base', 'basefont', 'bgsound', 'br', 'col', 'embed', 'frame', 'hr', 'image', 'img', 'input',
@@ -52,6 +70,8 @@ final class MarkupGuard
 
     private int $reopenedTotal = 0;
 
+    private int $oddities = 0;
+
     private function __construct()
     {
     }
@@ -63,23 +83,39 @@ final class MarkupGuard
 
     private function scan(string $html, Limits $limits): void
     {
+        // A "<" that starts nothing and a NUL are parser errors too.
+        $this->odd((int) preg_match_all('~<(?![a-zA-Z!?/])~', $html) + substr_count($html, "\0"));
+        if (preg_match_all('~&(?:#[a-zA-Z0-9]*+|[a-zA-Z0-9]++;)~', $html) > self::MAX_REFERENCES) {
+            throw new PapyrusException('The document has too many character references.');
+        }
         $maxDepth = max(self::MIN_DEPTH, $limits->maxDepth * 5);
         $elements = 0;
         $offset = 0;
         while (preg_match(self::TOKEN, $html, $match, PREG_OFFSET_CAPTURE, $offset) === 1) {
             $offset = $match[0][1] + strlen($match[0][0]);
-            if (! isset($match[2])) {
-                $end = strpos($html, '-->', $offset - 2);
-                if ($end === false) {
+            if (! isset($match[5])) {
+                $this->odd(1);
+                $end = match (true) {
+                    $match[1][0] !== '' => $this->commentEnd($html, $offset),
+                    $match[2][0] !== '' && $this->foreign() => $this->after($html, ']]>', $offset),
+                    default => $this->after($html, '>', $offset),
+                };
+                if ($end === null) {
                     return;
                 }
-                $offset = $end + 3;
+                $offset = $end;
 
                 continue;
             }
-            $name = strtolower($match[2][0]);
-            $attributes = $match[3][0];
-            if ($match[1][0] === '/') {
+            $name = str_replace("\0", "\u{FFFD}", strtolower($match[5][0]));
+            $attributes = $match[6][0];
+            if ($match[4][0] === '/') {
+                if (trim($attributes) !== '') {
+                    $this->odd(1);
+                }
+                if ($name === 'p' || $name === 'br') {
+                    $this->breakOut();
+                }
                 $this->close($name);
 
                 continue;
@@ -91,23 +127,30 @@ final class MarkupGuard
                 && preg_match_all('~[^\s/=]++(?:\s*+=\s*+(?:"[^"]*+"|\'[^\']*+\'|[^\s"\']++))?+~', $attributes) > self::MAX_ATTRIBUTES) {
                 throw new PapyrusException('An element has too many attributes.');
             }
-            if ($name === 'plaintext') {
-                return;
+            if (in_array($name, self::BREAKOUT, true) || ($name === 'font' && preg_match('~\b(?:color|face|size)\b~i', $attributes) === 1)) {
+                $this->breakOut();
             }
-            if (in_array($name, self::RAW, true)) {
-                $end = stripos($html, "</$name", $offset);
-                if ($end === false) {
+            $foreign = $name === 'svg' || $name === 'math' || $this->foreign();
+            if (! $foreign) {
+                if ($name === 'plaintext') {
                     return;
                 }
-                $offset = $end;
+                if (in_array($name, self::RAW, true)) {
+                    $end = $this->rawEnd($html, $name, $offset);
+                    if ($end === null) {
+                        return;
+                    }
+                    $offset = $end;
 
+                    continue;
+                }
+                if (in_array($name, self::VOID, true)) {
+                    continue;
+                }
+                $this->implied($name);
+            } elseif (str_ends_with($attributes, '/') && preg_match('~=[\t\n\f\r ]*+[^\t\n\f\r "\'>]*+/$~', $attributes) !== 1) {
                 continue;
             }
-            $foreign = $name === 'svg' || $name === 'math' || ($this->open['svg'] ?? 0) + ($this->open['math'] ?? 0) > 0;
-            if (in_array($name, self::VOID, true) || ($foreign && str_ends_with($attributes, '/'))) {
-                continue;
-            }
-            $this->implied($name);
             $this->stack[] = $name."\0".(in_array($name, self::FORMATTING, true) ? $attributes : '');
             $this->open[$name] = ($this->open[$name] ?? 0) + 1;
             if (count($this->stack) > $maxDepth) {
@@ -116,6 +159,90 @@ final class MarkupGuard
         }
         if (preg_last_error() !== PREG_NO_ERROR) {
             throw new PapyrusException('The document markup is too malformed to read.');
+        }
+    }
+
+    private function odd(int $count): void
+    {
+        $this->oddities += $count;
+        if ($this->oddities > self::MAX_ODDITIES) {
+            throw new PapyrusException('The document markup is too malformed to read.');
+        }
+    }
+
+    /** Where the text goes on after the next $closer, or null if there is none. */
+    private function after(string $html, string $closer, int $offset): ?int
+    {
+        $end = strpos($html, $closer, $offset);
+
+        return $end === false ? null : $end + strlen($closer);
+    }
+
+    private function commentEnd(string $html, int $offset): ?int
+    {
+        // "<!-->" and "<!--->" are whole comments.
+        foreach (['>', '->'] as $short) {
+            if (substr_compare($html, $short, $offset, strlen($short)) === 0) {
+                return $offset + strlen($short);
+            }
+        }
+        if (preg_match('/--!?>/', $html, $match, PREG_OFFSET_CAPTURE, $offset) !== 1) {
+            return null;
+        }
+
+        return $match[0][1] + strlen($match[0][0]);
+    }
+
+    /** Where the end tag of a raw text element starts. */
+    private function rawEnd(string $html, string $name, int $offset): ?int
+    {
+        // In a script, "<!--" followed by "<script" hides the next "</script".
+        $pattern = $name === 'script' ? '~<!--|-->|</?script(?=[\t\n\f\r />])~i' : "~</$name(?=[\\t\\n\\f\\r />])~i";
+        $state = 0;
+        while (preg_match($pattern, $html, $match, PREG_OFFSET_CAPTURE, $offset) === 1) {
+            [$token, $at] = $match[0];
+            if (str_starts_with($token, '</')) {
+                if ($state < 2) {
+                    return $at;
+                }
+                $state = 1;
+            } elseif ($token === '<!--') {
+                $state = max($state, 1);
+            } elseif ($token === '-->') {
+                $state = 0;
+            } elseif ($state === 1) {
+                $state = 2;
+            }
+            // The dashes of "<!--" may also end the comment.
+            $offset = $at + ($token === '<!--' ? 2 : strlen($token));
+        }
+
+        return null;
+    }
+
+    /** Whether the innermost open element is SVG or MathML content. */
+    private function foreign(): bool
+    {
+        if (($this->open['svg'] ?? 0) + ($this->open['math'] ?? 0) === 0) {
+            return false;
+        }
+        for ($i = count($this->stack) - 1; $i >= 0; $i--) {
+            $name = strstr($this->stack[$i], "\0", true);
+            if ($name === 'svg' || $name === 'math') {
+                return true;
+            }
+            if (in_array($name, self::HTML_POINTS, true)) {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    private function breakOut(): void
+    {
+        while ($this->foreign()) {
+            $this->open[(string) strstr((string) array_pop($this->stack), "\0", true)]--;
         }
     }
 
@@ -140,6 +267,7 @@ final class MarkupGuard
     private function close(string $name): void
     {
         if (($this->open[$name] ?? 0) === 0) {
+            $this->odd(1);
             $last = array_key_last($this->reopened[$name] ?? []);
             if ($last !== null) {
                 $this->reopenedTotal--;
