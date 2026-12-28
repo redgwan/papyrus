@@ -16,6 +16,6 @@ final class WarningsTest extends TestCase
 
         [$message] = $warnings->all();
         self::assertStringStartsWith('Unknown font family: x 2026 ERROR [2J AAA', $message);
-        self::assertSame(151, mb_strlen($message));
+        self::assertSame(301, mb_strlen($message));
     }
 }

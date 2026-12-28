@@ -27,18 +27,23 @@ final class InlineWord
 
     public float $hyphenWidth = 0.0;
 
+    /** At a forced break and at the end, a soft hyphen has nothing to do. */
+    public function dropHyphen(): void
+    {
+        $this->hyphen = null;
+        $this->hyphenWidth = 0.0;
+    }
+
     public function add(InlinePiece $piece): void
     {
         $this->pieces[] = $piece;
         $this->width += $piece->width;
         if ($piece->kind === InlinePieceKind::Space) {
             $this->trailing += $piece->width;
-            $this->hyphen = null;
-            $this->hyphenWidth = 0.0;
+            $this->dropHyphen();
         } elseif ($piece->kind === InlinePieceKind::Text || $piece->kind === InlinePieceKind::Image) {
             $this->trailing = 0.0;
-            $this->hyphen = null;
-            $this->hyphenWidth = 0.0;
+            $this->dropHyphen();
         }
         $this->hasContent = $this->hasContent || match ($piece->kind) {
             InlinePieceKind::Text, InlinePieceKind::Space, InlinePieceKind::Image => true,

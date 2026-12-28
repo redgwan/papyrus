@@ -11,12 +11,10 @@ use Papyrus\Limits;
 final class Parser
 {
     private const array MARGIN_BOXES = [
-        'top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right',
-    ];
-
-    private const array OTHER_MARGIN_BOXES = [
-        'top-left-corner', 'top-right-corner', 'bottom-left-corner', 'bottom-right-corner', 'left-top',
-        'left-middle', 'left-bottom', 'right-top', 'right-middle', 'right-bottom',
+        'top-left-corner', 'top-left', 'top-center', 'top-right', 'top-right-corner',
+        'right-top', 'right-middle', 'right-bottom',
+        'bottom-right-corner', 'bottom-right', 'bottom-center', 'bottom-left', 'bottom-left-corner',
+        'left-bottom', 'left-middle', 'left-top',
     ];
 
     private const int MAX_SELECTOR_BYTES = 16_384;
@@ -24,6 +22,10 @@ final class Parser
     private const int MAX_EXPANDED_BYTES = 4_194_304;
 
     private const int MAX_LAYERS = 1000;
+
+    private const int MAX_LAYER_BYTES = 1024;
+
+    private const int MAX_PRELUDE_TOKENS = 10_000;
 
     private int $anonymousLayers = 0;
 
@@ -41,8 +43,11 @@ final class Parser
     /** @var array<int, true> Closing brackets that close nothing */
     private array $strays = [];
 
-    public function __construct(private readonly Warnings $warnings, private readonly Limits $limits = new Limits())
-    {
+    public function __construct(
+        private readonly Warnings $warnings,
+        private readonly Limits $limits = new Limits(),
+        private readonly MediaContext $media = new MediaContext(),
+    ) {
     }
 
     /** @param string $directory Where relative font URLs in this sheet are looked up */
@@ -51,6 +56,7 @@ final class Parser
         $this->expandedBytes = 0;
         $this->load($css);
         $this->rules(0, count($this->tokens), $sheet, null, $directory, 0);
+        $this->tokens = $this->ends = $this->strays = [];
     }
 
     /** @return list<Declaration> */
@@ -71,9 +77,12 @@ final class Parser
 
     private function load(string $css): void
     {
-        $this->tokens = Tokenizer::tokenize($css);
-        $this->ends = $this->strays = $open = [];
-        foreach ($this->tokens as $i => $token) {
+        $this->tokens = $this->ends = $this->strays = [];
+        $open = [];
+        $closers = [];
+        $this->tokens = Tokenizer::tokenize($css, $this->limits->maxCssTokens);
+        for ($i = 0, $count = count($this->tokens); $i < $count; $i++) {
+            $token = $this->tokens[$i];
             $closer = match ($token->type) {
                 '(', 'function' => ')',
                 '[' => ']',
@@ -81,17 +90,20 @@ final class Parser
                 default => null,
             };
             if ($closer !== null) {
-                $open[] = [$i, $closer];
+                $open[] = $i;
+                $closers[] = $closer;
             } elseif ($token->type === ')' || $token->type === ']' || $token->type === '}') {
-                if ($open !== [] && $open[count($open) - 1][1] === $token->type) {
-                    $this->ends[array_pop($open)[0]] = $i;
+                if ($open !== [] && $closers[count($closers) - 1] === $token->type) {
+                    $this->ends[$open[count($open) - 1]] = $i;
+                    array_pop($open);
+                    array_pop($closers);
                 } else {
                     $this->strays[$i] = true;
                 }
             }
         }
-        foreach ($open as [$i]) {
-            $this->ends[$i] = count($this->tokens);
+        foreach ($open as $i) {
+            $this->ends[$i] = $count;
         }
     }
 
@@ -180,6 +192,11 @@ final class Parser
     {
         [$prelude, $start, $end] = $rule;
         $first = $prelude[0] ?? null;
+        if (count($prelude) > self::MAX_PRELUDE_TOKENS) {
+            $this->warnings->add('Ignored rule: its selector or prelude is too long');
+
+            return;
+        }
         if ($first?->type === 'at') {
             $this->atRule($first->value, self::trim(array_slice($prelude, 1)), $start, $end, $sheet, $parent, $layer, $directory, $depth);
 
@@ -212,9 +229,22 @@ final class Parser
                 return null;
             }
         }
-        $hasAmpersand = array_any($prelude, static fn (Token $t): bool => $t->type === '&');
+        $usable = [];
+        foreach ($list as $selector) {
+            [$tokens, $unsupported] = Selector::forMatching($selector);
+            if ($unsupported) {
+                $this->warnings->add('Ignored unsupported selector "'.self::excerpt($selector).'"');
+            }
+            if ($tokens !== null) {
+                $usable[] = $tokens;
+            }
+        }
+        if ($usable === []) {
+            return null;
+        }
+        $hasAmpersand = array_any($usable, static fn (array $s): bool => array_any($s, static fn (Token $t): bool => $t->type === '&'));
         if ($parent === null && ! $hasAmpersand) {
-            return Tokenizer::serialize($prelude);
+            return implode(', ', array_map(Tokenizer::serialize(...), $usable));
         }
 
         $matching = $parent === null ? ':where(:root)' : $this->matching($parent);
@@ -226,7 +256,7 @@ final class Parser
 
         $result = [];
         $bytes = 0;
-        foreach ($list as $selector) {
+        foreach ($usable as $selector) {
             $amps = count(array_filter($selector, static fn (Token $t): bool => $t->type === '&'));
             $relative = in_array($selector[0]->type, ['>', '+', '~'], true);
             $prefix = $parent !== null && ($amps === 0 || $relative);
@@ -237,7 +267,7 @@ final class Parser
 
                 return null;
             }
-            $text = trim(implode('', array_map(static fn (Token $t): string => $t->type === '&' ? $matching : $t->raw, $selector)));
+            $text = implode('', array_map(static fn (Token $t): string => $t->type === '&' ? $matching : $t->raw, $selector));
             $result[] = $prefix ? "$matching $text" : $text;
         }
         $this->expandedBytes += $bytes;
@@ -301,7 +331,7 @@ final class Parser
             case 'media':
                 if ($start === null) {
                     $this->warnings->add('Ignored @media without a block');
-                } elseif (MediaQuery::matches($prelude, $this->warnings)) {
+                } elseif (MediaQuery::matches($prelude, $this->warnings, $this->media)) {
                     $this->groupBody($start, $end, $sheet, $parent, $layer, $directory, $depth + 1);
                 }
 
@@ -357,7 +387,8 @@ final class Parser
             }
             $names[] = $name;
         }
-        $invalid = in_array('', $names, true)
+        $invalid = ($start === null && $parent !== null)
+            || in_array('', $names, true)
             || ($start === null ? $names === [] : count($names) > 1);
         if ($invalid) {
             $this->warnings->add('Ignored malformed @layer "'.self::excerpt($prelude).'"');
@@ -367,11 +398,21 @@ final class Parser
         // "#" cannot appear in an author's layer name, so anonymous layers never collide.
         $names = $names === [] ? ['#'.++$this->anonymousLayers] : $names;
         $prefix = $layer === null ? '' : $layer.'.';
+        $first = null;
         foreach ($names as $name) {
+            if (strlen($prefix.$name) > self::MAX_LAYER_BYTES) {
+                $this->warnings->add('Ignored @layer: its name is too long');
+
+                return;
+            }
             $path = '';
             foreach (explode('.', $prefix.$name) as $part) {
                 $path = $path === '' ? $part : "$path.$part";
-                if (in_array($path, $sheet->layers, true)) {
+                $known = array_search($path, $sheet->layers, true);
+                if ($known !== false) {
+                    // Reuse the stored string, so that rules do not each hold a copy.
+                    $path = $sheet->layers[$known];
+
                     continue;
                 }
                 // Bounded, so that the lookup above and the dotted paths stay cheap.
@@ -382,9 +423,10 @@ final class Parser
                 }
                 $sheet->layers[] = $path;
             }
+            $first ??= $path;
         }
         if ($start !== null) {
-            $this->groupBody($start, $end, $sheet, $parent, $prefix.$names[0], $directory, $depth + 1);
+            $this->groupBody($start, $end, $sheet, $parent, $first, $directory, $depth + 1);
         }
     }
 
@@ -426,8 +468,7 @@ final class Parser
                     }
                 }
             } else {
-                $known = in_array($name, self::OTHER_MARGIN_BOXES, true) ? 'unsupported margin box' : 'unknown rule';
-                $this->warnings->add("Ignored $known \"@$name\" in @page");
+                $this->warnings->add("Ignored unknown rule \"@$name\" in @page");
             }
         }
         $sheet->pages[] = new PageRule(ltrim($selector, ':'), $declarations, $boxes);

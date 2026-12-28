@@ -31,6 +31,11 @@ final class InlinePiece
 
     public function wraps(): bool
     {
-        return ! in_array($this->box->style->whiteSpace, ['nowrap', 'pre'], true);
+        return self::allowsWrap($this->box);
+    }
+
+    public static function allowsWrap(Box $box): bool
+    {
+        return ! in_array($box->style->whiteSpace, ['nowrap', 'pre'], true);
     }
 }

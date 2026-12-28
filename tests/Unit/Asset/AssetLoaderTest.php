@@ -332,13 +332,222 @@ final class AssetLoaderTest extends TestCase
         self::assertStringContainsString('corrupt image', $this->onlyWarning());
     }
 
-    #[TestWith([1000, 1000, 6, 0])]
-    #[TestWith([1, 100_000, 0, 1])]
-    public function testBoundsDecodedMemory(int $width, int $height, int $colorType, int $interlace): void
+    private function loaderWithoutGd(Limits $limits): AssetLoader
     {
-        file_put_contents($this->base . '/m.png', self::build($width, $height, 8, $colorType, $interlace, self::zeros(1)));
-        self::assertNull($this->loader(new Limits(maxImagePixels: 2_000_000))->image('m.png'));
-        self::assertStringContainsString('too much memory', $this->onlyWarning());
+        return new AssetLoader($this->base, $limits, $this->warnings, false);
+    }
+
+    private static function requireGd(): void
+    {
+        if (!function_exists('imagecreatefromstring')) {
+            self::markTestSkipped('gd is required');
+        }
+    }
+
+    #[TestWith([1000, 1000, 8, 6, 0, 'maxDecodedImageCost); make it smaller or enable the gd extension'])]
+    #[TestWith([1, 1_000_000, 8, 4, 1, 'save it without interlacing, make it smaller or enable the gd'])]
+    #[TestWith([3000, 3000, 16, 2, 1, 'save it without interlacing, make it smaller or enable the gd'])]
+    public function testWithoutGdRefusesOverTheCap(int $width, int $height, int $depth, int $colorType, int $interlace, string $reason): void
+    {
+        file_put_contents($this->base . '/m.png', self::build($width, $height, $depth, $colorType, $interlace, self::zeros(1)));
+        self::assertNull($this->loaderWithoutGd(new Limits(maxDecodedImageCost: 2_000_000))->image('m.png'));
+        self::assertStringContainsString($reason, $this->onlyWarning());
+    }
+
+    public function testDecodingWorkHasADocumentBudget(): void
+    {
+        foreach (['a', 'b', 'c'] as $name) {
+            file_put_contents($this->base . "/$name.rgba", self::build(10, 10, 8, 6, 0, self::zeros(410)));
+        }
+        $loader = $this->loaderWithoutGd(new Limits(maxTotalDecodedImageCost: 1000));
+        self::assertNotNull($loader->image('a.rgba'));
+        self::assertNotNull($loader->image('a.rgba'));
+        self::assertNotNull($loader->image('b.rgba'));
+        self::assertNull($loader->image('c.rgba'));
+        self::assertNotNull($loader->image('a.png'));
+        self::assertStringContainsString('maxTotalDecodedImageCost', $this->onlyWarning());
+    }
+
+    public function testDefaultsFitThreeLargeTransparentImages(): void
+    {
+        $png = self::build(2000, 2000, 8, 6, 0, self::zeros(2000 * 8001));
+        foreach (['a', 'b', 'c'] as $name) {
+            file_put_contents($this->base . "/$name.big", $png);
+        }
+        $loader = $this->loaderWithoutGd(new Limits());
+        foreach (['a', 'b', 'c', 'a'] as $name) {
+            self::assertSame($png, $loader->image("$name.big")?->bytes);
+        }
+        self::assertSame([], $this->warnings->all());
+    }
+
+    /** A half transparent red image in each form that the backend unpacks. */
+    private static function translucent(string $kind): string
+    {
+        if ($kind === 'palette') {
+            $table = self::chunk('PLTE', "\xFF\0\0") . self::chunk('tRNS', "\x80");
+
+            return self::build(800, 400, 8, 3, 0, self::zeros(400 * 801), $table);
+        }
+        $image = imagecreatetruecolor(800, 400);
+        self::assertNotFalse($image);
+        imagealphablending($image, false);
+        imagesavealpha($image, true);
+        imagefill($image, 0, 0, (int) imagecolorallocatealpha($image, 255, 0, 0, 63));
+        imageinterlace($image, $kind === 'interlaced');
+        ob_start();
+        imagepng($image);
+
+        return (string) ob_get_clean();
+    }
+
+    #[TestWith(['rgba'])]
+    #[TestWith(['interlaced'])]
+    #[TestWith(['palette'])]
+    public function testReducesWithGdKeepingAlphaAndNaturalSize(string $kind): void
+    {
+        self::requireGd();
+        file_put_contents($this->base . '/r.png', self::translucent($kind));
+        $image = $this->loader(new Limits(maxDecodedImageCost: 100_000))->image('r.png');
+        self::assertNotNull($image);
+        self::assertSame([800, 400], [$image->width, $image->height]);
+        $small = imagecreatefromstring($image->bytes);
+        self::assertNotFalse($small);
+        self::assertEqualsWithDelta(2.0, imagesx($small) / imagesy($small), 0.05);
+        self::assertLessThan(800, imagesx($small));
+        $pixel = imagecolorsforindex($small, (int) imagecolorat($small, 5, 5));
+        self::assertEqualsWithDelta(63, $pixel['alpha'], 1);
+        self::assertGreaterThan(250, $pixel['red']);
+        self::assertNotNull(PdfImage::fromBytes($image->bytes)->alphaData);
+        self::assertStringContainsString(
+            sprintf('reduced from 800x400 to %dx%d', imagesx($small), imagesy($small)),
+            $this->onlyWarning(),
+        );
+    }
+
+    public function testReducesToFitTheRemainingBudget(): void
+    {
+        self::requireGd();
+        file_put_contents($this->base . '/a.big', self::translucent('rgba'));
+        file_put_contents($this->base . '/b.big', self::translucent('rgba'));
+        $loader = $this->loader(new Limits(maxTotalDecodedImageCost: 2_000_000));
+        self::assertNotNull($loader->image('a.big'));
+        self::assertNotNull($loader->image('b.big'));
+        self::assertStringContainsString('(Limits::maxTotalDecodedImageCost)', $this->onlyWarning());
+    }
+
+    public function testRefusesConversionThatWouldNotFitInMemory(): void
+    {
+        self::requireGd();
+        file_put_contents($this->base . '/h.png', self::build(2500, 2500, 8, 6, 0, self::zeros(2500 * 10_001)));
+        $before = (string) ini_get('memory_limit');
+        ini_set('memory_limit', (string) (memory_get_usage(true) + 30_000_000));
+        try {
+            self::assertNull($this->loader()->image('h.png'));
+        } finally {
+            ini_set('memory_limit', $before);
+        }
+        self::assertStringContainsString('memory_limit', $this->onlyWarning());
+    }
+
+    private function underMemoryLimit(int $free, AssetLoader $loader, string $file): ?Image
+    {
+        gc_collect_cycles();
+        gc_mem_caches();
+        $before = (string) ini_get('memory_limit');
+        ini_set('memory_limit', (string) (memory_get_usage(true) + $free));
+        try {
+            return $loader->image($file);
+        } finally {
+            ini_set('memory_limit', $before);
+        }
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testRefusesImageTheBackendCannotUnpackInMemory(bool $gd): void
+    {
+        file_put_contents($this->base . '/p.png', self::build(1900, 1900, 8, 6, 0, self::zeros(1900 * 7601)));
+        $loader = new AssetLoader($this->base, new Limits(), $this->warnings, $gd);
+        self::assertNull($this->underMemoryLimit(44_000_000, $loader, 'p.png'));
+        self::assertStringContainsString('memory_limit', $this->onlyWarning());
+    }
+
+    public function testConvertsWithGdWhenTheBackendWouldNotFit(): void
+    {
+        self::requireGd();
+        file_put_contents($this->base . '/s.png', self::build(1000, 1000, 16, 6, 0, self::zeros(1000 * 8001)));
+        $image = $this->underMemoryLimit(28_000_000, $this->loader(), 's.png');
+        self::assertNotNull($image);
+        self::assertSame(8, ord($image->bytes[24]));
+        self::assertSame([], $this->warnings->all());
+    }
+
+    public function testWarningsStayShort(): void
+    {
+        $loader = $this->loader(new Limits(maxTotalDecodedImageCost: 0));
+        $name = str_repeat('é', 100) . '-end.png';
+        file_put_contents($this->base . '/' . $name, self::build(10, 10, 8, 6, 1, self::zeros(1)));
+        $loader->image($name);
+        $this->loaderWithoutGd(new Limits(maxTotalDecodedImageCost: 0))->image($name);
+        $loader->read('http://' . str_repeat("\xFF", 1000) . '-end.png');
+        self::assertCount(3, $this->warnings->all());
+        foreach ($this->warnings->all() as $warning) {
+            self::assertLessThan(300, strlen($warning));
+            self::assertStringContainsString('-end.png"', $warning);
+            self::assertTrue(mb_check_encoding($warning, 'UTF-8'));
+        }
+    }
+
+    public function testChecksImageDataBeforeUsingGd(): void
+    {
+        file_put_contents($this->base . '/z.png', self::build(100, 100, 8, 6, 0, self::zeros(1_000_000)));
+        self::assertNull($this->loader(new Limits(maxDecodedImageCost: 100))->image('z.png'));
+        self::assertStringContainsString('corrupt image', $this->onlyWarning());
+    }
+
+    public function testLongTransparencyTableCountsAsAlpha(): void
+    {
+        $extra = self::chunk('PLTE', "\0\0\0") . self::chunk('tRNS', str_repeat("\xFF", 256) . "\0");
+        file_put_contents($this->base . '/t.png', self::build(10, 10, 8, 3, 0, self::zeros(110), $extra));
+        self::assertNull($this->loaderWithoutGd(new Limits(maxDecodedImageCost: 10))->image('t.png'));
+    }
+
+    public function testConvertsSlowOpaqueInterlacedImages(): void
+    {
+        if (!extension_loaded('gd')) {
+            self::markTestSkipped('gd is required');
+        }
+        file_put_contents($this->base . '/i.png', self::build(8, 8, 8, 2, 1, self::zeros(207)));
+        $image = $this->loader(new Limits(maxDecodedImageCost: 100))->image('i.png');
+        self::assertNotNull($image);
+        self::assertSame("\0", $image->bytes[28]);
+        self::assertSame([], $this->warnings->all());
+        self::assertNull(PdfImage::fromBytes($image->bytes)->alphaData);
+    }
+
+    #[TestWith([2, 3])]
+    #[TestWith([0, 1])]
+    public function testAcceptsLargePlainPngs(int $colorType, int $channels): void
+    {
+        $deflater = deflate_init(ZLIB_ENCODING_DEFLATE);
+        self::assertNotFalse($deflater);
+        $row = str_repeat("\0", 1 + 6000 * $channels);
+        $idat = '';
+        for ($y = 0; $y < 4000; $y++) {
+            $idat .= deflate_add($deflater, $row, ZLIB_NO_FLUSH);
+        }
+        $idat .= deflate_add($deflater, '', ZLIB_FINISH);
+        file_put_contents($this->base . '/big.png', self::build(6000, 4000, 8, $colorType, 0, $idat));
+        self::assertNotNull($this->loader()->image('big.png'));
+        self::assertSame([], $this->warnings->all());
+    }
+
+    public function testAcceptsLargeJpeg(): void
+    {
+        $jpeg = "\xFF\xD8\xFF\xC0" . pack('nCnnC', 11, 8, 4000, 6000, 1) . "\x01\x11\x00\xFF\xD9";
+        file_put_contents($this->base . '/big.jpg', $jpeg);
+        self::assertNotNull($this->loader()->image('big.jpg'));
     }
 
     public function testWarningsTruncateLongUrls(): void

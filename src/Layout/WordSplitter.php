@@ -12,6 +12,16 @@ final class WordSplitter
     /** Bytes of an overlong word handled at a time */
     private const int CHUNK = 1024;
 
+    /** Ends in a virama of a script whose Indic_Conjunct_Break is Linker */
+    private const string LINKED = '/[\x{094D}\x{09CD}\x{0ACD}\x{0B4D}\x{0C4D}\x{0D4D}][\p{M}\x{200D}]*$/u';
+
+    /** Starts with a consonant of one of those scripts */
+    private const string CONSONANT = '/^[\x{0915}-\x{0939}\x{0958}-\x{095F}\x{0978}-\x{097F}'
+        .'\x{0995}-\x{09A8}\x{09AA}-\x{09B0}\x{09B2}\x{09B6}-\x{09B9}\x{09DC}\x{09DD}\x{09DF}\x{09F0}\x{09F1}'
+        .'\x{0A95}-\x{0AA8}\x{0AAA}-\x{0AB0}\x{0AB2}\x{0AB3}\x{0AB5}-\x{0AB9}\x{0AF9}'
+        .'\x{0B15}-\x{0B28}\x{0B2A}-\x{0B30}\x{0B32}\x{0B33}\x{0B35}-\x{0B39}\x{0B5C}\x{0B5D}\x{0B5F}\x{0B71}'
+        .'\x{0C15}-\x{0C28}\x{0C2A}-\x{0C39}\x{0C58}-\x{0C5A}\x{0D15}-\x{0D3A}]/u';
+
     public function __construct(private readonly TextMeasurer $measurer)
     {
     }
@@ -20,7 +30,7 @@ final class WordSplitter
      * @param  list<InlinePiece>  $pieces
      * @return \Generator<int, InlineWord>
      */
-    public function words(array $pieces): \Generator
+    public function words(array $pieces, Box $block): \Generator
     {
         $flat = '';
         foreach ($pieces as $piece) {
@@ -40,12 +50,20 @@ final class WordSplitter
         $pending = [];
         // Whether the content before the current position allows a break after it
         $wraps = false;
+        $space = false;
+        // Open inline boxes, and how many of them also hold the previous content: the
+        // white-space of that common ancestor governs a break between two elements.
+        $boxes = [$block];
+        $common = 0;
         foreach ($pieces as $piece) {
             switch ($piece->kind) {
                 case InlinePieceKind::Open:
                     $pending[] = $piece;
+                    $boxes[] = $piece->box;
                     break;
                 case InlinePieceKind::Close:
+                    array_pop($boxes);
+                    $common = min($common, count($boxes) - 1);
                     if ($pending === []) {
                         $word->add($piece);
                     } else {
@@ -56,16 +74,21 @@ final class WordSplitter
                     $at += ($marked[$at] ?? '') === LineBreakOpportunities::MARK ? 2 : 1;
                     $this->attach($word, $pending);
                     $word->forced = true;
+                    $word->dropHyphen();
                     yield $word;
                     $word = new InlineWord;
-                    $wraps = false;
+                    $wraps = $space = false;
+                    $common = count($boxes) - 1;
                     break;
                 default:
                     $length = $piece->kind === InlinePieceKind::Image ? 3 : strlen($piece->text);
+                    $first = true;
                     while ($length > 0) {
                         if ($marked[$at] === LineBreakOpportunities::MARK) {
                             $at++;
-                            if ($wraps && $word->pieces !== []) {
+                            // Spaces decide for themselves whether the line may wrap after them.
+                            $allowed = $first && ! $space ? InlinePiece::allowsWrap($boxes[$common]) : $wraps;
+                            if ($allowed && $word->pieces !== []) {
                                 yield $word;
                                 $word = new InlineWord;
                             }
@@ -77,13 +100,17 @@ final class WordSplitter
                         } else {
                             $this->addText($word, $piece->box, substr($marked, $at, $size));
                         }
+                        $space = $marked[$at + $size - 1] === ' ';
                         $at += $size;
                         $length -= $size;
                         $wraps = $piece->wraps();
+                        $first = false;
                     }
+                    $common = count($boxes) - 1;
             }
         }
         $this->attach($word, $pending);
+        $word->dropHyphen();
         if ($word->pieces !== []) {
             yield $word;
         }
@@ -99,45 +126,34 @@ final class WordSplitter
     {
         $limit = $first;
         $part = new InlineWord;
-        $pending = [];
         $filled = false;
-        foreach ($word->pieces as $piece) {
-            $style = $piece->box->style;
-            if ($piece->kind === InlinePieceKind::Open) {
-                $pending[] = $piece;
-                continue;
+        // Text of one box and font, gathered into one piece
+        $run = [];
+        $size = 0.0;
+        foreach ($this->atoms($word) as [$atom, $splittable]) {
+            $advance = array_sum(array_column($atom, 'width'));
+            if ($splittable && $filled && $part->width + $size + $advance > $limit + 0.01) {
+                $this->gather($part, $run, $size);
+                yield $part;
+                $part = new InlineWord;
+                $limit = $width;
+                $filled = false;
             }
-            if ($piece->kind !== InlinePieceKind::Text || ! $style->breakWords || ! $piece->wraps() || $piece->font === null) {
-                $this->attach($part, $pending);
-                $part->add($piece);
-                $filled = $filled || $piece->kind === InlinePieceKind::Text || $piece->kind === InlinePieceKind::Image;
-                continue;
-            }
-            $text = '';
-            $size = 0.0;
-            foreach ($this->clusters($piece->text) as $cluster) {
-                $advance = $this->measurer->width($cluster, $piece->font, $style);
-                $edges = array_sum(array_column($pending, 'width'));
-                if ($filled && $part->width + $size + $edges + $advance > $limit + 0.01) {
-                    if ($text !== '') {
-                        $part->add(new InlinePiece(InlinePieceKind::Text, $piece->box, $text, $size, $piece->font));
-                    }
-                    yield $part;
-                    $part = new InlineWord;
-                    $limit = $width;
-                    $text = '';
-                    $size = 0.0;
+            foreach ($atom as $piece) {
+                $isText = $piece->kind === InlinePieceKind::Text;
+                if ($run !== [] && (! $isText || $run[0]->box !== $piece->box || $run[0]->font !== $piece->font)) {
+                    $this->gather($part, $run, $size);
                 }
-                if ($pending !== []) {
-                    $this->attach($part, $pending);
+                if ($isText) {
+                    $run[] = $piece;
+                    $size += $piece->width;
+                } else {
+                    $part->add($piece);
                 }
-                $text .= $cluster;
-                $size += $advance;
-                $filled = true;
+                $filled = $filled || $isText || $piece->kind === InlinePieceKind::Image;
             }
-            $part->add(new InlinePiece(InlinePieceKind::Text, $piece->box, $text, $size, $piece->font));
         }
-        $this->attach($part, $pending);
+        $this->gather($part, $run, $size);
         $part->forced = $word->forced;
         if ($word->hyphen !== null) {
             // The piece that takes the hyphen may have been replaced by its last part.
@@ -146,6 +162,97 @@ final class WordSplitter
             $part->hyphenWidth = $word->hyphenWidth;
         }
         yield $part;
+    }
+
+    /** @param list<InlinePiece> $run */
+    private function gather(InlineWord $part, array &$run, float &$size): void
+    {
+        if ($run === []) {
+            return;
+        }
+        $text = implode('', array_column($run, 'text'));
+        $part->add(new InlinePiece(InlinePieceKind::Text, $run[0]->box, $text, $size, $run[0]->font));
+        $run = [];
+        $size = 0.0;
+    }
+
+    /**
+     * The parts of an overlong word that must stay together, in order, each with whether
+     * a line may be broken before it. An atom is a grapheme cluster, which may continue
+     * into the next element, or a piece that cannot be split.
+     *
+     * @return \Generator<int, array{list<InlinePiece>, bool}>
+     */
+    private function atoms(InlineWord $word): \Generator
+    {
+        $atom = [];
+        $pending = [];
+        $splittable = false;
+        $filled = false;
+        // The end of the text so far, to see whether what follows belongs to it
+        $previous = '';
+        foreach ($word->pieces as $piece) {
+            if ($piece->kind === InlinePieceKind::Open) {
+                $pending[] = $piece;
+                continue;
+            }
+            if ($piece->kind === InlinePieceKind::Close) {
+                if ($pending === []) {
+                    $atom[] = $piece;
+                } else {
+                    $pending[] = $piece;
+                }
+                continue;
+            }
+            $split = $piece->kind === InlinePieceKind::Text && $piece->box->style->breakWords && $piece->wraps() && $piece->font !== null;
+            foreach ($split ? $this->split($piece) : [$piece] as $fragment) {
+                $isText = $fragment->kind === InlinePieceKind::Text;
+                if ($isText && $fragment->text === '') {
+                    $atom[] = $fragment;
+                    continue;
+                }
+                $joins = $isText && $previous !== '' && $this->joins($previous, $fragment->text);
+                if (! $joins && $filled) {
+                    yield [$atom, $splittable];
+                    $atom = [];
+                    $filled = false;
+                }
+                if (! $filled) {
+                    $splittable = $split;
+                }
+                array_push($atom, ...$pending);
+                $atom[] = $fragment;
+                $pending = [];
+                $filled = $isText || $fragment->kind === InlinePieceKind::Image;
+                $previous = match (true) {
+                    ! $isText => '',
+                    $joins => mb_substr($previous.$fragment->text, -16, null, 'UTF-8'),
+                    default => mb_substr($fragment->text, -16, null, 'UTF-8'),
+                };
+            }
+        }
+        yield [array_merge($atom, $pending), $splittable];
+    }
+
+    /** @return \Generator<int, InlinePiece> One piece per cluster */
+    private function split(InlinePiece $piece): \Generator
+    {
+        assert($piece->font !== null);
+        foreach ($this->clusters($piece->text) as $cluster) {
+            $width = $this->measurer->width($cluster, $piece->font, $piece->box->style);
+            yield new InlinePiece(InlinePieceKind::Text, $piece->box, $cluster, $width, $piece->font);
+        }
+    }
+
+    /** Whether the start of $next belongs to the last cluster of $previous. */
+    private function joins(string $previous, string $next): bool
+    {
+        preg_match_all('/\X/u', $previous, $matches);
+        preg_match('/^\X/u', $next, $start);
+        $last = $matches[0] === [] ? '' : $matches[0][count($matches[0]) - 1];
+
+        return preg_match('/^\X$/u', $last.($start[0] ?? '')) === 1
+            || (preg_match(self::LINKED, $previous) === 1 && preg_match(self::CONSONANT, $next) === 1);
     }
 
     /** @param list<InlinePiece> $pending */
@@ -166,6 +273,11 @@ final class WordSplitter
             $last = null;
             foreach ($this->measurer->runs($body, $style) as $run) {
                 $visible = str_replace(["\u{00AD}", "\u{200B}"], '', $run['text']);
+                // Whether a font draws a variation selector is not known here, and each one
+                // drawn would be letter-spaced, so spaced text goes without them.
+                if ($style->letterSpacing !== 0.0) {
+                    $visible = preg_replace('/[\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}]/u', '', $visible) ?? $visible;
+                }
                 $width = $visible === '' ? 0.0 : $this->measurer->width($visible, $run['font'], $style);
                 $last = new InlinePiece(InlinePieceKind::Text, $box, $visible, $width, $run['font']);
                 $word->add($last);
@@ -192,9 +304,23 @@ final class WordSplitter
         for ($offset = 0; $offset < $length; $offset += strlen($chunk)) {
             $chunk = mb_strcut($text, $offset, self::CHUNK, 'UTF-8');
             preg_match_all('/\X/u', $carry.$chunk, $matches);
-            $clusters = $matches[0];
+            $clusters = [];
+            $previous = null;
+            foreach ($matches[0] as $cluster) {
+                // PCRE lacks rule GB9c of UAX #29: a virama ties the next consonant to it.
+                if ($previous !== null && strlen($previous) < self::CHUNK
+                    && preg_match(self::LINKED, $previous) === 1 && preg_match(self::CONSONANT, $cluster) === 1) {
+                    $previous .= $cluster;
+
+                    continue;
+                }
+                if ($previous !== null) {
+                    $clusters[] = $previous;
+                }
+                $previous = $cluster;
+            }
             // The last cluster may go on in the next chunk.
-            $carry = (string) array_pop($clusters);
+            $carry = (string) $previous;
             yield from $clusters;
         }
         if ($carry !== '') {

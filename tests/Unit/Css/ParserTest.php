@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Papyrus\Tests\Unit\Css;
 
 use Papyrus\Css\Declaration;
+use Papyrus\Css\MediaContext;
 use Papyrus\Css\Parser;
+use Papyrus\Css\Selector;
 use Papyrus\Css\StyleRule;
 use Papyrus\Css\StyleSheet;
 use Papyrus\Css\Tokenizer;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Limits;
+use Papyrus\PapyrusException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -162,8 +165,8 @@ final class ParserTest extends TestCase
     {
         $selectors = [
             '*', '*|a', 'a.b#c[d]', '[a|="x" i]', 'a ~ b + c > d', 'a:hover', 'a:focus-visible', '::marker',
-            'p::first-line', 'li::before:hover', 'input::-webkit-input-placeholder', 'a:not(.b, c d)', 'a:has(> p)',
-            ':is(a, %)', 'li:nth-child( 2n + 1 of .x)', 'li:nth-of-type(-n+3)', ':lang(en)', '.\\31 0', '.a/**/.b',
+            'p::first-line', 'input::-webkit-input-placeholder', 'a:not(.b, c d)', 'a:has(> p)',
+            ':is(a, %)', 'li:nth-child( 2n + 1 of .x)', 'li:nth-of-type(-n+3)', '.\\31 0', '.a/**/.b',
         ];
         $sheet = $this->parse(implode('', array_map(static fn (string $s): string => "$s{x:1}", $selectors)));
 
@@ -203,7 +206,7 @@ final class ParserTest extends TestCase
         yield 'not all' => ['not all', false];
         yield 'list' => ['screen, print', true];
         yield 'list without print' => ['screen, speech', false];
-        yield 'feature' => ['print and (min-width: 1px)', false];
+        yield 'feature' => ['print and (min-width: 1px)', true];
         yield 'feature in a list' => ['(orientation: portrait), print', true];
         yield 'bare not' => ['not', false];
         yield 'garbage' => ['not a b', false];
@@ -213,6 +216,131 @@ final class ParserTest extends TestCase
     public function testMedia(string $query, bool $matches): void
     {
         self::assertCount($matches ? 1 : 0, $this->parse("@media $query { a { x: 1 } }")->rules);
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function features(): iterable
+    {
+        foreach ([
+            '(width: 210mm)' => true, '(min-width: 800px)' => false, '(max-width: 800px)' => true,
+            '(min-width: 49em)' => true, '(min-width: 50rem)' => false, '(height > 1000px)' => true,
+            '(700px < width <= 800px)' => true, '(800px >= width)' => true, '(900px < width < 1000px)' => false,
+            '(orientation: portrait)' => true, '(orientation: landscape)' => false, '(aspect-ratio < 1/1)' => true,
+            '(min-aspect-ratio: 1)' => false, '(resolution: 300dpi)' => true, '(min-resolution: 2dppx)' => true,
+            '(color)' => true, '(monochrome)' => false, '(min-color: 8)' => true, '(hover)' => false,
+            '(hover: none)' => true, '(pointer: none)' => true, '(prefers-color-scheme: light)' => true,
+            '(prefers-color-scheme: dark)' => false, '(prefers-reduced-motion: reduce)' => true,
+            'not (color)' => false, 'not all and (monochrome)' => true, '(color) and (width)' => true,
+            '(monochrome) or (color)' => true, '((color) and (not (monochrome)))' => true,
+            '(unknown: 1)' => false, 'not (unknown)' => false, 'not print and (unknown)' => false,
+            '(min-orientation: portrait)' => false, '(width: 5)' => false, '(color) and (width) or (hover)' => false,
+            'print and (color) or (color)' => false, 'foo(1)' => false, ')' => false,
+        ] as $query => $expected) {
+            yield $query => [(string) $query, $expected];
+        }
+    }
+
+    #[DataProvider('features')]
+    public function testMediaFeatures(string $query, bool $matches): void
+    {
+        self::assertCount($matches ? 1 : 0, $this->parse("@media $query { a { x: 1 } }")->rules);
+    }
+
+    public function testStrayParenthesisDoesNotHideLaterQueries(): void
+    {
+        self::assertCount(1, $this->parse('@media ), print { a { x: 1 } }')->rules);
+    }
+
+    public function testMediaContext(): void
+    {
+        $sheet = new StyleSheet();
+        $parser = new Parser($this->warnings, media: new MediaContext(1000, 500));
+        $parser->parse('@media (orientation: landscape) and (width: 1000px) { a { x: 1 } }', $sheet);
+
+        self::assertCount(1, $sheet->rules);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function rewritten(): iterable
+    {
+        yield 'never in print' => ['h1, a:visited', 'h1, a:hover'];
+        yield 'negated state' => ['a:not(:focus-visible)', 'a:not(:hover)'];
+        yield 'links' => ['a:link, :any-link', 'a:link, :any-link'];
+        yield 'state of a pseudo-element' => ['h1, a::before:hover', 'h1'];
+        yield 'invalid argument of :is' => [':is(%)', ':not(*)'];
+        yield 'some invalid arguments' => ['a:where(%, .b, ::before)', 'a:where(.b)'];
+        yield 'any namespace' => ['[*|href]', '[href]'];
+        yield 'spaced formula' => ['li:nth-child( 2n + 1 of :visited )', 'li:nth-child(2n+1 of :hover)'];
+        yield 'escaped space' => ['.a\ ', '.a\ '];
+    }
+
+    #[DataProvider('rewritten')]
+    public function testSelectorsAreRewrittenForTheDom(string $selector, string $expected): void
+    {
+        $sheet = $this->parse("$selector{x:1}");
+
+        self::assertSame([$expected], array_column($sheet->rules, 'selector'));
+        self::assertSame([], $this->warnings->all());
+        \Dom\HTMLDocument::createEmpty()->querySelectorAll(Tokenizer::serialize(
+            Selector::pseudoElement(Tokenizer::tokenize($expected))[0],
+        ));
+    }
+
+    public function testUnsupportedSelectorsDropOnlyTheirItem(): void
+    {
+        $sheet = $this->parse('h1, :lang(en), a:dir(rtl), :scope, b:valid, i:is(:lang(fr), .x), p:not(:lang(de)) { x: 1 } :lang(en) { y { x: 2 } }');
+
+        self::assertSame(['h1, i:is(.x)'], array_column($sheet->rules, 'selector'));
+        self::assertCount(6, $this->warnings->all()); // ":lang(en)" is reported once
+    }
+
+    public function testEscapedSpaceSurvivesNesting(): void
+    {
+        self::assertSame([':is(.a\\ ) b'], array_column($this->parse('.a\\ { & b { x: 1 } }')->rules, 'selector'));
+    }
+
+    public function testLayerStatementInsideAStyleRuleIsIgnored(): void
+    {
+        $sheet = $this->parse('a { @layer x; }');
+
+        self::assertSame([], $sheet->layers);
+        self::assertCount(1, $this->warnings->all());
+    }
+
+    public function testLongLayerPathIsIgnored(): void
+    {
+        $sheet = $this->parse('@layer '.str_repeat('L', 200_000).'{'.str_repeat('@layer l{a{x:1}}', 1000).'}');
+
+        self::assertSame([], $sheet->layers);
+        self::assertSame(['Ignored @layer: its name is too long'], $this->warnings->all());
+    }
+
+    public function testLongEscapedIdentifier(): void
+    {
+        $declarations = $this->inline('a: '.str_repeat('\\a', 300_000));
+
+        self::assertSame(600_000, strlen($declarations[0]->value[0]->raw));
+    }
+
+    public function testTokenLimit(): void
+    {
+        $this->expectException(PapyrusException::class);
+        (new Parser($this->warnings, new Limits(maxCssTokens: 10)))->parse('a { x: 1 } b { x: 2 }', new StyleSheet());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function dense(): iterable
+    {
+        foreach (['{', '(', 'a,', 'a{', ':is(', 'a{b:1}', '--a:{{{', '@font-face{}'] as $unit) {
+            yield $unit => [$unit];
+        }
+    }
+
+    #[DataProvider('dense')]
+    public function testDenseInputStopsAtTheTokenLimit(string $unit): void
+    {
+        $this->expectException(PapyrusException::class);
+        $this->parse(str_repeat($unit, intdiv(1 << 21, strlen($unit))));
     }
 
     public function testFontFaceKeepsItsDirectory(): void
@@ -245,7 +373,7 @@ final class ParserTest extends TestCase
         self::assertSame([
             'Ignored unsupported page selector "@page first"',
             'Ignored unsupported page selector "@page :blank"',
-            'Ignored unsupported margin box "@left-top" in @page',
+            'Ignored unknown rule "@left-over" in @page',
             'Ignored unknown rule "@nope" in @page',
             'Ignored malformed CSS near "a"',
         ], $this->warnings->all());

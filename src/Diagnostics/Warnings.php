@@ -7,7 +7,7 @@ namespace Papyrus\Diagnostics;
 /** Collects each distinct problem once, so ignored input is never silent. */
 final class Warnings
 {
-    private const MAX_LENGTH = 150;
+    private const MAX_LENGTH = 300;
 
     /** @var array<string, true> */
     private array $messages = [];

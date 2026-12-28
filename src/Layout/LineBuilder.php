@@ -18,6 +18,22 @@ final class LineBuilder implements InlineLayout
 
     public function lines(Box $block, float $width): array
     {
+        // Layout creates no reference cycles, and collector runs over a large box tree
+        // would cost more than the layout itself.
+        $collects = gc_enabled();
+        gc_disable();
+        try {
+            return $this->build($block, $width);
+        } finally {
+            if ($collects) {
+                gc_enable();
+            }
+        }
+    }
+
+    /** @return list<Line> */
+    private function build(Box $block, float $width): array
+    {
         $measurer = new TextMeasurer($this->fonts);
         $splitter = new WordSplitter($measurer);
         $composer = new LineComposer($measurer, $block->style, $width);
@@ -40,7 +56,7 @@ final class LineBuilder implements InlineLayout
             $hasContent = $hasContent || $word->hasContent;
         };
 
-        foreach ($splitter->words(InlineCollector::collect($block, $width)) as $word) {
+        foreach ($splitter->words(InlineCollector::collect($block, $width), $block) as $word) {
             $fit = $word->fit();
             if ($hasContent && $fit > 0 && $used + $fit > $width + self::EPSILON) {
                 $finish(true, true);
