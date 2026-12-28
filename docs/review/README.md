@@ -6,6 +6,7 @@ Claude writes Papyrus and answers for its architecture. ChatGPT reviews it indep
 
 | Trigger | Scope |
 |---|---|
+| Every Sunday, from 3 January 2027 | What changed since the last review, and the topic in [focus.md](focus.md) |
 | A major architectural change | Its *Proposed* ADR, **before** implementation |
 | The end of a phase, and before every release | Everything since the last review |
 | A new parser, file format or other handling of untrusted input | That code |
@@ -15,8 +16,8 @@ Smaller changes need the usual review by a separate Claude agent, not an externa
 
 ## Steps
 
-1. **Collect the evidence.** On a clean, pushed commit, run `composer review -- --topic="Table layout"`. It runs the tests, static analysis, benchmark, dependency and licence checks, and writes `build/review/<commit>.md`.
-2. **Ask.** Give the reviewer [request.md](request.md) with the topic filled in, and the packet. The repository is public, so it can read the code at that commit. The project owner sends the request.
+1. **Write the prompt.** Set the topic and questions in [focus.md](focus.md). On a clean, pushed commit, run `composer review`. It runs the tests, static analysis, benchmark, dependency and licence checks, and writes one file: `build/review/papyrus-review-prompt-<date>.md`. The file is complete in itself, because each review starts in a new chat that knows nothing of earlier ones.
+2. **Ask.** The project owner gives that file to the reviewer. The answer is again one Markdown file: a prompt for Claude.
 3. **Record.** Copy [report-template.md](report-template.md) to `reports/YYYY-MM-DD-topic.md` and enter every finding, unedited in meaning.
 4. **Verify.** Read the code each finding names and reproduce it with a test or script. Record the verdict and the evidence:
 

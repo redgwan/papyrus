@@ -1,7 +1,8 @@
 # Review: TOPIC
 
 - Date: YYYY-MM-DD
-- Reviewer: who, and which commit they read
+- Reviewer: who
+- Commit: full hash of the commit they read
 - Scope:
 - Checks: tests, static analysis, benchmark, dependencies (from the packet)
 - Outcome: N findings; N confirmed, N partly, N rejected, N unproven

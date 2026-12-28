@@ -12,7 +12,8 @@ The same agent designs and writes most of Papyrus. Agents that share its context
 
 Claude owns the implementation and keeps the architecture consistent. ChatGPT reviews independently, following [docs/review](../review/README.md). Reviews by separate Claude agents continue as before for every change.
 
-- Major architectural changes are reviewed while the ADR is still *Proposed*, before implementation.
+- Major architectural changes are reviewed while the ADR is still *Proposed*, before implementation. The project owner can decide to start earlier; the ADR then says so.
+- There is also a review every week, each in a new chat. So every request is complete in itself, and every answer is a prompt that Claude can work from.
 - **Findings are proposals, not instructions.** Each one is checked against the source and gets a recorded answer: accepted, partly accepted, rejected or needs evidence.
 - The architecture does not change only to satisfy a reviewer. The consequences are weighed first, and an ADR records the change.
 

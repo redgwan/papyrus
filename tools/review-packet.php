@@ -3,17 +3,27 @@
 declare(strict_types=1);
 
 /*
- * Collects the facts for a review into one file, so that every review starts from the same evidence.
+ * Writes the complete prompt for an external review: docs/review/request.md with the focus of
+ * docs/review/focus.md, all earlier findings, and the evidence from running the checks.
  *
- *   composer review -- [--base=origin/main] [--topic="Table layout"]
+ *   composer review -- [--base=origin/main]
  *
- * Writes build/review/<commit>.md. See docs/review/README.md.
+ * Without --base it compares with the commit of the newest report. Writes
+ * build/review/papyrus-review-prompt-<date>.md. See docs/review/README.md.
  */
 
 $root = dirname(__DIR__);
-$options = getopt('', ['base:', 'topic:']);
-$base = is_string($options['base'] ?? null) ? $options['base'] : 'origin/main';
-$topic = is_string($options['topic'] ?? null) ? $options['topic'] : 'General review';
+$options = getopt('', ['base:']);
+$date = gmdate('Y-m-d');
+$reports = glob("$root/docs/review/reports/*.md") ?: [];
+$newest = $reports === [] ? '' : (string) file_get_contents($reports[count($reports) - 1]);
+$base = match (true) {
+    is_string($options['base'] ?? null) => $options['base'],
+    preg_match('/^- Commit: `?([0-9a-f]{40})/m', $newest, $match) === 1 => $match[1],
+    default => 'origin/main',
+};
+$focus = (string) file_get_contents("$root/docs/review/focus.md");
+[$topic, $focus] = [trim(ltrim((string) strtok($focus, "\n"), '# ')), trim(substr($focus, (int) strpos($focus, "\n")))];
 
 /** @return array{int, string} */
 $run = static function (string $command) use ($root): array {
@@ -29,14 +39,17 @@ if ($status !== 0) {
     fwrite(STDERR, "This needs a git checkout.\n");
     exit(2);
 }
-[$status] = $run('git rev-parse --verify --quiet '.escapeshellarg("$base^{commit}"));
+[$status, $baseCommit] = $run('git rev-parse --verify --quiet '.escapeshellarg("$base^{commit}"));
 if ($status !== 0) {
     fwrite(STDERR, "Unknown base \"$base\".\n");
     exit(2);
 }
 $range = escapeshellarg("$base...HEAD");
-$packet = "# Review packet: $topic\n\n";
-$packet .= "- Commit: `$commit`\n- Compared with: `$base`\n- PHP: ".PHP_VERSION."\n";
+if ($run('git branch -r --contains HEAD')[1] === '') {
+    echo "Warning: this commit is not pushed, so the reviewer cannot read it.\n";
+}
+$packet = "# Evidence\n\n";
+$packet .= "- Collected: $date\n"."- Commit: `$commit`\n- Compared with: `$base`\n- PHP: ".PHP_VERSION."\n";
 if ($run('git status --porcelain')[1] !== '') {
     $packet .= "- **Warning:** the checkout has changes that are not committed.\n";
 }
@@ -107,8 +120,19 @@ $packet .= "\n## Changed files\n\n```\n".$run("git diff --stat=120 $range")[1]."
 // Nothing about the machine it ran on.
 $packet = str_replace([$root.'/', $root], '', $packet);
 
+$earlier = '';
+foreach ($reports as $report) {
+    $earlier .= "\n### ".basename($report, '.md')."\n\n";
+    // Only the tables, which hold the findings and their verdicts
+    $earlier .= implode("\n", preg_grep('/^\|/', explode("\n", (string) file_get_contents($report))) ?: [])."\n";
+}
+$prompt = strtr((string) file_get_contents("$root/docs/review/request.md"), [
+    '{{commit}}' => $commit, '{{base}}' => $baseCommit, '{{date}}' => $date, '{{topic}}' => $topic, '{{focus}}' => $focus,
+]);
+$prompt .= "\n---\n\n# Earlier findings\n".($earlier === '' ? "\nNone: this is the first external review.\n" : $earlier)."\n---\n\n$packet";
+
 $folder = "$root/build/review";
 is_dir($folder) || mkdir($folder, 0777, true);
-$target = "$folder/".substr($commit, 0, 12).'.md';
-file_put_contents($target, $packet);
+$target = "$folder/papyrus-review-prompt-$date.md";
+file_put_contents($target, $prompt);
 echo "Wrote $target\n";
