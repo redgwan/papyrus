@@ -1,24 +1,59 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
-    <img src="docs/images/logo.svg" alt="Papyrus logo: a stack of document pages" height="140">
-  </picture>
-</p>
+<div align="center">
 
-<h1 align="center">Papyrus</h1>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+  <img src="docs/images/logo.svg" alt="Papyrus logo: a stack of document pages" height="140">
+</picture>
 
-<p align="center">HTML and CSS to PDF in pure PHP. MIT licensed.</p>
+# Papyrus
+
+**HTML and CSS to PDF in pure PHP**
+
+No browser, no server process, no binaries. Made for shared hosting.
+
+<br>
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![PHP 8.4+](https://img.shields.io/badge/PHP-8.4%2B-777BB4.svg)
+![Pure PHP](https://img.shields.io/badge/Engine-Pure%20PHP-green.svg)
+![Status: in development](https://img.shields.io/badge/Status-In%20development-orange.svg)
+
+<br>
+
+<img src="docs/images/icons/rocket.svg" alt="" width="16" height="16"> [Quick start](#quick-start) · <img src="docs/images/icons/layout-grid.svg" alt="" width="16" height="16"> [At a glance](#at-a-glance) · <img src="docs/images/icons/palette.svg" alt="" width="16" height="16"> [CSS support](#css-support) · <img src="docs/images/icons/map.svg" alt="" width="16" height="16"> [Roadmap](#roadmap) · <img src="docs/images/icons/book-open.svg" alt="" width="16" height="16"> [Documentation](#documentation) · <img src="docs/images/icons/scale.svg" alt="" width="16" height="16"> [License](#license)
+
+<br>
+
+<img src="docs/images/divider.svg" alt="" width="480" height="24">
+
+</div>
+
+## About
+
+<img src="docs/images/icons/feather.svg" alt="" width="18" height="18"> Papyrus is being built as an MIT-licensed alternative to mPDF. You give it HTML and CSS, and it lays out the pages and writes the PDF itself, inside PHP.
 
 > **In development.** There is no release yet, and the API may change.
 
-Papyrus is being built as an MIT-licensed alternative to mPDF. It is written for shared hosting: no browser, no server process and no binaries, only Composer.
+## At a glance
+
+| <img src="docs/images/icons/layout-grid.svg" alt="" width="20" height="20"> | Feature | What works today |
+| :---: | --- | --- |
+| <img src="docs/images/icons/file-text.svg" alt="" width="20" height="20"> | Pages | Page sizes, margins, `@page` rules, page breaks |
+| <img src="docs/images/icons/scroll-text.svg" alt="" width="20" height="20"> | Headers and footers | HTML on every page, with `{page}` and `{pages}` |
+| <img src="docs/images/icons/palette.svg" alt="" width="20" height="20"> | Modern CSS | Variables, `calc()`, nesting, `@layer`, `:is()`, `:has()`, `oklch()` |
+| <img src="docs/images/icons/languages.svg" alt="" width="20" height="20"> | Scripts | Latin, Greek and Cyrillic |
+| <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Fonts | Noto Sans, Serif and Mono included; add your own with `font()` or `@font-face` |
+| <img src="docs/images/icons/image.svg" alt="" width="20" height="20"> | Images | PNG and JPEG |
+| <img src="docs/images/icons/link.svg" alt="" width="20" height="20"> | Navigation | Links, anchors, and bookmarks from headings |
+| <img src="docs/images/icons/shield-check.svg" alt="" width="20" height="20"> | Safety | Reads files only from the folder you allow, never from the network |
+| <img src="docs/images/icons/triangle-alert.svg" alt="" width="20" height="20"> | Clear warnings | Tells you which CSS it ignored |
 
 ## Requirements
 
 - PHP 8.4 or later
 - The `dom`, `mbstring` and `zlib` extensions; `gd` is optional
 
-## Usage
+## Quick start
 
 ```php
 <?php
@@ -37,18 +72,31 @@ $result->save('invoice.pdf');
 echo $result->pageCount(), " page(s)\n";
 ```
 
-`Papyrus::file()` reads an HTML file instead. The page setters, `css()`, `header()` and `font()` are on the returned `Document`; fonts also come from `@font-face` rules that point at TrueType or OpenType files, while WOFF and WOFF2 are not supported yet.
+`Papyrus::file()` reads an HTML file instead. The page setters, `css()`, `header()` and `font()` are on the returned `Document`. Fonts can be TrueType or OpenType files; WOFF and WOFF2 are not supported yet.
 
 ## CSS support
 
-Papyrus targets a documented set of print CSS, not everything a browser supports. It reports the CSS it ignores as warnings.
+<img src="docs/images/icons/palette.svg" alt="" width="18" height="18"> Papyrus targets a documented set of print CSS, not everything a browser supports. It reports the CSS it ignores as warnings.
+
+## Roadmap
+
+| <img src="docs/images/icons/map.svg" alt="" width="20" height="20"> | Phase | Status |
+| :---: | --- | --- |
+| <img src="docs/images/icons/file-text.svg" alt="" width="20" height="20"> | Basic documents | Almost done |
+| <img src="docs/images/icons/languages.svg" alt="" width="20" height="20"> | Bangla text and background images | In progress |
+| <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Tables, floats and positioning (first release) | Next |
+| <img src="docs/images/icons/layout-grid.svg" alt="" width="20" height="20"> | Flexbox and grid | Planned |
+| <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Arabic, Hebrew, Urdu, Hindi and other Indic scripts, CJK | Planned |
+| <img src="docs/images/icons/file-stack.svg" alt="" width="20" height="20"> | Table of contents, footnotes, barcodes, merging, watermarks | Planned |
+| <img src="docs/images/icons/badge-check.svg" alt="" width="20" height="20"> | PDF/A and e-invoices | Planned |
+| <img src="docs/images/icons/puzzle.svg" alt="" width="20" height="20"> | mPDF adapter | Planned |
 
 ## Documentation
 
-- [Plan](docs/plan.md)
-- [Tasks and progress](docs/tasks.md)
-- [Architecture](docs/architecture.md)
+- <img src="docs/images/icons/map.svg" alt="" width="16" height="16"> [Plan](docs/plan.md)
+- <img src="docs/images/icons/list-checks.svg" alt="" width="16" height="16"> [Tasks and progress](docs/tasks.md)
+- <img src="docs/images/icons/code.svg" alt="" width="16" height="16"> [Architecture](docs/architecture.md)
 
 ## License
 
-[MIT](LICENSE). Bundled Noto fonts are under the [SIL Open Font License](resources/fonts/OFL.txt).
+<img src="docs/images/icons/scale.svg" alt="" width="18" height="18"> [MIT](LICENSE). The bundled Noto fonts are under the [SIL Open Font License](resources/fonts/OFL.txt). Icons are from [Lucide](https://lucide.dev) under the [ISC and MIT licenses](docs/images/icons/LICENSE).
