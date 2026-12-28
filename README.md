@@ -1,1 +1,110 @@
-# papyrus
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+  <img src="docs/images/logo.svg" alt="Papyrus logo: a stack of document pages" height="140">
+</picture>
+
+# Papyrus
+
+**HTML and CSS to PDF in pure PHP**
+
+No browser, no server process, no binaries. Made for shared hosting.
+
+<br>
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![PHP 8.4+](https://img.shields.io/badge/PHP-8.4%2B-777BB4.svg)
+![Pure PHP](https://img.shields.io/badge/Engine-Pure%20PHP-green.svg)
+![Status: in development](https://img.shields.io/badge/Status-In%20development-orange.svg)
+
+<br>
+
+<img src="docs/images/icons/rocket.svg" alt="" width="16" height="16"> [Quick start](#quick-start) · <img src="docs/images/icons/layout-grid.svg" alt="" width="16" height="16"> [At a glance](#at-a-glance) · <img src="docs/images/icons/palette.svg" alt="" width="16" height="16"> [CSS support](#css-support) · <img src="docs/images/icons/map.svg" alt="" width="16" height="16"> [Roadmap](#roadmap) · <img src="docs/images/icons/book-open.svg" alt="" width="16" height="16"> [Documentation](#documentation) · <img src="docs/images/icons/scale.svg" alt="" width="16" height="16"> [License](#license)
+
+<br>
+
+<img src="docs/images/divider.svg" alt="" width="480" height="24">
+
+</div>
+
+## About
+
+<img src="docs/images/icons/feather.svg" alt="" width="18" height="18"> Papyrus turns HTML and CSS into PDF files, entirely inside PHP.
+
+- **Runs almost anywhere:** plain PHP with three common extensions, installed with Composer.
+- **Modern CSS:** variables, nesting, layers, `calc()` and `:has()`, with flexbox and grid on the roadmap.
+- **Built for print:** page breaks are part of the layout, along with page rules, headers, footers and page numbers.
+- **Predictable:** it never uses the server's own fonts, and with a fixed date the same input gives the same file.
+- **Safe with untrusted HTML:** limited file access, no network requests, and caps on pages, elements and image size.
+- **Honest:** it warns you about CSS it can't handle instead of dropping it silently.
+- **Free to use:** MIT licensed, for private and commercial projects.
+
+> **In development.** There is no release yet, and the API may change. The code is on the [development branch](https://github.com/redgwan/papyrus/tree/claude/festive-hawking-1vtch9) until the first merge.
+
+## At a glance
+
+| <img src="docs/images/icons/layout-grid.svg" alt="" width="20" height="20"> | Feature | What works today |
+| :---: | --- | --- |
+| <img src="docs/images/icons/file-text.svg" alt="" width="20" height="20"> | Pages | Page sizes, margins, `@page` rules, page breaks |
+| <img src="docs/images/icons/scroll-text.svg" alt="" width="20" height="20"> | Headers and footers | HTML on every page, with `{page}` and `{pages}` |
+| <img src="docs/images/icons/palette.svg" alt="" width="20" height="20"> | Modern CSS | Variables, `calc()`, nesting, `@layer`, `:is()`, `:has()`, `oklch()` |
+| <img src="docs/images/icons/languages.svg" alt="" width="20" height="20"> | Scripts | Latin, Greek and Cyrillic |
+| <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Fonts | Noto Sans, Serif and Mono included; add your own with `font()` or `@font-face` |
+| <img src="docs/images/icons/image.svg" alt="" width="20" height="20"> | Images | PNG and JPEG |
+| <img src="docs/images/icons/link.svg" alt="" width="20" height="20"> | Navigation | Links, anchors, and bookmarks from headings |
+| <img src="docs/images/icons/shield-check.svg" alt="" width="20" height="20"> | Safety | Reads files only from the folder you allow, never from the network |
+| <img src="docs/images/icons/triangle-alert.svg" alt="" width="20" height="20"> | Clear warnings | Tells you which CSS it ignored |
+
+## Requirements
+
+- PHP 8.4 or later
+- The `dom`, `mbstring` and `zlib` extensions; `gd` is optional
+
+## Quick start
+
+```php
+<?php
+
+require 'vendor/autoload.php';
+
+use Papyrus\Papyrus;
+
+$result = Papyrus::html('<h1>Invoice 1042</h1><p>Thank you for your order.</p>')
+    ->page('A4', '20mm')
+    ->footer('<p>Page {page} of {pages}</p>')
+    ->title('Invoice 1042')
+    ->render();
+
+$result->save('invoice.pdf');
+echo $result->pageCount(), " page(s)\n";
+```
+
+`Papyrus::file()` reads an HTML file instead. The page setters, `css()`, `header()` and `font()` are on the returned `Document`. Fonts can be TrueType or OpenType files; WOFF and WOFF2 are not supported yet.
+
+## CSS support
+
+<img src="docs/images/icons/palette.svg" alt="" width="18" height="18"> Papyrus targets a documented set of print CSS, not everything a browser supports. It reports the CSS it ignores as warnings.
+
+## Roadmap
+
+| <img src="docs/images/icons/map.svg" alt="" width="20" height="20"> | Phase | Status |
+| :---: | --- | --- |
+| <img src="docs/images/icons/file-text.svg" alt="" width="20" height="20"> | Basic documents | Almost done |
+| <img src="docs/images/icons/languages.svg" alt="" width="20" height="20"> | Bangla text and background images | In progress |
+| <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Tables, floats and positioning (first release) | Next |
+| <img src="docs/images/icons/layout-grid.svg" alt="" width="20" height="20"> | Flexbox and grid | Planned |
+| <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Arabic, Hebrew, Urdu, Hindi and other Indic scripts, CJK | Planned |
+| <img src="docs/images/icons/file-stack.svg" alt="" width="20" height="20"> | Table of contents, footnotes, barcodes, merging, watermarks | Planned |
+| <img src="docs/images/icons/badge-check.svg" alt="" width="20" height="20"> | PDF/A and e-invoices | Planned |
+| <img src="docs/images/icons/puzzle.svg" alt="" width="20" height="20"> | Adapter for moving existing projects over | Planned |
+
+## Documentation
+
+- <img src="docs/images/icons/map.svg" alt="" width="16" height="16"> [Plan](https://github.com/redgwan/papyrus/blob/claude/festive-hawking-1vtch9/docs/plan.md)
+- <img src="docs/images/icons/list-checks.svg" alt="" width="16" height="16"> [Tasks and progress](https://github.com/redgwan/papyrus/blob/claude/festive-hawking-1vtch9/docs/tasks.md)
+- <img src="docs/images/icons/code.svg" alt="" width="16" height="16"> [Architecture](https://github.com/redgwan/papyrus/blob/claude/festive-hawking-1vtch9/docs/architecture.md)
+
+## License
+
+<img src="docs/images/icons/scale.svg" alt="" width="18" height="18"> [MIT](LICENSE). The bundled Noto fonts are under the [SIL Open Font License](https://github.com/redgwan/papyrus/blob/claude/festive-hawking-1vtch9/resources/fonts/OFL.txt). Icons are from [Lucide](https://lucide.dev) under the [ISC and MIT licenses](docs/images/icons/LICENSE).
