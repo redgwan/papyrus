@@ -199,6 +199,82 @@ final class DocumentTest extends TestCase
         $result->save(dirname(__DIR__).'/no-such-directory/out.pdf');
     }
 
+    /** @return iterable<string, array{int, int}> umask and the mode of a new file */
+    public static function umasks(): iterable
+    {
+        yield 'umask 0077' => [0077, 0600];
+        yield 'umask 0022' => [0022, 0644];
+    }
+
+    #[DataProvider('umasks')]
+    public function testNewFileGetsTheModeANormalFileWould(int $umask, int $mode): void
+    {
+        $directory = $this->directory();
+        $previous = umask($umask);
+        try {
+            (new PdfResult('%PDF-1.4 fake', 1, []))->save("$directory/new.pdf");
+        } finally {
+            umask($previous);
+        }
+
+        self::assertSame($mode, fileperms("$directory/new.pdf") & 0777);
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function umaskValues(): iterable
+    {
+        yield 'umask 0077' => [0077];
+        yield 'umask 0022' => [0022];
+    }
+
+    #[DataProvider('umaskValues')]
+    public function testExistingFileKeepsItsMode(int $umask): void
+    {
+        $directory = $this->directory();
+        file_put_contents("$directory/kept.pdf", 'old');
+        chmod("$directory/kept.pdf", 0640);
+        $previous = umask($umask);
+        try {
+            (new PdfResult('%PDF-1.4 fake', 1, []))->save("$directory/kept.pdf");
+        } finally {
+            umask($previous);
+        }
+
+        self::assertSame(0640, fileperms("$directory/kept.pdf") & 0777);
+        self::assertSame('%PDF-1.4 fake', file_get_contents("$directory/kept.pdf"));
+    }
+
+    public function testMissingDirectoryIsSaidPlainlyAndNothingIsWritten(): void
+    {
+        $directory = dirname(__DIR__).'/no-such-directory';
+
+        try {
+            (new PdfResult('%PDF-1.4 fake', 1, []))->save("$directory/out.pdf");
+            self::fail('Expected the save to fail');
+        } catch (PapyrusException $error) {
+            self::assertStringContainsString('the directory does not exist', $error->getMessage());
+        }
+        self::assertDirectoryDoesNotExist($directory);
+    }
+
+    public function testUnwritableDirectoryIsSaidPlainly(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            self::markTestSkipped('root can write to a directory without write permission');
+        }
+        $directory = $this->directory();
+        chmod($directory, 0555);
+
+        try {
+            (new PdfResult('%PDF-1.4 fake', 1, []))->save("$directory/out.pdf");
+            self::fail('Expected the save to fail');
+        } catch (PapyrusException $error) {
+            self::assertStringContainsString('the directory is not writable', $error->getMessage());
+        } finally {
+            chmod($directory, 0755);
+        }
+    }
+
     public function testResultReportsItsParts(): void
     {
         $result = new PdfResult('bytes', 3, ['one', 'two']);

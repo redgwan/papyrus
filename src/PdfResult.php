@@ -28,9 +28,21 @@ final readonly class PdfResult
         return $this->warnings;
     }
 
-    /** Writes through a temporary file beside the target, so that a reader never sees half a PDF. */
+    /**
+     * Writes through a temporary file beside the target, so that a reader never sees half a PDF.
+     * An existing file keeps its permissions; a new one gets the mode a normal file would.
+     */
     public function save(string $path): void
     {
+        $directory = dirname($path);
+        if (! is_dir($directory)) {
+            throw new PapyrusException("Cannot save the PDF to \"$path\": the directory does not exist.");
+        }
+        if (! is_writable($directory)) {
+            throw new PapyrusException("Cannot save the PDF to \"$path\": the directory is not writable.");
+        }
+        $mode = is_file($path) ? fileperms($path) & 0777 : 0666 & ~umask();
+
         $reason = 'the file could not be written';
         $temporary = false;
         set_error_handler(static function (int $number, string $message) use (&$reason): bool {
@@ -39,12 +51,13 @@ final readonly class PdfResult
             return true;
         });
         try {
-            $temporary = tempnam(dirname($path), '.papyrus-');
+            // tempnam() may fall back to the system temporary directory, so it is only called for a checked directory.
+            $temporary = tempnam($directory, '.papyrus-');
             if ($temporary === false) {
                 throw new PapyrusException("Cannot save the PDF to \"$path\": $reason.");
             }
             if (file_put_contents($temporary, $this->bytes) !== strlen($this->bytes)
-                || ! chmod($temporary, 0644)
+                || ! chmod($temporary, $mode)
                 || ! rename($temporary, $path)) {
                 throw new PapyrusException("Cannot save the PDF to \"$path\": $reason.");
             }

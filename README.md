@@ -37,7 +37,7 @@ $result->save('invoice.pdf');
 echo $result->pageCount(), " page(s)\n";
 ```
 
-`Papyrus::file()` reads an HTML file instead. The page setters, `css()`, `header()` and `font()` are on the returned `Document`.
+`Papyrus::file()` reads an HTML file instead. The page setters, `css()`, `header()` and `font()` are on the returned `Document`; fonts also come from `@font-face` rules that point at TrueType or OpenType files, while WOFF and WOFF2 are not supported yet.
 
 ## CSS support
 

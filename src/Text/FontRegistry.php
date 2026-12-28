@@ -20,11 +20,22 @@ final class FontRegistry implements FontProvider
         'times' => 'noto serif',
         'times new roman' => 'noto serif',
         'georgia' => 'noto serif',
-        'monospace' => 'noto sans',
-        'courier' => 'noto sans',
+        'monospace' => 'noto sans mono',
+        'courier' => 'noto sans mono',
+        'courier new' => 'noto sans mono',
+        'consolas' => 'noto sans mono',
+        'menlo' => 'noto sans mono',
     ];
 
-    private const BUNDLED = ['noto sans' => 'NotoSans', 'noto serif' => 'NotoSerif'];
+    /** Upright and italic faces; the mono family has no italic, so italic text is drawn upright. */
+    private const SANS_FACES = ['Regular' => [400, false], 'Bold' => [700, false], 'Italic' => [400, true], 'BoldItalic' => [700, true]];
+
+    /** File prefix and faces of each bundled family */
+    private const BUNDLED = [
+        'noto sans' => ['NotoSans', self::SANS_FACES],
+        'noto serif' => ['NotoSerif', self::SANS_FACES],
+        'noto sans mono' => ['NotoSansMono', ['Regular' => [400, false], 'Bold' => [700, false]]],
+    ];
 
     /** @var array<string, list<array{source: string, isBytes: bool, key: string, weight: int, italic: bool, bundled: bool}>> */
     private array $families = [];
@@ -36,8 +47,8 @@ final class FontRegistry implements FontProvider
     public function __construct(private readonly Warnings $warnings, private readonly \Closure $factory)
     {
         $directory = dirname(__DIR__, 2).'/resources/fonts/';
-        foreach (self::BUNDLED as $family => $file) {
-            foreach (['Regular' => [400, false], 'Bold' => [700, false], 'Italic' => [400, true], 'BoldItalic' => [700, true]] as $style => [$weight, $italic]) {
+        foreach (self::BUNDLED as $family => [$file, $faces]) {
+            foreach ($faces as $style => [$weight, $italic]) {
                 $this->families[$family][] = [
                     'source' => $directory.$file.'-'.$style.'.ttf',
                     'isBytes' => false,
@@ -144,9 +155,6 @@ final class FontRegistry implements FontProvider
         $name = $this->normalize($family);
         if (isset($this->families[$name])) {
             return $name;
-        }
-        if ($name === 'monospace' || $name === 'courier') {
-            $this->warnings->add('No monospace font is bundled; Noto Sans is used instead');
         }
 
         return self::ALIASES[$name] ?? null;

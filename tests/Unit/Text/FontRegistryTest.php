@@ -49,11 +49,20 @@ final class FontRegistryTest extends TestCase
         self::assertSame(['Unknown font family: Nope'], $this->warnings->all());
     }
 
-    public function testMonospaceWarnsOnce(): void
+    public function testMonospaceNamesUseTheBundledMonoFamily(): void
     {
         $this->registry->runs('a', ['monospace'], 400, false);
-        $this->registry->runs('b', ['Courier'], 400, false);
-        self::assertCount(1, $this->warnings->all());
+        $this->registry->runs('b', ['Courier New', 'Consolas'], 400, false);
+        $this->registry->runs('c', ['Menlo'], 700, false);
+        self::assertSame(['NotoSansMono-Regular.ttf', 'NotoSansMono-Bold.ttf'], $this->opened);
+        self::assertSame([], $this->warnings->all());
+    }
+
+    public function testItalicMonoFallsBackToUprightWithoutWarning(): void
+    {
+        $this->registry->primary(['monospace'], 400, true);
+        self::assertSame(['NotoSansMono-Regular.ttf'], $this->opened);
+        self::assertSame([], $this->warnings->all());
     }
 
     /** @param list<int> $available */

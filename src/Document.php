@@ -12,6 +12,7 @@ use Papyrus\Css\Parser;
 use Papyrus\Css\StyleSheet;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Html\BoxBuilder;
+use Papyrus\Html\FontFaces;
 use Papyrus\Html\HtmlLoader;
 use Papyrus\Html\LoadedDocument;
 use Papyrus\Layout\Box;
@@ -234,6 +235,8 @@ final class Document
         (new Parser($warnings, $this->limits, $media))->parse((string) file_get_contents(dirname(__DIR__).'/resources/ua.css'), $ua);
 
         $doc = (new HtmlLoader($assets, $warnings, $this->limits, $media))->load($this->html, $this->css);
+        // Before any layout, so that the header and footer can use the same faces.
+        (new FontFaces($doc->styles, $assets, $fonts, $warnings))->register();
 
         // The content width is needed before the tree can be built: its viewport is the page.
         $styles = new PageStyles($this->setup($doc->styles->pages, new ComputedStyle()), new Warnings());
