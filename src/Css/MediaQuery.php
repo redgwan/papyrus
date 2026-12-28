@@ -22,9 +22,12 @@ final class MediaQuery
 
                 continue;
             }
-            $negated = str_starts_with($text, 'not ');
-            $type = (string) preg_replace('/^(?:not|only)\s+/', '', $text);
-            if (in_array($type, ['print', 'all'], true) !== $negated) {
+            if (preg_match('/^(?:(not|only) )?(?!(?:not|only|and|or|layer)$)(-?[a-z_][a-z0-9_-]*)$/D', preg_replace('/ +/', ' ', $text) ?? '', $m) !== 1) {
+                $warnings->add("Ignored malformed media query \"$text\"");
+
+                continue;
+            }
+            if (in_array($m[2], ['print', 'all'], true) !== ($m[1] === 'not')) {
                 return true;
             }
         }
