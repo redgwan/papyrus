@@ -8,7 +8,7 @@
          failOnRisky="true"
          failOnDeprecation="true"
          colors="true"
-         defaultTestSuite="unit,integration,end-to-end">
+         defaultTestSuite="unit,integration,end-to-end,visual">
     <php>
         <!-- Room for the whole suite in one process; tests of memory limits set their own. -->
         <ini name="memory_limit" value="512M"/>
@@ -22,6 +22,9 @@
         </testsuite>
         <testsuite name="end-to-end">
             <directory>tests/EndToEnd</directory>
+        </testsuite>
+        <testsuite name="visual">
+            <directory>tests/Visual</directory>
         </testsuite>
         <!-- Not part of the default run: composer bench -->
         <testsuite name="performance">

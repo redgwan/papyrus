@@ -18,6 +18,11 @@
     "autoload-dev": { "psr-4": { "Papyrus\\Tests\\": "tests/" } },
     "scripts": {
         "test": "phpunit",
+        "visual": "phpunit --testsuite visual",
+        "visual:update": [
+            "@putenv PAPYRUS_VISUAL_UPDATE=1",
+            "phpunit --testsuite visual --filter VisualTest"
+        ],
         "bench": "phpunit --testsuite performance",
         "analyse": "phpstan analyse --memory-limit=1G"
     },
