@@ -332,13 +332,72 @@ final class AssetLoaderTest extends TestCase
         self::assertStringContainsString('corrupt image', $this->onlyWarning());
     }
 
-    #[TestWith([1000, 1000, 6, 0])]
-    #[TestWith([1, 100_000, 0, 1])]
-    public function testBoundsDecodedMemory(int $width, int $height, int $colorType, int $interlace): void
+    #[TestWith([1000, 1000, 8, 6, 0, 'maxDecodedImageCost); remove its transparency'])]
+    #[TestWith([1, 1_000_000, 8, 4, 1, 'maxDecodedImageCost); save it without interlacing'])]
+    #[TestWith([3000, 3000, 16, 2, 1, 'maxDecodedImageCost); save it without interlacing'])]
+    public function testBoundsDecodingWork(int $width, int $height, int $depth, int $colorType, int $interlace, string $reason): void
     {
-        file_put_contents($this->base . '/m.png', self::build($width, $height, 8, $colorType, $interlace, self::zeros(1)));
-        self::assertNull($this->loader(new Limits(maxImagePixels: 2_000_000))->image('m.png'));
-        self::assertStringContainsString('too much memory', $this->onlyWarning());
+        file_put_contents($this->base . '/m.png', self::build($width, $height, $depth, $colorType, $interlace, self::zeros(1)));
+        self::assertNull($this->loader(new Limits(maxDecodedImageCost: 2_000_000))->image('m.png'));
+        self::assertStringContainsString($reason, $this->onlyWarning());
+    }
+
+    public function testDecodingWorkHasADocumentBudget(): void
+    {
+        foreach (['a', 'b', 'c'] as $name) {
+            file_put_contents($this->base . "/$name.rgba", self::build(10, 10, 8, 6, 0, self::zeros(410)));
+        }
+        $loader = $this->loader(new Limits(maxTotalDecodedImageCost: 1000));
+        self::assertNotNull($loader->image('a.rgba'));
+        self::assertNotNull($loader->image('a.rgba'));
+        self::assertNotNull($loader->image('b.rgba'));
+        self::assertNull($loader->image('c.rgba'));
+        self::assertNotNull($loader->image('a.png'));
+        self::assertStringContainsString('maxTotalDecodedImageCost', $this->onlyWarning());
+    }
+
+    public function testLongTransparencyTableCountsAsAlpha(): void
+    {
+        $extra = self::chunk('PLTE', "\0\0\0") . self::chunk('tRNS', str_repeat("\xFF", 256) . "\0");
+        file_put_contents($this->base . '/t.png', self::build(10, 10, 8, 3, 0, self::zeros(110), $extra));
+        self::assertNull($this->loader(new Limits(maxDecodedImageCost: 10))->image('t.png'));
+    }
+
+    public function testConvertsSlowOpaqueInterlacedImages(): void
+    {
+        if (!extension_loaded('gd')) {
+            self::markTestSkipped('gd is required');
+        }
+        file_put_contents($this->base . '/i.png', self::build(8, 8, 8, 2, 1, self::zeros(207)));
+        $image = $this->loader(new Limits(maxDecodedImageCost: 100))->image('i.png');
+        self::assertNotNull($image);
+        self::assertSame("\0", $image->bytes[28]);
+        self::assertSame([], $this->warnings->all());
+        self::assertNull(PdfImage::fromBytes($image->bytes)->alphaData);
+    }
+
+    #[TestWith([2, 3])]
+    #[TestWith([0, 1])]
+    public function testAcceptsLargePlainPngs(int $colorType, int $channels): void
+    {
+        $deflater = deflate_init(ZLIB_ENCODING_DEFLATE);
+        self::assertNotFalse($deflater);
+        $row = str_repeat("\0", 1 + 6000 * $channels);
+        $idat = '';
+        for ($y = 0; $y < 4000; $y++) {
+            $idat .= deflate_add($deflater, $row, ZLIB_NO_FLUSH);
+        }
+        $idat .= deflate_add($deflater, '', ZLIB_FINISH);
+        file_put_contents($this->base . '/big.png', self::build(6000, 4000, 8, $colorType, 0, $idat));
+        self::assertNotNull($this->loader()->image('big.png'));
+        self::assertSame([], $this->warnings->all());
+    }
+
+    public function testAcceptsLargeJpeg(): void
+    {
+        $jpeg = "\xFF\xD8\xFF\xC0" . pack('nCnnC', 11, 8, 4000, 6000, 1) . "\x01\x11\x00\xFF\xD9";
+        file_put_contents($this->base . '/big.jpg', $jpeg);
+        self::assertNotNull($this->loader()->image('big.jpg'));
     }
 
     public function testWarningsTruncateLongUrls(): void

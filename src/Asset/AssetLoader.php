@@ -17,11 +17,15 @@ final class AssetLoader
 {
     private const string NOT_FOUND = 'file not found or not allowed';
     private const string SPACE = " \t\r\n\f";
+    /** Keeps a conversion through gd near 64 MB. */
+    private const int MAX_CONVERTED_PIXELS = 6_000_000;
 
     private readonly ?string $root;
 
     /** @var array<string, Image|null> */
     private array $images = [];
+
+    private int $decodedCost = 0;
 
     public function __construct(
         ?string $baseDir,
@@ -149,7 +153,7 @@ final class AssetLoader
         $max = $this->limits->maxAssetBytes;
         clearstatcache(true, $path);
         if (@filesize($path) > $max) {
-            $this->warn($url, 'file is too large');
+            $this->warn($url, 'file is too large (over Limits::maxAssetBytes); make it smaller');
 
             return null;
         }
@@ -170,7 +174,7 @@ final class AssetLoader
         }
         fclose($handle);
         if (strlen($bytes) > $max) {
-            $this->warn($url, 'file is too large');
+            $this->warn($url, 'file is too large (over Limits::maxAssetBytes); make it smaller');
 
             return null;
         }
@@ -189,7 +193,7 @@ final class AssetLoader
         $max = $this->limits->maxAssetBytes;
         // Percent encoding takes at most three characters per byte.
         if (strlen($url) - $comma - 1 > $max * 3 + 1024) {
-            $this->warn($url, 'data is too large');
+            $this->warn($url, 'data is too large (over Limits::maxAssetBytes); make it smaller');
 
             return null;
         }
@@ -202,7 +206,7 @@ final class AssetLoader
         if ($isBase64) {
             $payload = str_replace([' ', "\t", "\r", "\n", "\f"], '', $payload);
             if (strlen($payload) > (intdiv($max, 3) + 1) * 4) {
-                $this->warn($url, 'data is too large');
+                $this->warn($url, 'data is too large (over Limits::maxAssetBytes); make it smaller');
 
                 return null;
             }
@@ -214,7 +218,7 @@ final class AssetLoader
             }
         }
         if (strlen($payload) > $max) {
-            $this->warn($url, 'data is too large');
+            $this->warn($url, 'data is too large (over Limits::maxAssetBytes); make it smaller');
 
             return null;
         }
@@ -244,27 +248,92 @@ final class AssetLoader
         }
         [$width, $height] = $info;
         if ($width * $height > $this->limits->maxImagePixels) {
-            $this->warn($url, 'image has too many pixels');
+            $this->warn($url, 'image has too many pixels (over Limits::maxImagePixels); make it smaller');
 
             return null;
         }
-        $problem = $type === IMAGETYPE_PNG ? $this->pngProblem($bytes, $width, $height) : null;
-        if ($problem !== null) {
-            $this->warn($url, $problem);
-
-            return null;
+        if ($type === IMAGETYPE_PNG) {
+            $bytes = $this->checkPng($bytes, $width, $height, $url);
         }
 
-        return new Image($bytes, $width, $height);
+        return $bytes === null ? null : new Image($bytes, $width, $height);
     }
 
-    /** Why a PNG of this size is unsafe to hand to the PDF backend, or null if it is safe. */
-    private function pngProblem(string $png, int $width, int $height): ?string
+    /** The PNG to hand to the PDF backend, or null plus a warning if it is unsafe or too costly. */
+    private function checkPng(string $png, int $width, int $height, string $url): ?string
+    {
+        $info = $this->inspectPng($png, $width, $height);
+        if ($info === null) {
+            $this->warn($url, 'corrupt image');
+
+            return null;
+        }
+        // Other PNGs are embedded as they are and cost nothing to speak of.
+        $unpacked = $info['interlaced'] || $info['alpha'];
+        // Deinterlacing doubles the work per byte; splitting pixels and rows add to it.
+        $cost = $unpacked
+            ? $info['size'] * ($info['interlaced'] ? 2 : 1) + intdiv($width * $height, 2) + $height * 2
+            : 0;
+        $convert = false;
+        $limit = null;
+        if ($cost > $this->limits->maxDecodedImageCost) {
+            // Without interlacing an opaque image needs no unpacking, and gd removes it quickly.
+            $convert = !$info['alpha'] && $info['depth'] <= 8
+                && $width * $height <= self::MAX_CONVERTED_PIXELS && extension_loaded('gd');
+            $cost = intdiv($width * $height, 2);
+            $limit = $convert ? null : 'maxDecodedImageCost';
+        }
+        if ($limit === null && $cost > $this->limits->maxTotalDecodedImageCost - $this->decodedCost) {
+            $limit = 'maxTotalDecodedImageCost';
+        }
+        if ($limit !== null) {
+            $remedy = $info['interlaced'] ? 'save it without interlacing' : 'remove its transparency';
+            $this->warn($url, "image is too slow to embed (over Limits::$limit); $remedy or make it smaller");
+
+            return null;
+        }
+        if (!$this->inflatesTo($png, $info['data'], $info['size'])) {
+            $this->warn($url, 'corrupt image');
+
+            return null;
+        }
+        $this->decodedCost += $cost;
+
+        return $convert ? $this->deinterlace($png, $width, $height, $url) : $png;
+    }
+
+    private function deinterlace(string $png, int $width, int $height, string $url): ?string
+    {
+        $image = @imagecreatefromstring($png);
+        $result = '';
+        if ($image !== false) {
+            imageinterlace($image, false);
+            ob_start();
+            imagepng($image);
+            $result = (string) ob_get_clean();
+        }
+        // gd may express a transparent colour in a way that needs unpacking again.
+        $info = $this->inspectPng($result, $width, $height);
+        if ($info === null || $info['interlaced'] || $info['alpha']) {
+            $this->warn($url, 'image cannot be converted; save it without interlacing');
+
+            return null;
+        }
+
+        return $result;
+    }
+
+    /**
+     * What the backend will find in a PNG, or null if it is malformed.
+     *
+     * @return array{interlaced: bool, alpha: bool, depth: int, size: int, data: list<array{int, int}>}|null
+     */
+    private function inspectPng(string $png, int $width, int $height): ?array
     {
         // The size checked above is the one in the leading IHDR. A decoder may
         // honour a later IHDR instead, so there must be exactly one.
         if (strlen($png) < 33 || substr($png, 8, 8) !== "\0\0\0\x0DIHDR") {
-            return 'corrupt image';
+            return null;
         }
         $depth = ord($png[24]);
         $colorType = ord($png[25]);
@@ -278,7 +347,7 @@ final class AssetLoader
             default => [0, []],
         };
         if (!in_array($depth, $depths, true) || $png[26] !== "\0" || $png[27] !== "\0" || $interlace > 1) {
-            return 'corrupt image';
+            return null;
         }
 
         $length = strlen($png);
@@ -289,7 +358,7 @@ final class AssetLoader
             $size = (ord($png[$at]) << 24) | (ord($png[$at + 1]) << 16) | (ord($png[$at + 2]) << 8) | ord($png[$at + 3]);
             $type = substr($png, $at + 4, 4);
             if ($type === 'IHDR') {
-                return 'corrupt image';
+                return null;
             }
             if ($type === 'IEND') {
                 break;
@@ -297,22 +366,18 @@ final class AssetLoader
             if ($type === 'IDAT') {
                 $data[] = [$at + 8, min($size, $length - $at - 8)];
             } elseif ($type === 'tRNS') {
-                $transparency = substr($png, $at + 8, min($size, 256));
+                $transparency = substr($png, $at + 8, $size);
             }
         }
 
-        $bits = $channels * $depth;
-        $expected = $this->scanlineBytes($width, $height, $bits, $interlace === 1);
-        // These are unpacked into PHP strings when embedded, at several times their size.
-        $unpacked = $interlace === 1 || $colorType === 4 || $colorType === 6
-            || ($colorType === 3 && strspn($transparency, "\xFF") !== strlen($transparency));
-        // Interlaced images are also held as one string per row.
-        $cost = max($expected, $width * $height) + ($interlace === 1 ? $height * 64 : 0);
-        if ($unpacked && $cost > $this->limits->maxImagePixels) {
-            return 'image needs too much memory to decode';
-        }
-
-        return $this->inflatesTo($png, $data, $expected) ? null : 'corrupt image';
+        return [
+            'interlaced' => $interlace === 1,
+            'alpha' => $colorType === 4 || $colorType === 6
+                || ($colorType === 3 && strspn($transparency, "\xFF") !== strlen($transparency)),
+            'depth' => $depth,
+            'size' => $this->scanlineBytes($width, $height, $channels * $depth, $interlace === 1),
+            'data' => $data,
+        ];
     }
 
     /** The inflated size of the image data: each row is one filter byte plus its pixels. */
