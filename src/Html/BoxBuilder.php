@@ -17,6 +17,7 @@ use Papyrus\Layout\BoxKind;
 use Papyrus\Limits;
 use Papyrus\PapyrusException;
 use Papyrus\Style\ComputedStyle;
+use Papyrus\Style\CounterFormat;
 use Papyrus\Style\Length;
 
 /**
@@ -42,11 +43,6 @@ final class BoxBuilder
     ];
 
     private const array SCHEMES = ['http', 'https', 'mailto', 'tel'];
-
-    private const array ROMAN = [
-        'm' => 1000, 'cm' => 900, 'd' => 500, 'cd' => 400, 'c' => 100, 'xc' => 90, 'l' => 50,
-        'xl' => 40, 'x' => 10, 'ix' => 9, 'v' => 5, 'iv' => 4, 'i' => 1,
-    ];
 
     private Cascade $cascade;
 
@@ -643,52 +639,8 @@ final class BoxBuilder
         if ($type === 'none') {
             return null;
         }
-        $number = $this->number;
+        $text = CounterFormat::format($this->number, $type);
 
-        return match ($type) {
-            'disc' => "\u{2022}",
-            'circle' => "\u{25E6}",
-            'square' => "\u{25AA}",
-            'decimal-leading-zero' => ($number < 0 ? '-' : '').str_pad((string) abs($number), 2, '0', STR_PAD_LEFT).'.',
-            'lower-alpha', 'lower-latin' => $this->alphabetic($number, range('a', 'z')).'.',
-            'upper-alpha', 'upper-latin' => $this->alphabetic($number, range('A', 'Z')).'.',
-            'lower-greek' => $this->alphabetic($number, mb_str_split('αβγδεζηθικλμνξοπρστυφχψω')).'.',
-            'lower-roman' => $this->roman($number).'.',
-            'upper-roman' => strtoupper($this->roman($number)).'.',
-            default => $number.'.',
-        };
-    }
-
-    /**
-     * a … z, aa, ab and so on; other numbers are written in digits.
-     *
-     * @param  list<string>  $letters
-     */
-    private function alphabetic(int $number, array $letters): string
-    {
-        if ($number < 1) {
-            return (string) $number;
-        }
-        $result = '';
-        for (; $number > 0; $number = intdiv($number - 1, count($letters))) {
-            $result = $letters[($number - 1) % count($letters)].$result;
-        }
-
-        return $result;
-    }
-
-    private function roman(int $number): string
-    {
-        if ($number < 1 || $number > 3999) {
-            return (string) $number;
-        }
-        $result = '';
-        foreach (self::ROMAN as $digit => $value) {
-            for (; $number >= $value; $number -= $value) {
-                $result .= $digit;
-            }
-        }
-
-        return $result;
+        return in_array($type, ['disc', 'circle', 'square'], true) ? $text : $text.'.';
     }
 }

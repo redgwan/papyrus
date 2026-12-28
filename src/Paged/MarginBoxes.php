@@ -16,6 +16,7 @@ use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\InlineLayout;
 use Papyrus\Paint\Page;
 use Papyrus\Style\ComputedStyle;
+use Papyrus\Style\CounterFormat;
 use Papyrus\Style\Length;
 
 /**

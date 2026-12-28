@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Papyrus\Tests\Unit\Paged;
+namespace Papyrus\Tests\Unit\Style;
 
-use Papyrus\Paged\CounterFormat;
+use Papyrus\Style\CounterFormat;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -16,6 +16,8 @@ final class CounterFormatTest extends TestCase
     {
         yield [7, 'decimal', '7'];
         yield [7, 'decimal-leading-zero', '07'];
+        yield [2026, 'bengali', '২০২৬'];
+        yield [-3, 'bengali', '-৩'];
         yield [28, 'lower-alpha', 'ab'];
         yield [3, 'upper-latin', 'C'];
         yield [1984, 'upper-roman', 'MCMLXXXIV'];

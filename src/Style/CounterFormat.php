@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Papyrus\Paged;
+namespace Papyrus\Style;
 
 /** A counter value written in one of the supported list styles. */
 final class CounterFormat
@@ -20,12 +20,13 @@ final class CounterFormat
             'disc' => "\u{2022}",
             'circle' => "\u{25E6}",
             'square' => "\u{25AA}",
-            'decimal-leading-zero' => $value >= 0 && $value < 10 ? "0$value" : (string) $value,
+            'decimal-leading-zero' => ($value < 0 ? '-' : '').str_pad((string) abs($value), 2, '0', STR_PAD_LEFT),
             'lower-alpha', 'lower-latin' => self::alphabetic($value, range('a', 'z')),
             'upper-alpha', 'upper-latin' => strtoupper(self::alphabetic($value, range('a', 'z'))),
             'lower-greek' => self::alphabetic($value, mb_str_split('αβγδεζηθικλμνξοπρστυφχψω')),
             'lower-roman' => self::roman($value),
             'upper-roman' => strtoupper(self::roman($value)),
+            'bengali' => strtr((string) $value, array_combine(range(0, 9), mb_str_split('০১২৩৪৫৬৭৮৯'))),
             default => (string) $value,
         };
     }

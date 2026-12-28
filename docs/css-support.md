@@ -26,7 +26,7 @@ What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php`
 | `white-space` | `normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line` |
 | `overflow-wrap`, `word-wrap`, `word-break` | `break-word`, `anywhere`, `break-all` |
 | `visibility` | `visible`, `hidden` |
-| `list-style`, `list-style-type` | `none`, `disc`, `circle`, `square`, `decimal`, `decimal-leading-zero`, `lower-alpha`, `upper-alpha`, `lower-latin`, `upper-latin`, `lower-roman`, `upper-roman`, `lower-greek` |
+| `list-style`, `list-style-type` | `none`, `disc`, `circle`, `square`, `decimal`, `decimal-leading-zero`, `lower-alpha`, `upper-alpha`, `lower-latin`, `upper-latin`, `lower-roman`, `upper-roman`, `lower-greek`, `bengali` |
 | `content` | strings, `attr()`, quote keywords; `counter()` in page margin boxes only |
 | `break-before`, `break-after`, `page-break-*` | `auto`, `avoid`, `page`, `always`; `left` and `right` break like `page` |
 | `break-inside`, `page-break-inside` | `auto`, `avoid` |
