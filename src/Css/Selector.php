@@ -24,6 +24,20 @@ final class Selector
         'visited',
     ];
 
+    /** Pseudo-classes the DOM can match */
+    private const array MATCHABLE = [
+        'any-link', 'checked', 'disabled', 'empty', 'enabled', 'first-child', 'first-of-type', 'last-child',
+        'last-of-type', 'link', 'only-child', 'only-of-type', 'optional', 'placeholder-shown', 'read-only',
+        'read-write', 'required', 'root',
+    ];
+
+    /** Pseudo-classes that depend on a user or a clock, so nothing in print has them */
+    private const array NEVER_IN_PRINT = [
+        'active', 'autofill', 'current', 'focus', 'focus-visible', 'focus-within', 'fullscreen', 'future', 'hover',
+        'local-link', 'modal', 'past', 'paused', 'picture-in-picture', 'playing', 'popover-open', 'target',
+        'target-within', 'user-invalid', 'user-valid', 'visited',
+    ];
+
     private const array PSEUDO_ELEMENTS = [
         'backdrop', 'cue', 'details-content', 'file-selector-button', 'footnote-call', 'footnote-marker',
         'grammar-error', 'marker', 'placeholder', 'selection', 'spelling-error', 'target-text',
@@ -48,7 +62,7 @@ final class Selector
             if (in_array($token->type, ['(', 'function', '['], true)) {
                 $depth++;
             } elseif ($token->type === ')' || $token->type === ']') {
-                $depth--;
+                $depth = max(0, $depth - 1);
             }
             $parts[array_key_last($parts)][] = $token;
         }
@@ -117,6 +131,141 @@ final class Selector
         }
 
         return self::complex($tokens, $relative, true);
+    }
+
+    /**
+     * Rewrites a selector that passed isValid() into one the DOM accepts and matches the same way.
+     *
+     * @param  list<Token>  $tokens
+     * @return array{list<Token>|null, bool} null if it can match nothing, and whether something was unsupported
+     */
+    public static function forMatching(array $tokens): array
+    {
+        $unsupported = false;
+        $result = self::rewrite($tokens, $unsupported);
+
+        return [$result, $unsupported];
+    }
+
+    /**
+     * @param  list<Token>  $tokens
+     * @return list<Token>|null
+     */
+    private static function rewrite(array $tokens, bool &$unsupported): ?array
+    {
+        $out = [];
+        $element = false;
+        for ($i = 0, $count = count($tokens); $i < $count; $i++) {
+            $token = $tokens[$i];
+            if ($token->type === '[') {
+                $close = self::closing($tokens, $i) ?? $count - 1;
+                $inside = Parser::trim(array_slice($tokens, $i + 1, $close - $i - 1));
+                // "[*|name]" means any namespace, which the DOM only understands without the prefix.
+                if (($inside[0] ?? null)?->type === '*' && ($inside[1] ?? null)?->type === '|') {
+                    $inside = array_slice($inside, 2);
+                }
+                array_push($out, $token, ...$inside);
+                $out[] = $tokens[$close];
+                $i = $close;
+
+                continue;
+            }
+            if ($token->type !== ':') {
+                $out[] = $token;
+
+                continue;
+            }
+            $next = $tokens[++$i];
+            if ($next->type === ':') {
+                array_push($out, $token, $next, $tokens[++$i]);
+                $element = true;
+
+                continue;
+            }
+            $name = strtolower($next->value);
+            if ($next->type === 'ident' && in_array($name, self::LEGACY_PSEUDO_ELEMENTS, true)) {
+                array_push($out, $token, $next);
+                $element = true;
+
+                continue;
+            }
+            if ($element) {
+                return null; // a state of a pseudo-element
+            }
+            if ($next->type === 'ident') {
+                if (in_array($name, self::NEVER_IN_PRINT, true)) {
+                    // ":hover" never matches either, keeps the specificity and works inside ":not()".
+                    $name = 'hover';
+                } elseif (! in_array($name, self::MATCHABLE, true)) {
+                    $unsupported = true;
+
+                    return null;
+                }
+                array_push($out, $token, new Token('ident', $name, $name));
+
+                continue;
+            }
+            $close = self::closing($tokens, $i) ?? $count - 1;
+            $arguments = self::arguments($name, Parser::trim(array_slice($tokens, $i + 1, $close - $i - 1)), $unsupported);
+            if ($arguments === null) {
+                return null;
+            }
+            if ($arguments === []) {
+                // Nothing left in ":is()": ":not(*)" matches nothing and weighs nothing.
+                $name = 'not';
+                $arguments = [new Token('*', '*')];
+            }
+            array_push($out, $token, new Token('function', "$name(", $name), ...$arguments);
+            $out[] = new Token(')', ')');
+            $i = $close;
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  list<Token>  $arguments
+     * @return list<Token>|null null if the whole selector has to go
+     */
+    private static function arguments(string $name, array $arguments, bool &$unsupported): ?array
+    {
+        $prefix = [];
+        if (str_starts_with($name, 'nth-')) {
+            $of = array_find_key($arguments, static fn (Token $t): bool => $t->isIdent('of'));
+            $formula = array_values(array_filter(array_slice($arguments, 0, $of), static fn (Token $t): bool => $t->type !== 'ws'));
+            $text = strtolower(Tokenizer::serialize($formula));
+            $prefix = [new Token('ident', $text, $text)];
+            if ($of === null) {
+                return $prefix;
+            }
+            array_push($prefix, new Token('ws', ' '), $arguments[$of], new Token('ws', ' '));
+            $arguments = Parser::trim(array_slice($arguments, $of + 1));
+        } elseif (! in_array($name, ['is', 'where', 'not', 'has'], true)) {
+            $unsupported = true;
+
+            return null;
+        }
+        $forgiving = $name === 'is' || $name === 'where';
+        $list = [];
+        foreach (self::split($arguments) as $selector) {
+            if ($forgiving && ! self::complex($selector, false, false)) {
+                continue;
+            }
+            $rewritten = self::rewrite($selector, $unsupported);
+            if ($rewritten === null) {
+                if ($forgiving) {
+                    continue;
+                }
+
+                return null;
+            }
+            if ($list !== []) {
+                array_push($list, new Token(',', ','), new Token('ws', ' '));
+            }
+            array_push($list, ...$rewritten);
+        }
+
+        return [...$prefix, ...$list];
     }
 
     /** @param list<Token> $tokens */

@@ -13,8 +13,27 @@ final class Tokenizer
 
     private const string NAME = '(?:--|-?(?:[a-zA-Z_\x80-\xff]|'.self::ESCAPE.'))(?:[\w\x80-\xff-]++|'.self::ESCAPE.')*+';
 
+    private const int MAX_SHARED = 10_000;
+
+    /**
+     * @return list<Token>
+     *
+     * @throws PapyrusException beyond $maxTokens
+     */
+    public static function tokenize(string $css, int $maxTokens = PHP_INT_MAX): array
+    {
+        // A name made of escapes costs PCRE a few steps per byte, more than the default limit allows.
+        $limit = (string) ini_get('pcre.backtrack_limit');
+        ini_set('pcre.backtrack_limit', (string) max((int) $limit, 8 * strlen($css)));
+        try {
+            return self::scan($css, $maxTokens);
+        } finally {
+            ini_set('pcre.backtrack_limit', $limit);
+        }
+    }
+
     /** @return list<Token> */
-    public static function tokenize(string $css): array
+    private static function scan(string $css, int $maxTokens): array
     {
         if (str_starts_with($css, "\xEF\xBB\xBF")) {
             $css = substr($css, 3);
@@ -50,21 +69,33 @@ final class Tokenizer
             }
             $raw = $m[0];
             $offset += strlen($raw);
-            $tokens[] = match (true) {
-                $m['ws'] !== null => $shared[' '] ??= new Token('ws', ' '),
-                $m['quote'] !== null => $m['close'] === null
-                    ? new Token('bad-string', $raw)
-                    : new Token('string', $raw, self::unescape((string) $m['text'])),
-                $m['cdo'] !== null => new Token('cdo', $raw),
-                $m['cdc'] !== null => new Token('cdc', $raw),
-                $m['url'] !== null => self::url($raw, $m['url']),
-                $m['num'] !== null => self::numeric($raw, (float) $m['num'], $m['unit']),
-                $m['at'] !== null => new Token('at', $raw, strtolower(self::unescape($m['at']))),
-                $m['hash'] !== null => new Token('hash', $raw, self::unescape($m['hash'])),
-                $m['func'] !== null => new Token('function', $raw, strtolower(self::unescape($m['func']))),
-                $m['ident'] !== null => new Token('ident', $raw, self::unescape($m['ident'])),
-                default => $shared[$raw] ??= new Token($raw, $raw),
-            };
+            // Equal source text means an equal token, so short repeats share one object.
+            $key = $m['ws'] !== null ? ' ' : $raw;
+            $token = $shared[$key] ?? null;
+            if ($token === null) {
+                $token = match (true) {
+                    $m['ws'] !== null => new Token('ws', ' '),
+                    $m['quote'] !== null => $m['close'] === null
+                        ? new Token('bad-string', $raw)
+                        : new Token('string', $raw, self::unescape((string) $m['text'])),
+                    $m['cdo'] !== null => new Token('cdo', $raw),
+                    $m['cdc'] !== null => new Token('cdc', $raw),
+                    $m['url'] !== null => self::url($raw, $m['url']),
+                    $m['num'] !== null => self::numeric($raw, (float) $m['num'], $m['unit']),
+                    $m['at'] !== null => new Token('at', $raw, strtolower(self::unescape($m['at']))),
+                    $m['hash'] !== null => new Token('hash', $raw, self::unescape($m['hash'])),
+                    $m['func'] !== null => new Token('function', $raw, strtolower(self::unescape($m['func']))),
+                    $m['ident'] !== null => new Token('ident', $raw, self::unescape($m['ident'])),
+                    default => new Token($raw, $raw),
+                };
+                if (strlen($key) <= 32 && $token->type !== 'string' && $token->type !== 'bad-string' && count($shared) < self::MAX_SHARED) {
+                    $shared[$key] = $token;
+                }
+            }
+            if (count($tokens) >= $maxTokens) {
+                throw new PapyrusException("Stylesheet is too large: more than $maxTokens CSS tokens");
+            }
+            $tokens[] = $token;
         }
 
         return $tokens;
@@ -73,7 +104,8 @@ final class Tokenizer
     /** @param list<Token> $tokens */
     public static function serialize(array $tokens): string
     {
-        return trim(implode('', array_map(static fn (Token $t): string => $t->raw, $tokens)));
+        // Only whitespace tokens are trimmed: an escaped space at the end belongs to its name.
+        return implode('', array_map(static fn (Token $t): string => $t->raw, Parser::trim($tokens)));
     }
 
     private static function numeric(string $raw, float $number, ?string $unit): Token

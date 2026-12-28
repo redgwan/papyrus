@@ -14,6 +14,8 @@ final readonly class Limits
         public int $maxAssetBytes = 32 * 1024 * 1024,
         public int $maxImagePixels = 50_000_000,
         public float $maxSeconds = 0.0,
+        /** Per stylesheet. About 1.2 MB of ordinary CSS; keeps hostile CSS within 128 MB. */
+        public int $maxCssTokens = 500_000,
     ) {
     }
 }
