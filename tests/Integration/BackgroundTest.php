@@ -226,13 +226,33 @@ final class BackgroundTest extends TestCase
     }
 
     #[Test]
-    public function headerBodiesDoNotPaintThePage(): void
+    public function headerAndFooterDoNotRepeatTheirOwnBackgrounds(): void
+    {
+        $render = static function (?string $band): PdfResult {
+            $document = (new Document('<style>'.self::PAGE.'</style><p>x</p>', self::$dir.'/base'))
+                ->css('html { background: lime } body { background: url(a.png) lime no-repeat }')
+                ->created(new \DateTimeImmutable('2026-01-01T00:00:00Z'));
+            if ($band !== null) {
+                $document->header($band)->footer($band);
+            }
+
+            return $document->render();
+        };
+        $plain = $render(null);
+        $banded = $render('<style>html, body { height: 10px; width: 30px }</style>');
+
+        self::assertSame(self::tiles($plain), self::tiles($banded));
+        $lime = static fn (PdfResult $result): int => substr_count(implode('', self::streams($result)), '0 1 0 rg');
+        self::assertSame($lime($plain), $lime($banded));
+    }
+
+    #[Test]
+    public function elementsInsideAHeaderPaintTheirBackgrounds(): void
     {
         $document = new Document('<style>'.self::PAGE.'</style><p>x</p>', self::$dir.'/base');
-        $result = $document->header('<style>body { background: url(a.png) no-repeat; height: 10px; width: 30px }</style>')->render();
+        $result = $document->header('<div style="height: 10px; width: 20px; background: url(a.png) no-repeat"></div>')->render();
 
         self::assertCount(1, self::tiles($result));
-        self::assertNotContains('0 0 150 75', self::clips($result));
     }
 
     #[Test]

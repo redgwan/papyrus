@@ -38,7 +38,7 @@ Rules every layout mode must keep:
 
 Choices specific to paged media:
 
-- **Root and body** backgrounds cover every page, margins included, and are positioned and sized against the whole page, so `body { background: url(x.jpg) center / cover no-repeat }` fills each page. `background-origin` and `background-clip` do not apply there. `@page` backgrounds do the same, underneath. Header and footer documents do not paint the page; their `body` background stays within their own box.
+- **Root and body** backgrounds cover every page, margins included, and are positioned and sized against the whole page, so `body { background: url(x.jpg) center / cover no-repeat }` fills each page. `background-origin` and `background-clip` do not apply there. `@page` backgrounds do the same, underneath. The backgrounds of a header's or footer's own `html` and `body` elements are never painted, so that a letterhead set with `Document::css()` is not repeated inside them; elements within paint theirs as usual.
 - **A block split across pages** treats the part on each page as its own box: the image is positioned and sized against that part, without the cut border and padding. The whole height is not known while pages are laid out one at a time.
 - **An inline box split across lines** takes size and position from its first part; later parts carry the tiling on.
 - **Too many tiles** (`Limits::$maxBackgroundTiles`, `$maxTotalBackgroundTiles`): the image is stretched along the repeating sides, with a warning.
