@@ -38,6 +38,14 @@ jobs:
       - name: Run tests
         run: composer test
 
+      - name: Keep the pictures of failed visual tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-php-${{ matrix.php }}
+          path: build/visual/
+          if-no-files-found: ignore
+
   benchmark:
     name: Benchmark
     runs-on: ubuntu-latest
