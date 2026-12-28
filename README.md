@@ -111,7 +111,8 @@ echo $result->pageCount(), " page(s)\n";
 
 - <img src="docs/images/icons/map.svg" alt="" width="16" height="16"> [Plan](docs/plan.md)
 - <img src="docs/images/icons/list-checks.svg" alt="" width="16" height="16"> [Tasks and progress](docs/tasks.md)
-- <img src="docs/images/icons/code.svg" alt="" width="16" height="16"> [Architecture](docs/architecture.md)
+- <img src="docs/images/icons/code.svg" alt="" width="16" height="16"> [Architecture](docs/architecture.md) and [decisions](docs/adr/README.md)
+- <img src="docs/images/icons/shield-check.svg" alt="" width="16" height="16"> [Review process](docs/review/README.md)
 
 ## License
 

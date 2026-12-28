@@ -1,0 +1,26 @@
+# Architecture decision records
+
+An ADR records one significant decision: the reason for it, what else was considered, and what it costs. Write one when a change:
+
+- moves a boundary between namespaces or changes a contract in [architecture.md](../architecture.md);
+- adds a dependency, a required extension or bundled data;
+- changes the public API, the output format or the security model;
+- would be expensive to undo.
+
+Copy [template.md](template.md) to the next number. A **major** change gets an independent review while its ADR is still *Proposed*, before the code is written ([how](../review/README.md)). An accepted ADR is not rewritten: a new one supersedes it.
+
+| ADR | Status |
+|---|---|
+| [0001 Pure PHP, without a browser engine](0001-pure-php.md) | Accepted |
+| [0002 PHP 8.4 and three extensions](0002-php-version-and-extensions.md) | Accepted |
+| [0003 Our own CSS and layout engine, with a published subset](0003-own-layout-engine.md) | Accepted |
+| [0004 Break pages during layout](0004-page-breaking-during-layout.md) | Accepted |
+| [0005 A display list between layout and PDF](0005-display-list.md) | Accepted |
+| [0006 Keep our own copy of php-pdf's PDF layer](0006-pdf-layer.md) | Accepted |
+| [0007 Our own text shaper, checked against HarfBuzz](0007-text-shaping.md) | Accepted |
+| [0008 Only bundled or supplied fonts, and repeatable output](0008-fonts-and-repeatable-output.md) | Accepted |
+| [0009 Licence and dependency policy](0009-licence-and-dependency-policy.md) | Accepted |
+| [0010 Treat every document as hostile](0010-hostile-input.md) | Accepted |
+| [0011 Independent review](0011-independent-review.md) | Accepted |
+
+ADRs 0001 to 0010 were written on 28 December 2026 for decisions already made in Phases 0 and 1.

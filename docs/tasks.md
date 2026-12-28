@@ -9,6 +9,7 @@ Models: **H** = Haiku, **S** = Sonnet, **O** = Opus 5.6. Fable is not used.
 3. Tasks marked **sec** get a separate security and privacy review (Sonnet).
 4. The orchestrator merges into the working branch and runs all tests. The user approves merges into the main branch.
 5. Escalation: Haiku to Sonnet, or Sonnet to Opus, only after one failed fix attempt or a design problem.
+6. Significant decisions get an [ADR](adr/README.md). Major architectural changes also get an [independent review](review/README.md) by ChatGPT **before** implementation. Its findings are checked against the source before anything changes.
 
 ## Phase 1: basic documents
 

@@ -171,7 +171,8 @@ final class PdfInspector
 
     private static function file(string $pdf): string
     {
-        $file = (string) tempnam(sys_get_temp_dir(), 'papyrus');
+        // Some systems let PDF tools open only files named .pdf.
+        $file = sys_get_temp_dir().'/papyrus-'.bin2hex(random_bytes(8)).'.pdf';
         file_put_contents($file, $pdf);
 
         return $file;
