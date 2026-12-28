@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus\Text\Shaping;
 
+use Papyrus\Text\FontBudget;
+
 /**
  * The scripts, features and lookups of a GSUB or GPOS table.
  *
@@ -37,8 +39,12 @@ final class LayoutTable
 
     private int $subtablesRead = 0;
 
-    public function __construct(private readonly FontData $font, private readonly GlyphSets $sets, public readonly bool $positions)
-    {
+    public function __construct(
+        private readonly FontData $font,
+        private readonly GlyphSets $sets,
+        public readonly bool $positions,
+        private readonly FontBudget $budget = new FontBudget(),
+    ) {
         $start = $font->table($positions ? 'GPOS' : 'GSUB');
         $this->start = $start !== 0 && $font->u16($start) === 1 ? $start : 0;
         $this->extensionType = $positions ? 9 : 7;
@@ -82,9 +88,10 @@ final class LayoutTable
         $count = min($this->font->u16($language + 4), self::MAX_FEATURES);
         for ($i = 0; $i < $count; $i++) {
             $index = $this->font->u16($language + 6 + $i * 2);
-            if ($index < $available) {
+            // Only the first feature with a tag counts, so the others need not be read.
+            if ($index < $available && !isset($found[pack('N', $this->font->u32($features + 2 + $index * 6))])) {
                 [$tag, $lookups] = $this->feature($features, $index);
-                $found[$tag] ??= $lookups;
+                $found[$tag] = $lookups;
             }
         }
 
@@ -170,7 +177,8 @@ final class LayoutTable
         $feature = $this->font->follow($features, $record + 4);
         $lookups = [];
         if ($feature !== 0) {
-            $count = min($this->font->u16($feature + 2), self::MAX_LOOKUPS_PER_FEATURE);
+            $count = max(0, min($this->font->u16($feature + 2), self::MAX_LOOKUPS_PER_FEATURE, $this->budget->reads));
+            $this->budget->reads -= $count;
             for ($i = 0; $i < $count; $i++) {
                 $lookups[] = $this->font->u16($feature + 4 + $i * 2);
             }
@@ -194,6 +202,10 @@ final class LayoutTable
         $all = $this->font->u16($lookup + 4);
         $count = min($all, self::MAX_SUBTABLES);
         $this->subtablesRead += $count;
+        $this->budget->reads -= 1 + $count;
+        if ($this->budget->reads < 0) {
+            return null;
+        }
         $subtables = [];
         $extended = null;
         for ($i = 0; $i < $count; $i++) {

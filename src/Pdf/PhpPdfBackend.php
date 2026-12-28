@@ -248,7 +248,7 @@ final class PhpPdfBackend implements PdfBackend
         }
         $pdfFont = $this->fonts[$font] ??= $font->createPdfFont();
         $color = $command->color;
-        $this->withAlpha($pdf, $color, static fn () => $pdf->showGlyphs(
+        PhpPdfFont::guarded(fn () => $this->withAlpha($pdf, $color, static fn () => $pdf->showGlyphs(
             $command->run,
             $x,
             $baseline,
@@ -258,7 +258,7 @@ final class PhpPdfBackend implements PdfBackend
             $color->green,
             $color->blue,
             $command->letterSpacing * self::PT_PER_PX,
-        ));
+        )));
     }
 
     private function drawText(PdfPage $pdf, DrawText $command, float $x, float $baseline): void

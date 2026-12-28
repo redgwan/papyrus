@@ -102,6 +102,12 @@ final class TtfFile
      */
     public static int $cacheLimit = 24;
 
+    /** Fonts differ in size a hundredfold, so their number alone does not limit the memory. */
+    private const CACHE_MAX_BYTES = 48_000_000;
+
+    /** @var array<string, int> Roughly the memory each cached font takes */
+    private static array $cacheWeights = [];
+
     /**
      * Parses a font file, remembering the result.
      *
@@ -135,13 +141,18 @@ final class TtfFile
             return self::$cache[$key];
         }
 
+        $font = new self((string) file_get_contents($path));
+        $weight = strlen($font->bytes) + 70 * count($font->cmap) + 32 * $font->numGlyphs;
         // Evict the oldest: the insertion order of a PHP array IS the access
         // order, because a hit does not move the entry.
-        if (count(self::$cache) >= self::$cacheLimit) {
-            array_shift(self::$cache);
+        while (self::$cache !== [] && (count(self::$cache) >= self::$cacheLimit
+            || array_sum(self::$cacheWeights) + $weight > self::CACHE_MAX_BYTES)) {
+            $oldest = array_key_first(self::$cache);
+            unset(self::$cache[$oldest], self::$cacheWeights[$oldest]);
         }
+        self::$cacheWeights[$key] = $weight;
 
-        return self::$cache[$key] = new self((string) file_get_contents($path));
+        return self::$cache[$key] = $font;
     }
 
     /**
@@ -153,6 +164,7 @@ final class TtfFile
     public static function forgetCache(): void
     {
         self::$cache = [];
+        self::$cacheWeights = [];
     }
 
     /**

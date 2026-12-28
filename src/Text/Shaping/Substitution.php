@@ -40,6 +40,11 @@ final class Substitution extends LookupApplier
     {
         foreach ($lookups as $planned) {
             $lookup = $planned->lookup;
+            // Looking for subtables that start here takes time even when there is none.
+            $this->probes += 1 + (count($lookup->subtables) >> 4);
+            if ($this->probes > self::MAX_PROBES) {
+                return false;
+            }
             foreach ($this->table->starts($lookup, $first) as [$offset, $covered]) {
                 if (++$this->probes > self::MAX_PROBES) {
                     return false;

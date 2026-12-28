@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus\Text\Shaping;
 
+use Papyrus\Text\FontBudget;
+
 /**
  * Finds out whether any lookup of a plan looks at a space, or past one. If none does, words can
  * be shaped one by one and remembered. When in doubt the answer is that one does.
@@ -14,7 +16,7 @@ final class SpaceCheck
 {
     private const MAX_STEPS = 50_000;
 
-    private int $steps = self::MAX_STEPS;
+    private int $steps;
 
     private int $space = 0;
 
@@ -22,23 +24,35 @@ final class SpaceCheck
         private readonly FontData $font,
         private readonly GlyphSets $sets,
         private readonly GlyphClasses $classes,
-    ) {}
+        int $steps,
+    ) {
+        $this->steps = $steps;
+    }
 
-    public static function wordsAreIndependent(ShapePlan $plan, FontData $font, GlyphSets $sets, GlyphClasses $classes): bool
+    public static function wordsAreIndependent(ShapePlan $plan, FontData $font, GlyphSets $sets, GlyphClasses $classes, FontBudget $budget): bool
     {
-        $check = new self($font, $sets, $classes);
-        $check->space = $font->glyph(0x20);
-        if ($check->space === 0) {
+        $allowed = max(0, min(self::MAX_STEPS, $budget->checks));
+        $check = new self($font, $sets, $classes, $allowed);
+        $independent = $check->plan($plan);
+        $budget->checks -= $allowed - max(0, $check->steps);
+
+        return $independent;
+    }
+
+    private function plan(ShapePlan $plan): bool
+    {
+        $this->space = $this->font->glyph(0x20);
+        if ($this->space === 0 || $this->steps === 0) {
             return false;
         }
         foreach (array_merge(...$plan->substitutions) as $planned) {
             // Lookups that stay within a syllable never reach a space.
-            if (!$planned->perSyllable && $check->involved($planned->lookup, false)) {
+            if ($this->spend(1) || (!$planned->perSyllable && $this->involved($planned->lookup, false))) {
                 return false;
             }
         }
 
-        return !array_any($plan->positioning, static fn (PlannedLookup $planned): bool => $check->involved($planned->lookup, true));
+        return !array_any($plan->positioning, fn (PlannedLookup $planned): bool => $this->spend(1) || $this->involved($planned->lookup, true));
     }
 
     private function involved(Lookup $lookup, bool $positions): bool
@@ -73,6 +87,7 @@ final class SpaceCheck
         return false;
     }
 
+    /** @phpstan-impure */
     private function spend(int $steps): bool
     {
         return ($this->steps -= $steps) < 0;
@@ -131,6 +146,10 @@ final class SpaceCheck
                 return true;
             }
             for ($i = 0, $sets = $font->u16($offset + 8); $i < $sets; $i++) {
+                // An empty set takes time too.
+                if ($this->spend(1)) {
+                    return true;
+                }
                 $set = $font->follow($offset, $offset + 10 + $i * 2);
                 for ($j = 0, $pairs = $font->u16($set); $j < $pairs; $j++) {
                     $second = $font->u16($set + 2 + $j * ($size + 2));

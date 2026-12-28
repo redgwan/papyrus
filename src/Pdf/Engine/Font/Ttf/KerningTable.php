@@ -46,8 +46,13 @@ final class KerningTable
      */
     private array $layers = [];
 
+    /** A font stays parsed between documents, so what it remembers must not grow without end. */
+    private const MEMO_MAX = 20_000;
+
     /** @var array<int, array<int, int>> answered lookups */
     private array $memo = [];
+
+    private int $memoized = 0;
 
     private ?int $pairCount = null;
 
@@ -159,7 +164,7 @@ final class KerningTable
      */
     public function lookup(int $leftGid, int $rightGid): int
     {
-        return $this->memo[$leftGid][$rightGid] ??= $this->find($leftGid, $rightGid);
+        return $this->memo[$leftGid][$rightGid] ?? $this->remember($leftGid, $rightGid);
     }
 
     /**
@@ -174,11 +179,21 @@ final class KerningTable
         $out = [];
         $prev = null;
         foreach ($gids as $gid) {
-            $out[] = $prev === null ? 0 : ($this->memo[$prev][$gid] ??= $this->find($prev, $gid));
+            $out[] = $prev === null ? 0 : ($this->memo[$prev][$gid] ?? $this->remember($prev, $gid));
             $prev = $gid;
         }
 
         return $out;
+    }
+
+    private function remember(int $leftGid, int $rightGid): int
+    {
+        if (++$this->memoized > self::MEMO_MAX) {
+            $this->memo = [];
+            $this->memoized = 1;
+        }
+
+        return $this->memo[$leftGid][$rightGid] = $this->find($leftGid, $rightGid);
     }
 
     private function find(int $leftGid, int $rightGid): int
@@ -265,6 +280,7 @@ final class KerningTable
     private function changed(): void
     {
         $this->memo = [];
+        $this->memoized = 0;
         $this->pairCount = null;
     }
 
