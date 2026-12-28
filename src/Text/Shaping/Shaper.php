@@ -1,0 +1,321 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Papyrus\Text\Shaping;
+
+/**
+ * Turns text into positioned glyphs with the OpenType features of one font. It is for text with
+ * Bangla in it, which other scripts, digits and punctuation may surround.
+ *
+ * The font is not trusted: a damaged table is ignored, and what a lookup may cost is limited.
+ */
+final class Shaper
+{
+    /** What belongs to no script in particular */
+    private const NEUTRAL = '[^\p{L}\x{0980}-\x{09FF}]';
+
+    /** Characters of each script told apart, in ranges because what \p{Latin} means depends on the PCRE version */
+    private const SCRIPTS = [
+        'beng' => '\x{0980}-\x{09FF}',
+        'latn' => 'A-Za-z\x{AA}\x{BA}\x{C0}-\x{02B8}\x{1D00}-\x{1D25}\x{1D2C}-\x{1D5C}\x{1D62}-\x{1D65}\x{1D6B}-\x{1D77}\x{1D79}-\x{1DBE}'
+            .'\x{1E00}-\x{1EFF}\x{2C60}-\x{2C7F}\x{A722}-\x{A7FF}\x{FB00}-\x{FB06}\x{FF21}-\x{FF3A}\x{FF41}-\x{FF5A}',
+        'grek' => '\x{0370}-\x{03FF}\x{1F00}-\x{1FFF}',
+        'cyrl' => '\x{0400}-\x{052F}\x{1C80}-\x{1C8F}\x{2DE0}-\x{2DFF}\x{A640}-\x{A69F}',
+    ];
+
+    /** Characters shaped together at most, to limit the memory it takes */
+    private const MAX_PIECE = 4000;
+
+    private const MAX_CACHED_GLYPHS = 50_000;
+
+    /** Lookup steps a font may use on all texts together; one that needs more is damaged or hostile */
+    private const FREE_STEPS = 500_000;
+
+    private const STEPS_PER_GLYPH = 128;
+
+    /** Matches a stretch of one script. Neutral text joins the one before it, or the one after it at the start. */
+    private static string $stretches = '';
+
+    private readonly FontData $font;
+
+    private readonly GlyphClasses $classes;
+
+    private readonly GlyphSets $sets;
+
+    private readonly Substitution $substitution;
+
+    private readonly Positioning $positioning;
+
+    private readonly LayoutTable $gsub;
+
+    private readonly LayoutTable $gpos;
+
+    /** @var array<string, ShapePlan> */
+    private array $plans = [];
+
+    private ?IndicShaper $indic = null;
+
+    /** @var array<string, list<ShapedGlyph>> Glyphs of words shaped before, by script and word */
+    private array $words = [];
+
+    private int $cachedGlyphs = 0;
+
+    private int $allowance = self::FREE_STEPS;
+
+    /** @param string $fontBytes A TrueType or OpenType font file */
+    public function __construct(string $fontBytes)
+    {
+        $this->font = new FontData($fontBytes);
+        $this->sets = new GlyphSets($this->font);
+        $this->classes = new GlyphClasses($this->font, $this->sets);
+        $this->gsub = new LayoutTable($this->font, $this->sets, false);
+        $this->gpos = new LayoutTable($this->font, $this->sets, true);
+        $this->substitution = new Substitution($this->font, $this->sets, $this->classes, $this->gsub);
+        $this->positioning = new Positioning($this->font, $this->sets, $this->classes, $this->gpos);
+    }
+
+    /** Whether the text has letters or signs that need this shaper. */
+    public static function handles(string $text): bool
+    {
+        // U+0980 to U+09FF
+        return preg_match('/\xE0[\xA6\xA7][\x80-\xBF]/', $text) === 1;
+    }
+
+    /**
+     * The glyphs from left to right. Bytes that are not UTF-8 count as question marks.
+     *
+     * @return list<ShapedGlyph>
+     */
+    public function shape(string $text): array
+    {
+        if (!mb_check_encoding($text, 'UTF-8')) {
+            $text = $this->repair($text);
+        }
+        $glyphs = [];
+        $offset = 0;
+        foreach ($this->stretches($text) as [$script, $stretch]) {
+            $plan = $this->plan($script);
+            foreach ($plan->wordsAreIndependent ? $this->words($stretch) : $this->pieces($stretch) as $word) {
+                foreach ($this->shapeWord($plan, $script, $word) as $glyph) {
+                    $glyphs[] = $offset === 0
+                        ? $glyph
+                        : new ShapedGlyph($glyph->gid, $glyph->advance, $glyph->xOffset, $glyph->yOffset, $offset + $glyph->cluster);
+                }
+                $offset += strlen($word);
+            }
+        }
+
+        return $glyphs;
+    }
+
+    private function repair(string $text): string
+    {
+        $valid = '[\x00-\x7F]|[\xC2-\xDF][\x80-\xBF]|\xE0[\xA0-\xBF][\x80-\xBF]|\xED[\x80-\x9F][\x80-\xBF]'
+            .'|[\xE1-\xEC\xEE\xEF][\x80-\xBF]{2}|\xF0[\x90-\xBF][\x80-\xBF]{2}|[\xF1-\xF3][\x80-\xBF]{3}|\xF4[\x80-\x8F][\x80-\xBF]{2}';
+
+        return (string) preg_replace("~(?:$valid)(*SKIP)(*FAIL)|.~s", '?', $text);
+    }
+
+    /** @return list<array{string, string}> Script tag and text */
+    private function stretches(string $text): array
+    {
+        if (self::$stretches === '') {
+            $neutral = self::NEUTRAL;
+            $patterns = [];
+            foreach (self::SCRIPTS as $tag => $class) {
+                $patterns[] = "(?=[\\p{L}\\x{0980}-\\x{09FF}])[$class](?>[$class]|$neutral)*+(*MARK:$tag)";
+            }
+            $other = '(?!['.implode('', self::SCRIPTS).'])\p{L}';
+            $patterns[] = "$other(?>$other|$neutral)*+(*MARK:DFLT)";
+            self::$stretches = "~\\G$neutral*+(?>".implode('|', $patterns).'|(*MARK:DFLT))~u';
+        }
+        $found = [];
+        for ($offset = 0, $length = strlen($text); $offset < $length; $offset += strlen($match[0])) {
+            if (preg_match(self::$stretches, $text, $match, 0, $offset) !== 1 || $match[0] === '') {
+                $found[] = ['DFLT', substr($text, $offset)];
+                break;
+            }
+            $found[] = [(string) ($match['MARK'] ?? 'DFLT'), $match[0]];
+        }
+
+        return $found;
+    }
+
+    /** @return list<string> Words and the spaces between them; a space keeps a mark that follows it */
+    private function words(string $text): array
+    {
+        if (!str_contains($text, ' ')) {
+            return $this->pieces($text);
+        }
+        $words = preg_split('/(?<! )(?= )|(?<= )(?![ \p{M}\p{Cf}])/u', $text, -1, PREG_SPLIT_NO_EMPTY);
+
+        return $words === false ? [$text] : array_merge(...array_map($this->pieces(...), $words));
+    }
+
+    /** @return list<string> The text, cut up if it is too long to shape in one go */
+    private function pieces(string $text): array
+    {
+        if (strlen($text) <= self::MAX_PIECE) {
+            return [$text];
+        }
+        $size = self::MAX_PIECE;
+        preg_match_all("~.{1,$size}\\z|.{0,$size} |.{1,$size}(?![\\p{M}\\p{Cf}])|.{1,$size}~su", $text, $pieces);
+
+        return $pieces[0];
+    }
+
+    private function plan(string $script): ShapePlan
+    {
+        if (!isset($this->plans[$script])) {
+            $isBengali = $script === 'beng';
+            $tags = match ($script) {
+                'beng' => ['bng2', 'beng'],
+                'DFLT' => [],
+                default => [$script],
+            };
+            $plan = ShapePlan::create($this->gsub, $this->gpos, $tags, $isBengali);
+            $plan->wordsAreIndependent = SpaceCheck::wordsAreIndependent($plan, $this->font, $this->sets, $this->classes);
+            $this->plans[$script] = $plan;
+        }
+
+        return $this->plans[$script];
+    }
+
+    /** @return list<ShapedGlyph> With clusters counted from the start of the word */
+    private function shapeWord(ShapePlan $plan, string $script, string $word): array
+    {
+        $key = $script.$word;
+        if (isset($this->words[$key])) {
+            return $this->words[$key];
+        }
+        $glyphs = $this->shapeAnew($plan, $word);
+        $this->cachedGlyphs += 1 + count($glyphs);
+        if ($this->cachedGlyphs > self::MAX_CACHED_GLYPHS) {
+            $this->words = [];
+            $this->cachedGlyphs = 1 + count($glyphs);
+        }
+
+        return $this->words[$key] = $glyphs;
+    }
+
+    /** @return list<ShapedGlyph> */
+    private function shapeAnew(ShapePlan $plan, string $text): array
+    {
+        $buffer = new Buffer($this->characters($text));
+        $length = count($buffer->glyphs);
+        $indic = null;
+        if ($plan->isIndic) {
+            $indic = $this->indic ??= new IndicShaper($this->font, $this->substitution, $plan);
+            $indic->normalize($buffer);
+        }
+        foreach ($buffer->glyphs as $glyph) {
+            $glyph->gid = $this->glyphFor($glyph->character);
+            $glyph->properties = $this->classes->known()
+                ? $this->classes->properties($glyph->gid)
+                : (($glyph->flags & (Characters::NON_SPACING | Characters::IGNORABLE)) === Characters::NON_SPACING ? Glyph::MARK : Glyph::BASE);
+        }
+        $last = count($plan->substitutions) - 1;
+        foreach ($plan->substitutions as $stage => $lookups) {
+            if ($indic !== null) {
+                match ($stage) {
+                    1 => $indic->findSyllables($buffer),
+                    2 => $indic->reorderInitially($buffer),
+                    $last => $indic->reorderFinally($buffer),
+                    default => null,
+                };
+            }
+            foreach ($lookups as $lookup) {
+                $this->substitution->apply($lookup, $buffer);
+            }
+        }
+        $this->position($plan, $buffer);
+        $this->allowance += self::STEPS_PER_GLYPH * $length - $buffer->stepsUsed();
+        if ($this->allowance < 0) {
+            foreach ($this->plans as $known) {
+                $known->clear();
+            }
+        }
+
+        return $this->finish($buffer);
+    }
+
+    /** @return list<Glyph> */
+    private function characters(string $text): array
+    {
+        $glyphs = [];
+        $offset = 0;
+        $cluster = 0;
+        foreach (mb_str_split($text, 1, 'UTF-8') as $character) {
+            $code = mb_ord($character, 'UTF-8');
+            $flags = Characters::flags($code);
+            // Marks share the cluster of what they are on.
+            if (($flags & Characters::MARK) === 0 && $code !== Characters::ZWJ) {
+                $cluster = $offset;
+            }
+            $glyphs[] = new Glyph($code, $flags, $cluster);
+            $offset += strlen($character);
+        }
+
+        return $glyphs;
+    }
+
+    private function glyphFor(int $character): int
+    {
+        $glyph = $this->font->glyph($character);
+        if ($glyph === 0 && (Characters::flags($character) & Characters::SPACE) !== 0) {
+            return $this->font->glyph(0x20);
+        }
+
+        // A non-breaking hyphen is a hyphen.
+        return $glyph === 0 && $character === 0x2011 ? $this->font->glyph(0x2010) : $glyph;
+    }
+
+    private function position(ShapePlan $plan, Buffer $buffer): void
+    {
+        foreach ($buffer->glyphs as $glyph) {
+            $glyph->advance = $this->font->advance($glyph->gid);
+            if (($glyph->flags & Characters::SPACE) !== 0 && !$glyph->ligated && $this->font->glyph($glyph->character) === 0) {
+                $glyph->advance = Characters::spaceWidth($glyph->character, $glyph->advance, $this->font->unitsPerEm);
+            }
+        }
+        foreach ($plan->positioning as $lookup) {
+            $this->positioning->apply($lookup, $buffer);
+        }
+        foreach ($buffer->glyphs as $glyph) {
+            if (!$plan->isIndic && ($glyph->properties & Glyph::MARK) !== 0) {
+                $glyph->advance = 0;
+            }
+            if ($glyph->isIgnorable()) {
+                $glyph->advance = $glyph->xOffset = 0;
+            }
+        }
+        $this->positioning->resolveAttachments($buffer);
+    }
+
+    /** @return list<ShapedGlyph> */
+    private function finish(Buffer $buffer): array
+    {
+        $space = $this->font->glyph(0x20);
+        if ($space === 0) {
+            for ($i = count($buffer->glyphs) - 1; $i >= 0; $i--) {
+                if ($buffer->glyphs[$i]->isIgnorable()) {
+                    $buffer->delete($i);
+                }
+            }
+        }
+        $shaped = [];
+        foreach ($buffer->glyphs as $glyph) {
+            $gid = $glyph->isIgnorable() ? $space : $glyph->gid;
+            $shaped[] = new ShapedGlyph(
+                $gid < $this->font->glyphCount ? $gid : 0,
+                $glyph->advance,
+                $glyph->xOffset,
+                $glyph->yOffset,
+                $glyph->cluster,
+            );
+        }
+
+        return $shaped;
+    }
+}
