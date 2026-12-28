@@ -1,0 +1,234 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Papyrus\Html;
+
+use Papyrus\Asset\AssetLoader;
+use Papyrus\Css\Declaration;
+use Papyrus\Css\StyleSheet;
+use Papyrus\Css\Token;
+use Papyrus\Css\Values;
+use Papyrus\Diagnostics\Warnings;
+use Papyrus\Text\FontRegistry;
+
+/**
+ * Registers the faces declared with @font-face. A face takes the first readable source that is
+ * a TrueType or OpenType file; local() and other formats are skipped.
+ */
+final class FontFaces
+{
+    private const array FORMATS = ['truetype', 'opentype'];
+
+    public function __construct(
+        private readonly StyleSheet $sheet,
+        private readonly AssetLoader $assets,
+        private readonly FontRegistry $fonts,
+        private readonly Warnings $warnings,
+    ) {
+    }
+
+    public function register(): void
+    {
+        foreach ($this->sheet->fontFaces as $face) {
+            $this->face($face['declarations'], $face['directory']);
+        }
+    }
+
+    /** @param list<Declaration> $declarations */
+    private function face(array $declarations, string $directory): void
+    {
+        $family = null;
+        $weight = 400;
+        $italic = false;
+        $source = [];
+        foreach ($declarations as $declaration) {
+            if ($declaration->name === 'font-family') {
+                $family = self::family($declaration->value);
+            } elseif ($declaration->name === 'font-weight') {
+                $weight = $this->weight($declaration->value);
+            } elseif ($declaration->name === 'font-style') {
+                $italic = $this->style($declaration->value);
+            } elseif ($declaration->name === 'src') {
+                $source = $declaration->value;
+            }
+        }
+        if ($family === null) {
+            $this->warnings->add('Ignored @font-face rule without a usable font-family');
+
+            return;
+        }
+        $bytes = $this->source($source, $directory, $family);
+        if ($bytes === null) {
+            $this->warnings->add("Ignored @font-face rule for \"$family\": no usable src");
+
+            return;
+        }
+        $this->fonts->addBytes($family, $bytes, $weight, $italic);
+    }
+
+    /**
+     * The first comma-separated source that can be read, in order.
+     *
+     * @param  list<Token>  $value
+     */
+    private function source(array $value, string $directory, string $family): ?string
+    {
+        foreach (self::entries($value) as $entry) {
+            $parts = array_values(array_filter($entry, static fn (Token $token): bool => $token->type !== 'ws'));
+            $url = self::url($parts);
+            if ($url === null) {
+                continue;
+            }
+            $format = self::format($parts);
+            if ($format !== null && ! in_array($format, self::FORMATS, true)) {
+                $this->warnings->add("Skipped the \"$format\" source of @font-face \"$family\": only TrueType and OpenType fonts are supported");
+
+                continue;
+            }
+            $bytes = $this->assets->read($url, $directory);
+            if ($bytes !== null) {
+                return $bytes;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The URL of a url() source. A local() source has none and is skipped.
+     *
+     * @param  list<Token>  $parts  without whitespace
+     */
+    private static function url(array $parts): ?string
+    {
+        $first = $parts[0] ?? null;
+        if ($first === null) {
+            return null;
+        }
+        if ($first->type === 'url') {
+            return $first->value;
+        }
+        if ($first->type === 'function' && $first->value === 'url' && ($parts[1] ?? null)?->type === 'string') {
+            return $parts[1]->value;
+        }
+
+        return null;
+    }
+
+    /**
+     * The lowercase format() of a source, or null when it has none.
+     *
+     * @param  list<Token>  $parts  without whitespace
+     */
+    private static function format(array $parts): ?string
+    {
+        foreach ($parts as $index => $token) {
+            if ($token->type === 'function' && $token->value === 'format') {
+                $argument = $parts[$index + 1] ?? null;
+
+                return $argument !== null && ($argument->type === 'string' || $argument->type === 'ident')
+                    ? strtolower($argument->value)
+                    : '';
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Each comma-separated entry of a src value.
+     *
+     * @param  list<Token>  $value
+     * @return list<list<Token>>
+     */
+    private static function entries(array $value): array
+    {
+        $entries = [[]];
+        $depth = 0;
+        foreach ($value as $token) {
+            if ($depth === 0 && $token->type === ',') {
+                $entries[] = [];
+
+                continue;
+            }
+            if ($token->type === 'function' || $token->type === '(') {
+                $depth++;
+            } elseif ($token->type === ')') {
+                $depth--;
+            }
+            $entries[array_key_last($entries)][] = $token;
+        }
+
+        return $entries;
+    }
+
+    /**
+     * A quoted name, or identifiers joined by single spaces. Only the first family counts.
+     *
+     * @param  list<Token>  $value
+     */
+    private static function family(array $value): ?string
+    {
+        $name = [];
+        foreach ($value as $token) {
+            if ($token->type === 'ws') {
+                continue;
+            }
+            if ($token->type === 'string' && $name === []) {
+                return trim($token->value) === '' ? null : $token->value;
+            }
+            if ($token->type === ',') {
+                break;
+            }
+            if ($token->type !== 'ident') {
+                return null;
+            }
+            $name[] = $token->value;
+        }
+
+        return $name === [] ? null : implode(' ', $name);
+    }
+
+    /**
+     * A keyword or a single number. A range keeps its lower bound, with a warning.
+     *
+     * @param  list<Token>  $value
+     */
+    private function weight(array $value): int
+    {
+        $parts = Values::components($value);
+        $first = $parts[0][0] ?? null;
+        if ($first?->isIdent('normal') === true) {
+            return 400;
+        }
+        if ($first?->isIdent('bold') === true) {
+            return 700;
+        }
+        if ($first?->type === 'number' && $first->number >= 1 && $first->number <= 1000) {
+            if (count($parts) > 1) {
+                $this->warnings->add('A font-weight range in @font-face is reduced to its lower bound');
+            }
+
+            return (int) round($first->number);
+        }
+        $this->warnings->add('Ignored an invalid font-weight in @font-face');
+
+        return 400;
+    }
+
+    /** @param list<Token> $value */
+    private function style(array $value): bool
+    {
+        $keyword = Values::keyword(Values::components($value)[0] ?? []);
+        if ($keyword === 'normal' || $keyword === null) {
+            return false;
+        }
+        if ($keyword === 'italic' || $keyword === 'oblique') {
+            return true;
+        }
+        $this->warnings->add('Ignored an invalid font-style in @font-face');
+
+        return false;
+    }
+}
