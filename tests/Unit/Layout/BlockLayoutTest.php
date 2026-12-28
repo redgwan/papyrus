@@ -262,6 +262,25 @@ final class BlockLayoutTest extends TestCase
     }
 
     #[Test]
+    public function largeMarginsAreDroppedWhenTheFirstLineWouldNotFit(): void
+    {
+        self::assertPages([['a@0']], self::div([], self::p('a', ['marginTop' => 95])));
+        self::assertPages([['a@20', 'b@30']], self::div([], self::p('a b', ['marginTop' => 95, 'paddingTop' => 20])));
+        self::assertPages([['a@85', 'b@95']], self::div([], self::p('a b', ['marginTop' => 85])), 105);
+    }
+
+    #[Test]
+    public function lastChildrenLeaveRoomForTheirParentsEdges(): void
+    {
+        $counts = static fn (Box $root): array => array_map(static fn (Fragment $f): int => count(self::words($f)), self::pages($root));
+        $nine = self::p('1 2 3 4 5 6 7 8 9');
+        self::assertSame([9, 1], $counts(self::div([], self::p('x'), self::div(['paddingBottom' => 30], $nine, self::div()))));
+        self::assertSame([6, 0], $counts(self::div([], self::p('x'),
+            self::div(['paddingBottom' => 30], self::p('1 2 3 4 5'), self::div(['height' => 40])))));
+        self::assertSame([4, 1], $counts(self::div([], self::p('1 2 3 4 5', ['paddingBottom' => 60]))));
+    }
+
+    #[Test]
     public function percentageHeightsCountAsAuto(): void
     {
         self::assertPages([['a@0', 'b@30']], self::div([],

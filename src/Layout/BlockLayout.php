@@ -45,10 +45,6 @@ final class BlockLayout
         $top = $token === null ? $style->borderTopWidth + $style->paddingTop->resolve($constraints->width) : 0.0;
         $bottom = $style->borderBottomWidth + $style->paddingBottom->resolve($constraints->width);
         $reserve = $bottom + $constraints->reserve;
-        if ($constraints->atPageTop && $reserve > $constraints->available / 2) {
-            // Such edges would leave no room for content, so they may be split instead.
-            $reserve = 0.0;
-        }
         $inner = new Constraints($contentWidth, $constraints->available, $constraints->atPageTop, $reserve);
         if ($box->hasInlineChildren()) {
             $end = $this->placeLines($fragment, $inner, $top, $token);
@@ -89,16 +85,13 @@ final class BlockLayout
             // Content that outgrew a fixed height keeps its place, so nothing is drawn over it.
             $height = max($height, $natural);
         }
-        if ($height <= $available + self::EPSILON) {
-            $fragment->height = $height;
-
-            return $fragment;
-        }
-        $fits = $natural <= $available + self::EPSILON && $available > self::EPSILON;
-        if (! $constraints->atPageTop && (! $fits || $style->breakInside === 'avoid')) {
+        $limit = $available - $constraints->reserve + self::EPSILON;
+        $tooTall = $height > $available + self::EPSILON;
+        if ($height > $limit && ! $constraints->atPageTop
+            && (! $tooTall || $natural > $limit || $available <= self::EPSILON || $style->breakInside === 'avoid')) {
             return $this->defer($fragment);
         }
-        if ($end > $available) {
+        if (! $tooTall || $end > $available) {
             $fragment->height = $height;
 
             return $fragment;
@@ -138,10 +131,15 @@ final class BlockLayout
         $lines = $this->linesOf($box, $constraints->width);
         $start = $token->child ?? 0;
         $total = count($lines);
+        $reserve = $constraints->reserve;
+        if ($atPageTop && $total > 0 && $top + $lines[$total - 1]->height + $reserve > $constraints->available) {
+            // Not even the last line alone leaves enough room, so the edges are split instead.
+            $reserve = 0.0;
+        }
         $y = $top;
         $end = $start;
         while ($end < $total) {
-            $needed = $lines[$end]->height + ($end === $total - 1 ? $constraints->reserve : 0.0);
+            $needed = $lines[$end]->height + ($end === $total - 1 ? $reserve : 0.0);
             if ($y + $needed > $constraints->available + self::EPSILON) {
                 break;
             }
@@ -200,6 +198,11 @@ final class BlockLayout
         // Margins next to an unforced break are dropped.
         $dropMargins = $token !== null && ! $token->forced && $token->inner === null;
         $hasContent = false;
+        // The box ends with this child: only boxes without height follow it.
+        $last = $count - 1;
+        while ($last > $start && $this->throughMargins($box->children[$last], $width) !== null) {
+            $last--;
+        }
 
         for ($i = $start; $i < $count; $i++) {
             $child = $box->children[$i];
@@ -218,12 +221,12 @@ final class BlockLayout
             $childY = $adjoinsTop ? $y : $y + $pending->sum();
             if ($through !== null) {
                 $childY = min($childY, max($y, $limit));
-            } elseif ($childAtTop && $childY >= $limit) {
-                // A margin taller than the page must not push the content off it.
+            } elseif ($childAtTop && $childY > $y && $childY + $this->leastHeight($child, $width) >= $limit) {
+                // A margin must not push the first content off the page.
                 $childY = $y;
             }
             $room = $through === null ? $limit - $childY : max(0.0, $limit - $childY);
-            $reserve = $i === $count - 1 ? $constraints->reserve : 0.0;
+            $reserve = $i === $last ? $constraints->reserve : 0.0;
             $placed = $this->layout($child, new Constraints($width, $room, $childAtTop, $reserve), $inner);
 
             $splitsAvoid = $placed->breakToken !== null && ! $placed->breakToken->forced && $child->style->breakInside === 'avoid';
@@ -408,6 +411,25 @@ final class BlockLayout
         }
 
         return $strut;
+    }
+
+    /** What a box needs at the top of a page: its top edges and its first line, without margins. */
+    private function leastHeight(Box $box, float $width): float
+    {
+        $height = 0.0;
+        while (true) {
+            $style = $box->style;
+            $height += $style->borderTopWidth + $style->paddingTop->resolve($width);
+            $width = $this->contentWidthFor($style, $width);
+            if ($box->hasInlineChildren()) {
+                return $height + (($this->linesOf($box, $width)[0] ?? null)->height ?? 0.0);
+            }
+            $next = array_find($box->children, fn (Box $child): bool => $this->throughMargins($child, $width) === null);
+            if ($next === null) {
+                return $height;
+            }
+            $box = $next;
+        }
     }
 
     /** @return list<Line> */
