@@ -8,7 +8,8 @@ final readonly class Token
 {
     /**
      * @param  string  $type  ws, ident, function, at, hash, string, url, number, percentage,
-     *                        dimension, or the punctuation character itself
+     *                        dimension, bad-string, bad-url, cdo, cdc, or the punctuation
+     *                        character itself
      * @param  string  $raw  Source text, used to rebuild selectors
      */
     public function __construct(
