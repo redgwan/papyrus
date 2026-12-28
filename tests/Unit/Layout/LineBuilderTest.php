@@ -407,6 +407,94 @@ final class LineBuilderTest extends TestCase
         self::assertCount(1, self::lines([self::span([], self::text('a'), self::br())]));
     }
 
+    #[Test]
+    public function it_resolves_conflicting_image_constraints(): void
+    {
+        $size = static function (int $width, int $height, array $style): array {
+            $item = self::lines([self::image($style, $width, $height)], 1000)[0]->items[0];
+
+            return [$item->width, $item->height];
+        };
+
+        self::assertSame([200.0, 500.0], $size(100, 1000, ['minWidth' => 200, 'maxHeight' => 500]));
+        self::assertSame([50.0, 50.0], $size(100, 10, ['minHeight' => 50, 'maxWidth' => 50]));
+        self::assertSame([50.0, 25.0], $size(100, 50, ['maxWidth' => 50, 'maxHeight' => 40]));
+        self::assertSame([80.0, 40.0], $size(100, 50, ['maxWidth' => 90, 'maxHeight' => 40]));
+        self::assertSame([40.0, 20.0], $size(20, 10, ['minWidth' => 30, 'minHeight' => 20]));
+        self::assertSame([40.0, 20.0], $size(20, 10, ['minWidth' => 40, 'minHeight' => 15]));
+    }
+
+    #[Test]
+    public function it_does_not_wrap_for_a_trailing_soft_hyphen(): void
+    {
+        self::assertSame(['aaaa bbbb'], self::texts(self::lines("aaaa bbbb\u{AD}", 90)));
+        self::assertSame(['aaaa bbbb'], self::texts(self::lines([self::text("aaaa bbbb\u{AD}"), self::br()], 90)));
+        self::assertSame(['aaaa bbbb'], self::texts(self::lines("aaaa bbbb\u{AD}\n", 90, ['whiteSpace' => 'pre-line'])));
+    }
+
+    #[Test]
+    public function it_takes_white_space_between_elements_from_their_common_ancestor(): void
+    {
+        $nowrap = ['whiteSpace' => 'nowrap'];
+        $span = static fn (): Box => self::span($nowrap, self::text('aaaaaaaa', $nowrap));
+
+        self::assertCount(2, self::lines([$span(), self::text('漢')], 85));
+        self::assertCount(2, self::lines([$span(), self::image([], 40)], 100));
+        self::assertCount(2, self::lines([self::span([], $span()), self::span([], self::text('漢'))], 85));
+        self::assertCount(1, self::lines([self::span($nowrap, $span(), self::text('漢', $nowrap))], 85));
+        // A space decides for itself.
+        self::assertCount(1, self::lines([self::span($nowrap, self::text('aaaaaaaa ', $nowrap)), self::text('b')], 85));
+    }
+
+    #[Test]
+    public function it_keeps_indic_conjuncts_whole(): void
+    {
+        $style = ['breakWords' => true];
+
+        self::assertSame(['ক্ষ', 'ক্ষ'], self::texts(self::lines('ক্ষক্ষ', 10, $style)));
+        self::assertSame(["क्\u{200D}ष", 'क'], self::texts(self::lines("क्\u{200D}षक", 10, $style)));
+        $lines = self::lines([self::text('ক্', $style), self::span([], self::text('ষক', $style))], 10, $style);
+        self::assertSame(['ক্|ষ', 'ক'], self::texts($lines));
+    }
+
+    #[Test]
+    public function it_keeps_a_combining_mark_with_its_base_across_elements(): void
+    {
+        $style = ['breakWords' => true];
+        foreach ([$style, []] as $markStyle) {
+            $lines = self::lines([self::text('aaaae', $style), self::span([], self::text("\u{301}", $markStyle))], 40, $style);
+
+            self::assertSame(['aaaa', "e|\u{301}"], self::texts($lines));
+        }
+    }
+
+    #[Test]
+    public function it_does_not_space_characters_that_are_not_drawn(): void
+    {
+        $item = self::lines("a\u{FE0F}b\u{AD}c", 100, ['letterSpacing' => 2])[0]->items[0];
+
+        self::assertSame(['abc', 36.0], [$item->text, $item->width]);
+        // Without spacing the font decides about the selector.
+        self::assertSame("a\u{FE0F}", self::lines("a\u{FE0F}")[0]->items[0]->text);
+    }
+
+    #[Test]
+    public function it_handles_very_many_styles_in_little_memory(): void
+    {
+        $spans = [];
+        for ($i = 0; $i < 6000; $i++) {
+            $spans[] = self::span([], self::text('word '));
+        }
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+
+        $lines = self::lines($spans, 600);
+
+        self::assertCount(500, $lines);
+        self::assertLessThan(12 << 20, memory_get_peak_usage() - $before);
+        self::assertTrue(gc_enabled());
+    }
+
     /** @param array<string, mixed> $style */
     #[Test]
     #[DataProvider('paragraphs')]

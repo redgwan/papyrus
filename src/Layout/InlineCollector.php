@@ -186,6 +186,16 @@ final class InlineCollector
 
         $setWidth = $width($style->width);
         $setHeight = $height($style->height);
+        if ($setWidth === null && $setHeight === null && $ratio !== null) {
+            return $this->constrain(
+                $naturalWidth,
+                $naturalHeight,
+                $width($style->minWidth) ?? 0.0,
+                $height($style->minHeight) ?? 0.0,
+                $width($style->maxWidth) ?? INF,
+                $height($style->maxHeight) ?? INF,
+            );
+        }
         $w = $setWidth ?? ($setHeight !== null && $ratio !== null ? $setHeight / $ratio : $naturalWidth);
         $h = $setHeight ?? ($setWidth !== null && $ratio !== null ? $setWidth * $ratio : $naturalHeight);
 
@@ -202,5 +212,37 @@ final class InlineCollector
         }
 
         return [$w, $h];
+    }
+
+    /**
+     * The table of CSS 2.2 section 10.4, for an image whose width and height are both auto:
+     * the ratio is kept as far as the minimum and maximum sizes allow.
+     *
+     * @return array{float, float}
+     */
+    private function constrain(float $w, float $h, float $minW, float $minH, float $maxW, float $maxH): array
+    {
+        $maxW = max($minW, $maxW);
+        $maxH = max($minH, $maxH);
+        $wide = $w > $maxW;
+        $narrow = $w < $minW;
+        $tall = $h > $maxH;
+        $short = $h < $minH;
+
+        return match (true) {
+            $wide && $tall => $maxW / $w <= $maxH / $h
+                ? [$maxW, max($minH, $maxW * $h / $w)]
+                : [max($minW, $maxH * $w / $h), $maxH],
+            $narrow && $short => $minW / $w <= $minH / $h
+                ? [min($maxW, $minH * $w / $h), $minH]
+                : [$minW, min($maxH, $minW * $h / $w)],
+            $narrow && $tall => [$minW, $maxH],
+            $wide && $short => [$maxW, $minH],
+            $wide => [$maxW, max($maxW * $h / $w, $minH)],
+            $narrow => [$minW, min($minW * $h / $w, $maxH)],
+            $tall => [max($maxH * $w / $h, $minW), $maxH],
+            $short => [min($minH * $w / $h, $maxW), $minH],
+            default => [$w, $h],
+        };
     }
 }
