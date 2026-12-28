@@ -21,9 +21,12 @@ final class Painter
 
     private LostAnchors $anchors;
 
-    public function __construct(private readonly FontProvider $fonts)
+    private BackgroundPainter $backgrounds;
+
+    public function __construct(private readonly FontProvider $fonts, ?BackgroundPainter $backgrounds = null)
     {
-        $this->lines = new LinePainter($fonts);
+        $this->backgrounds = $backgrounds ?? new BackgroundPainter;
+        $this->lines = new LinePainter($fonts, $this->backgrounds);
         $this->anchors = new LostAnchors;
     }
 
@@ -35,7 +38,7 @@ final class Painter
     {
         $canvas = $this->canvasBox($root->box);
         if ($canvas !== null && $canvas->style->visible) {
-            BorderPainter::background($page, $canvas->style->backgroundColor, 0, 0, $page->width, $page->height);
+            $this->backgrounds->canvas($page, $canvas->style);
         }
 
         // Every block's background and borders come first, then the content (CSS 2.2 appendix E).
@@ -62,7 +65,7 @@ final class Painter
             }
             $box = $fragment->box;
             $style = $box->style;
-            $this->box($fragment, $page, $left, $top, $box === $canvas);
+            $this->box($fragment, $page, $left, $top, $container, $box === $canvas);
             $paddingLeft = $style->paddingLeft->resolve($container);
             $contentLeft = $left + $style->borderLeftWidth + $paddingLeft;
             $contentTop = $top + ($fragment->isFirst ? $style->borderTopWidth + $style->paddingTop->resolve($container) : 0.0);
@@ -127,17 +130,17 @@ final class Painter
         }
     }
 
-    /** The box whose background covers the page: the root, else the body. */
+    /** The box whose background covers the page: the root if it has one, else the body. */
     private function canvasBox(Box $root): ?Box
     {
-        if ($root->style->backgroundColor->alpha > 0) {
+        if (BackgroundPainter::visible($root->style)) {
             return $root;
         }
 
         return array_find($root->children, static fn (Box $child): bool => $child->isBody);
     }
 
-    private function box(Fragment $fragment, Page $page, float $x, float $y, bool $onCanvas): void
+    private function box(Fragment $fragment, Page $page, float $x, float $y, float $container, bool $onCanvas): void
     {
         $box = $fragment->box;
         $style = $box->style;
@@ -148,7 +151,9 @@ final class Painter
             return;
         }
         if (! $onCanvas) {
-            BorderPainter::background($page, $style->backgroundColor, $x, $y, $fragment->width, $fragment->height);
+            // A part of a split box is positioned and sized on its own, without the cut edges.
+            $area = BoxArea::of($style, $x, $y, $fragment->width, $fragment->height, $container, top: $fragment->isFirst, bottom: $fragment->isLast);
+            $this->backgrounds->paint($page, $style, $area);
         }
         BorderPainter::borders($page, $style, $x, $y, $fragment->width, $fragment->height, top: $fragment->isFirst, bottom: $fragment->isLast);
         if ($box->link !== null && $fragment->width > 0 && $fragment->height > 0) {

@@ -23,6 +23,13 @@ final readonly class ComputedStyle
      * @param  string  $breakAfter  auto, avoid or page
      * @param  string  $breakInside  auto or avoid
      * @param  array<string, list<\Papyrus\Css\Token>>  $custom  Custom properties, inherited
+     * @param  list<BackgroundImage|null>  $backgroundImage  One per layer, top first; the other
+     *                                                       background lists repeat to match it
+     * @param  list<array{Length, Length}>  $backgroundPosition  x and y; a percentage is of the free space
+     * @param  list<'cover'|'contain'|array{Length|null, Length|null}>  $backgroundSize  null is auto
+     * @param  list<array{bool, bool}>  $backgroundRepeat  Across and down
+     * @param  list<string>  $backgroundOrigin  border-box, padding-box or content-box
+     * @param  list<string>  $backgroundClip  As for the origin
      */
     public function __construct(
         public string $display = 'inline',
@@ -76,6 +83,13 @@ final readonly class ComputedStyle
         public int $orphans = 2,
         public int $widows = 2,
         public array $custom = [],
+        public array $backgroundImage = [null],
+        public array $backgroundPosition = [[new Length(0), new Length(0)]],
+        public array $backgroundSize = [[null, null]],
+        public array $backgroundRepeat = [[true, true]],
+        public string $backgroundAttachment = 'scroll',
+        public array $backgroundOrigin = ['padding-box'],
+        public array $backgroundClip = ['border-box'],
     ) {
     }
 

@@ -20,8 +20,15 @@ final class LinePainter
     /** @var \WeakMap<Box, \WeakMap<Box, true>> Descendants of each linked inline box */
     private \WeakMap $inside;
 
-    public function __construct(private readonly FontProvider $fonts)
+    /** @var \WeakMap<Box, array{float, float}> Width of an inline box's first part, and of all parts so far */
+    private \WeakMap $sliced;
+
+    private readonly BackgroundPainter $backgrounds;
+
+    public function __construct(private readonly FontProvider $fonts, ?BackgroundPainter $backgrounds = null)
     {
+        $this->backgrounds = $backgrounds ?? new BackgroundPainter;
+        $this->sliced = new \WeakMap;
         $this->inside = new \WeakMap;
     }
 
@@ -35,7 +42,7 @@ final class LinePainter
         foreach ($line->boxes as $area) {
             // An image is painted with its item.
             if ($area->box->kind !== BoxKind::Image) {
-                $this->area($line, $area, $page, $x, $y);
+                $this->area($line, $area, $page, $x, $y, $width);
             }
         }
         $stretches = $this->stretches($line);
@@ -50,7 +57,7 @@ final class LinePainter
         $this->decorations($line, $stretches, $page, $x, $y, through: true);
     }
 
-    private function area(Line $line, InlineBoxArea $area, Page $page, float $x, float $y): void
+    private function area(Line $line, InlineBoxArea $area, Page $page, float $x, float $y, float $container): void
     {
         $box = $area->box;
         $style = $box->style;
@@ -67,11 +74,30 @@ final class LinePainter
         if (! $style->visible) {
             return;
         }
-        BorderPainter::background($page, $style->backgroundColor, $left, $top, $area->width, $area->height);
+        $this->background($area, $page, $left, $top, $container);
         BorderPainter::borders($page, $style, $left, $top, $area->width, $area->height, right: $area->isLast, left: $area->isFirst);
         if ($box->link !== null) {
             $this->link($line, $area, $box->link, $page, $x, $y);
         }
+    }
+
+    /**
+     * As for box-decoration-break: slice, the first part positions and sizes the image and the
+     * later ones carry it on, as if the parts stood end to end.
+     */
+    private function background(InlineBoxArea $area, Page $page, float $left, float $top, float $container): void
+    {
+        $style = $area->box->style;
+        $part = BoxArea::of($style, $left, $top, $area->width, $area->height, $container, right: $area->isLast, left: $area->isFirst);
+        $position = null;
+        if (! $area->isFirst && isset($this->sliced[$area->box])) {
+            [$first, $before] = $this->sliced[$area->box];
+            $position = BoxArea::of($style, $left - $before, $top, $first, $area->height, $container, right: false);
+            $this->sliced[$area->box] = [$first, $before + $area->width];
+        } elseif (! $area->isLast) {
+            $this->sliced[$area->box] = [$area->width, $area->width];
+        }
+        $this->backgrounds->paint($page, $style, $part, $position);
     }
 
     private function link(Line $line, InlineBoxArea $area, string $target, Page $page, float $x, float $y): void
@@ -135,7 +161,7 @@ final class LinePainter
         if (! $style->visible) {
             return;
         }
-        BorderPainter::background($page, $style->backgroundColor, $left, $top, $item->width, $item->height);
+        $this->backgrounds->paint($page, $style, BoxArea::of($style, $left, $top, $item->width, $item->height, $container));
         BorderPainter::borders($page, $style, $left, $top, $item->width, $item->height);
 
         $edgeLeft = $style->borderLeftWidth + $style->paddingLeft->resolve($container);

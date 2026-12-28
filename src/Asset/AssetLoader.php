@@ -7,13 +7,14 @@ namespace Papyrus\Asset;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Limits;
 use Papyrus\Paint\Image;
+use Papyrus\Paint\ImageSource;
 use Papyrus\PapyrusException;
 
 /**
  * Loads the files and data: URLs a document refers to. The document is untrusted:
  * nothing outside the base directory is read and no stream wrapper is ever used.
  */
-final class AssetLoader
+final class AssetLoader implements ImageSource
 {
     private const string NOT_FOUND = 'file not found or not allowed';
     private const string SPACE = " \t\r\n\f";

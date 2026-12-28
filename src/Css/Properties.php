@@ -43,6 +43,13 @@ final class Properties
         'box-sizing' => ['borderBox', false],
         'color' => ['color', true],
         'background-color' => ['backgroundColor', false],
+        'background-image' => ['backgroundImage', false],
+        'background-position' => ['backgroundPosition', false],
+        'background-size' => ['backgroundSize', false],
+        'background-repeat' => ['backgroundRepeat', false],
+        'background-attachment' => ['backgroundAttachment', false],
+        'background-origin' => ['backgroundOrigin', false],
+        'background-clip' => ['backgroundClip', false],
         'font-family' => ['fontFamily', true],
         'font-size' => ['fontSize', true],
         'font-weight' => ['fontWeight', true],
@@ -104,6 +111,9 @@ final class Properties
         }
         if ($name === 'text-decoration-line') {
             return self::decoration($value);
+        }
+        if (str_starts_with($name, 'background-') && $name !== 'background-color') {
+            return BackgroundValues::compute($name, $value, $context);
         }
         $parts = Values::components($value);
         if (count($parts) !== 1) {

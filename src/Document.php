@@ -19,6 +19,7 @@ use Papyrus\Layout\Box;
 use Papyrus\Paged\PageRenderer;
 use Papyrus\Paged\PageSetup;
 use Papyrus\Paged\PageStyles;
+use Papyrus\Paged\Stamp;
 use Papyrus\Pdf\Metadata;
 use Papyrus\Pdf\PhpPdfBackend;
 use Papyrus\Pdf\PhpPdfFont;
@@ -119,7 +120,10 @@ final class Document
         return $this;
     }
 
-    /** HTML repeated on every page; "{page}" and "{pages}" are replaced in its text. */
+    /**
+     * HTML repeated on every page; "{page}" and "{pages}" are replaced in its text. The
+     * backgrounds of its html and body elements are not painted.
+     */
     public function header(string $html): self
     {
         $this->header = $html;
@@ -257,7 +261,7 @@ final class Document
         $setup = $this->setup($doc->styles->pages, $box->style, $header, $footer);
 
         $backend = new PhpPdfBackend($warnings);
-        $pages = (new PageRenderer($fonts, $warnings))->render($box, $setup, $backend);
+        $pages = (new PageRenderer($fonts, $warnings, $assets))->render($box, $setup, $backend);
         $bytes = $backend->finish(new Metadata(
             title: $this->title ?? self::nonEmpty($doc->title),
             author: $this->author ?? self::nonEmpty($doc->author),
@@ -307,7 +311,7 @@ final class Document
         }
         $loaded = (new HtmlLoader($assets, $warnings, $this->limits, $this->media()))->load($html, [self::HEADER_CSS, ...$this->css]);
 
-        return $this->box($loaded, $ua, $assets, $warnings, $width, $height);
+        return Stamp::withoutPageBackground($this->box($loaded, $ua, $assets, $warnings, $width, $height));
     }
 
     /**

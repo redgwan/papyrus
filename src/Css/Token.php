@@ -17,6 +17,8 @@ final readonly class Token
         public string $raw,
         public string $value = '',
         public float $number = 0.0,
+        /** For a URL: the folder of the stylesheet it was written in */
+        public string $directory = '',
     ) {
     }
 
