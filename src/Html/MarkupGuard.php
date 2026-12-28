@@ -12,6 +12,9 @@ use Papyrus\PapyrusException;
  * quadratic time on deep nesting or huge tags, reopening unclosed formatting tags lets a few
  * kilobytes grow into millions of elements, and each error or comment costs memory. Nesting is
  * only estimated here; HtmlLoader checks the real depth of the parsed document.
+ *
+ * The guard cannot know for sure how the parser reads comments and the text of elements such as
+ * <style>. So it rewrites them to hold no markup, and the parser sees no tag that was not checked.
  */
 final class MarkupGuard
 {
@@ -21,7 +24,13 @@ final class MarkupGuard
 
     private const int MAX_ATTRIBUTES = 1000;
 
-    /** Comments, doctypes, processing instructions and tags with a bad name */
+    /** Open formatting elements that may be copied without being counted */
+    private const int FREE_FORMATTING = 2;
+
+    /** Elements that the parser may add when an end tag splits a formatting element */
+    private const int SPLIT_COST = 3;
+
+    /** Comments, doctypes, processing instructions, bad tags and other parser errors */
     private const int MAX_ODDITIES = 100_000;
 
     private const int MAX_REFERENCES = 500_000;
@@ -56,6 +65,20 @@ final class MarkupGuard
         'menu', 'nav', 'ol', 'p', 'pre', 'search', 'section', 'summary', 'ul', 'li', 'dd', 'dt', 'hr', 'table',
     ];
 
+    /** Attributes that the parser reads without an error */
+    private const string CLEAN_ATTRIBUTES = '~\G(?>[\t\n\f\r ]++(?:[^\t\n\f\r />="\'<]++'
+        .'(?:[\t\n\f\r ]*+=[\t\n\f\r ]*+(?:"[^"]*+"|\'[^\']*+\'|[^\t\n\f\r >"\'<=`]++(?:=[^\t\n\f\r >"\'<=`]*+)?+)(?![^\t\n\f\r />]))?+)?+)*+/?+$~';
+
+    /** Start tags that may close elements that are open */
+    private const array CLOSERS = [
+        ...self::BLOCKS, 'a', 'body', 'button', 'caption', 'col', 'colgroup', 'frameset', 'head', 'html', 'input',
+        'listing', 'math', 'nobr', 'optgroup', 'option', 'plaintext', 'rb', 'rp', 'rt', 'rtc', 'select', 'svg',
+        'tbody', 'td', 'textarea', 'tfoot', 'th', 'thead', 'tr', 'xmp',
+    ];
+
+    /** Elements that hide the formatting tags opened before them */
+    private const array MARKERS = ['td', 'th', 'caption', 'template', 'object', 'marquee', 'applet'];
+
     /** Elements that an end tag cannot close through */
     private const array SCOPES = ['table', 'td', 'th', 'caption', 'template', 'object', 'marquee', 'applet'];
 
@@ -72,38 +95,50 @@ final class MarkupGuard
 
     private int $oddities = 0;
 
+    private int $elements = 0;
+
+    /** Attributes and comments */
+    private int $halves = 0;
+
+    /** Whether there was text or a start tag since reopened elements were last counted */
+    private bool $progress = false;
+
+    /** The markup for the parser, up to $copied in the original */
+    private string $output = '';
+
+    private int $copied = 0;
+
     private function __construct()
     {
     }
 
-    public static function check(string $html, Limits $limits): void
+    /** The markup to give to the parser. */
+    public static function check(string $html, Limits $limits): string
     {
-        (new self())->scan($html, $limits);
+        return (new self())->scan($html, $limits);
     }
 
-    private function scan(string $html, Limits $limits): void
+    private function scan(string $html, Limits $limits): string
     {
         // A "<" that starts nothing and a NUL are parser errors too.
         $this->odd((int) preg_match_all('~<(?![a-zA-Z!?/])~', $html) + substr_count($html, "\0"));
+        // So are control characters, noncharacters and "&amp" without its ";".
+        $this->odd((int) preg_match_all('~[\x01-\x08\x0B\x0E-\x1F\x7F]|\xC2[\x80-\x9F]|\xEF(?:\xB7[\x90-\xAF]|\xBF[\xBE\xBF])'
+            .'|[\xF0-\xF4][\x8F\x9F\xAF\xBF]\xBF[\xBE\xBF]|&(?:amp|lt|gt|quot|nbsp|copy|reg)(?![;=a-zA-Z0-9])|&#(?![xX]?[0-9a-fA-F]++;)~', $html));
         if (preg_match_all('~&(?:#[a-zA-Z0-9]*+|[a-zA-Z0-9]++;)~', $html) > self::MAX_REFERENCES) {
             throw new PapyrusException('The document has too many character references.');
         }
         $maxDepth = max(self::MIN_DEPTH, $limits->maxDepth * 5);
-        $elements = 0;
         $offset = 0;
         while (preg_match(self::TOKEN, $html, $match, PREG_OFFSET_CAPTURE, $offset) === 1) {
-            $offset = $match[0][1] + strlen($match[0][0]);
+            $at = $match[0][1];
+            $this->progress = $this->progress || strspn($html, "\t\n\f\r ", $offset, $at - $offset) < $at - $offset;
+            $offset = $at + strlen($match[0][0]);
             if (! isset($match[5])) {
                 $this->odd(1);
-                $end = match (true) {
-                    $match[1][0] !== '' => $this->commentEnd($html, $offset),
-                    $match[2][0] !== '' && $this->foreign() => $this->after($html, ']]>', $offset),
-                    default => $this->after($html, '>', $offset),
-                };
-                if ($end === null) {
-                    return;
-                }
-                $offset = $end;
+                $this->halves++;
+                $this->count(0, $limits);
+                $offset = $this->comment($html, $at, $offset, $match[1][0] !== '', ($match[2][0] ?? '') !== '');
 
                 continue;
             }
@@ -115,41 +150,57 @@ final class MarkupGuard
                 }
                 if ($name === 'p' || $name === 'br') {
                     $this->breakOut();
+                    // Without an open one, these end tags add an element.
+                    if ($name === 'br' || ($this->open['p'] ?? 0) === 0) {
+                        $this->count(1, $limits);
+                    }
                 }
-                $this->close($name);
+                $this->close($name, $limits);
+                if (! in_array($name, self::FORMATTING, true)) {
+                    $this->reopen($limits);
+                }
 
                 continue;
             }
-            if (++$elements > $limits->maxElements) {
-                throw new PapyrusException("The document has more than {$limits->maxElements} elements.");
-            }
-            if (strlen($attributes) > self::MAX_ATTRIBUTES * 2
-                && preg_match_all('~[^\s/=]++(?:\s*+=\s*+(?:"[^"]*+"|\'[^\']*+\'|[^\s"\']++))?+~', $attributes) > self::MAX_ATTRIBUTES) {
-                throw new PapyrusException('An element has too many attributes.');
+            $this->count(1, $limits);
+            if ($attributes !== '') {
+                if (preg_match(self::CLEAN_ATTRIBUTES, $attributes) !== 1) {
+                    $this->odd((int) preg_match_all('~["\'<=`/]~', (string) preg_replace('~[\t\n\f\r ]++[^\t\n\f\r />="\'<]++(?:="[^"]*+"|=\'[^\']*+\')?+(?=[\t\n\f\r ]|/?$)~', '', $attributes)));
+                }
+                $count = (int) preg_match_all('~[^\s/=]++(?:\s*+=\s*+(?:"[^"]*+"|\'[^\']*+\'|[^\s"\']++))?+~', $attributes);
+                if ($count > self::MAX_ATTRIBUTES) {
+                    throw new PapyrusException('An element has too many attributes.');
+                }
+                // An attribute costs the parser about half as much memory as an element.
+                $this->halves += $count;
+                $this->count(0, $limits);
             }
             if (in_array($name, self::BREAKOUT, true) || ($name === 'font' && preg_match('~\b(?:color|face|size)\b~i', $attributes) === 1)) {
                 $this->breakOut();
             }
             $foreign = $name === 'svg' || $name === 'math' || $this->foreign();
-            if (! $foreign) {
-                if ($name === 'plaintext') {
-                    return;
-                }
-                if (in_array($name, self::RAW, true)) {
-                    $end = $this->rawEnd($html, $name, $offset);
-                    if ($end === null) {
-                        return;
-                    }
-                    $offset = $end;
+            $closed = str_ends_with($attributes, '/') && preg_match('~=[\t\n\f\r ]*+[^\t\n\f\r "\'>]*+/$~', $attributes) !== 1;
+            if (in_array($name, self::CLOSERS, true)) {
+                $this->reopen($limits);
+            }
+            $this->progress = true;
+            // Raw text is rewritten even in SVG and MathML, where the parser may not be.
+            if (in_array($name, self::RAW, true) || $name === 'plaintext') {
+                $offset = $this->raw($html, $name, $at, $offset, $foreign && $closed);
 
-                    continue;
-                }
+                continue;
+            }
+            if (! $foreign) {
                 if (in_array($name, self::VOID, true)) {
                     continue;
                 }
                 $this->implied($name);
-            } elseif (str_ends_with($attributes, '/') && preg_match('~=[\t\n\f\r ]*+[^\t\n\f\r "\'>]*+/$~', $attributes) !== 1) {
+            } elseif ($closed) {
                 continue;
+            }
+            // "annotation-xml" holds HTML when it says so.
+            if ($name === 'annotation-xml' && stripos($attributes, 'encoding') !== false) {
+                $name = 'foreignobject';
             }
             $this->stack[] = $name."\0".(in_array($name, self::FORMATTING, true) ? $attributes : '');
             $this->open[$name] = ($this->open[$name] ?? 0) + 1;
@@ -160,6 +211,96 @@ final class MarkupGuard
         if (preg_last_error() !== PREG_NO_ERROR) {
             throw new PapyrusException('The document markup is too malformed to read.');
         }
+
+        return $this->copied === 0 ? $html : $this->output.substr($html, $this->copied);
+    }
+
+    private function count(int $elements, Limits $limits): void
+    {
+        $this->elements += $elements;
+        if ($this->elements + intdiv($this->halves, 2) > $limits->maxElements) {
+            throw new PapyrusException("The document has more than {$limits->maxElements} elements, "
+                .'counting reopened formatting tags, and attributes and comments as half each.');
+        }
+    }
+
+    /**
+     * After an element closes, the parser may copy the formatting elements that were open in it
+     * into what follows. Counts them as if it always does.
+     */
+    private function reopen(Limits $limits): void
+    {
+        if (! $this->progress) {
+            return;
+        }
+        $this->progress = false;
+        $open = 0;
+        foreach (self::FORMATTING as $name) {
+            $open += $this->open[$name] ?? 0;
+        }
+        $this->count($this->reopenedTotal + max(0, $open - self::FREE_FORMATTING), $limits);
+    }
+
+    /** Puts $text in place of the original from $start to $end. */
+    private function replace(string $html, int $start, int $end, string $text): void
+    {
+        $this->output .= substr($html, $this->copied, $start - $this->copied).$text;
+        $this->copied = $end;
+    }
+
+    /** Empties a comment or anything read like one, and returns where the markup goes on. */
+    private function comment(string $html, int $at, int $offset, bool $comment, bool $cdata): int
+    {
+        if ($cdata && $this->foreign()) {
+            $close = strpos($html, ']]>', $offset);
+            $end = $close === false ? strlen($html) : $close + 3;
+            $this->replace($html, $at, $end, htmlspecialchars(substr($html, $offset, ($close === false ? $end : $close) - $offset), ENT_NOQUOTES | ENT_SUBSTITUTE));
+
+            return $end;
+        }
+        $end = ($comment ? $this->commentEnd($html, $offset) : $this->after($html, '>', $offset)) ?? strlen($html);
+        if ($comment || substr_compare($html, '<!doctype', $at, 9, true) !== 0) {
+            $this->replace($html, $at, $end, '<!---->');
+        }
+
+        return $end;
+    }
+
+    /**
+     * Removes all markup from the text of a raw text element, and returns where its end tag is.
+     * A tag that closes itself gets an end tag, so that it is empty however it is read.
+     */
+    private function raw(string $html, string $name, int $at, int $offset, bool $closed): int
+    {
+        if ($closed) {
+            $this->replace($html, $offset - 2, $offset, "></$name>");
+
+            return $offset;
+        }
+        $end = $name === 'plaintext' ? strlen($html) : ($this->rawEnd($html, $name, $offset) ?? strlen($html));
+        $text = substr($html, $offset, $end - $offset);
+        // "xmp" and "plaintext" cannot hold escaped text, so they become "pre".
+        if ($name === 'xmp' || $name === 'plaintext') {
+            $this->replace($html, $at, $at + 1 + strlen($name), '<pre');
+            $newline = str_starts_with($text, "\n") || str_starts_with($text, "\r") ? "\n" : '';
+            $this->replace($html, $offset, $end, $newline.htmlspecialchars($text, ENT_NOQUOTES | ENT_SUBSTITUTE).'</pre>');
+
+            $after = $this->after($html, '>', $end) ?? strlen($html);
+            $this->replace($html, $end, $after, '');
+
+            return $after;
+        }
+        $safe = match ($name) {
+            'textarea', 'title' => str_replace('<', '&lt;', $text),
+            // A CSS escape reads as "<" in a string. "<!--" around a whole sheet is dropped.
+            'style' => (string) preg_replace(['~^(\s*+)<!--~', '~<(?=[a-zA-Z!/?])~'], ['$1', '\\\\3c '], $text),
+            default => '',
+        };
+        if ($safe !== $text) {
+            $this->replace($html, $offset, $end, $safe);
+        }
+
+        return $end;
     }
 
     private function odd(int $count): void
@@ -252,6 +393,9 @@ final class MarkupGuard
         if (in_array($name, self::BLOCKS, true)) {
             $this->popUntil(['p'], [...self::SCOPES, 'button']);
         }
+        if ($name === 'button') {
+            $this->popUntil(['button'], self::SCOPES);
+        }
         match ($name) {
             'li' => $this->popUntil(['li'], [...self::SCOPES, 'ul', 'ol', 'menu']),
             'dd', 'dt' => $this->popUntil(['dd', 'dt'], [...self::SCOPES, 'dl']),
@@ -264,12 +408,13 @@ final class MarkupGuard
         };
     }
 
-    private function close(string $name): void
+    private function close(string $name, Limits $limits): void
     {
         if (($this->open[$name] ?? 0) === 0) {
             $this->odd(1);
             $last = array_key_last($this->reopened[$name] ?? []);
-            if ($last !== null) {
+            // Behind a marker the parser ignores the end tag.
+            if ($last !== null && ! array_any(self::MARKERS, fn (string $marker): bool => ($this->open[$marker] ?? 0) > 0)) {
                 $this->reopenedTotal--;
                 if (--$this->reopened[$name][$last] === 0) {
                     unset($this->reopened[$name][$last]);
@@ -282,9 +427,15 @@ final class MarkupGuard
             // Only the formatting element itself goes, whatever is open inside it.
             for ($i = count($this->stack) - 1; $i >= 0; $i--) {
                 if (str_starts_with($this->stack[$i], "$name\0")) {
+                    if ($i < count($this->stack) - 1) {
+                        $this->count(self::SPLIT_COST, $limits);
+                    }
                     array_splice($this->stack, $i, 1);
                     $this->open[$name]--;
 
+                    return;
+                }
+                if (in_array(strstr($this->stack[$i], "\0", true), self::SCOPES, true)) {
                     return;
                 }
             }
@@ -321,15 +472,13 @@ final class MarkupGuard
                 return;
             }
         }
-        // A cell or caption takes its unclosed formatting with it.
-        $marked = false;
         foreach (array_splice($this->stack, $i) as $entry) {
             [$name, $attributes] = explode("\0", $entry, 2);
             $this->open[$name]--;
-            $marked = $marked || in_array($name, ['td', 'th', 'caption', 'template', 'object', 'marquee', 'applet'], true);
-            // The parser keeps at most three identical ones, and never two links.
-            if (! $marked && $name !== 'a' && $name !== 'nobr' && in_array($name, self::FORMATTING, true)
-                && ($this->reopened[$name][$attributes] ?? 0) < 3) {
+            // The parser keeps at most three identical ones, and one link. A marker does not
+            // drop them here: the parser may have ignored the tag that the guard took for one.
+            if (in_array($name, self::FORMATTING, true)
+                && ($this->reopened[$name][$attributes] ?? 0) < ($name === 'a' || $name === 'nobr' ? 1 : 3)) {
                 $this->reopened[$name][$attributes] = ($this->reopened[$name][$attributes] ?? 0) + 1;
                 if (++$this->reopenedTotal > self::MAX_REOPENED) {
                     throw new PapyrusException('The document leaves too many formatting tags unclosed.');
