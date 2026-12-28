@@ -221,6 +221,69 @@ final class BlockLayoutTest extends TestCase
         );
     }
 
+    #[Test]
+    public function deeplyNestedEmptyBoxesAreFast(): void
+    {
+        $root = self::div();
+        for ($i = 0; $i < 150; $i++) {
+            $root = self::div(['marginTop' => 1], $root);
+        }
+        $start = hrtime(true);
+        self::pages(self::div([], $root));
+        self::assertLessThan(2.0, (hrtime(true) - $start) / 1e9);
+    }
+
+    #[Test]
+    public function bottomEdgesTakeRoomOnlyWhereTheBoxEnds(): void
+    {
+        $lines = static fn (Box $root): array => array_map(static fn (Fragment $f): int => count(self::words($f)), self::pages($root));
+        $words = implode(' ', range(1, 20));
+        self::assertSame([10, 9, 1], $lines(self::div([], self::p($words, ['paddingBottom' => 10]))));
+        self::assertSame([10, 9, 1], $lines(self::div([], self::div(['paddingBottom' => 10], self::p($words, ['paddingBottom' => 20])))));
+        // An edge taller than the room for content is itself split.
+        $pages = self::pages(self::div([], self::p(implode(' ', range(1, 10)), ['paddingBottom' => 150])));
+        self::assertSame([100.0, 100.0, 50.0], array_map(static fn (Fragment $f): float => $f->children[0]->height, $pages));
+    }
+
+    #[Test]
+    public function emptyBoxesNeverCausePages(): void
+    {
+        self::assertCount(1, self::pages(self::div([], self::p('1 2 3 4 5 6 7 8 9', ['marginBottom' => 20]), self::div())));
+        self::assertPages([['h@0'], ['a@0', 'b@10', 'c@20', 'd@30', 'e@40']], self::div([],
+            self::div(), self::p('h', ['breakAfter' => 'avoid']), self::p('a b c d e', ['breakInside' => 'avoid']),
+        ), 50);
+        self::assertPages([['a@0'], ['b@0']], self::div([], self::p('a'), self::div(), self::p('b', ['marginTop' => 10])), 10);
+    }
+
+    #[Test]
+    public function oversizedMarginsKeepContentOnThePage(): void
+    {
+        self::assertPages([['a@0']], self::div([], self::p('a', ['marginTop' => 150])));
+    }
+
+    #[Test]
+    public function percentageHeightsCountAsAuto(): void
+    {
+        self::assertPages([['a@0', 'b@30']], self::div([],
+            self::div(['height' => new Length(0, 50), 'marginBottom' => 20], self::p('a', ['marginBottom' => 15])), self::p('b'),
+        ));
+    }
+
+    #[Test]
+    public function contentThatOutgrowsAFixedHeightIsNotOverlapped(): void
+    {
+        $pages = self::pages(self::div([], self::p(implode(' ', range(1, 15)), ['height' => 50]), self::p('z')));
+        self::assertSame('z@50', self::words($pages[1])[5]);
+    }
+
+    #[Test]
+    public function markersKeepEmptyItemsOpen(): void
+    {
+        $item = self::div([], self::div());
+        $item->marker = '1.';
+        self::assertPages([['a@19.2']], self::div([], $item, self::p('a')));
+    }
+
     /** @return iterable<array{int}> */
     public static function seeds(): iterable
     {
@@ -238,7 +301,8 @@ final class BlockLayoutTest extends TestCase
         $root = self::randomBox($random, $next, 0);
         $height = (float) $random->getInt(12, 80);
         $seen = [];
-        foreach (self::pages($root, $height) as $index => $page) {
+        $pages = self::pages($root, $height);
+        foreach ($pages as $index => $page) {
             $words = self::words($page);
             foreach ($words as $position => $word) {
                 [$name, $y] = explode('@', $word);
@@ -251,16 +315,28 @@ final class BlockLayoutTest extends TestCase
         self::assertSame($next === 0 ? [] : array_map(strval(...), range(0, $next - 1)), $seen, "seed $seed");
     }
 
-    private static function randomBox(\Random\Randomizer $random, int &$next, int $depth): Box
+    #[Test]
+    #[DataProvider('seeds')]
+    public function randomDocumentsWithoutEdgesOrForcedBreaksHaveNoBlankPages(int $seed): void
+    {
+        $random = new \Random\Randomizer(new \Random\Engine\Mt19937($seed));
+        $next = 0;
+        $root = self::randomBox($random, $next, 0, true);
+        $pages = self::pages($root, (float) $random->getInt(12, 80));
+        $blank = array_keys(array_filter($pages, static fn (Fragment $page): bool => self::words($page) === []));
+        self::assertSame($next === 0 ? [0] : [], $blank, "seed $seed has blank pages");
+    }
+
+    private static function randomBox(\Random\Randomizer $random, int &$next, int $depth, bool $plain = false): Box
     {
         $style = ['orphans' => $random->getInt(1, 3), 'widows' => $random->getInt(1, 3)];
-        foreach (['marginTop', 'marginBottom', 'paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth', 'minHeight'] as $name) {
+        foreach ($plain ? ['marginTop', 'marginBottom'] : ['marginTop', 'marginBottom', 'paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth', 'minHeight'] as $name) {
             if ($random->getInt(0, 4) === 0) {
                 $style[$name] = $random->getInt(0, 30);
             }
         }
         foreach (['breakBefore', 'breakAfter'] as $name) {
-            $style[$name] = ['auto', 'auto', 'auto', 'auto', 'avoid', 'avoid', 'page'][$random->getInt(0, 6)];
+            $style[$name] = ['auto', 'auto', 'auto', 'auto', 'avoid', 'avoid', 'page'][$random->getInt(0, $plain ? 5 : 6)];
         }
         $style['breakInside'] = $random->getInt(0, 4) === 0 ? 'avoid' : 'auto';
         if ($depth > 0 && ($depth > 4 || $random->getInt(0, 2) > 0)) {
@@ -273,7 +349,7 @@ final class BlockLayoutTest extends TestCase
         }
         $children = [];
         for ($i = $random->getInt(0, 5); $i > 0; $i--) {
-            $children[] = self::randomBox($random, $next, $depth + 1);
+            $children[] = self::randomBox($random, $next, $depth + 1, $plain);
         }
 
         return self::div($style, ...$children);

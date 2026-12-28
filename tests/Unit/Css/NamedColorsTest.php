@@ -23,7 +23,6 @@ final class NamedColorsTest extends TestCase
     public function keysAreLowercaseAscii(): void
     {
         foreach (array_keys(NamedColors::RGB) as $name) {
-            self::assertIsString($name);
             self::assertMatchesRegularExpression('/^[a-z]+$/', $name);
         }
     }

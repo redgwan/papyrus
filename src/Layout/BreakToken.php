@@ -12,12 +12,14 @@ final readonly class BreakToken
      * @param  self|null  $inner  Token of that child when it was itself split; null starts it afresh
      * @param  float  $consumed  Border-box height already placed on earlier pages
      * @param  bool  $forced  The break came from break-before or break-after
+     * @param  float|null  $remaining  Set once all content is placed: the height still to fill
      */
     public function __construct(
         public int $child,
         public ?self $inner = null,
         public float $consumed = 0.0,
         public bool $forced = false,
+        public ?float $remaining = null,
     ) {
     }
 }

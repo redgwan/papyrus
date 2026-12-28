@@ -16,13 +16,13 @@ final class BlockLayout
     /** @var \WeakMap<Box, array{float, list<Line>}> */
     private \WeakMap $lines;
 
-    /** @var \WeakMap<Box, array{float, bool}> */
-    private \WeakMap $selfCollapsing;
+    /** @var \WeakMap<Box, array{float, MarginStrut|null}> */
+    private \WeakMap $throughMargins;
 
     public function __construct(private readonly InlineLayout $inline)
     {
         $this->lines = new \WeakMap;
-        $this->selfCollapsing = new \WeakMap;
+        $this->throughMargins = new \WeakMap;
     }
 
     /** Lays out the root box, whose margins do not collapse with its children's. */
@@ -35,35 +35,38 @@ final class BlockLayout
     private function layout(Box $box, Constraints $constraints, ?BreakToken $token, bool $isRoot = false): Fragment
     {
         $style = $box->style;
-        $isFirst = $token === null;
-        $consumed = $token->consumed ?? 0.0;
         $width = $this->borderBoxWidth($style, $constraints->width);
-        $contentWidth = max(0.0, $width - $this->horizontalEdges($style, $constraints->width));
-        $top = $isFirst ? $style->borderTopWidth + $style->paddingTop->resolve($constraints->width) : 0.0;
-        $bottom = $style->borderBottomWidth + $style->paddingBottom->resolve($constraints->width);
+        $fragment = new Fragment($box, width: $width, isFirst: $token === null);
+        if ($token?->remaining !== null) {
+            return $this->fill($fragment, $token->remaining, $constraints->available, $token->consumed);
+        }
 
-        $fragment = new Fragment($box, width: $width, isFirst: $isFirst);
-        // Room for the bottom edge is kept only where the box could end on this page.
-        $limit = $constraints->available - $bottom;
+        $contentWidth = max(0.0, $width - $this->horizontalEdges($style, $constraints->width));
+        $top = $token === null ? $style->borderTopWidth + $style->paddingTop->resolve($constraints->width) : 0.0;
+        $bottom = $style->borderBottomWidth + $style->paddingBottom->resolve($constraints->width);
+        $reserve = $bottom + $constraints->reserve;
+        if ($constraints->atPageTop && $reserve > $constraints->available / 2) {
+            // Such edges would leave no room for content, so they may be split instead.
+            $reserve = 0.0;
+        }
+        $inner = new Constraints($contentWidth, $constraints->available, $constraints->atPageTop, $reserve);
         if ($box->hasInlineChildren()) {
-            $end = $this->placeLines($fragment, $contentWidth, $top, $limit, $constraints->atPageTop, $token);
+            $end = $this->placeLines($fragment, $inner, $top, $token);
         } else {
             $left = $style->borderLeftWidth + $style->paddingLeft->resolve($constraints->width);
-            $end = $this->placeChildren($fragment, $contentWidth, $left, $top, $limit, $constraints->atPageTop, $token, $isRoot);
-            if ($box->children === [] && $box->marker !== null) {
-                $end += $style->lineHeight;
-            }
+            $end = $this->placeChildren($fragment, $inner, $left, $top, $token, $isRoot);
         }
         if ($fragment->moveToNextPage) {
             return $fragment;
         }
         if ($fragment->breakToken !== null) {
-            return $this->split($fragment, $fragment->breakToken, $constraints->available, $end, $consumed);
+            return $this->split($fragment, $fragment->breakToken, $constraints->available, $end, $token->consumed ?? 0.0);
+        }
+        if ($box->marker !== null && $token === null && $end === $top) {
+            $end += $style->lineHeight;
         }
 
-        $count = $box->hasInlineChildren() ? count($this->linesOf($box, $contentWidth)) : count($box->children);
-
-        return $this->finish($fragment, $constraints, $end + $bottom, $consumed, $count);
+        return $this->finish($fragment, $constraints, $end, $end + $bottom, $token->consumed ?? 0.0);
     }
 
     /** Content continues on the next page: the fragment fills the rest of this one. */
@@ -76,26 +79,43 @@ final class BlockLayout
         return $fragment;
     }
 
-    /** All content is placed. A fixed or minimum height may still run past this page. */
-    private function finish(Fragment $fragment, Constraints $constraints, float $natural, float $consumed, int $count): Fragment
+    /** All content is placed, ending at $end. The box's own height may still run past this page. */
+    private function finish(Fragment $fragment, Constraints $constraints, float $end, float $natural, float $consumed): Fragment
     {
         $style = $fragment->box->style;
         $available = $constraints->available;
-        $height = max(0.0, $this->borderBoxHeight($style, $constraints->width, $natural + $consumed) - $consumed);
-        if ($height > $available + self::EPSILON) {
-            $contentFits = $natural <= $available + self::EPSILON && $available > self::EPSILON;
-            if (! $constraints->atPageTop && (! $contentFits || $style->breakInside === 'avoid')) {
-                return $this->defer($fragment);
-            }
-            if ($contentFits) {
-                $fragment->height = $available;
-                $fragment->isLast = false;
-                $fragment->breakToken = new BreakToken($count, null, $consumed + $available);
-
-                return $fragment;
-            }
+        $height = $this->borderBoxHeight($style, $constraints->width, $natural + $consumed) - $consumed;
+        if ($consumed > 0) {
+            // Content that outgrew a fixed height keeps its place, so nothing is drawn over it.
+            $height = max($height, $natural);
         }
+        if ($height <= $available + self::EPSILON) {
+            $fragment->height = $height;
+
+            return $fragment;
+        }
+        $fits = $natural <= $available + self::EPSILON && $available > self::EPSILON;
+        if (! $constraints->atPageTop && (! $fits || $style->breakInside === 'avoid')) {
+            return $this->defer($fragment);
+        }
+        if ($end > $available) {
+            $fragment->height = $height;
+
+            return $fragment;
+        }
+
+        return $this->fill($fragment, $height, $available, $consumed);
+    }
+
+    /** Places as much of a box's remaining, contentless height as the page has room for. */
+    private function fill(Fragment $fragment, float $height, float $available, float $consumed): Fragment
+    {
         $fragment->height = $height;
+        if ($height > $available + self::EPSILON && $available > self::EPSILON) {
+            $fragment->height = $available;
+            $fragment->isLast = false;
+            $fragment->breakToken = new BreakToken(0, null, $consumed + $available, false, $height - $available);
+        }
 
         return $fragment;
     }
@@ -111,15 +131,20 @@ final class BlockLayout
     }
 
     /** Returns the y at which the lines end. */
-    private function placeLines(Fragment $fragment, float $width, float $top, float $limit, bool $atPageTop, ?BreakToken $token): float
+    private function placeLines(Fragment $fragment, Constraints $constraints, float $top, ?BreakToken $token): float
     {
         $box = $fragment->box;
-        $lines = $this->linesOf($box, $width);
+        $atPageTop = $constraints->atPageTop;
+        $lines = $this->linesOf($box, $constraints->width);
         $start = $token->child ?? 0;
         $total = count($lines);
         $y = $top;
         $end = $start;
-        while ($end < $total && $y + $lines[$end]->height <= $limit + self::EPSILON) {
+        while ($end < $total) {
+            $needed = $lines[$end]->height + ($end === $total - 1 ? $constraints->reserve : 0.0);
+            if ($y + $needed > $constraints->available + self::EPSILON) {
+                break;
+            }
             $y += $lines[$end]->height;
             $end++;
         }
@@ -161,97 +186,99 @@ final class BlockLayout
     }
 
     /** Returns the y at which the children end, before this box's bottom padding. */
-    private function placeChildren(Fragment $fragment, float $width, float $left, float $top, float $limit, bool $atPageTop, ?BreakToken $token, bool $isRoot): float
+    private function placeChildren(Fragment $fragment, Constraints $constraints, float $left, float $top, ?BreakToken $token, bool $isRoot): float
     {
         $box = $fragment->box;
-        $style = $box->style;
-        $collapsesTop = $token === null && ! $isRoot && $this->collapsesThroughTop($style);
+        $width = $constraints->width;
+        $limit = $constraints->available;
         $start = $token->child ?? 0;
+        $count = count($box->children);
         $y = $top;
         $pending = new MarginStrut;
         // While true, only margins that already belong to an ancestor have been seen.
-        $adjoinsTop = $collapsesTop;
+        $adjoinsTop = $token === null && ! $isRoot && $this->collapsesThroughTop($box->style);
+        // Margins next to an unforced break are dropped.
+        $dropMargins = $token !== null && ! $token->forced && $token->inner === null;
         $hasContent = false;
-        $count = count($box->children);
 
         for ($i = $start; $i < $count; $i++) {
             $child = $box->children[$i];
             $inner = $i === $start ? $token?->inner : null;
-            $resuming = $inner !== null;
-            $forcedHere = $i > $start && $this->forcedBetween($box->children[$i - 1], $child);
-            if ($forcedHere) {
-                $fragment->breakToken = new BreakToken($i, null, 0.0, true);
+            if ($i > $start && $this->forcedBetween($box->children[$i - 1], $child)) {
+                $fragment->breakToken = new BreakToken($i, forced: true);
 
                 return $y;
             }
 
-            $empty = ! $resuming && $this->isSelfCollapsing($child, $width);
-            $margin = $resuming ? new MarginStrut : $this->topMargins($child, $width);
-            if ($i === $start && $token !== null && ! $token->forced && ! $resuming) {
-                // Margins next to an unforced break are dropped.
-                $margin = new MarginStrut;
+            $through = $inner === null ? $this->throughMargins($child, $width) : null;
+            if ($inner === null && ! $dropMargins) {
+                $pending = $pending->with($through ?? $this->topMargins($child, $width));
             }
-            $strut = $pending->with($margin);
-            $childY = $adjoinsTop ? $y : $y + $strut->sum();
-            $childAtTop = $atPageTop && ! $hasContent;
-            $placed = $this->layout($child, new Constraints($width, $limit - $childY, $childAtTop), $inner);
+            $childAtTop = $constraints->atPageTop && ! $hasContent;
+            $childY = $adjoinsTop ? $y : $y + $pending->sum();
+            if ($through !== null) {
+                $childY = min($childY, max($y, $limit));
+            } elseif ($childAtTop && $childY >= $limit) {
+                // A margin taller than the page must not push the content off it.
+                $childY = $y;
+            }
+            $room = $through === null ? $limit - $childY : max(0.0, $limit - $childY);
+            $reserve = $i === $count - 1 ? $constraints->reserve : 0.0;
+            $placed = $this->layout($child, new Constraints($width, $room, $childAtTop, $reserve), $inner);
 
             $splitsAvoid = $placed->breakToken !== null && ! $placed->breakToken->forced && $child->style->breakInside === 'avoid';
-            if ($placed->moveToNextPage || ($splitsAvoid && ! $resuming && ! $childAtTop)) {
-                return $this->breakBefore($fragment, $i, $start, $atPageTop, $y);
+            if ($placed->moveToNextPage || ($splitsAvoid && $inner === null && ! $childAtTop)) {
+                return $this->breakBefore($fragment, $i, $start, $constraints, $y);
             }
 
             $placed->x = $left + $this->offsetX($child->style, $width, $placed->width);
             $placed->y = $childY;
             $fragment->children[] = $placed;
-
             if ($placed->breakToken !== null) {
                 $fragment->breakToken = new BreakToken($i, $placed->breakToken, 0.0, $placed->breakToken->forced);
 
                 return $childY + $placed->height;
             }
-            if ($empty) {
-                $pending = $strut->with($this->bottomMargins($child, $width));
-
-                continue;
+            if ($through === null) {
+                $adjoinsTop = false;
+                $dropMargins = false;
+                $hasContent = true;
+                $y = $childY + $placed->height;
+                $pending = $this->bottomMargins($child, $width);
             }
-            $adjoinsTop = false;
-            $hasContent = true;
-            $y = $childY + $placed->height;
-            $pending = $this->bottomMargins($child, $width);
         }
 
         // A margin that adjoins the bottom edge moves outside, unless it still adjoins the top.
-        if ($adjoinsTop || (! $isRoot && $this->collapsesThroughBottom($style))) {
+        if ($adjoinsTop || (! $isRoot && $this->collapsesThroughBottom($box->style))) {
             return $y;
         }
 
         // Margins are cut off at the end of the page.
-        return $y + min($pending->sum(), max(0.0, $limit - $y));
+        return $y + min($pending->sum(), max(0.0, $limit - $constraints->reserve - $y));
     }
 
-    /**
-     * Child $i does not fit. Breaks before it, or earlier when "avoid" ties it to the boxes above.
-     */
-    private function breakBefore(Fragment $fragment, int $i, int $start, bool $atPageTop, float $y): float
+    /** Child $i does not fit. Breaks before it, or earlier when "avoid" ties it to the boxes above. */
+    private function breakBefore(Fragment $fragment, int $i, int $start, Constraints $constraints, float $y): float
     {
         $children = $fragment->box->children;
         $at = $i;
         while ($at > $start && $this->avoidBetween($children[$at - 1], $children[$at])) {
             $at--;
         }
-        if ($at === $start) {
-            if (! $atPageTop) {
+        $first = $start;
+        while ($first < $at && $this->throughMargins($children[$first], $constraints->width) !== null) {
+            $first++;
+        }
+        if ($first === $at) {
+            // Nothing visible would stay on this page.
+            if (! $constraints->atPageTop) {
                 $this->defer($fragment);
 
                 return $y;
             }
             $at = $i;
         }
-        $removed = $i - $at;
-        if ($removed > 0) {
-            $fragment->children = array_slice($fragment->children, 0, count($fragment->children) - $removed);
-        }
+        $fragment->children = array_slice($fragment->children, 0, $at - $start);
         $fragment->breakToken = new BreakToken($at);
         $last = $fragment->children[count($fragment->children) - 1] ?? null;
 
@@ -307,35 +334,29 @@ final class BlockLayout
     /** The box's top margin together with those of first children that collapse through it. */
     private function topMargins(Box $box, float $width): MarginStrut
     {
-        $strut = MarginStrut::of($box->style->marginTop?->resolve($width) ?? 0.0);
-        if ($box->hasInlineChildren() || ! $this->collapsesThroughTop($box->style)) {
-            return $strut;
-        }
-        $inner = $this->contentWidthFor($box->style, $width);
-        foreach ($box->children as $child) {
-            $strut = $strut->with($this->topMargins($child, $inner));
-            if (! $this->isSelfCollapsing($child, $inner)) {
-                break;
-            }
-            $strut = $strut->with($this->bottomMargins($child, $inner));
-        }
-
-        return $strut;
+        return $this->edgeMargins($box, $width, true);
     }
 
     private function bottomMargins(Box $box, float $width): MarginStrut
     {
-        $strut = MarginStrut::of($box->style->marginBottom?->resolve($width) ?? 0.0);
-        if ($box->hasInlineChildren() || ! $this->collapsesThroughBottom($box->style)) {
+        return $this->edgeMargins($box, $width, false);
+    }
+
+    /** For boxes that do not collapse through themselves. */
+    private function edgeMargins(Box $box, float $width, bool $top): MarginStrut
+    {
+        $style = $box->style;
+        $strut = MarginStrut::of(($top ? $style->marginTop : $style->marginBottom)?->resolve($width) ?? 0.0);
+        if ($box->hasInlineChildren() || ! ($top ? $this->collapsesThroughTop($style) : $this->collapsesThroughBottom($style))) {
             return $strut;
         }
-        $inner = $this->contentWidthFor($box->style, $width);
-        foreach (array_reverse($box->children) as $child) {
-            $strut = $strut->with($this->bottomMargins($child, $inner));
-            if (! $this->isSelfCollapsing($child, $inner)) {
-                break;
+        $inner = $this->contentWidthFor($style, $width);
+        foreach ($top ? $box->children : array_reverse($box->children) as $child) {
+            $through = $this->throughMargins($child, $inner);
+            if ($through === null) {
+                return $strut->with($this->edgeMargins($child, $inner, $top));
             }
-            $strut = $strut->with($this->topMargins($child, $inner));
+            $strut = $strut->with($through);
         }
 
         return $strut;
@@ -348,33 +369,45 @@ final class BlockLayout
 
     private function collapsesThroughBottom(ComputedStyle $style): bool
     {
-        return ! $style->hasSpacingBelow() && $style->height === null && self::isZero($style->minHeight);
+        return ! $style->hasSpacingBelow() && ($style->height === null || $style->height->percent !== 0.0)
+            && self::isZeroOrIndefinite($style->minHeight);
     }
 
-    private function isSelfCollapsing(Box $box, float $width): bool
+    /** All margins of a box that has no height, so its top and bottom margins adjoin; otherwise null. */
+    private function throughMargins(Box $box, float $width): ?MarginStrut
     {
-        $cached = $this->selfCollapsing[$box] ?? null;
+        $cached = $this->throughMargins[$box] ?? null;
         if ($cached === null || $cached[0] !== $width) {
-            $cached = [$width, $this->findSelfCollapsing($box, $width)];
-            $this->selfCollapsing[$box] = $cached;
+            $cached = [$width, $this->findThroughMargins($box, $width)];
+            $this->throughMargins[$box] = $cached;
         }
 
         return $cached[1];
     }
 
-    private function findSelfCollapsing(Box $box, float $width): bool
+    private function findThroughMargins(Box $box, float $width): ?MarginStrut
     {
         $style = $box->style;
-        if ($style->hasSpacingAbove() || $style->hasSpacingBelow() || ! self::isZero($style->minHeight)
-            || ($style->height !== null && ! self::isZero($style->height)) || $box->marker !== null) {
-            return false;
+        if ($style->hasSpacingAbove() || $style->hasSpacingBelow() || $box->marker !== null
+            || ! self::isZeroOrIndefinite($style->minHeight)
+            || ($style->height !== null && ! self::isZeroOrIndefinite($style->height))) {
+            return null;
         }
+        $strut = MarginStrut::of($style->marginTop?->resolve($width) ?? 0.0)
+            ->with(MarginStrut::of($style->marginBottom?->resolve($width) ?? 0.0));
         $inner = $this->contentWidthFor($style, $width);
         if ($box->hasInlineChildren()) {
-            return $this->linesOf($box, $inner) === [];
+            return $this->linesOf($box, $inner) === [] ? $strut : null;
+        }
+        foreach ($box->children as $child) {
+            $through = $this->throughMargins($child, $inner);
+            if ($through === null) {
+                return null;
+            }
+            $strut = $strut->with($through);
         }
 
-        return array_all($box->children, fn (Box $child): bool => $this->isSelfCollapsing($child, $inner));
+        return $strut;
     }
 
     /** @return list<Line> */
@@ -450,8 +483,9 @@ final class BlockLayout
         return max(0.0, $right === null ? $free / 2 : $free);
     }
 
-    private static function isZero(Length $length): bool
+    /** Percentage heights have nothing to refer to and count as unset. */
+    private static function isZeroOrIndefinite(Length $length): bool
     {
-        return $length->px === 0.0 && $length->percent === 0.0;
+        return $length->percent !== 0.0 || $length->px === 0.0;
     }
 }
