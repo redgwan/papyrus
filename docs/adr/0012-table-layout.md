@@ -2,7 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-12-28
-- Review: requested; no table code is written before the findings are answered
+- Review: first external review, 3 January 2027. The project owner decided on 28 December 2026 not to wait for it, so work has started and may change with the findings
 
 ## Context
 
