@@ -23,13 +23,12 @@ final class Stamp
     {
     }
 
-    /** The fragment's height includes the box's margins; its only visible child is the box. */
+    /** The fragment's height includes the box's margins; its only child is the box. */
     public function layout(Box $box, float $width): Fragment
     {
         $style = new ComputedStyle(display: 'block');
         $wrapper = new Box(BoxKind::Block, $style);
-        // The second child keeps the painter from taking the box's background for the page's.
-        $wrapper->children = [$box, new Box(BoxKind::Block, $style)];
+        $wrapper->children = [$box];
 
         return (new BlockLayout($this->inline))->layoutRoot($wrapper, new Constraints($width, 1e9, true));
     }

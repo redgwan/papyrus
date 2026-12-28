@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Papyrus\Paint;
 
 use Papyrus\Layout\Box;
-use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\Fragment;
 use Papyrus\Style\Color;
 use Papyrus\Text\FontProvider;
@@ -128,14 +127,14 @@ final class Painter
         }
     }
 
-    /** The box whose background covers the page: the root, else the body (the root's only block child). */
+    /** The box whose background covers the page: the root, else the body. */
     private function canvasBox(Box $root): ?Box
     {
         if ($root->style->backgroundColor->alpha > 0) {
             return $root;
         }
 
-        return count($root->children) === 1 && $root->children[0]->kind === BoxKind::Block ? $root->children[0] : null;
+        return array_find($root->children, static fn (Box $child): bool => $child->isBody);
     }
 
     private function box(Fragment $fragment, Page $page, float $x, float $y, bool $onCanvas): void

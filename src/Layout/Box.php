@@ -26,6 +26,9 @@ final class Box
     /** Link target, already checked to be safe */
     public ?string $link = null;
 
+    /** The body element, whose background covers the page when the root has none */
+    public bool $isBody = false;
+
     /** Outline level for headings, with its title */
     public ?int $bookmarkLevel = null;
 

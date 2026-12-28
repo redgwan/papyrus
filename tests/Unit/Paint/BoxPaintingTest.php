@@ -81,6 +81,7 @@ final class BoxPaintingTest extends PaintTestCase
     public function bodyBackgroundPropagatesWhenTheRootHasNone(): void
     {
         $body = self::box(['backgroundColor' => self::blue()]);
+        $body->isBody = true;
         $root = self::box([], BoxKind::Block, $body);
 
         self::assertSame([[0.0, 0.0, 200.0, 300.0]], self::rects(self::paint(self::fragment($root, children: [self::fragment($body)]), 10, 10)));
@@ -89,10 +90,10 @@ final class BoxPaintingTest extends PaintTestCase
     }
 
     #[Test]
-    public function oneOfSeveralChildrenDoesNotPropagate(): void
+    public function otherChildrenDoNotPropagate(): void
     {
         $first = self::box(['backgroundColor' => self::blue()]);
-        $root = self::box([], BoxKind::Block, $first, self::box());
+        $root = self::box([], BoxKind::Block, $first);
 
         self::assertSame([[0.0, 0.0, 100.0, 50.0]], self::rects(self::paint(self::fragment($root, children: [self::fragment($first)]))));
     }

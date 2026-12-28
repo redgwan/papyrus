@@ -185,6 +185,7 @@ final class BoxBuilder
             $box->id = $id;
             $box->link = $link;
             $box->marker = $marker;
+            $box->isBody = $name === 'body' && $isBlock;
             $box->children = $isBlock ? $this->normalize($style, $children) : $children;
             $boxes = [$box];
         } else {
