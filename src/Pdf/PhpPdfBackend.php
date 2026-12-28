@@ -20,6 +20,7 @@ use Papyrus\Paint\Image;
 use Papyrus\Paint\Link;
 use Papyrus\Paint\Page;
 use Papyrus\Paint\StrokeLine;
+use Papyrus\PapyrusException;
 use Papyrus\Style\Color;
 
 /** Writes pages through php-pdf. One instance makes one document. */
@@ -89,7 +90,7 @@ final class PhpPdfBackend implements PdfBackend
             $this->document->setLang($metadata->language);
         }
 
-        return $this->document->toBytes();
+        return PhpPdfFont::guarded(fn (): string => $this->document->toBytes());
     }
 
     /** @param float $pageHeight In points */
@@ -123,6 +124,10 @@ final class PhpPdfBackend implements PdfBackend
                 break;
 
             case $command instanceof StrokeLine:
+                // PDF draws a zero width as the thinnest line the device can.
+                if ($command->width <= 0) {
+                    break;
+                }
                 $c = $command->color;
                 $dash = array_sum($command->dash) > 0 ? array_map($x, $command->dash) : [];
                 $this->withAlpha($pdf, $c, static fn () => $pdf->strokeDashedLine(
@@ -191,23 +196,32 @@ final class PhpPdfBackend implements PdfBackend
         $spacing = $command->letterSpacing * self::PT_PER_PX;
         $pdfFont = $this->fonts[$font] ??= $font->createPdfFont();
         $color = $command->color;
-        $show = static fn (string $text, float $at, float $tracking) => $pdf->showEmbeddedText(
-            $text,
-            $at,
-            $baseline,
-            $pdfFont,
-            $size,
-            $color->red,
-            $color->green,
-            $color->blue,
-            $tracking,
-        );
+        $show = static function (string $text, float $at, float $tracking) use ($pdf, $pdfFont, $baseline, $size, $color): void {
+            $write = static fn (string $shown) => $pdf->showEmbeddedText(
+                $shown,
+                $at,
+                $baseline,
+                $pdfFont,
+                $size,
+                $color->red,
+                $color->green,
+                $color->blue,
+                $tracking,
+            );
+            if ($color->alpha >= 1) {
+                $write($text);
 
-        if ($color->alpha < 1) {
-            // php-pdf does not see that "Q" restores colour and spacing, so both are set outside it.
-            $show('', $x, $spacing);
-        }
-        $this->withAlpha($pdf, $color, static function () use ($font, $command, $show, $x, $size, $spacing): void {
+                return;
+            }
+            // php-pdf does not see that "Q" restores colour and spacing, so an empty
+            // string sets both before the state is saved.
+            $write('');
+            $pdf->withOpacity($color->alpha, $color->alpha, static function () use ($write, $text): void {
+                $write($text);
+            });
+        };
+
+        PhpPdfFont::guarded(static function () use ($font, $command, $show, $x, $size, $spacing): void {
             foreach ($font->segments($command->text) as $segment) {
                 $clusters = $font->clusters($segment);
                 $complex = preg_match(self::COMPLEX_SCRIPT, $segment) === 1;
@@ -233,28 +247,35 @@ final class PhpPdfBackend implements PdfBackend
         $width = $link->width * self::PT_PER_PX;
         $height = $link->height * self::PT_PER_PX;
 
-        if (str_starts_with($link->target, '#')) {
+        $target = mb_scrub($link->target, 'UTF-8');
+        // Readers ignore controls and space inside a scheme, so the check does too.
+        $bare = preg_replace('/[\p{C}\p{Z}\s]+/u', '', $target) ?? '';
+        $target = trim(preg_replace('/\p{Cc}+/u', '', $target) ?? '');
+
+        if (str_starts_with($bare, '#')) {
             $this->internalLinks[] = [
                 'page' => $pdf,
                 'x' => $x,
                 'y' => $bottom,
                 'width' => $width,
                 'height' => $height,
-                'name' => substr($link->target, 1),
+                'name' => substr((string) strstr($link->target, '#'), 1),
             ];
-        } elseif ($link->target !== '') {
+        } elseif (preg_match('/^(https?|mailto|tel):/i', $bare) === 1) {
             // A URI in a PDF is ASCII.
-            $uri = preg_replace_callback('/[^\x21-\x7E]+/', static fn (array $m): string => rawurlencode($m[0]), $link->target);
+            $uri = preg_replace_callback('/[^\x21-\x7E]+/', static fn (array $m): string => rawurlencode($m[0]), $target);
             $pdf->addExternalLink($x, $bottom, $width, $height, (string) $uri);
+        } elseif ($bare !== '') {
+            $this->warnings->add('A link was dropped, only http, https, mailto, tel and #name are allowed: '.$target);
         }
     }
 
     private function decode(Image $image): PdfImage|false
     {
         try {
-            return PdfImage::fromBytes($image->bytes);
-        } catch (\InvalidArgumentException|\RuntimeException $error) {
-            $this->warnings->add('An image could not be embedded: '.$error->getMessage());
+            return PhpPdfFont::guarded(static fn (): PdfImage => PdfImage::fromBytes($image->bytes));
+        } catch (PapyrusException $error) {
+            $this->warnings->add('An image could not be embedded: '.$error->getPrevious()?->getMessage());
 
             return false;
         }

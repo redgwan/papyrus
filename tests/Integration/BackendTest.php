@@ -93,6 +93,40 @@ final class BackendTest extends TestCase
         self::assertLessThan($saved, strpos($content, '2.25 Tc'));
     }
 
+    public function testSpacingAfterTranslucentKernedTextIsNotLeft(): void
+    {
+        $pdf = $this->render([
+            new DrawText(10, 30, 'AVATAR', self::$font, 20, new Color(0, 0, 0, 0.5), 10),
+            $this->text('next', 10, 80, 20),
+        ]);
+        $xml = $this->run_('pdftotext', ['-bbox', $this->file($pdf), '-']);
+
+        preg_match_all('/xMax="([\d.]+)"[^>]*>next</', $xml, $m);
+        self::assertCount(1, $m[1]);
+        self::assertEqualsWithDelta(10 + self::$font->width('next', 20), (float) implode('', $m[1]) / 0.75, 0.5);
+    }
+
+    public function testZeroWidthStrokeDrawsNothing(): void
+    {
+        $empty = $this->renderWith(new Metadata(created: new \DateTimeImmutable('2026-01-01')), []);
+        $stroke = new StrokeLine(0, 0, 100, 0, 0, new Color(0, 0, 0));
+
+        self::assertSame($empty, $this->renderWith(new Metadata(created: new \DateTimeImmutable('2026-01-01')), [$stroke]));
+    }
+
+    public function testOnlySafeLinkSchemesAreWritten(): void
+    {
+        $allowed = ['http://a.test/', 'HTTPS://b.test/', 'mailto:c@d.test', 'tel:+123'];
+        $dropped = ['javascript:alert(1)', " Java\tScript:alert(2)", "\x01file:///etc/passwd", 'data:text/html,x', 'page.html'];
+        $pdf = $this->render(array_map(
+            static fn (string $target): Link => new Link(0, 0, 10, 10, $target),
+            [...$allowed, ...$dropped],
+        ));
+
+        self::assertSame(count($allowed), substr_count($pdf, '/S /URI'));
+        self::assertCount(count($dropped), $this->warnings->all());
+    }
+
     public function testTextExtractsAndMetadataIsWritten(): void
     {
         $pdf = $this->renderWith(
@@ -133,6 +167,7 @@ final class BackendTest extends TestCase
         self::assertMatchesRegularExpression('/2 \[ XYZ\s+0\s+188\s+\S+\s*\] "end"/', $this->run_('pdfinfo', ['-dests', $file]));
     }
 
+    /** Metadata without a creation date means "now"; only a fixed date gives identical bytes. */
     public function testOutputIsDeterministic(): void
     {
         $commands = fn (): array => [

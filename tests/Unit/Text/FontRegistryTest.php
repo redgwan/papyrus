@@ -129,6 +129,26 @@ final class FontRegistryTest extends TestCase
         self::assertSame(['No font has a glyph for U+4E2D, U+6587'], $this->warnings->all());
     }
 
+    public function testMissingSpaceNeedsNoWarning(): void
+    {
+        $runs = $this->registry->runs("a\u{3000}b", ['serif'], 400, false);
+        self::assertSame("a\u{3000}b", implode('', array_column($runs, 'text')));
+        self::assertSame([], $this->warnings->all());
+    }
+
+    public function testBytesAreHashedOnceNotForEveryCluster(): void
+    {
+        $bytes = (string) file_get_contents(dirname(__DIR__, 3).'/resources/fonts/NotoSans-Regular.ttf');
+        $this->registry->addBytes('big', $bytes.str_repeat("\0", 8_000_000));
+        $this->registry->primary(['big'], 400, false);
+
+        $start = hrtime(true);
+        $this->registry->runs(str_repeat("a\u{4E2D}", 500), ['big'], 400, false);
+
+        // Hashing 8 MB for each of the thousand clusters takes several times this.
+        self::assertLessThan(0.4, (hrtime(true) - $start) / 1e9);
+    }
+
     public function testBytesAreNeverReadAsAPath(): void
     {
         $this->registry->addBytes('Evil', dirname(__DIR__, 3).'/resources/fonts/NotoSerif-Regular.ttf');
