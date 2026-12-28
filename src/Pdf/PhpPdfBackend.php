@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Papyrus\Pdf;
 
-use Dskripchenko\PhpPdf\Image\PdfImage;
-use Dskripchenko\PhpPdf\Pdf\Document;
-use Dskripchenko\PhpPdf\Pdf\Page as PdfPage;
-use Dskripchenko\PhpPdf\Pdf\PdfFont;
+use Papyrus\Pdf\Engine\Image\PdfImage;
+use Papyrus\Pdf\Engine\Document;
+use Papyrus\Pdf\Engine\Page as PdfPage;
+use Papyrus\Pdf\Engine\PdfFont;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Paint\Bookmark;
 use Papyrus\Paint\Command;
 use Papyrus\Paint\Destination;
+use Papyrus\Paint\DrawGlyphs;
 use Papyrus\Paint\DrawImage;
 use Papyrus\Paint\DrawText;
 use Papyrus\Paint\FillPolygon;
@@ -117,6 +118,10 @@ final class PhpPdfBackend implements PdfBackend
                 $this->drawText($pdf, $command, $x($command->x), $y($command->y));
                 break;
 
+            case $command instanceof DrawGlyphs:
+                $this->drawGlyphs($pdf, $command, $x($command->x), $y($command->y));
+                break;
+
             case $command instanceof FillRect:
                 $c = $command->color;
                 $this->withAlpha($pdf, $c, static fn () => $pdf->fillRect(
@@ -194,6 +199,36 @@ final class PhpPdfBackend implements PdfBackend
             default:
                 throw new \LogicException('Unknown paint command: '.$command::class);
         }
+    }
+
+    private function drawGlyphs(PdfPage $pdf, DrawGlyphs $command, float $x, float $baseline): void
+    {
+        $font = $command->font;
+        if (!$font instanceof PhpPdfFont) {
+            throw new \LogicException('This backend cannot draw '.$font::class);
+        }
+        $size = $command->size * self::PT_PER_PX;
+        if ($command->run->glyphs === [] || $size <= 0) {
+            return;
+        }
+        foreach ($command->run->glyphs as $glyph) {
+            if ($glyph->gid < 0 || $glyph->gid >= $font->glyphCount()) {
+                throw new \LogicException("The font has no glyph {$glyph->gid}.");
+            }
+        }
+        $pdfFont = $this->fonts[$font] ??= $font->createPdfFont();
+        $color = $command->color;
+        $this->withAlpha($pdf, $color, static fn () => $pdf->showGlyphs(
+            $command->run,
+            $x,
+            $baseline,
+            $pdfFont,
+            $size,
+            $color->red,
+            $color->green,
+            $color->blue,
+            $command->letterSpacing * self::PT_PER_PX,
+        ));
     }
 
     private function drawText(PdfPage $pdf, DrawText $command, float $x, float $baseline): void

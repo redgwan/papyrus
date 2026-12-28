@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Tests\Unit\Asset;
 
-use Dskripchenko\PhpPdf\Image\PdfImage;
+use Papyrus\Pdf\Engine\Image\PdfImage;
 use Papyrus\Asset\AssetLoader;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Limits;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Tests\Unit\Pdf;
 
-use Dskripchenko\PhpPdf\Font\Ttf\TtfFile;
+use Papyrus\Pdf\Engine\Font\Ttf\TtfFile;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\PapyrusException;
 use Papyrus\Pdf\FontGuard;

@@ -1,3 +1,5 @@
+includes:
+    - phpstan-engine-baseline.neon
 parameters:
     level: 8
     paths:

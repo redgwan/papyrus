@@ -51,4 +51,4 @@ Papyrus targets a documented set of print CSS, not everything a browser supports
 
 ## License
 
-[MIT](LICENSE). Bundled Noto fonts are under the [SIL Open Font License](resources/fonts/OFL.txt).
+[MIT](LICENSE). Bundled Noto fonts are under the [SIL Open Font License](resources/fonts/OFL.txt). The PDF engine is a changed copy of php-pdf, also MIT; see [the notices](THIRD_PARTY_NOTICES.md).
