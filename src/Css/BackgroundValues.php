@@ -12,7 +12,7 @@ final class BackgroundValues
 {
     public const array BOXES = ['border-box', 'padding-box', 'content-box'];
 
-    private const int MAX_LAYERS = 8;
+    public const int MAX_LAYERS = 8;
 
     private const string UNSUPPORTED_IMAGE = '/gradient$|^(?:-[a-z]+-)?(?:image|image-set|cross-fade|element)$/';
 

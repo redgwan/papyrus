@@ -351,4 +351,15 @@ final class BackgroundTest extends TestCase
 
         self::assertSame(self::render($css)->bytes(), self::render($css)->bytes());
     }
+
+    #[Test]
+    public function manyLayersCostLittleAndKeepTheColour(): void
+    {
+        $start = microtime(true);
+        $result = self::render('div{height:10px;background:'.str_repeat('none,', 30_000).'#ff0000}');
+
+        self::assertLessThan(5.0, microtime(true) - $start);
+        self::assertSame(['Only the first 8 background layers are drawn'], $result->warnings());
+        self::assertMatchesRegularExpression('/\b1 0 0 rg\b/', implode("\n", self::streams($result)));
+    }
 }

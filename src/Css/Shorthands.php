@@ -185,12 +185,17 @@ final class Shorthands
             $found = self::layer(Values::components($layer), $i === count($layers) - 1);
             $color = $found['color'] ?? $color;
             unset($found['color']);
+            if ($i > BackgroundValues::MAX_LAYERS) {
+                // One layer too many is enough for the warning; the rest are only checked.
+                continue;
+            }
             foreach (self::BACKGROUND_INITIAL as $name => $initial) {
                 $part = $found[$name] ?? array_merge(...array_map(
                     static fn (string $word): array => [new Token('ws', ' '), ...self::word($word)],
                     explode(' ', $initial),
                 ));
-                $result[$name] = [...($result[$name] ?? []), ...($i > 0 ? [new Token(',', ',')] : []), ...Parser::trim($part)];
+                $result[$name] ??= [];
+                array_push($result[$name], ...($i > 0 ? [new Token(',', ',')] : []), ...Parser::trim($part));
             }
         }
 

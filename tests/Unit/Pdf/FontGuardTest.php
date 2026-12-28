@@ -18,7 +18,7 @@ final class FontGuardTest extends TestCase
     public function testBundledFontsAreAccepted(): void
     {
         $files = glob(dirname(__DIR__, 3).'/resources/fonts/*.ttf') ?: [];
-        self::assertCount(10, $files);
+        self::assertCount(14, $files);
         foreach ($files as $file) {
             $start = hrtime(true);
             FontGuard::check((string) file_get_contents($file));
