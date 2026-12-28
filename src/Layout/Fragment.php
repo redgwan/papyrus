@@ -1,0 +1,32 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Papyrus\Layout;
+
+/** The part of a box placed on one page. x and y are relative to the parent fragment's border box. */
+final class Fragment
+{
+    /** @var list<Fragment> */
+    public array $children = [];
+
+    /** @var list<Line> */
+    public array $lines = [];
+
+    /** Set when the box continues on the next page */
+    public ?BreakToken $breakToken = null;
+
+    /** Nothing fitted: the whole box must move to the next page and this fragment is discarded */
+    public bool $moveToNextPage = false;
+
+    public function __construct(
+        public readonly Box $box,
+        public float $x = 0.0,
+        public float $y = 0.0,
+        public float $width = 0.0,
+        public float $height = 0.0,
+        public bool $isFirst = true,
+        public bool $isLast = true,
+    ) {
+    }
+}

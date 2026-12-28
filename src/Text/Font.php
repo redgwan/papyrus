@@ -1,0 +1,21 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Papyrus\Text;
+
+/** One font face, as layout sees it. All metrics are in CSS pixels for the given font size. */
+interface Font
+{
+    /** Width including the kerning and ligatures the PDF backend will apply, without letter-spacing. */
+    public function width(string $text, float $size): float;
+
+    /** Distance from the baseline up to the top of the content area (positive). */
+    public function ascent(float $size): float;
+
+    /** Distance from the baseline down to the bottom of the content area (positive). */
+    public function descent(float $size): float;
+
+    /** Whether every visible character in the text has a glyph. */
+    public function supports(string $text): bool;
+}

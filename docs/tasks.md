@@ -92,6 +92,6 @@ Models: **H** = Haiku, **S** = Sonnet, **O** = Opus 5.6. Fable is not used.
 
 ## Decisions and inputs from the user
 
-- **A (before Phase 4):** how to change php-pdf. Recommended: offer the changes to its author, and keep our own MIT copy of the PDF layer if they are not accepted in time.
+- **A (decided):** keep our own MIT copy of php-pdf's PDF layer, with its notice, and make the changes there.
 - **B:** a real cPanel account for the speed test.
 - **C (Phase 4):** a fluent reader for Bangla, Hindi, Arabic and Urdu.
