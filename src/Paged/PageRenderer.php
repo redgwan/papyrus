@@ -43,7 +43,7 @@ final class PageRenderer
         $painter = new Painter($this->fonts);
         $stamp = new Stamp($lines, $painter);
         $first = $styles->page(1);
-        $styler = new Styler($setup->rootStyle->fontSize, $width, max(0.0, $first->height - $first->marginTop - $first->marginBottom), $this->warnings);
+        $styler = new Styler($setup->rootStyle->fontSize, $width, max(0.0, $first->height - $first->marginTop - $first->marginBottom), $this->warnings, $setup->limits);
         $margins = new MarginBoxes($styler, $lines, $stamp, $setup->rootStyle, $this->warnings);
 
         // Measured with the widest numbers expected, so the content area is known before the count.

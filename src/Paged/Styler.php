@@ -8,8 +8,10 @@ use Papyrus\Css\Compiler;
 use Papyrus\Css\Declaration;
 use Papyrus\Css\RuleSet;
 use Papyrus\Css\StyleBuilder;
+use Papyrus\Css\VariableBudget;
 use Papyrus\Css\Token;
 use Papyrus\Diagnostics\Warnings;
+use Papyrus\Limits;
 use Papyrus\Style\ComputedStyle;
 
 /** Computes styles for the page context and margin boxes, which have no element. */
@@ -19,10 +21,10 @@ final class Styler
 
     private readonly StyleBuilder $builder;
 
-    public function __construct(float $rootFontSize, float $width, float $height, Warnings $warnings)
+    public function __construct(float $rootFontSize, float $width, float $height, Warnings $warnings, Limits $limits)
     {
         $this->compiler = new Compiler($warnings);
-        $this->builder = new StyleBuilder($this->compiler, $warnings, $width, $height);
+        $this->builder = new StyleBuilder($this->compiler, $warnings, $width, $height, new VariableBudget($limits->maxVariableCost));
         // Building a root once teaches the builder what "rem" means.
         $size = new Declaration('font-size', [new Token('dimension', $rootFontSize.'px', 'px', $rootFontSize)], false);
         $this->build([$size], new ComputedStyle(), true);

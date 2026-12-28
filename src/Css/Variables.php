@@ -31,25 +31,24 @@ final class Variables
 
     private int $fallbacks = 0;
 
-    /**
-     * @param  array<string, list<Token>>  $declared  this element's own custom properties, unresolved
-     * @param  array<string, list<Token>>  $inherited  the parent's computed ones
-     */
-    public function __construct(private readonly array $declared, private readonly array $inherited, private readonly Warnings $warnings)
-    {
+    private readonly Token $space;
+
+    /** @param array<string, list<Token>> $declared this element's own custom properties, unresolved */
+    public function __construct(
+        private readonly array $declared,
+        private readonly VariableScope $inherited,
+        private readonly Warnings $warnings,
+        private readonly VariableBudget $budget,
+    ) {
+        $this->space = new Token('ws', ' ');
     }
 
-    /** @return array<string, list<Token>> the element's computed custom properties */
+    /** @return array<string, list<Token>|null> this element's own computed values; null is invalid */
     public function all(): array
     {
-        $result = $this->inherited;
+        $result = [];
         foreach (array_keys($this->declared) as $name) {
-            $value = $this->lookup($name);
-            if ($value === null) {
-                unset($result[$name]);
-            } else {
-                $result[$name] = $value;
-            }
+            $result[$name] = $this->lookup($name);
         }
 
         return $result;
@@ -61,7 +60,10 @@ final class Variables
      */
     public function substitute(array $tokens): ?array
     {
-        return $this->range($tokens, 0, count($tokens));
+        $hasVar = array_any($tokens, static fn (Token $t): bool => $t->type === 'function' && $t->value === 'var');
+
+        // Unchanged values are shared, not copied.
+        return $hasVar ? $this->range($tokens, 0, count($tokens)) : $tokens;
     }
 
     /**
@@ -73,6 +75,7 @@ final class Variables
     private function range(array $tokens, int $i, int $end): ?array
     {
         $result = [];
+        $start = $i;
         for (; $i < $end; $i++) {
             $token = $tokens[$i];
             if ($token->type !== 'function' || $token->value !== 'var') {
@@ -97,10 +100,19 @@ final class Variables
 
                 return null;
             }
+            // A value that is one var() and nothing else shares what it refers to.
+            if ($i === $start && $close >= $end - 1) {
+                return $value;
+            }
             // Spaces around it, so that values do not merge with their neighbours.
-            array_push($result, new Token('ws', ' '), ...$value);
-            $result[] = new Token('ws', ' ');
+            array_push($result, $this->space, ...$value);
+            $result[] = $this->space;
             $i = $close;
+        }
+
+        // Only custom properties keep what is built here.
+        if ($this->stack !== []) {
+            $this->budget->charge(count($result));
         }
 
         return Parser::trim($result);
@@ -149,7 +161,7 @@ final class Variables
     private function lookup(string $name): ?array
     {
         if (! isset($this->declared[$name])) {
-            return $this->inherited[$name] ?? null;
+            return $this->inherited->get($name);
         }
         if (array_key_exists($name, $this->resolved)) {
             return $this->resolved[$name];
@@ -171,7 +183,7 @@ final class Variables
         $this->stack[] = $name;
         $value = match (Values::keyword($this->declared[$name])) {
             'initial' => null,
-            'inherit', 'unset', 'revert', 'revert-layer' => $this->inherited[$name] ?? null,
+            'inherit', 'unset', 'revert', 'revert-layer' => $this->inherited->get($name),
             default => $this->substitute($this->declared[$name]),
         };
         array_pop($this->stack);

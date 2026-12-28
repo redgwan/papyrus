@@ -33,6 +33,23 @@ final class StyleBuilder
      */
     private \WeakMap $factors;
 
+    /** Keeps font sizes and what is multiplied from them finite. */
+    private const float MAX_LENGTH = 1e6;
+
+    /**
+     * Custom properties in full; ComputedStyle::$custom only shows part of a large set.
+     *
+     * @var \WeakMap<ComputedStyle, VariableScope>
+     */
+    private \WeakMap $scopes;
+
+    /**
+     * overflow-wrap and word-break, which share one ComputedStyle field but inherit apart.
+     *
+     * @var \WeakMap<ComputedStyle, array{bool, bool}>
+     */
+    private \WeakMap $wrapping;
+
     private float $rootFontSize = 16.0;
 
     public function __construct(
@@ -40,6 +57,7 @@ final class StyleBuilder
         private readonly Warnings $warnings,
         private readonly float $viewportWidth,
         private readonly float $viewportHeight,
+        private readonly VariableBudget $budget,
     ) {
         $initial = get_object_vars(new ComputedStyle());
         foreach (self::SIDES as $side) {
@@ -54,6 +72,8 @@ final class StyleBuilder
         }
         $this->inheritedInitial = $inherited;
         $this->factors = new \WeakMap();
+        $this->scopes = new \WeakMap();
+        $this->wrapping = new \WeakMap();
     }
 
     /**
@@ -68,9 +88,16 @@ final class StyleBuilder
                 $declared[$name] = Values::keyword($entry[0]) === 'revert' ? ($userAgent[$name][0] ?? $entry[0]) : $entry[0];
             }
         }
-        $inheritedCustom = $parent->custom ?? [];
-        $variables = new Variables($declared, $inheritedCustom, $this->warnings);
-        $custom = $declared === [] ? $inheritedCustom : $variables->all();
+        $scope = $parent === null ? new VariableScope() : $this->scope($parent);
+        $variables = new Variables($declared, $scope, $this->warnings, $this->budget);
+        $custom = $parent->custom ?? [];
+        if ($declared !== []) {
+            $own = $scope->with($variables->all(), $this->budget);
+            if ($own !== $scope) {
+                $scope = $own;
+                $custom = $scope->visible($this->budget);
+            }
+        }
 
         $from = $parent === null ? $this->initial : get_object_vars($parent);
         $fields = $this->initial;
@@ -92,7 +119,7 @@ final class StyleBuilder
 
         $factor = $parent === null ? 1.2 : $this->factor($parent);
         $this->apply('font-size', $fields, $from, $winners, $userAgent, $variables, $context);
-        $fontSize = $fields['fontSize'];
+        $fontSize = $fields['fontSize'] = min(self::MAX_LENGTH, $fields['fontSize']);
         if ($root) {
             $this->rootFontSize = $rem = $fontSize;
         }
@@ -115,23 +142,22 @@ final class StyleBuilder
         if ($factor !== false) {
             $fields['lineHeight'] = $factor * $fontSize;
         }
+        $fields['lineHeight'] = min(self::MAX_LENGTH, $fields['lineHeight']);
         $context->lineHeight = $fields['lineHeight'];
 
         unset($winners['font-size'], $winners['color'], $winners['line-height'], $winners['content']);
-        $breakWords = null;
+        $wrapping = $parent === null ? [false, false] : $this->wrapping[$parent] ?? [$parent->breakWords, false];
         foreach ($winners as $name => $entry) {
-            if (! isset(Properties::FIELDS[$name])) {
-                continue;
-            }
-            if ($name === 'overflow-wrap' || $name === 'word-break') {
+            if (isset(Properties::FIELDS[$name]) && $name !== 'overflow-wrap' && $name !== 'word-break') {
                 $this->apply($name, $fields, $from, $winners, $userAgent, $variables, $context);
-                $breakWords = ($breakWords ?? false) || $fields['breakWords'];
-
-                continue;
             }
-            $this->apply($name, $fields, $from, $winners, $userAgent, $variables, $context);
         }
-        $fields['breakWords'] = $breakWords ?? $fields['breakWords'];
+        foreach (['overflow-wrap', 'word-break'] as $i => $name) {
+            $fields['breakWords'] = $wrapping[$i];
+            $this->apply($name, $fields, ['breakWords' => $wrapping[$i]] + $from, $winners, $userAgent, $variables, $context);
+            $wrapping[$i] = $fields['breakWords'] === true;
+        }
+        $fields['breakWords'] = $wrapping[0] || $wrapping[1];
 
         foreach (self::SIDES as $side) {
             if (in_array($fields["border{$side}Style"], [BorderStyle::None, BorderStyle::Hidden], true)) {
@@ -143,8 +169,21 @@ final class StyleBuilder
         }
         $style = new ComputedStyle(...$fields);
         $this->factors[$style] = $factor;
+        $this->scopes[$style] = $scope;
+        $this->wrapping[$style] = $wrapping;
 
         return $style;
+    }
+
+    /** var() lookups as seen by an element with this style. */
+    public function variables(ComputedStyle $style): Variables
+    {
+        return new Variables([], $this->scope($style), $this->warnings, $this->budget);
+    }
+
+    private function scope(ComputedStyle $style): VariableScope
+    {
+        return $this->scopes[$style] ?? new VariableScope($style->custom);
     }
 
     /** The line-height factor, or false when the line height is a length. */
@@ -215,7 +254,12 @@ final class StyleBuilder
                 $value = Shorthands::expand($source, $value, $this->warnings)[$name] ?? throw new InvalidValue();
             }
             $keyword = Values::keyword($value);
-            if ($keyword === 'revert' || $keyword === 'revert-layer') {
+            if ($keyword === 'revert-layer') {
+                // Only var() gets this far; the literal keyword is refused by the compiler.
+                $this->warnings->add("Unsupported value \"revert-layer\" for \"$name\"; treated as revert");
+                $keyword = 'revert';
+            }
+            if ($keyword === 'revert') {
                 $fallback = $userAgent[$name] ?? null;
 
                 return $fallback === null || $fallback === $entry

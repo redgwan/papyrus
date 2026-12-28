@@ -7,6 +7,7 @@ namespace Papyrus\Css;
 use Dom\Element;
 use Dom\HTMLDocument;
 use Papyrus\Diagnostics\Warnings;
+use Papyrus\Limits;
 use Papyrus\Style\ComputedStyle;
 
 /**
@@ -25,15 +26,30 @@ final class Cascade
 
     private readonly Parser $parser;
 
+    /** Bounds the memory held by the two caches of compiled input. */
+    private const int MAX_MERGED = 100_000;
+
+    private const int MAX_INLINE = 1000;
+
     /**
      * Elements with the same declarations under the same parent style share one result.
+     * An object per parent, so that adding to it copies nothing.
      *
-     * @var \WeakMap<ComputedStyle, array<string, ComputedStyle>>
+     * @var \WeakMap<ComputedStyle, \ArrayObject<string, ComputedStyle>>
      */
     private \WeakMap $cache;
 
     /** @var array<string, CompiledRule> style="" attributes by their text */
     private array $inline = [];
+
+    /**
+     * The stylesheet rules of a match set already in cascade order.
+     *
+     * @var array<string, array{array<string, Entry>, array<string, Entry>, array<string, Entry>, array<string, Entry>}>
+     */
+    private array $merged = [];
+
+    private int $mergedSize = 0;
 
     public function __construct(
         private readonly HTMLDocument $document,
@@ -42,11 +58,12 @@ final class Cascade
         private readonly Warnings $warnings,
         float $viewportWidth,
         float $viewportHeight,
+        Limits $limits = new Limits(),
     ) {
         $this->compiler = new Compiler($warnings);
-        $this->builder = new StyleBuilder($this->compiler, $warnings, $viewportWidth, $viewportHeight);
+        $this->builder = new StyleBuilder($this->compiler, $warnings, $viewportWidth, $viewportHeight, new VariableBudget($limits->maxVariableCost));
         $this->parser = new Parser($warnings);
-        $this->ruleSet = new RuleSet($document, $this->compiler, $warnings);
+        $this->ruleSet = new RuleSet($document, $this->compiler, $warnings, $limits);
         $this->ruleSet->add($userAgent, RuleSet::USER_AGENT);
         $this->ruleSet->add($author, RuleSet::AUTHOR);
         $this->cache = new \WeakMap();
@@ -56,21 +73,30 @@ final class Cascade
     {
         $root = $element === $this->document->documentElement;
         $attribute = $element->getAttribute('style') ?? '';
-        $key = ($root ? '^' : '').$this->ruleSet->signature($element, '').'|'.$attribute;
-        if ($parent !== null && isset($this->cache[$parent][$key])) {
-            return $this->cache[$parent][$key];
+        $signature = $this->ruleSet->signature($element, '');
+        $key = ($root ? '^' : '').$signature.'|'.$attribute;
+        $siblings = null;
+        if ($parent !== null) {
+            $siblings = $this->cache[$parent] ??= new \ArrayObject();
+            if (isset($siblings[$key])) {
+                return $siblings[$key];
+            }
         }
 
         $inline = null;
         if ($attribute !== '') {
-            $inline = $this->inline[$attribute] ??= $this->compiler->rule($this->parser->parseInline($attribute), RuleSet::AUTHOR);
+            $inline = $this->inline[$attribute] ?? null;
+            if ($inline === null) {
+                if (count($this->inline) >= self::MAX_INLINE) {
+                    $this->inline = [];
+                }
+                $inline = $this->inline[$attribute] = $this->compiler->rule($this->parser->parseInline($attribute), RuleSet::AUTHOR);
+            }
         }
-        [$winners, $userAgent] = $this->winners($this->ruleSet->rules($element, ''), $inline);
+        [$winners, $userAgent] = $this->winners($signature, '', $inline);
         $style = $this->builder->build($winners, $userAgent, $parent, $root);
-        if ($parent !== null) {
-            $entries = $this->cache[$parent] ?? [];
-            $entries[$key] = $style;
-            $this->cache[$parent] = $entries;
+        if ($siblings !== null) {
+            $siblings[$key] = $style;
         }
 
         return $style;
@@ -82,14 +108,17 @@ final class Cascade
      */
     public function pseudo(Element $element, string $which, ComputedStyle $parent): ?array
     {
-        [$winners, $userAgent] = $this->winners($this->ruleSet->rules($element, $which), null);
+        $signature = $this->ruleSet->signature($element, $which);
+        if ($signature === 0 && ! $this->ruleSet->hasUniversal($which)) {
+            return null;
+        }
+        [$winners, $userAgent] = $this->winners($signature, $which, null);
         if (! isset($winners['content'])) {
             return null;
         }
         $style = $this->builder->build($winners, $userAgent, $parent, false);
-        $variables = new Variables([], $style->custom, $this->warnings);
         $context = new PropertyContext(new ValueContext(), $this->warnings);
-        [$keyword, $parts] = $this->builder->resolve('content', $winners, $userAgent, $variables, $context);
+        [$keyword, $parts] = $this->builder->resolve('content', $winners, $userAgent, $this->builder->variables($style), $context);
         if ($keyword !== 'value' || $parts === null || $style->display === 'none') {
             return null;
         }
@@ -114,16 +143,32 @@ final class Cascade
     }
 
     /**
-     * Merges declarations from weakest to strongest.
+     * Cascade order: normal, style attribute, important author, important style attribute,
+     * important user agent.
      *
-     * @param  list<array{CompiledRule, int}>  $rules  with their specificity
      * @return array{array<string, Entry>, array<string, Entry>} all winners, and user-agent winners
      */
-    private function winners(array $rules, ?CompiledRule $inline): array
+    private function winners(int $signature, string $pseudo, ?CompiledRule $inline): array
+    {
+        [$normal, $important, $agentNormal, $agentImportant] = $this->merged["$pseudo$signature"] ?? $this->merge($signature, $pseudo);
+
+        return [
+            array_replace($normal, $inline->normal ?? [], $important, $inline->important ?? [], $agentImportant),
+            array_replace($agentNormal, $agentImportant),
+        ];
+    }
+
+    /**
+     * Merges the stylesheet declarations of one match set, from weakest to strongest.
+     *
+     * @return array{array<string, Entry>, array<string, Entry>, array<string, Entry>, array<string, Entry>}
+     *             normal, important author, normal user agent, important user agent
+     */
+    private function merge(int $signature, string $pseudo): array
     {
         $normal = [];
         $important = [];
-        foreach ($rules as [$rule, $specificity]) {
+        foreach ($this->ruleSet->rules($signature, $pseudo) as [$rule, $specificity]) {
             if ($rule->normal !== []) {
                 $normal[$rule->normalKey | ($specificity << 20)] = $rule;
             }
@@ -134,28 +179,25 @@ final class Cascade
         ksort($normal);
         ksort($important);
 
-        $winners = [];
-        $userAgent = [];
+        $result = [[], [], [], []];
         foreach ($normal as $rule) {
-            $winners = array_replace($winners, $rule->normal);
+            $result[0] = array_replace($result[0], $rule->normal);
             if ($rule->origin === RuleSet::USER_AGENT) {
-                $userAgent = array_replace($userAgent, $rule->normal);
+                $result[2] = array_replace($result[2], $rule->normal);
             }
         }
-        if ($inline !== null) {
-            $winners = array_replace($winners, $inline->normal);
-        }
-        // Important author declarations, then the style attribute's, then the user agent's.
-        $late = $inline === null ? [] : $inline->important;
         foreach ($important as $rule) {
-            if ($rule->origin === RuleSet::USER_AGENT) {
-                $winners = array_replace($winners, $late);
-                $late = [];
-                $userAgent = array_replace($userAgent, $rule->important);
-            }
-            $winners = array_replace($winners, $rule->important);
+            $at = $rule->origin === RuleSet::USER_AGENT ? 3 : 1;
+            $result[$at] = array_replace($result[$at], $rule->important);
         }
 
-        return [array_replace($winners, $late), $userAgent];
+        $size = 1 + count($result[0]) + count($result[1]) + count($result[2]) + count($result[3]);
+        if ($this->mergedSize + $size > self::MAX_MERGED) {
+            $this->merged = [];
+            $this->mergedSize = 0;
+        }
+        $this->mergedSize += $size;
+
+        return $this->merged["$pseudo$signature"] = $result;
     }
 }

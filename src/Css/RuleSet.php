@@ -7,6 +7,8 @@ namespace Papyrus\Css;
 use Dom\Element;
 use Dom\HTMLDocument;
 use Papyrus\Diagnostics\Warnings;
+use Papyrus\Limits;
+use Papyrus\PapyrusException;
 
 /**
  * Both stylesheets compiled and matched against the document. Each selector is run once
@@ -27,17 +29,34 @@ final class RuleSet
     /** @var array<string, array<int, int>> pseudo-element => rule => specificity, matching every element */
     private array $universal = [];
 
-    /** @var array<string, array<int, string>> pseudo-element => element id => "rule:specificity;" list */
-    private array $matched = [];
+    /** @var array<string, int|false> "pseudo|query" => group; false is a selector PHP rejects */
+    private array $groups = [];
+
+    /** @var array<int, list<array{int, int}>> group => [rule, specificity] pairs */
+    private array $members = [];
+
+    /** @var array<string, array<int, int>> pseudo-element => element id => set number */
+    private array $setOf = [];
+
+    /** @var array<int, string> set number => packed group numbers, shared by all elements with them */
+    private array $sets = [];
+
+    /** @var array<int, int> set number => how many element entries point at it */
+    private array $users = [];
+
+    private int $lastSet = 0;
 
     /** @var array<int, Element> Held so that PHP keeps handing out the same objects, and ids stay unique */
     private array $elements = [];
 
-    /** @var array<string, list<Element>|false> false is a selector PHP rejects */
-    private array $queries = [];
+    private int $matches = 0;
 
-    public function __construct(private readonly HTMLDocument $document, private readonly Compiler $compiler, private readonly Warnings $warnings)
-    {
+    public function __construct(
+        private readonly HTMLDocument $document,
+        private readonly Compiler $compiler,
+        private readonly Warnings $warnings,
+        private readonly Limits $limits,
+    ) {
     }
 
     public function add(StyleSheet $sheet, int $origin): void
@@ -56,27 +75,37 @@ final class RuleSet
                 count($ranks),
                 $index,
             );
-            $this->record($index, $selectors);
+            foreach ($selectors as [$group, $pseudo, $specificity]) {
+                if ($group === null) {
+                    $this->universal[$pseudo][$index] = max($specificity, $this->universal[$pseudo][$index] ?? 0);
+                } else {
+                    $this->members[$group][] = [$index, $specificity];
+                }
+            }
         }
     }
 
-    /**
-     * The "rule:specificity;" list identifying which non-universal rules apply.
-     */
-    public function signature(Element $element, string $pseudo): string
+    /** Identifies which non-universal rules apply; 0 for none. */
+    public function signature(Element $element, string $pseudo): int
     {
         $id = spl_object_id($element);
 
-        return ($this->elements[$id] ?? null) === $element ? $this->matched[$pseudo][$id] ?? '' : '';
+        return ($this->elements[$id] ?? null) === $element ? $this->setOf[$pseudo][$id] ?? 0 : 0;
+    }
+
+    public function hasUniversal(string $pseudo): bool
+    {
+        return isset($this->universal[$pseudo]);
     }
 
     /** @return list<array{CompiledRule, int}> rules with their specificity, in no particular order */
-    public function rules(Element $element, string $pseudo): array
+    public function rules(int $signature, string $pseudo): array
     {
         $found = $this->universal[$pseudo] ?? [];
-        foreach (explode(';', $this->signature($element, $pseudo), -1) as $entry) {
-            [$rule, $specificity] = explode(':', $entry);
-            $found[(int) $rule] = max((int) $specificity, $found[(int) $rule] ?? 0);
+        foreach ($signature === 0 ? [] : (array) unpack('N*', $this->sets[$signature]) as $group) {
+            foreach ($this->members[(int) $group] ?? [] as [$rule, $specificity]) {
+                $found[$rule] = max($specificity, $found[$rule] ?? 0);
+            }
         }
         $result = [];
         foreach ($found as $rule => $specificity) {
@@ -87,34 +116,9 @@ final class RuleSet
     }
 
     /**
-     * @param  list<array{string, string, int}>  $selectors  query, pseudo-element, specificity
-     */
-    private function record(int $rule, array $selectors): void
-    {
-        $hits = [];
-        foreach ($selectors as [$query, $pseudo, $specificity]) {
-            if ($query === '*') {
-                $this->universal[$pseudo][$rule] = max($specificity, $this->universal[$pseudo][$rule] ?? 0);
-
-                continue;
-            }
-            foreach ($this->queries[$query] ?: [] as $element) {
-                $id = spl_object_id($element);
-                $this->elements[$id] = $element;
-                $hits[$pseudo][$id] = max($specificity, $hits[$pseudo][$id] ?? 0);
-            }
-        }
-        foreach ($hits as $pseudo => $elements) {
-            foreach ($elements as $id => $specificity) {
-                $this->matched[$pseudo][$id] = ($this->matched[$pseudo][$id] ?? '')."$rule:$specificity;";
-            }
-        }
-    }
-
-    /**
      * Runs each new selector of a list. One that PHP cannot match is skipped on its own.
      *
-     * @return list<array{string, string, int}> query, pseudo-element, specificity
+     * @return list<array{int|null, string, int}> group (null for every element), pseudo-element, specificity
      */
     private function selectors(string $list): array
     {
@@ -129,7 +133,8 @@ final class RuleSet
                 continue;
             }
             $query = DomSelector::from($base);
-            if ($query !== '*' && ! $this->query($query)) {
+            $group = $query === '*' ? null : (DomSelector::supports($base) ? $this->group($query, $pseudo) : false);
+            if ($group === false) {
                 $text = mb_strimwidth(Tokenizer::serialize($part), 0, 80, '...', 'UTF-8');
                 $this->warnings->add("Ignored unsupported selector \"$text\"");
 
@@ -137,23 +142,54 @@ final class RuleSet
             }
             [$a, $b, $c] = Selector::specificity($base);
             $c += $pseudo === '' ? 0 : 1;
-            $result[] = [$query, $pseudo, (min($a, 1023) << 20) | (min($b, 1023) << 10) | min($c, 1023)];
+            $result[] = [$group, $pseudo, (min($a, 1023) << 20) | (min($b, 1023) << 10) | min($c, 1023)];
         }
 
         return $result;
     }
 
-    private function query(string $selector): bool
+    /** Runs a selector the first time it is seen. Only the matching elements are kept, as group numbers. */
+    private function group(string $query, string $pseudo): int|false
     {
-        if (! isset($this->queries[$selector])) {
-            try {
-                $this->queries[$selector] = iterator_to_array($this->document->querySelectorAll($selector), false);
-            } catch (\DOMException) {
-                $this->queries[$selector] = false;
+        $key = "$pseudo|$query";
+        if (isset($this->groups[$key])) {
+            return $this->groups[$key];
+        }
+        try {
+            $elements = $this->document->querySelectorAll($query);
+        } catch (\DOMException) {
+            return $this->groups[$key] = false;
+        }
+        $this->matches += $elements->length;
+        if ($this->matches > $this->limits->maxSelectorMatches) {
+            throw new PapyrusException("The stylesheets match elements more than {$this->limits->maxSelectorMatches} times");
+        }
+        $group = count($this->groups);
+        $packed = pack('N', $group);
+        // Elements that shared a set move to one new set together.
+        $moved = [];
+        foreach ($elements as $element) {
+            $id = spl_object_id($element);
+            $this->elements[$id] = $element;
+            $old = $this->setOf[$pseudo][$id] ?? 0;
+            if (! isset($moved[$old])) {
+                $moved[$old] = ++$this->lastSet;
+                $this->sets[$this->lastSet] = ($this->sets[$old] ?? '').$packed;
+                $this->users[$this->lastSet] = 0;
+            }
+            $this->setOf[$pseudo][$id] = $moved[$old];
+            $this->users[$moved[$old]]++;
+            if ($old !== 0) {
+                $this->users[$old]--;
+            }
+        }
+        foreach (array_keys($moved) as $old) {
+            if ($old !== 0 && $this->users[$old] === 0) {
+                unset($this->sets[$old], $this->users[$old]);
             }
         }
 
-        return $this->queries[$selector] !== false;
+        return $this->groups[$key] = $group;
     }
 
     /**

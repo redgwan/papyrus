@@ -25,6 +25,10 @@ final readonly class Limits
         public int $maxTotalDecodedImageCost = 55_000_000,
         /** Per stylesheet. About 1.2 MB of ordinary CSS; keeps hostile CSS within 128 MB. */
         public int $maxCssTokens = 500_000,
+        /** Element and selector pairs matched in one document */
+        public int $maxSelectorMatches = 5_000_000,
+        /** Tokens produced by var() in one document */
+        public int $maxVariableCost = 1_000_000,
     ) {
     }
 }

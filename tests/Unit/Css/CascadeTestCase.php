@@ -15,11 +15,17 @@ use PHPUnit\Framework\TestCase;
 
 abstract class CascadeTestCase extends TestCase
 {
-    protected Warnings $warnings;
+    final protected Warnings $warnings;
 
-    protected HTMLDocument $document;
+    final protected HTMLDocument $document;
 
-    protected Cascade $cascade;
+    final protected Cascade $cascade;
+
+    /** PHPUnit keeps test objects alive, so documents must be let go of by hand. */
+    protected function tearDown(): void
+    {
+        unset($this->cascade, $this->document, $this->warnings);
+    }
 
     protected function load(string $body, string $css = '', string $userAgent = ''): void
     {
