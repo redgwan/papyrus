@@ -1,0 +1,89 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Papyrus\Layout;
+
+use Papyrus\Style\ComputedStyle;
+use Papyrus\Text\Font;
+use Papyrus\Text\FontProvider;
+
+/** Font lookups and widths, cached for the layout of one block. */
+final class TextMeasurer
+{
+    /** Longer strings rarely repeat, so they are not cached. */
+    private const int CACHEABLE = 48;
+
+    /**
+     * Caches are keyed by what a result depends on, not by style: there may be very many.
+     *
+     * @var array<string, array<string, list<array{text: string, font: Font}>>>
+     */
+    private array $runs = [];
+
+    /** @var \WeakMap<Font, array<string, float>> */
+    private \WeakMap $widths;
+
+    /** @var array<string, array{float, float}> */
+    private array $metrics = [];
+
+    public function __construct(private readonly FontProvider $fonts)
+    {
+        $this->widths = new \WeakMap;
+    }
+
+    /** @return list<array{text: string, font: Font}> */
+    public function runs(string $text, ComputedStyle $style): array
+    {
+        $face = $this->face($style);
+        if (isset($this->runs[$face][$text])) {
+            return $this->runs[$face][$text];
+        }
+        $runs = $this->fonts->runs($text, $style->fontFamily, $style->fontWeight, $style->italic);
+        if (strlen($text) <= self::CACHEABLE) {
+            $this->runs[$face][$text] = $runs;
+        }
+
+        return $runs;
+    }
+
+    /** Width including letter-spacing. */
+    public function width(string $text, Font $font, ComputedStyle $style): float
+    {
+        $key = $style->fontSize.'/'.$style->letterSpacing.'/'.$text;
+        $cached = $this->widths[$font][$key] ?? null;
+        if ($cached !== null) {
+            return $cached;
+        }
+        $width = $font->width($text, $style->fontSize);
+        if ($style->letterSpacing !== 0.0) {
+            // The backend spaces every character it draws, and never draws soft hyphens
+            // or (see WordSplitter) variation selectors.
+            $drawn = preg_replace('/[\x{AD}\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}]/u', '', $text) ?? $text;
+            $width += $style->letterSpacing * mb_strlen($drawn, 'UTF-8');
+        }
+        if (strlen($text) <= self::CACHEABLE) {
+            $this->widths[$font] ??= [];
+            $this->widths[$font][$key] = $width;
+        }
+
+        return $width;
+    }
+
+    /** @return array{float, float} Ascent and descent of the style's primary font */
+    public function metrics(ComputedStyle $style): array
+    {
+        $key = $this->face($style).'/'.$style->fontSize;
+        if (! isset($this->metrics[$key])) {
+            $font = $this->fonts->primary($style->fontFamily, $style->fontWeight, $style->italic);
+            $this->metrics[$key] = [$font->ascent($style->fontSize), $font->descent($style->fontSize)];
+        }
+
+        return $this->metrics[$key];
+    }
+
+    private function face(ComputedStyle $style): string
+    {
+        return implode(',', $style->fontFamily).'/'.$style->fontWeight.($style->italic ? 'i' : '');
+    }
+}

@@ -1,0 +1,248 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Papyrus\Layout;
+
+use Papyrus\Style\ComputedStyle;
+use Papyrus\Style\Length;
+
+/**
+ * Flattens a block's inline boxes into pieces, applying white-space and text-transform.
+ * Text pieces are not yet split into words or measured.
+ */
+final class InlineCollector
+{
+    private const int TAB_SIZE = 8;
+
+    /** @var list<InlinePiece> */
+    private array $pieces = [];
+
+    /** The next collapsible space is dropped */
+    private bool $collapsed = true;
+
+    /** Characters since the last forced break, for tab stops */
+    private int $column = 0;
+
+    /** The end of the previous text, for capitalize */
+    private string $previous = '';
+
+    private function __construct(private readonly float $width)
+    {
+    }
+
+    /** @return list<InlinePiece> */
+    public static function collect(Box $block, float $width): array
+    {
+        $collector = new self($width);
+        foreach ($block->children as $child) {
+            $collector->add($child);
+        }
+
+        return $collector->pieces;
+    }
+
+    private function add(Box $box): void
+    {
+        match ($box->kind) {
+            BoxKind::Text => $this->text($box),
+            BoxKind::LineBreak => $this->forceBreak($box),
+            BoxKind::Image => $this->image($box),
+            default => $this->inline($box),
+        };
+    }
+
+    private function inline(Box $box): void
+    {
+        $style = $box->style;
+        $margin = $style->marginLeft?->resolve($this->width) ?? 0.0;
+        $edge = $style->borderLeftWidth + $style->paddingLeft->resolve($this->width);
+        $this->pieces[] = new InlinePiece(InlinePieceKind::Open, $box, width: $margin + $edge, before: $margin);
+        foreach ($box->children as $child) {
+            $this->add($child);
+        }
+        $margin = $style->marginRight?->resolve($this->width) ?? 0.0;
+        $edge = $style->borderRightWidth + $style->paddingRight->resolve($this->width);
+        $this->pieces[] = new InlinePiece(InlinePieceKind::Close, $box, width: $edge + $margin, after: $margin);
+    }
+
+    private function forceBreak(Box $box): void
+    {
+        $this->pieces[] = new InlinePiece(InlinePieceKind::Break, $box);
+        $this->collapsed = true;
+        $this->column = 0;
+        $this->previous = '';
+    }
+
+    private function text(Box $box): void
+    {
+        $mode = $box->style->whiteSpace;
+        $text = (string) preg_replace('/[\x00-\x08\x0B\x0E-\x1F\x7F]/', '', mb_scrub($box->text, 'UTF-8'));
+        $text = str_replace(["\r\n", "\r", "\u{FFFC}"], ["\n", "\n", "\u{FFFD}"], $text);
+        $lines = in_array($mode, ['pre', 'pre-wrap', 'pre-line'], true) ? explode("\n", $text) : [$text];
+        foreach ($lines as $i => $line) {
+            if ($i > 0) {
+                $this->forceBreak($box);
+            }
+            if ($mode === 'pre' || $mode === 'pre-wrap') {
+                $line = $this->expandTabs(str_replace("\f", ' ', $line));
+                $this->collapsed = $this->collapsed && $line === '';
+            } else {
+                $line = (string) preg_replace('/[ \t\n\f]+/', ' ', $line);
+                if ($this->collapsed && str_starts_with($line, ' ')) {
+                    $line = substr($line, 1);
+                }
+                if ($line !== '') {
+                    $this->collapsed = str_ends_with($line, ' ');
+                }
+            }
+            if ($line !== '') {
+                $this->pieces[] = new InlinePiece(InlinePieceKind::Text, $box, $this->transform($line, $box->style));
+            }
+        }
+    }
+
+    private function expandTabs(string $line): string
+    {
+        $parts = explode("\t", $line);
+        $result = '';
+        foreach ($parts as $i => $part) {
+            if ($i > 0) {
+                $spaces = self::TAB_SIZE - $this->column % self::TAB_SIZE;
+                $result .= str_repeat(' ', $spaces);
+                $this->column += $spaces;
+            }
+            $result .= $part;
+            $this->column += mb_strlen($part, 'UTF-8');
+        }
+
+        return $result;
+    }
+
+    private function transform(string $text, ComputedStyle $style): string
+    {
+        $result = match ($style->textTransform) {
+            'uppercase' => mb_strtoupper($text, 'UTF-8'),
+            'lowercase' => mb_strtolower($text, 'UTF-8'),
+            'capitalize' => $this->capitalize($text),
+            default => $text,
+        };
+        $this->previous = mb_substr($this->previous.mb_substr($result, -2, null, 'UTF-8'), -2, null, 'UTF-8');
+
+        return $result;
+    }
+
+    private function capitalize(string $text): string
+    {
+        $result = preg_replace_callback(
+            '/(?<![\p{L}\p{M}\p{N}])(?<![\p{L}\p{N}][\'’])\p{L}/u',
+            static fn (array $match): string => mb_convert_case($match[0], MB_CASE_TITLE, 'UTF-8'),
+            $this->previous.$text,
+        ) ?? $this->previous.$text;
+
+        return mb_substr($result, mb_strlen($this->previous, 'UTF-8'), null, 'UTF-8');
+    }
+
+    private function image(Box $box): void
+    {
+        $style = $box->style;
+        $base = $this->width;
+        $edgesX = $style->borderLeftWidth + $style->borderRightWidth
+            + $style->paddingLeft->resolve($base) + $style->paddingRight->resolve($base);
+        $edgesY = $style->borderTopWidth + $style->borderBottomWidth
+            + $style->paddingTop->resolve($base) + $style->paddingBottom->resolve($base);
+        [$width, $height] = $this->imageSize($box, $edgesX, $edgesY);
+        $left = $style->marginLeft?->resolve($base) ?? 0.0;
+        $right = $style->marginRight?->resolve($base) ?? 0.0;
+        $this->pieces[] = new InlinePiece(
+            InlinePieceKind::Image,
+            $box,
+            width: $left + $width + $edgesX + $right,
+            before: $left,
+            after: $right,
+            height: $height + $edgesY,
+            marginTop: $style->marginTop?->resolve($base) ?? 0.0,
+            marginBottom: $style->marginBottom?->resolve($base) ?? 0.0,
+        );
+        $this->collapsed = false;
+        $this->previous = '';
+    }
+
+    /**
+     * Content size. Percentage heights count as auto.
+     *
+     * @return array{float, float}
+     */
+    private function imageSize(Box $box, float $edgesX, float $edgesY): array
+    {
+        $style = $box->style;
+        $naturalWidth = (float) ($box->image->width ?? 0);
+        $naturalHeight = (float) ($box->image->height ?? 0);
+        $ratio = $naturalWidth > 0 && $naturalHeight > 0 ? $naturalHeight / $naturalWidth : null;
+
+        $content = fn (float $size, float $edges): float => max(0.0, $style->borderBox ? $size - $edges : $size);
+        $width = fn (?Length $length): ?float => $length === null ? null : $content($length->resolve($this->width), $edgesX);
+        $height = fn (?Length $length): ?float => $length === null || $length->percent !== 0.0 ? null : $content($length->px, $edgesY);
+
+        $setWidth = $width($style->width);
+        $setHeight = $height($style->height);
+        if ($setWidth === null && $setHeight === null && $ratio !== null) {
+            return $this->constrain(
+                $naturalWidth,
+                $naturalHeight,
+                $width($style->minWidth) ?? 0.0,
+                $height($style->minHeight) ?? 0.0,
+                $width($style->maxWidth) ?? INF,
+                $height($style->maxHeight) ?? INF,
+            );
+        }
+        $w = $setWidth ?? ($setHeight !== null && $ratio !== null ? $setHeight / $ratio : $naturalWidth);
+        $h = $setHeight ?? ($setWidth !== null && $ratio !== null ? $setWidth * $ratio : $naturalHeight);
+
+        // Maximum first, so that a larger minimum wins.
+        foreach ([[$width($style->maxWidth), $height($style->maxHeight), false], [$width($style->minWidth), $height($style->minHeight), true]] as [$limitWidth, $limitHeight, $isMinimum]) {
+            if ($limitWidth !== null && ($isMinimum ? $w < $limitWidth : $w > $limitWidth)) {
+                $w = $limitWidth;
+                $h = $setHeight === null && $ratio !== null ? $w * $ratio : $h;
+            }
+            if ($limitHeight !== null && ($isMinimum ? $h < $limitHeight : $h > $limitHeight)) {
+                $h = $limitHeight;
+                $w = $setWidth === null && $ratio !== null ? $h / $ratio : $w;
+            }
+        }
+
+        return [$w, $h];
+    }
+
+    /**
+     * The table of CSS 2.2 section 10.4, for an image whose width and height are both auto:
+     * the ratio is kept as far as the minimum and maximum sizes allow.
+     *
+     * @return array{float, float}
+     */
+    private function constrain(float $w, float $h, float $minW, float $minH, float $maxW, float $maxH): array
+    {
+        $maxW = max($minW, $maxW);
+        $maxH = max($minH, $maxH);
+        $wide = $w > $maxW;
+        $narrow = $w < $minW;
+        $tall = $h > $maxH;
+        $short = $h < $minH;
+
+        return match (true) {
+            $wide && $tall => $maxW / $w <= $maxH / $h
+                ? [$maxW, max($minH, $maxW * $h / $w)]
+                : [max($minW, $maxH * $w / $h), $maxH],
+            $narrow && $short => $minW / $w <= $minH / $h
+                ? [min($maxW, $minH * $w / $h), $minH]
+                : [$minW, min($maxH, $minW * $h / $w)],
+            $narrow && $tall => [$minW, $maxH],
+            $wide && $short => [$maxW, $minH],
+            $wide => [$maxW, max($maxW * $h / $w, $minH)],
+            $narrow => [$minW, min($minW * $h / $w, $maxH)],
+            $tall => [max($maxH * $w / $h, $minW), $maxH],
+            $short => [min($minH * $w / $h, $maxW), $minH],
+            default => [$w, $h],
+        };
+    }
+}
