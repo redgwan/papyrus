@@ -1,0 +1,185 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Papyrus\Pdf;
+
+use Dskripchenko\PhpPdf\Font\Ttf\TtfFile;
+use Dskripchenko\PhpPdf\Pdf\PdfFont;
+use Papyrus\PapyrusException;
+use Papyrus\Text\Font;
+
+/** A TrueType or OpenType face, measured exactly as php-pdf draws it. */
+final class PhpPdfFont implements Font
+{
+    private const CACHE_MAX = 4096;
+
+    /** Only used to measure: measuring marks glyphs as used, so documents get their own instance. */
+    private readonly PdfFont $measurer;
+
+    /** @var array<string, int> Advance in 1000/em units */
+    private array $widths = [];
+
+    public function __construct(private readonly TtfFile $ttf)
+    {
+        $this->measurer = new PdfFont($ttf);
+    }
+
+    /** @var array<string, true> Files that passed FontGuard */
+    private static array $checked = [];
+
+    /**
+     * @param string $source A file path, or the font file itself when $isBytes is true
+     *
+     * @throws PapyrusException when the font is unreadable, damaged or out of proportion
+     */
+    public static function load(string $source, bool $isBytes = false): self
+    {
+        return self::guarded(static function () use ($source, $isBytes): self {
+            if ($isBytes) {
+                FontGuard::check($source);
+                $ttf = new TtfFile($source);
+            } else {
+                $key = $source.'@'.filemtime($source).':'.filesize($source);
+                if (!isset(self::$checked[$key])) {
+                    FontGuard::check((string) file_get_contents($source));
+                    self::$checked[$key] = true;
+                }
+                $ttf = TtfFile::fromFile($source);
+            }
+            // php-pdf parses these on first use; do it while the font can still be refused.
+            $ttf->kerningTable();
+            $ttf->ligatures();
+            $ttf->singleSubstitutionsForFeature('rphf');
+
+            return new self($ttf);
+        });
+    }
+
+    /**
+     * Runs php-pdf font code, turning its warnings and errors into a PapyrusException.
+     *
+     * @internal
+     *
+     * @template T
+     *
+     * @param  \Closure(): T  $work
+     * @return T
+     */
+    public static function guarded(\Closure $work): mixed
+    {
+        set_error_handler(
+            static fn (int $level, string $message): never => throw new \ErrorException($message, 0, $level),
+            E_WARNING | E_NOTICE,
+        );
+        try {
+            return $work();
+        } catch (PapyrusException $error) {
+            throw $error;
+        } catch (\Throwable $error) {
+            throw new PapyrusException('The font could not be processed: '.$error->getMessage(), 0, $error);
+        } finally {
+            restore_error_handler();
+        }
+    }
+
+    /** A font object for one document, so that its subset holds only that document's glyphs. */
+    public function createPdfFont(): PdfFont
+    {
+        return new PdfFont($this->ttf);
+    }
+
+    public function width(string $text, float $size): float
+    {
+        $units = $this->widths[$text] ?? null;
+        if ($units === null) {
+            $units = 0;
+            foreach ($this->segments($text) as $segment) {
+                foreach ($this->clusters($segment) as $cluster) {
+                    $units += $cluster['advance'] - $cluster['kern'];
+                }
+            }
+            if (count($this->widths) >= self::CACHE_MAX) {
+                unset($this->widths[array_key_first($this->widths)]);
+            }
+            $this->widths[$text] = $units;
+        }
+
+        return $units * $size / 1000;
+    }
+
+    public function ascent(float $size): float
+    {
+        return $this->ttf->ascent() * $size / $this->ttf->unitsPerEm();
+    }
+
+    public function descent(float $size): float
+    {
+        return abs($this->ttf->descent()) * $size / $this->ttf->unitsPerEm();
+    }
+
+    public function supports(string $text): bool
+    {
+        // Controls are drawn as spaces; soft hyphens and variation selectors may be left out.
+        $visible = preg_replace('/[\p{Cc}\x{AD}\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}]+/u', '', mb_scrub($text, 'UTF-8')) ?? '';
+        foreach (mb_str_split($visible, 1, 'UTF-8') as $char) {
+            if ($this->ttf->glyphIdForChar((int) mb_ord($char, 'UTF-8')) === 0) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * The text as it must be drawn, in pieces that are shaped separately: valid UTF-8 with
+     * no control characters or soft hyphens, and nothing missing that can be left out.
+     *
+     * @internal
+     *
+     * @return list<string>
+     */
+    public function segments(string $text): array
+    {
+        // A soft hyphen is invisible; the line builder adds a real one where it breaks.
+        $clean = preg_replace(['/\p{Cc}/u', '/\x{AD}/u'], [' ', ''], mb_scrub($text, 'UTF-8')) ?? '';
+        // A space the font lacks becomes a plain one, a variation selector it lacks is dropped.
+        $clean = preg_replace_callback(
+            '/[\p{Z}\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}]/u',
+            fn (array $m): string => $this->ttf->glyphIdForChar((int) mb_ord($m[0], 'UTF-8')) !== 0
+                ? $m[0]
+                : (preg_match('/\p{Z}/u', $m[0]) === 1 ? ' ' : ''),
+            $clean,
+        ) ?? '';
+
+        // php-pdf miscounts a ligature glyph typed directly in a string that also forms it.
+        return preg_split('/([\x{FB00}-\x{FB06}])/u', $clean, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY) ?: [];
+    }
+
+    /**
+     * One entry per glyph: its source text, advance, and the kerning to subtract before it.
+     *
+     * @internal
+     *
+     * @return list<array{text: string, length: int, advance: int, kern: int}>
+     */
+    public function clusters(string $segment): array
+    {
+        return self::guarded(function () use ($segment): array {
+            $clusters = [];
+            $previous = null;
+            foreach ($this->measurer->shapedGlyphs($segment) as ['gid' => $gid, 'sourceCps' => $codepoints]) {
+                $clusters[] = [
+                    'text' => implode('', array_map(static fn (int $cp): string => (string) mb_chr($cp, 'UTF-8'), $codepoints)),
+                    'length' => count($codepoints),
+                    // php-pdf writes no width for .notdef, so readers use the default of 1000.
+                    'advance' => $gid === 0 ? 1000 : $this->measurer->widthOfGlyphPdfUnits($gid),
+                    'kern' => $previous === null ? 0 : $this->measurer->kerningPdfUnits($previous, $gid),
+                ];
+                $previous = $gid;
+            }
+
+            return $clusters;
+        });
+    }
+}
