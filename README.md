@@ -18,6 +18,27 @@ Papyrus is being built as an MIT-licensed alternative to mPDF. It is written for
 - PHP 8.4 or later
 - The `dom`, `mbstring` and `zlib` extensions; `gd` is optional
 
+## Usage
+
+```php
+<?php
+
+require 'vendor/autoload.php';
+
+use Papyrus\Papyrus;
+
+$result = Papyrus::html('<h1>Invoice 1042</h1><p>Thank you for your order.</p>')
+    ->page('A4', '20mm')
+    ->footer('<p>Page {page} of {pages}</p>')
+    ->title('Invoice 1042')
+    ->render();
+
+$result->save('invoice.pdf');
+echo $result->pageCount(), " page(s)\n";
+```
+
+`Papyrus::file()` reads an HTML file instead. The page setters, `css()`, `header()` and `font()` are on the returned `Document`.
+
 ## CSS support
 
 Papyrus targets a documented set of print CSS, not everything a browser supports. It reports the CSS it ignores as warnings.

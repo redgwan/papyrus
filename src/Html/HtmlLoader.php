@@ -7,6 +7,7 @@ namespace Papyrus\Html;
 use Dom\Element;
 use Dom\HTMLDocument;
 use Papyrus\Asset\AssetLoader;
+use Papyrus\Css\MediaContext;
 use Papyrus\Css\MediaQuery;
 use Papyrus\Css\Parser;
 use Papyrus\Css\StyleSheet;
@@ -26,6 +27,7 @@ final class HtmlLoader
         private readonly AssetLoader $assets,
         private readonly Warnings $warnings,
         private readonly Limits $limits = new Limits(),
+        private readonly MediaContext $media = new MediaContext(),
     ) {
     }
 
@@ -40,7 +42,7 @@ final class HtmlLoader
         $document = HTMLDocument::createFromString($html, LIBXML_NOERROR, 'UTF-8');
         $this->checkLimits($document);
 
-        $parser = new Parser($this->warnings, $this->limits);
+        $parser = new Parser($this->warnings, $this->limits, $this->media);
         $sheet = new StyleSheet();
         // Presentational attributes go in the first layer, which every other author rule beats.
         $parser->parse("@layer papyrus-hints {\n".$this->hints($document).'}', $sheet);
