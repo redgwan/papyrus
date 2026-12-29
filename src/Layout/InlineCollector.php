@@ -65,7 +65,7 @@ final class InlineCollector
 
                 continue;
             }
-            if ($previous !== null && ord($piece->text) > 0x7F) {
+            if ($previous !== null && ($piece->text[0] ?? '') > "\x7F") {
                 // Cut from the end in bytes first: the text may be very long.
                 $end = mb_strcut($previous->text, max(0, strlen($previous->text) - 4 * self::CLUSTER_MAX), null, 'UTF-8');
                 $tail = mb_substr($end, -self::CLUSTER_MAX, null, 'UTF-8');
