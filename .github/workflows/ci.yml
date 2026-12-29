@@ -87,3 +87,30 @@ jobs:
 
       - name: Licences and dependencies
         run: composer deps
+
+  pdfa:
+    name: PDF/A (veraPDF)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: dom, mbstring, zlib, gd
+          coverage: none
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Install veraPDF
+        run: tools/install-verapdf.sh "$RUNNER_TEMP/verapdf"
+
+      # The test also breaks a file and fails if veraPDF still accepts it.
+      - name: Check the PDF/A samples
+        run: PAPYRUS_VERAPDF="$RUNNER_TEMP/verapdf/verapdf" vendor/bin/phpunit --filter VeraPdfTest

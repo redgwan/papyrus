@@ -133,8 +133,11 @@ $packet = str_replace([$root.'/', $root], '', $packet);
 $earlier = '';
 foreach ($reports as $report) {
     $earlier .= "\n### ".basename($report, '.md')."\n\n";
-    // Only the tables, which hold the findings and their verdicts
-    $earlier .= implode("\n", preg_grep('/^\|/', explode("\n", (string) file_get_contents($report))) ?: [])."\n";
+    // Only the tables, which hold the findings and their verdicts, each under its heading
+    foreach (preg_split('/^## /m', (string) file_get_contents($report)) ?: [] as $section) {
+        $table = implode("\n", preg_grep('/^\|/', explode("\n", $section)) ?: []);
+        $earlier .= $table === '' ? '' : '#### '.strtok($section, "\n")."\n\n$table\n\n";
+    }
 }
 $changed = array_filter(
     explode("\n", $run("git diff --name-only --diff-filter=d $range -- src")[1]),
