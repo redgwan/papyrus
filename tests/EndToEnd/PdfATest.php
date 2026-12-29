@@ -61,6 +61,8 @@ final class PdfATest extends TestCase
 
             preg_match_all('~/Type /EmbeddedFile .*?>> >>\nstream\n(.*?)\nendstream~s', $pdf, $streams);
             self::assertSame(['first', str_repeat("\0z", 500)], array_map(gzuncompress(...), $streams[1]));
+            // One encoding for all keys, so that comparing bytes and comparing text give the same order
+            self::assertMatchesRegularExpression('~/Names \[<FEFF0061002E007400780074> \d+ 0 R <FEFF00FC002E00620069006E> \d+ 0 R\]~', $pdf);
             self::assertSame(2, substr_count($pdf, '/AFRelationship /Unspecified'));
             self::assertMatchesRegularExpression('~/AF \[\d+ 0 R \d+ 0 R\]~', $pdf);
             self::assertStringContainsString('/Subtype /text#2Fplain', $pdf);
