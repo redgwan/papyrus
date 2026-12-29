@@ -118,6 +118,15 @@ final class BlockLayoutTest extends TestCase
     }
 
     #[Test]
+    public function theRootsMarginStaysApartFromItsChildrens(): void
+    {
+        self::assertPages([['a@80', 'b@90'], ['c@0']], self::div(['marginTop' => 40], self::p('a b c', ['marginTop' => 40])));
+        // It must not push the first line off the page.
+        self::assertPages([['a@0']], self::div(['marginTop' => 95], self::p('a')));
+        self::assertPages([['a@0']], self::div(['marginTop' => 40], self::p('a', ['marginTop' => 95])), 40);
+    }
+
+    #[Test]
     public function linesBreakAcrossPagesAndMarginsAtTheBreakAreDropped(): void
     {
         self::assertPages([['a@0', 'b@10', 'c@20'], ['d@0', 'e@25']], self::div([],

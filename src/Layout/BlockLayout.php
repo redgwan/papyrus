@@ -50,12 +50,19 @@ final class BlockLayout
         return new TableLayout($this, $this->models, $this->page);
     }
 
-    /** Lays out the root box, whose margins do not collapse with its children's. */
+    /** Lays out the root box, whose margins do not collapse with its children's. Its y is its top margin. */
     public function layoutRoot(Box $root, Constraints $constraints, ?BreakToken $token = null): Fragment
     {
         $this->page = [$constraints->width, $constraints->available];
+        $margin = $token === null ? $root->style->marginTop?->resolve($constraints->width) ?? 0.0 : 0.0;
+        if ($margin > 0 && $margin + $this->leastHeight($root, $constraints->width) >= $constraints->available) {
+            // A margin must not push the first content off the page.
+            $margin = 0.0;
+        }
+        $fragment = $this->layout($root, new Constraints($constraints->width, $constraints->available - $margin, $constraints->atPageTop, $constraints->reserve), $token, true);
+        $fragment->y = $margin;
 
-        return $this->layout($root, $constraints, $token, true);
+        return $fragment;
     }
 
     /**
