@@ -15,6 +15,9 @@ final class FontBudget
     /** Bytes of memory the parsed tables of fonts that are not bundled may take, as estimated */
     public int $memory = 48_000_000;
 
+    /** Bytes of the faces taken out of font collections, each of which is held on its own */
+    public int $faceBytes = 52_000_000;
+
     /** Lookup steps that shaping may use beyond what each glyph pays for */
     public int $steps = 500_000;
 

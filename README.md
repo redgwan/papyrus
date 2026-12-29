@@ -139,7 +139,7 @@ You supply the invoice XML, and Papyrus embeds it in a PDF/A-3 file. More in [do
 | <img src="docs/images/icons/layout-grid.svg" alt="" width="20" height="20"> | Flexbox and grid | Planned |
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Hindi and other Indic scripts | Done |
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Arabic, Hebrew and Urdu | Done |
-| <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Chinese, Japanese and Korean | Planned |
+| <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Chinese, Japanese and Korean, with fonts you add | Done |
 | <img src="docs/images/icons/file-stack.svg" alt="" width="20" height="20"> | Letterhead, watermarks, merging PDFs | Done |
 | <img src="docs/images/icons/scroll-text.svg" alt="" width="20" height="20"> | Table of contents, footnotes | Planned |
 | <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Barcodes: QR, Code 128, EAN-13 | Done |
