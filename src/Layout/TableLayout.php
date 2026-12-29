@@ -647,7 +647,7 @@ final class TableLayout
             $natural = $fragment->height;
             [$lastTop, $lastHeight] = $part->rows[$last];
             $top = $part->placed($open)->top;
-            $fragment->x = $cell->colSpan < 1 ? 0.0 : $shape->x[$cell->column];
+            $fragment->x = $shape->cellLeft($cell);
             $fragment->y = $y + $top;
             $fragment->height = $lastTop + $lastHeight - $top;
             $free = $fragment->height - $natural;
@@ -681,7 +681,7 @@ final class TableLayout
         }
         ksort($backgrounds);
         foreach ($backgrounds as $level) {
-            array_push($holder->children, ...self::merge($level));
+            array_push($holder->children, ...self::merge($level, $shape->rtl));
         }
         array_push($holder->children, ...$cells);
     }
@@ -689,16 +689,17 @@ final class TableLayout
     /**
      * Joins neighbouring parts of one background, so that no hairline shows between them.
      *
-     * @param  list<Fragment>  $fragments
+     * @param  list<Fragment>  $fragments  Those of a row in the order of its columns
      * @return list<Fragment>
      */
-    private static function merge(array $fragments): array
+    private static function merge(array $fragments, bool $rtl): array
     {
         $rows = [];
         foreach ($fragments as $fragment) {
             $last = $rows[count($rows) - 1] ?? null;
             if ($last !== null && $last->box === $fragment->box && abs($last->y - $fragment->y) < 1e-6 && abs($last->height - $fragment->height) < 1e-6
-                && abs($last->x + $last->width - $fragment->x) < 1e-6) {
+                && abs($rtl ? $fragment->x + $fragment->width - $last->x : $last->x + $last->width - $fragment->x) < 1e-6) {
+                $last->x = min($last->x, $fragment->x);
                 $last->width += $fragment->width;
             } else {
                 $rows[] = $fragment;
@@ -778,8 +779,7 @@ final class TableLayout
             }
         }
         $count = count($rows);
-        $x = $shape->x;
-        $x[$grid->columns] = $shape->edges[3] + array_sum($shape->widths);
+        $x = $shape->lines();
         // The line above each row, and the one below the last
         $across = [];
         for ($i = 0; $i <= $count; $i++) {
@@ -831,8 +831,9 @@ final class TableLayout
                 while ($end < $grid->columns && $line[$end] === $border) {
                     $end++;
                 }
-                $left = $x[$c] - $half($borders->down($above, $c), $borders->down($below, $c));
-                $right = $x[$end] + $half($borders->down($above, $end), $borders->down($below, $end));
+                [$from, $to] = $shape->rtl ? [$end, $c] : [$c, $end];
+                $left = $x[$from] - $half($borders->down($above, $from), $borders->down($below, $from));
+                $right = $x[$to] + $half($borders->down($above, $to), $borders->down($below, $to));
                 $width = $borders->width($border);
                 $lines[] = [$border, new Fragment($borders->box($border, true), $left, $y - $width / 2, $right - $left, $width)];
             }

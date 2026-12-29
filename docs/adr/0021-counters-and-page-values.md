@@ -32,5 +32,7 @@
 
 - Numbers are right however long the table of contents grows, at the cost of at least two extra layouts.
 - Text boxes change between passes, so lines and table columns are measured anew in each.
-- A running element or string set just before a forced break counts for the page after it, because a mark with nothing else around it joins the next block.
+- A running element or string set just before a forced break counts for the page after it: a block that is only there for marks is taken out once the tree is whole, and its marks go to the next block, or to the end of the last page.
+- The `list-item` counter is fed by the list markers, so the two cannot differ; CSS cannot change it.
+- A heading gets its row in the table of contents before it is known to have a box, so rows without one are taken out of the tree afterwards.
 - Margin boxes know no counters but `page` and `pages`.

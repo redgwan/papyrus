@@ -271,6 +271,19 @@ final class CountersTest extends TestCase
     }
 
     #[Test]
+    public function counters_take_the_styles_of_right_to_left_scripts(): void
+    {
+        $css = 'h1 { counter-increment: c 15 } h1::before { content: counter(c, arabic-indic) " " counter(c, persian) " " counter(c, hebrew) " " }';
+        $result = self::render($css, '<h1>x</h1>');
+
+        self::assertSame([], $result->warnings());
+        $text = self::text($result)[0];
+        self::assertStringContainsString("\u{0661}\u{0665}", $text);
+        self::assertStringContainsString("\u{06F1}\u{06F5}", $text);
+        self::assertMatchesRegularExpression('/טו|וט/u', $text);
+    }
+
+    #[Test]
     public function css_cannot_change_the_list_item_counter(): void
     {
         $result = self::render('ol { counter-reset: list-item 7 } li::after { content: counter(list-item) }', '<ol><li>a</li></ol>');

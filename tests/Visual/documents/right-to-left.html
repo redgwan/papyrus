@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8">
+<title>Right-to-left and mixed text</title>
+<style>
+@page { size: A5; margin: 36px 40px 44px; @bottom-center { content: "صفحة " counter(page) " من " counter(pages) } }
+body { margin: 0; font-size: 15px }
+h1 { font-size: 22px; margin: 0 0 10px; border-bottom: 2px solid #c60; padding-bottom: 4px }
+p { margin: 0 0 9px }
+.box { background: #eef; border: 1px solid #778; border-right: 6px solid #c60; padding: 4px 8px }
+.mark { background: #fd6; border: 2px solid #c60; padding: 0 5px }
+.urdu { font-family: 'Noto Nastaliq Urdu'; line-height: 2.3 }
+.justify { text-align: justify }
+.half { width: 55% }
+</style>
+</head>
+<body>
+<h1>مرحبا بالعالم — Mixed text 2026</h1>
+<p class="box">هذه فقرة بالعربية مع أرقام 123 و ٤٥٦، وكلمة <a href="https://example.com">English words</a> في الوسط (بين قوسين). السعر: 25.50 $</p>
+<p class="box" lang="en" dir="ltr">An English paragraph with <span class="mark">Hebrew שָׁלוֹם עוֹלָם and more</span> text, then Arabic <b>مُحَمَّدٌ رَسُولُ</b> and the number 42.</p>
+<p class="justify" lang="he">עברית: <span class="mark">טקסט ארוך with English inside it that wraps onto a second line כדי לבדוק</span> את סדר המילים. בְּרֵאשִׁית בָּרָא אֱלֹהִים אֵת הַשָּׁמַיִם וְאֵת הָאָרֶץ.</p>
+<p class="urdu box" lang="ur">اردو زبان جنوبی ایشیا میں بولی جاتی ہے۔ پاکستان کی قومی زبان اردو ہے، اور یہ ۲۰۲۶ کا سال ہے۔</p>
+<p class="justify" lang="fa">فارسی: می‌روم به خانه و کتاب‌ها را می‌خوانم. این متن برای آزمایش تراز دوطرفه نوشته شده است و باید چند خط شود تا فاصله‌ها کشیده شوند.</p>
+<ul><li>البند الأول: <bdi>John</bdi> (3)</li><li>פריט שני</li></ul>
+<ol><li>یک، دو، سه</li><li dir="auto">two, then شلام</li></ol>
+<p class="box half">كتلة بعرض النصف تبدأ من اليمين</p>
+<p dir="ltr"><bdo dir="rtl">override (abc)</bdo> | <span dir="rtl">مثال!</span> | 1 + 2 = 3</p>
+<p style="text-align: end">نهاية السطر end</p>
+</body>
+</html>

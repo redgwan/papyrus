@@ -16,13 +16,13 @@ td, th { display: table-cell; vertical-align: inherit; padding: 1px }
 th { text-align: -internal-center }
 li { display: list-item }
 p, dl { margin: 1em 0 }
-ul, ol, menu { margin: 1em 0; padding-left: 40px }
+ul, ol, menu { margin: 1em 0; padding-inline-start: 40px }
 :is(ul, ol, menu) :is(ul, ol, menu) { margin-top: 0; margin-bottom: 0 }
 ul, menu { list-style-type: disc }
 ul ul { list-style-type: circle }
 ul ul ul { list-style-type: square }
 ol { list-style-type: decimal }
-dd { margin-left: 40px }
+dd { margin-inline-start: 40px }
 blockquote, figure { margin: 1em 40px }
 h1, h2, h3, h4, h5, h6 { font-weight: bold; break-after: avoid; break-inside: avoid }
 h1 { font-size: 2em; margin: .67em 0 }
@@ -45,5 +45,9 @@ pre, code, kbd, samp { font-family: monospace; font-size: .8125em }
 pre code, pre kbd, pre samp, code code { font-size: inherit }
 pre { white-space: pre-wrap; margin: 1em 0 }
 center { text-align: -webkit-center }
+[dir=ltr i], [dir=rtl i], [dir=auto i], bdi { unicode-bidi: isolate }
+bdo { unicode-bidi: bidi-override }
+bdo[dir=ltr i], bdo[dir=rtl i], bdo[dir=auto i] { unicode-bidi: isolate-override }
+pre[dir=auto i], textarea[dir=auto i] { unicode-bidi: plaintext }
 textarea { white-space: pre-wrap }
 a[href] { color: #0000ee; text-decoration: underline }

@@ -76,11 +76,40 @@ final class Properties
         'break-inside' => ['breakInside', false],
         'orphans' => ['orphans', true],
         'widows' => ['widows', true],
+        'direction' => ['direction', true],
+        'unicode-bidi' => ['unicodeBidi', false],
+        // Set from the lang attribute, which is what picks a font's forms for a language.
+        '-x-lang' => ['language', true],
         'table-layout' => ['tableFixed', false],
         'border-collapse' => ['borderCollapse', true],
         'border-spacing' => ['borderSpacing', true],
         'caption-side' => ['captionSide', true],
         'empty-cells' => ['emptyCells', true],
+    ];
+
+    /** Logical properties => the physical one they stand for, when text runs left to right and right to left */
+    public const array LOGICAL = [
+        'margin-inline-start' => ['margin-left', 'margin-right'],
+        'margin-inline-end' => ['margin-right', 'margin-left'],
+        'padding-inline-start' => ['padding-left', 'padding-right'],
+        'padding-inline-end' => ['padding-right', 'padding-left'],
+        'border-inline-start-width' => ['border-left-width', 'border-right-width'],
+        'border-inline-start-style' => ['border-left-style', 'border-right-style'],
+        'border-inline-start-color' => ['border-left-color', 'border-right-color'],
+        'border-inline-end-width' => ['border-right-width', 'border-left-width'],
+        'border-inline-end-style' => ['border-right-style', 'border-left-style'],
+        'border-inline-end-color' => ['border-right-color', 'border-left-color'],
+    ];
+
+    /**
+     * The logical names and the physical sides they can stand for. Which of two declarations is
+     * the stronger can be asked only once the direction is known, so the cascade keeps these in
+     * the order it applied them.
+     */
+    public const array SIDED = self::LOGICAL + [
+        'margin-left' => true, 'margin-right' => true, 'padding-left' => true, 'padding-right' => true,
+        'border-left-width' => true, 'border-right-width' => true, 'border-left-style' => true,
+        'border-right-style' => true, 'border-left-color' => true, 'border-right-color' => true,
     ];
 
     private const array FONT_SIZES = [
@@ -96,21 +125,22 @@ final class Properties
     private const array LIST_TYPES = [
         'none', 'disc', 'circle', 'square', 'decimal', 'decimal-leading-zero', 'lower-alpha', 'upper-alpha',
         'lower-latin', 'upper-latin', 'lower-roman', 'upper-roman', 'lower-greek', 'bengali',
+        'arabic-indic', 'persian', 'hebrew',
         'devanagari', 'gurmukhi', 'gujarati', 'oriya', 'tamil', 'telugu', 'kannada', 'malayalam',
     ];
 
     /** Counters or strings that one declaration may name, and parts that one string may have */
     private const int MAX_NAMES = 100;
 
-    /** @return list<string> every longhand that "all" resets */
+    /** @return list<string> every longhand that "all" resets, which leaves the direction alone */
     public static function names(): array
     {
-        return array_keys(self::FIELDS);
+        return array_keys(array_diff_key(self::FIELDS, ['direction' => true, 'unicode-bidi' => true, '-x-lang' => true]));
     }
 
     public static function has(string $name): bool
     {
-        return isset(self::FIELDS[$name]) || $name === 'content';
+        return isset(self::FIELDS[$name]) || isset(self::LOGICAL[$name]) || $name === 'content';
     }
 
     /**
@@ -155,7 +185,13 @@ final class Properties
         $keyword = Values::keyword($part);
         $values = $context->values;
 
+        // Which side a logical property is does not change what values it takes.
+        $name = self::LOGICAL[$name][0] ?? $name;
+
         return match ($name) {
+            'direction' => self::oneOf($keyword, ['ltr', 'rtl']),
+            '-x-lang' => self::language($part[0]),
+            'unicode-bidi' => self::oneOf($keyword, ['normal', 'embed', 'isolate', 'bidi-override', 'isolate-override', 'plaintext']),
             'display' => self::display($keyword, $context),
             'margin-top', 'margin-right', 'margin-bottom', 'margin-left' => $keyword === 'auto' ? null : Values::length($part, $values),
             'padding-top', 'padding-right', 'padding-bottom', 'padding-left' => Values::length($part, $values, true, false),
@@ -178,10 +214,9 @@ final class Properties
             'line-height' => self::lineHeight($part, $keyword, $values),
             'vertical-align' => self::verticalAlign($part, $keyword, $context),
             'text-align' => match ($keyword) {
-                'right', 'end' => 'right',
                 // -webkit-center also centres child blocks, as <center> and align=center do.
                 // -internal-center is for th: centred unless a parent sets an alignment.
-                'start', 'left', 'center', 'justify', '-webkit-center', '-internal-center' => $keyword,
+                'left', 'right', 'start', 'end', 'center', 'justify', '-webkit-center', '-internal-center' => $keyword,
                 default => throw new InvalidValue(),
             },
             'text-indent' => Values::length($part, $values),
@@ -295,6 +330,15 @@ final class Properties
             && $words[1]->type === 'ident' && $words[2]->type === ')';
 
         return $running ? $words[1]->value : throw new InvalidValue();
+    }
+
+    /** A string holding a language tag, or nothing where the language is not known. */
+    /** A language tag, or nothing. A stylesheet can write this too, and the tag is kept in cache keys. */
+    private static function language(Token $token): string
+    {
+        return $token->type === 'string' && preg_match('/^(?:[a-z0-9]{1,8}(?:-[a-z0-9]{1,8}){0,4})?$/iD', $token->value) === 1
+            ? strtolower($token->value)
+            : throw new InvalidValue();
     }
 
     /** @param list<string> $allowed */
