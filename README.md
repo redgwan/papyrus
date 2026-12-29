@@ -49,7 +49,7 @@ No browser, no server process, no binaries. Made for shared hosting.
 | <img src="docs/images/icons/file-text.svg" alt="" width="20" height="20"> | Pages | Page sizes, margins, `@page` rules, page breaks |
 | <img src="docs/images/icons/scroll-text.svg" alt="" width="20" height="20"> | Headers and footers | HTML on every page, with `{page}` and `{pages}` |
 | <img src="docs/images/icons/palette.svg" alt="" width="20" height="20"> | Modern CSS | Variables, `calc()`, nesting, `@layer`, `:is()`, `:has()`, `oklch()` |
-| <img src="docs/images/icons/languages.svg" alt="" width="20" height="20"> | Scripts | Latin, Greek, Cyrillic and Bangla |
+| <img src="docs/images/icons/languages.svg" alt="" width="20" height="20"> | Scripts | Latin, Greek, Cyrillic, Bangla, Hindi, Marathi, Nepali, Gujarati, Gurmukhi, Kannada, Malayalam, Odia, Tamil and Telugu |
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Fonts | Noto Sans, Serif and Mono included; add your own with `font()` or `@font-face` |
 | <img src="docs/images/icons/image.svg" alt="" width="20" height="20"> | Images | PNG and JPEG, also as backgrounds that fill the page |
 | <img src="docs/images/icons/file-stack.svg" alt="" width="20" height="20"> | Existing PDFs | Letterhead, watermarks, and adding pages before or after |
@@ -117,8 +117,10 @@ You supply the invoice XML, and Papyrus embeds it in a PDF/A-3 file. More in [do
 | :---: | --- | --- |
 | <img src="docs/images/icons/badge-check.svg" alt="" width="20" height="20"> | [Bangla certificate](examples/bangla-certificate.pdf) with a full-page background | [HTML](examples/bangla-certificate.html) |
 | <img src="docs/images/icons/scroll-text.svg" alt="" width="20" height="20"> | [Bangla notice](examples/bangla-notice.pdf) on letterhead, two pages | [HTML](examples/bangla-notice.html) |
+| <img src="docs/images/icons/languages.svg" alt="" width="20" height="20"> | [Hindi notice](examples/hindi-notice.pdf) with numerals and a verse | [HTML](examples/hindi-notice.html) |
+| <img src="docs/images/icons/badge-check.svg" alt="" width="20" height="20"> | E-invoice with embedded XML | [HTML, XML and script](examples/e-invoice) |
 
-`php examples/render.php` makes both again.
+`php examples/render.php` makes the notices and the certificate again.
 
 ## CSS support
 
@@ -131,7 +133,8 @@ You supply the invoice XML, and Papyrus embeds it in a PDF/A-3 file. More in [do
 | <img src="docs/images/icons/file-text.svg" alt="" width="20" height="20"> | Basic documents | Almost done |
 | <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Tables, floats and positioning (first release) | Next |
 | <img src="docs/images/icons/layout-grid.svg" alt="" width="20" height="20"> | Flexbox and grid | Planned |
-| <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Arabic, Hebrew, Urdu, Hindi and other Indic scripts, CJK | Planned |
+| <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Hindi and other Indic scripts | Done |
+| <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Arabic, Hebrew and Urdu; Chinese, Japanese and Korean | Planned |
 | <img src="docs/images/icons/file-stack.svg" alt="" width="20" height="20"> | Letterhead, watermarks, merging PDFs | Done |
 | <img src="docs/images/icons/scroll-text.svg" alt="" width="20" height="20"> | Table of contents, footnotes | Planned |
 | <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Barcodes: QR, Code 128, EAN-13 | Done |

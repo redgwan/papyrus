@@ -9,6 +9,9 @@ Copyright 2022 The Noto Project Authors
 Noto Sans Hebrew, from https://github.com/notofonts/hebrew
 Copyright 2024 The Noto Project Authors
 
+Noto Sans Devanagari and Noto Serif Devanagari
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari)
+
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 
 PREAMBLE

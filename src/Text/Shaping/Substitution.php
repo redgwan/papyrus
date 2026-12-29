@@ -31,12 +31,13 @@ final class Substitution extends LookupApplier
     }
 
     /**
-     * Whether one of the lookups would replace exactly these two glyphs.
+     * Whether one of the lookups would replace exactly these glyphs.
      *
      * @param list<PlannedLookup> $lookups
+     * @param list<int>           $glyphs  Two or more
      * @param bool                $alone   Whether rules that need other glyphs around do not count
      */
-    public function wouldLigate(array $lookups, int $first, int $second, bool $alone): bool
+    public function wouldLigate(array $lookups, array $glyphs, bool $alone): bool
     {
         foreach ($lookups as $planned) {
             $lookup = $planned->lookup;
@@ -45,11 +46,11 @@ final class Substitution extends LookupApplier
             if ($this->probes > self::MAX_PROBES) {
                 return false;
             }
-            foreach ($this->table->starts($lookup, $first) as [$offset, $covered]) {
+            foreach ($this->table->starts($lookup, $glyphs[0]) as [$offset, $covered]) {
                 if (++$this->probes > self::MAX_PROBES) {
                     return false;
                 }
-                if ($this->pairs($lookup->type, $offset, $covered, $first, $second, $alone)) {
+                if ($this->matches($lookup->type, $offset, $covered, $glyphs, $alone)) {
                     return true;
                 }
             }
@@ -58,13 +59,19 @@ final class Substitution extends LookupApplier
         return false;
     }
 
-    private function pairs(int $type, int $offset, int $covered, int $first, int $second, bool $alone): bool
+    /** @param list<int> $glyphs */
+    private function matches(int $type, int $offset, int $covered, array $glyphs, bool $alone): bool
     {
         $font = $this->font;
         $format = $font->u16($offset);
+        $count = count($glyphs);
+        $equals = static fn (int $at, array $values): bool => array_all(
+            array_slice($values, 1),
+            static fn (int $value, int $i): bool => $font->u16($at + $i * 2) === $value,
+        );
         if ($type === 4) {
             foreach ($this->list($offset, $offset + 4, $covered) as $ligature) {
-                if ($font->u16($ligature + 2) === 2 && $font->u16($ligature + 4) === $second) {
+                if ($font->u16($ligature + 2) === $count && $equals($ligature + 4, $glyphs)) {
                     return true;
                 }
             }
@@ -76,27 +83,26 @@ final class Substitution extends LookupApplier
         }
         $chained = $type === 6;
         if ($format === 3) {
-            if (!$chained) {
-                return $font->u16($offset + 2) === 2 && $this->sets->coverage($font->follow($offset, $offset + 8), $second) >= 0;
-            }
-            $input = $offset + 4 + $font->u16($offset + 2) * 2;
+            // A counted list of coverage tables, which a count of lookups precedes if not chained.
+            $input = $chained ? $offset + 4 + $font->u16($offset + 2) * 2 : $offset + 2;
+            $tables = $input + ($chained ? 2 : 4);
 
-            return $font->u16($input) === 2
-                && $this->sets->coverage($font->follow($offset, $input + 4), $second) >= 0
-                && !($alone && ($font->u16($offset + 2) !== 0 || $font->u16($input + 6) !== 0));
+            return $font->u16($input) === $count
+                && array_all($glyphs, fn (int $glyph, int $i): bool => $this->sets->coverage($font->follow($offset, $tables + $i * 2), $glyph) >= 0)
+                && !($chained && $alone && ($font->u16($offset + 2) !== 0 || $font->u16($tables + $count * 2) !== 0));
         }
         if ($format !== 1 && $format !== 2) {
             return false;
         }
         $classes = $format === 2 ? $font->follow($offset, $offset + ($chained ? 6 : 4)) : 0;
-        $value = $format === 2 ? $this->sets->classOf($classes, $second) : $second;
+        $values = $format === 2 ? array_map(fn (int $glyph): int => $this->sets->classOf($classes, $glyph), $glyphs) : $glyphs;
         $sets = $offset + ($format === 1 ? 4 : ($chained ? 10 : 6));
-        foreach ($this->list($offset, $sets, $format === 2 ? $this->sets->classOf($classes, $first) : $covered) as $rule) {
+        foreach ($this->list($offset, $sets, $format === 2 ? $values[0] : $covered) as $rule) {
             $input = $chained ? $rule + 2 + $font->u16($rule) * 2 : $rule;
             if (
-                $font->u16($input) === 2
-                && $font->u16($input + ($chained ? 2 : 4)) === $value
-                && !($chained && $alone && ($font->u16($rule) !== 0 || $font->u16($input + 4) !== 0))
+                $font->u16($input) === $count
+                && $equals($input + ($chained ? 2 : 4), $values)
+                && !($chained && $alone && ($font->u16($rule) !== 0 || $font->u16($input + 2 * $count) !== 0))
             ) {
                 return true;
             }

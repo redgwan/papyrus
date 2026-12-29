@@ -8,11 +8,11 @@ use Papyrus\Pdf\PhpPdfFont;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-/** The outlines of every Bangla word in the tests and examples stay inside a normal line box. */
-final class BanglaInkTest extends TestCase
+/** The outlines of every Bangla and Devanagari word in the tests and examples stay inside a normal line box. */
+final class IndicInkTest extends TestCase
 {
     #[DataProvider('fonts')]
-    public function testInkStaysInsideTheLineBox(string $name): void
+    public function testInkStaysInsideTheLineBox(string $name, string $letters, int $atLeast): void
     {
         $path = dirname(__DIR__, 3).'/resources/fonts/'.$name.'.ttf';
         $bytes = (string) file_get_contents($path);
@@ -21,7 +21,7 @@ final class BanglaInkTest extends TestCase
         $above = $font->ascent(1000) + $font->lineGap(1000) / 2;
         $below = $font->descent(1000) + $font->lineGap(1000) / 2;
         $outside = [];
-        $words = self::words();
+        $words = self::words($letters);
         foreach ($words as $word) {
             $run = $font->glyphs($word);
             self::assertNotNull($run);
@@ -34,20 +34,22 @@ final class BanglaInkTest extends TestCase
             }
         }
 
-        self::assertGreaterThan(300, count($words));
+        self::assertGreaterThan($atLeast, count($words));
         self::assertSame([], $outside, 'Words reaching outside, with the units by which they do');
     }
 
-    /** @return iterable<array{string}> */
+    /** @return iterable<array{string, string, int}> */
     public static function fonts(): iterable
     {
-        foreach (glob(dirname(__DIR__, 3).'/resources/fonts/*Bengali*.ttf') ?: [] as $path) {
-            yield [basename($path, '.ttf')];
+        foreach (['Bengali' => ['\x{980}-\x{9FF}', 300], 'Devanagari' => ['\x{900}-\x{963}\x{966}-\x{97F}', 150]] as $script => [$letters, $atLeast]) {
+            foreach (glob(dirname(__DIR__, 3)."/resources/fonts/*$script*.ttf") ?: [] as $path) {
+                yield [basename($path, '.ttf'), $letters, $atLeast];
+            }
         }
     }
 
     /** @return list<string> */
-    private static function words(): array
+    private static function words(string $letters): array
     {
         $root = dirname(__DIR__, 3);
         $files = glob($root.'/examples/*.html') ?: [];
@@ -58,12 +60,9 @@ final class BanglaInkTest extends TestCase
         }
         $words = [];
         foreach ($files as $file) {
-            preg_match_all('/[\x{980}-\x{9FF}\x{200C}\x{200D}]+/u', (string) file_get_contents($file), $matches);
+            preg_match_all("/[$letters][$letters\x{200C}\x{200D}]*/u", (string) file_get_contents($file), $matches);
             foreach ($matches[0] as $word) {
-                // Joiners stand in Persian words too, on their own as far as this pattern goes.
-                if (preg_match('/[\x{980}-\x{9FF}]/u', $word) === 1) {
-                    $words[$word] = true;
-                }
+                $words[$word] = true;
             }
         }
 

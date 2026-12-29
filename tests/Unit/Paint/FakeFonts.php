@@ -40,7 +40,7 @@ final class FakeFonts implements Font, FontProvider
         return true;
     }
 
-    public function runs(string $text, array $families, int $weight, bool $italic): array
+    public function runs(string $text, array $families, int $weight, bool $italic, string $indicLetter = ''): array
     {
         return [['text' => $text, 'font' => $this]];
     }

@@ -20,6 +20,13 @@ final class CounterFormat
         10 => 'י', 9 => 'ט', 8 => 'ח', 7 => 'ז', 6 => 'ו', 5 => 'ה', 4 => 'ד', 3 => 'ג', 2 => 'ב', 1 => 'א',
     ];
 
+    /** The digit zero of scripts that count in tens; the others follow it */
+    private const array ZEROS = [
+        'devanagari' => 0x0966, 'bengali' => 0x09E6, 'gurmukhi' => 0x0A66, 'gujarati' => 0x0AE6, 'oriya' => 0x0B66,
+        'tamil' => 0x0BE6, 'telugu' => 0x0C66, 'kannada' => 0x0CE6, 'malayalam' => 0x0D66,
+        'arabic-indic' => 0x0660, 'persian' => 0x06F0,
+    ];
+
     /** Values a style cannot express, and unknown styles, are written as decimals. */
     public static function format(int $value, string $style): string
     {
@@ -34,17 +41,9 @@ final class CounterFormat
             'lower-greek' => self::alphabetic($value, mb_str_split('αβγδεζηθικλμνξοπρστυφχψω')),
             'lower-roman' => self::roman($value),
             'upper-roman' => strtoupper(self::roman($value)),
-            'bengali' => self::digits($value, '০১২৩৪৫৬৭৮৯'),
-            'arabic-indic' => self::digits($value, '٠١٢٣٤٥٦٧٨٩'),
-            'persian' => self::digits($value, '۰۱۲۳۴۵۶۷۸۹'),
             'hebrew' => self::hebrew($value),
-            default => (string) $value,
+            default => isset(self::ZEROS[$style]) ? self::digits($value, self::ZEROS[$style]) : (string) $value,
         };
-    }
-
-    private static function digits(int $value, string $digits): string
-    {
-        return strtr((string) $value, array_combine(range(0, 9), mb_str_split($digits)));
     }
 
     private static function hebrew(int $value): string
@@ -61,6 +60,11 @@ final class CounterFormat
         }
 
         return $result;
+    }
+
+    private static function digits(int $value, int $zero): string
+    {
+        return (string) preg_replace_callback('/\d/', static fn (array $m): string => (string) mb_chr($zero + (int) $m[0], 'UTF-8'), (string) $value);
     }
 
     /** @param non-empty-list<string> $letters */

@@ -111,6 +111,7 @@ final class Properties
         'none', 'disc', 'circle', 'square', 'decimal', 'decimal-leading-zero', 'lower-alpha', 'upper-alpha',
         'lower-latin', 'upper-latin', 'lower-roman', 'upper-roman', 'lower-greek', 'bengali',
         'arabic-indic', 'persian', 'hebrew',
+        'devanagari', 'gurmukhi', 'gujarati', 'oriya', 'tamil', 'telugu', 'kannada', 'malayalam',
     ];
 
     /** @return list<string> every longhand that "all" resets, which leaves the direction alone */
