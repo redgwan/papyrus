@@ -54,8 +54,9 @@ XMP;
      * @param  array<string, string>  $info  /Info values
      * @param  array<string, string>  $fallback  Title or Author to use when $info has none
      * @param  array<string, array<string, string>>  $identification  prefix → [property → value], e.g. ['pdfuaid' => ['part' => '1']]
+     * @param  string  $extra  Further rdf:Description elements, well-formed, such as another standard's properties
      */
-    public static function build(array $info, string $producer, array $fallback = [], array $identification = []): string
+    public static function build(array $info, string $producer, array $fallback = [], array $identification = [], string $extra = ''): string
     {
         $value = static fn (string $key): string => self::xmlEscape($info[$key] ?? $fallback[$key] ?? '');
         // A date that is not in PDF form has no XMP equivalent; it is left
@@ -117,7 +118,7 @@ XMP;
         xmlns:pdf="http://ns.adobe.com/pdf/1.3/"
         xmlns:xmp="http://ns.adobe.com/xap/1.0/"$namespaces>
       $body
-    </rdf:Description>$extension
+    </rdf:Description>$extension$extra
   </rdf:RDF>
 </x:xmpmeta>
 <?xpacket end="w"?>

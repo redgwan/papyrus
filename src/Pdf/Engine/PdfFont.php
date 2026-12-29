@@ -1226,7 +1226,8 @@ final class PdfFont
                 // may be multi-character for ligatures.
                 $utf16 = '';
                 foreach ($cps as $cp) {
-                    $utf16 .= $this->codepointToUtf16BeHex($cp);
+                    // Not allowed as Unicode values (ISO 19005-2 §6.2.11.7.2).
+                    $utf16 .= $this->codepointToUtf16BeHex($cp === 0 || $cp === 0xFEFF || $cp === 0xFFFE ? 0x200B : $cp);
                 }
                 $body .= sprintf("<%04X> <%s>\n", $cid, $utf16);
             }
