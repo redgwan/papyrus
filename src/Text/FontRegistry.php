@@ -56,6 +56,15 @@ final class FontRegistry implements FontProvider
     /** @var array<string, Font|false> Opened faces; false for one that could not be read */
     private array $fonts = [];
 
+    /** A document may name any number of families, so the caches below start again when they are full. */
+    private const CACHE_MAX = 512;
+
+    /** @var array<string, Font> First fonts by families, weight and style */
+    private array $primaries = [];
+
+    /** @var array<string, Font|false> Closest faces by family, weight and style; false if there is none */
+    private array $faces = [];
+
     /** @param \Closure(string, bool): Font $factory Takes a path, or the file's bytes when the flag is true */
     public function __construct(private readonly Warnings $warnings, private readonly \Closure $factory)
     {
@@ -133,6 +142,11 @@ final class FontRegistry implements FontProvider
 
     public function primary(array $families, int $weight, bool $italic): Font
     {
+        // Hashed, because the names may be as long as the document.
+        $key = hash('xxh128', serialize([$families, $weight, $italic]));
+        if (isset($this->primaries[$key])) {
+            return $this->primaries[$key];
+        }
         $requested = false;
         foreach ($families as $family) {
             $requested = $requested || $this->resolve($family) !== null;
@@ -143,7 +157,11 @@ final class FontRegistry implements FontProvider
         foreach ($this->chain($families) as $name) {
             $font = $this->face($name, $weight, $italic);
             if ($font !== null) {
-                return $font;
+                if (count($this->primaries) >= self::CACHE_MAX) {
+                    $this->primaries = [];
+                }
+
+                return $this->primaries[$key] = $font;
             }
         }
 
@@ -158,6 +176,7 @@ final class FontRegistry implements FontProvider
         $key = $isBytes ? 'bytes:'.hash('xxh128', $source) : $source;
         $faces[] = ['source' => $source, 'isBytes' => $isBytes, 'key' => $key, 'weight' => $weight, 'italic' => $italic, 'bundled' => false];
         $this->families[$name] = $faces;
+        $this->primaries = $this->faces = [];
     }
 
     private function normalize(string $family): string
@@ -221,8 +240,21 @@ final class FontRegistry implements FontProvider
         return null;
     }
 
-    /** The closest readable face of a family, following CSS Fonts 4 font matching. */
     private function face(string $family, int $weight, bool $italic): ?Font
+    {
+        $key = $family."\0".$weight.($italic ? 'i' : '');
+        if (!isset($this->faces[$key])) {
+            if (count($this->faces) >= self::CACHE_MAX) {
+                $this->faces = [];
+            }
+            $this->faces[$key] = $this->closestFace($family, $weight, $italic) ?? false;
+        }
+
+        return $this->faces[$key] ?: null;
+    }
+
+    /** The closest readable face of a family, following CSS Fonts 4 font matching. */
+    private function closestFace(string $family, int $weight, bool $italic): ?Font
     {
         // Later definitions win over earlier ones with the same descriptors.
         $faces = array_reverse($this->families[$family] ?? [], true);

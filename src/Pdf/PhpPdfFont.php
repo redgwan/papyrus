@@ -18,10 +18,11 @@ use Papyrus\Text\Shaping\Shaper;
 /** A TrueType or OpenType face, measured exactly as php-pdf draws it. */
 final class PhpPdfFont implements Font, KernsAcrossSpaces
 {
-    private const CACHE_MAX = 4096;
+    /** Enough for the different words of a long table, which is laid out twice to count its pages */
+    private const CACHE_MAX = 16_384;
 
     /** Longer strings rarely repeat, and as cache keys they would add up. */
-    private const CACHEABLE = 256;
+    private const CACHEABLE = 48;
 
     /** Only used to measure: measuring marks glyphs as used, so documents get their own instance. */
     private readonly PdfFont $measurer;
@@ -36,6 +37,18 @@ final class PhpPdfFont implements Font, KernsAcrossSpaces
 
     /** @var array{int, int, int}|null Ascent, descent and line gap in font units */
     private ?array $vertical = null;
+
+    /** Printable ASCII characters the font has glyphs for */
+    private ?string $plain = null;
+
+    /** The characters of $plain that may begin a ligature */
+    private string $joining = '';
+
+    /** @var array<string, int> Advances of the characters of $plain in 1000/em units */
+    private array $advances = [];
+
+    /** @var array<string, int> Kerning to subtract between two characters of $plain, as far as met */
+    private array $kerning = [];
 
     public function __construct(private readonly TtfFile $ttf, private readonly ?FontBudget $budget = null)
     {
@@ -185,7 +198,8 @@ final class PhpPdfFont implements Font, KernsAcrossSpaces
             }
             if (strlen($text) <= self::CACHEABLE) {
                 if (count($this->widths) >= self::CACHE_MAX) {
-                    unset($this->widths[array_key_first($this->widths)]);
+                    // Dropping one at a time would make PHP search past all the dropped ones each time.
+                    $this->widths = array_slice($this->widths, intdiv(self::CACHE_MAX, 2), null, true);
                 }
                 $this->widths[$key] = $units;
             }
@@ -198,18 +212,56 @@ final class PhpPdfFont implements Font, KernsAcrossSpaces
     private function units(string $text, string $language): float|int
     {
         Budget::check();
+        // Such text never goes to the shaper, whatever its language.
+        if ($this->isPlain($text) && strcspn($text, $this->joining) === strlen($text)) {
+            return $this->plainAdvance($text);
+        }
         $run = $this->glyphs($text, null, $language);
         if ($run !== null) {
             return $run->width($this->ttf->unitsPerEm(), 1000);
         }
         $units = 0;
         foreach ($this->segments($text) as $segment) {
-            foreach ($this->clusters($segment) as $cluster) {
-                $units += $cluster['advance'] - $cluster['kern'];
-            }
+            $units += $this->advance($segment);
         }
 
         return $units;
+    }
+
+    /** advance() for plain text without ligatures, where every character is one glyph. */
+    private function plainAdvance(string $text): int
+    {
+        $units = 0;
+        $previous = '';
+        for ($i = 0, $length = strlen($text); $i < $length; $i++) {
+            $char = $text[$i];
+            $units += $this->advances[$char];
+            if ($previous !== '') {
+                $units -= $this->kerning[$previous.$char] ??= self::guarded(fn (): int => $this->measurer->kerningPdfUnits(
+                    $this->ttf->glyphIdForChar(ord($previous)),
+                    $this->ttf->glyphIdForChar(ord($char)),
+                ));
+            }
+            $previous = $char;
+        }
+
+        return $units;
+    }
+
+    /** The sum of what clusters() gives, without the source text of each glyph. */
+    private function advance(string $segment): int
+    {
+        return self::guarded(function () use ($segment): int {
+            $units = 0;
+            $previous = null;
+            foreach ($this->measurer->shapedGlyphs($segment) as ['gid' => $gid]) {
+                $units += $gid === 0 ? 1000 : $this->measurer->widthOfGlyphPdfUnits($gid);
+                $units -= $previous === null ? 0 : $this->measurer->kerningPdfUnits($previous, $gid);
+                $previous = $gid;
+            }
+
+            return $units;
+        });
     }
 
     public function unitsPerEm(): int
@@ -290,6 +342,9 @@ final class PhpPdfFont implements Font, KernsAcrossSpaces
 
     public function supports(string $text): bool
     {
+        if ($this->isPlain($text)) {
+            return true;
+        }
         // Controls are drawn as spaces; soft hyphens and variation selectors may be left out.
         $visible = preg_replace('/[\p{Cc}\x{AD}\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}]+/u', '', mb_scrub($text, 'UTF-8')) ?? '';
         for ($offset = 0, $length = strlen($visible); $offset < $length; $offset += strlen($part)) {
@@ -304,6 +359,31 @@ final class PhpPdfFont implements Font, KernsAcrossSpaces
         return true;
     }
 
+    /** Finds the printable ASCII characters the font has, with what is needed to measure them. */
+    private function readPlain(): string
+    {
+        $plain = '';
+        $ligatures = $this->ttf->ligatures();
+        for ($code = 0x20; $code < 0x7F; $code++) {
+            $glyph = $this->ttf->glyphIdForChar($code);
+            if ($glyph !== 0) {
+                $plain .= chr($code);
+                $this->joining .= $ligatures !== null && $ligatures->startsWith($glyph) ? chr($code) : '';
+                $this->advances[chr($code)] = $this->measurer->widthOfGlyphPdfUnits($glyph);
+            }
+        }
+
+        return $plain;
+    }
+
+    /** Whether the text is printable ASCII the font has glyphs for, which needs no preparation. */
+    private function isPlain(string $text): bool
+    {
+        $this->plain ??= self::guarded($this->readPlain(...));
+
+        return strspn($text, $this->plain) === strlen($text);
+    }
+
     /**
      * The text as it must be drawn, in pieces that are shaped separately: valid UTF-8 with
      * no control characters or soft hyphens, and nothing missing that can be left out.
@@ -314,6 +394,9 @@ final class PhpPdfFont implements Font, KernsAcrossSpaces
      */
     public function segments(string $text): array
     {
+        if ($this->isPlain($text)) {
+            return $text === '' ? [] : [$text];
+        }
         // A soft hyphen is invisible; the line builder adds a real one where it breaks.
         $clean = preg_replace(['/\p{Cc}/u', '/\x{AD}/u'], [' ', ''], mb_scrub($text, 'UTF-8')) ?? '';
         // A space the font lacks becomes a plain one, a variation selector it lacks is dropped.

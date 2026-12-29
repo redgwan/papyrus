@@ -2,6 +2,20 @@
 
 Models: **H** = Haiku, **S** = Sonnet, **O** = Opus 5.6. Fable is not used.
 
+## In progress
+
+More than one lead session works on Papyrus. Read this table on the working branch before you start a task, and add a row when you do. Fetch and merge before you push.
+
+| Task | Branch | State on 2026-12-29 |
+|---|---|---|
+| 4.3, 4.4 | merged | Done |
+| 2.8, 2.9 | merged | Done |
+| 5.1 | `task/toc`, not pushed yet | Being built |
+| Hardening against hostile HTML | not pushed yet | Being built |
+| 4.1, 4.6 | `claude/task-cjk` | Built, not merged |
+| 7.1, 7.2 | `claude/task-mpdf-adapter` | Built, not merged |
+| 2.3 Floats | none | No code before the review of ADR 0019 on 3 January |
+
 ## How each task runs
 
 1. A builder works in its own session and branch, under the rules in [parallel-work.md](parallel-work.md).

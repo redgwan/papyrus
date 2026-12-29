@@ -104,6 +104,12 @@ final class LigatureSubstitutions
         return ['glyphs' => $result, 'sourceMap' => $sourceMap];
     }
 
+    /** Whether some ligature begins with this glyph. */
+    public function startsWith(int $glyph): bool
+    {
+        return isset($this->byFirst[$glyph]);
+    }
+
     public function isEmpty(): bool
     {
         return $this->ruleCount === 0;
