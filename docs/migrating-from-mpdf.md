@@ -78,7 +78,7 @@ $mpdf->WriteHTML('<html><head><style>h1 { color: navy }</style></head><body><h1>
 - `HTML_BODY` works like the default mode. The arguments `$init` and `$close` are accepted: a document may be written in pieces.
 - Errors in the HTML show when the document is rendered, that is, in `Output()`.
 - `<pagebreak>` without attributes starts a new page. Other mPDF tags, such as `<htmlpageheader>`, `<sethtmlpageheader>`, `<tocpagebreak>`, `<columns>` and `<watermarktext>`, throw.
-- `{PAGENO}`, `{nb}` and `{DATE …}` in the body throw; they work in headers and footers.
+- `{PAGENO}`, `{nb}` and `{DATE …}` are replaced only in headers and footers. In the body they stay as text, with an entry in `warnings()`.
 - Barcodes are written `<barcode type="qr" value="…"></barcode>` ([CSS support](css-support.md)). The attribute `code` throws.
 
 ## AddPage
@@ -106,7 +106,8 @@ $mpdf->SetHTMLHeader('<div style="text-align: right">Invoice 1042</div>');
 $mpdf->SetHTMLFooter('<div style="text-align: center">Page {PAGENO} of {nbpg}</div>');
 ```
 
-- `{PAGENO}` is the page number, `{nb}` and `{nbpg}` the number of pages, and `{DATE format}` today in the format of PHP's `date()`.
+- `{PAGENO}` is the page number, `{nb}` and `{nbpg}` the number of pages, and `{DATE format}` today in the format of PHP's `date()`. A format has at most 64 bytes.
+- A text header or footer has at most 64 KiB, an HTML one 8 MiB. mPDF tags throw there too.
 - **Set them before the first `WriteHTML()` of body content.** Every page gets the same header and footer, so a later change throws. A header must also come before `AddPage()`, or pass `true` as `$write`.
 - Images and stylesheets follow the same folder rule as the body.
 - The sides `O`, `BLANK` and none are accepted. `E`, arrays and named headers (`SetHTMLHeaderByName()`, `@page` `odd-header-name`) are not.
@@ -155,6 +156,17 @@ $bytes = $mpdf->Output('', Destination::STRING_RETURN);   // "S"
 - `F` writes local paths only: no `phar://`, `php://`, other stream wrappers or network shares.
 - `I` and `D` send the headers and the file. They throw if the response has already started. On the command line they print the PDF.
 - File names with control characters throw.
+- At most 48 MiB of HTML and CSS can be written, and at most as many page breaks as `Limits::$maxPages`.
+
+## Untrusted input
+
+HTML passed to `WriteHTML()` may come from strangers: it is limited in size and reads files only as described above. These values must not come from strangers, because the code that passes them decides what they reach:
+
+- `SetWatermarkImage()` reads any local PNG or JPEG, whatever folder the constructor was given.
+- `Output()` with `F` writes wherever the name points, replacing a file that is there.
+- The folder given to the constructor.
+
+Exception messages and warnings may contain full paths and parts of the input. Log them; do not show them to end users.
 
 ## Warnings and page count
 

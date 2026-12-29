@@ -164,7 +164,16 @@ final class MpdfAdapterTest extends TestCase
         yield 'mPDF tag' => [static fn (Mpdf $m) => $m->WriteHTML('<htmlpageheader name="a">x</htmlpageheader>'), '<htmlpageheader>'];
         yield 'pagebreak attribute' => [static fn (Mpdf $m) => $m->WriteHTML('<pagebreak orientation="L" />'), 'attributes'];
         yield 'mPDF barcode' => [static fn (Mpdf $m) => $m->WriteHTML('<barcode code="1" type="QR" />'), 'value='];
-        yield 'placeholder in body' => [static fn (Mpdf $m) => $m->WriteHTML('<p>{PAGENO}</p>'), '{PAGENO}'];
+        yield 'mPDF tag in a header' => [static fn (Mpdf $m) => $m->SetHTMLHeader('<columns>x'), '<columns>'];
+        yield 'mPDF barcode in a footer' => [static fn (Mpdf $m) => $m->SetHTMLFooter('<barcode code="1">'), 'value='];
+        yield 'page break in a header' => [static fn (Mpdf $m) => $m->SetHTMLHeader('<pagebreak>'), '<pagebreak>'];
+        yield 'long date format' => [static fn (Mpdf $m) => $m->SetHeader('{DATE '.str_repeat('r', 65).'}'), 'format is longer'];
+        yield 'long text header' => [static fn (Mpdf $m) => $m->SetHeader(str_repeat('a', 65_537)), 'longer than 65536'];
+        yield 'many dates' => [static function (Mpdf $m): void {
+            $m->SetFooter(str_repeat('{DATE r}', 5_000));
+            $m->WriteHTML('x');
+            $m->Output('', 'S');
+        }, 'dates of a header'];
         yield 'header array' => [static fn (Mpdf $m) => $m->SetHeader(['odd' => []]), 'only a string'];
         yield 'even header' => [static fn (Mpdf $m) => $m->SetHTMLHeader('x', 'E'), 'even pages'];
         yield 'one bar' => [static fn (Mpdf $m) => $m->SetFooter('a|b'), 'left|center|right'];
@@ -203,6 +212,11 @@ final class MpdfAdapterTest extends TestCase
         yield 'links' => ['<link '];
         yield 'comments' => ['<!--'];
         yield 'placeholders' => ['{DATE '];
+        yield 'declarations' => ['<!x '];
+        yield 'processing instructions' => ['<?x '];
+        yield 'near end tags' => ['<style></stylex '];
+        yield 'text areas' => ['<textarea>'];
+        yield 'open comment ends' => ['<!-- --! '];
     }
 
     #[DataProvider('unterminated')]
@@ -222,6 +236,109 @@ final class MpdfAdapterTest extends TestCase
         $this->expectExceptionMessage('<toc');
 
         (new Mpdf())->WriteHTML("<p title=it's>x</p><tocpagebreak>");
+    }
+
+    /** @return iterable<string, array{string, string}> code, expected message */
+    public static function oversized(): iterable
+    {
+        yield 'date format' => ['$m->SetHeader("{DATE ".str_repeat("r", 2_000_000)."}"); $m->Output("", "S");', 'longer than'];
+        yield 'page breaks' => ['$m->WriteHTML(str_repeat("<pagebreak>", 400_000)); $m->Output("", "S");', 'page breaks'];
+        yield 'added pages' => ['for ($i = 0; $i < 400_000; $i++) { $m->AddPage(); }', 'page breaks'];
+        yield 'links' => ['$m->WriteHTML(str_repeat("<link>", 1_300_000), 1); $m->Output("", "S");', ''];
+        yield 'links in the body' => ['$m->WriteHTML(str_repeat("<link>", 1_300_000)); $m->Output("", "S");', ''];
+        yield 'many writes' => ['$h = str_repeat("a", 1 << 20); for ($i = 0; $i < 100; $i++) { $m->WriteHTML($h); } $m->Output("", "S");', ''];
+    }
+
+    #[DataProvider('oversized')]
+    public function testOversizedInputEndsInAnExceptionWithin128Megabytes(string $code, string $message): void
+    {
+        $script = 'require '.var_export(dirname(__DIR__, 2).'/vendor/autoload.php', true).';'
+            .'$m = new Papyrus\Compat\Mpdf(); try { '.$code.' echo "no exception"; } catch (Papyrus\PapyrusException $e) { echo "caught: ", $e->getMessage(); }';
+        $output = (string) shell_exec(escapeshellarg(PHP_BINARY).' -d memory_limit=128M -r '.escapeshellarg($script).' 2>&1');
+
+        self::assertStringStartsWith('caught: ', $output);
+        self::assertStringContainsString($message, $output);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function markupInAttributes(): iterable
+    {
+        yield 'style' => ['<div title="<style>">x</div>'];
+        yield 'unquoted slash' => ['<div data-a="</p><style>">x</div>'];
+        yield 'dotted tag name' => ['<a.b title="<pagebreak>">x</a.b>'];
+        yield 'tag name with a colon' => ['<v:a title="<pagebreak>">x</v:a>'];
+        yield 'title element' => ['<title><style></title>x'];
+        yield 'empty comment' => ['<!-->x'];
+        yield 'unclosed style in a comment' => ['<!--<style>-->x'];
+    }
+
+    #[DataProvider('markupInAttributes')]
+    public function testMarkupInsideAttributesAndTextIsNotTakenForTags(string $html): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->SetHeader('HEAD');
+        $mpdf->WriteHTML($html);
+        $mpdf->WriteHTML('<p>body</p>');
+
+        self::assertSame(1, $mpdf->pageCount());
+        self::assertSame(['x', 'body', 'HEAD'], $this->words((string) $mpdf->Output('', 'S'))[0]);
+    }
+
+    public function testAnEmptyCommentHidesNothingAfterIt(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('<!-->a<pagebreak>b<!-- c -->');
+
+        self::assertSame(2, $mpdf->pageCount());
+    }
+
+    public function testStylesLeftOpenDoNotSwallowTheHeader(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->SetHeader('HEAD');
+        $mpdf->WriteHTML('<p>body</p><style>p { color: red }');
+
+        self::assertSame(['body', 'HEAD'], $this->words((string) $mpdf->Output('', 'S'))[0]);
+    }
+
+    public function testCssThatMentionsATagIsStillCss(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('/* for <style> blocks */ p { display: none }', HTMLParserMode::HEADER_CSS);
+        $mpdf->WriteHTML('<p>gone</p><div>kept</div>');
+
+        self::assertSame(['kept'], $this->words((string) $mpdf->Output('', 'S'))[0]);
+    }
+
+    public function testPlaceholdersInTheBodyStayAsTextWithAWarning(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML("<p>Mr {nb} {PAGENO} {DATE secret\nname}</p>");
+
+        $words = implode(' ', $this->words((string) $mpdf->Output('', 'S'))[0]);
+        self::assertStringContainsString('Mr {nb} {PAGENO}', $words);
+        $warnings = implode("\n", $mpdf->warnings());
+        foreach (['{nb}', '{PAGENO}', '{DATE}'] as $kind) {
+            self::assertStringContainsString("$kind is only replaced", $warnings);
+        }
+        self::assertStringNotContainsString('secret', $warnings);
+    }
+
+    public function testDatesWithQuotesAreEscapedOnce(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->SetHeader("{DATE 'y}");
+        $mpdf->SetHTMLFooter('<div>{DATE "Y}</div>');
+        $mpdf->WriteHTML('x');
+
+        self::assertSame(['x', "'".date('y'), '"'.date('Y')], $this->words((string) $mpdf->Output('', 'S'))[0]);
+    }
+
+    public function testNoDownloadWhileAnyOutputBufferHoldsSomething(): void
+    {
+        $body = $this->request('ob_start(); echo "outer "; ob_start(); try { $m->Output("x.pdf", "D"); } catch (Papyrus\PapyrusException) { echo "refused"; }')[0];
+
+        self::assertSame('outer refused', $body);
     }
 
     public function testHeaderAndFooterCannotChangeOnceWritten(): void
@@ -352,8 +469,23 @@ final class MpdfAdapterTest extends TestCase
     #[DataProvider('responses')]
     public function testResponseHeaders(string $dest, string $name, string $disposition): void
     {
+        [$body, $headers] = $this->request('$m->Output(base64_decode($_GET["n"]), $_GET["d"]);', "d=$dest&n=".rawurlencode(base64_encode($name)));
+
+        self::assertStringStartsWith('%PDF-', (string) $body);
+        self::assertContains('Content-Type: application/pdf', $headers);
+        self::assertContains("Content-Disposition: $disposition", $headers);
+        self::assertContains('Content-Length: '.strlen((string) $body), $headers);
+    }
+
+    /**
+     * Runs $code in PHP's built-in web server, with a written Mpdf in $m.
+     *
+     * @return array{string, list<string>} body and headers
+     */
+    private function request(string $code, string $query = ''): array
+    {
         $script = '<?php require '.var_export(dirname(__DIR__, 2).'/vendor/autoload.php', true).';'
-            .'$m = new Papyrus\Compat\Mpdf(); $m->WriteHTML("x"); $m->Output(base64_decode($_GET["n"]), $_GET["d"]);';
+            .'$m = new Papyrus\Compat\Mpdf(); $m->WriteHTML("x"); '.$code;
         file_put_contents($this->dir.'/index.php', $script);
         $socket = stream_socket_server('tcp://127.0.0.1:0');
         self::assertNotFalse($socket);
@@ -366,18 +498,14 @@ final class MpdfAdapterTest extends TestCase
             $body = false;
             for ($i = 0; $i < 100 && $body === false; $i++) {
                 usleep(50_000);
-                $body = @file_get_contents("http://$address/index.php?d=$dest&n=".rawurlencode(base64_encode($name)));
+                $body = @file_get_contents("http://$address/index.php?$query");
             }
-            $headers = http_get_last_response_headers() ?? [];
+
+            return [(string) $body, http_get_last_response_headers() ?? []];
         } finally {
             proc_terminate($server);
             proc_close($server);
         }
-
-        self::assertStringStartsWith('%PDF-', (string) $body);
-        self::assertContains('Content-Type: application/pdf', $headers);
-        self::assertContains("Content-Disposition: $disposition", $headers);
-        self::assertContains('Content-Length: '.strlen((string) $body), $headers);
     }
 
     /** A red pixel. */

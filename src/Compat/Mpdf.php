@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Compat;
 
+use Papyrus\Budget;
 use Papyrus\Document;
 use Papyrus\Limits;
 use Papyrus\PapyrusException;
@@ -82,21 +83,35 @@ final class Mpdf
     private const string PAGE_BREAK = '<div style="display:block!important;break-before:page!important;'
         .'height:0!important;margin:0!important;padding:0!important;border:0!important"></div>';
 
+    /** Bytes of HTML and CSS that may be written; an image in a data: URL counts too */
+    private const int MAX_WRITTEN = 48 * 1024 * 1024;
+
+    private const int MAX_TEXT_BAND = 64 * 1024;
+
+    private const int MAX_HTML_BAND = 8 * 1024 * 1024;
+
+    private const int MAX_DATE_FORMAT = 64;
+
+    /** Bytes that the dates of one header or footer may add up to */
+    private const int MAX_DATES = 64 * 1024;
+
     /**
      * What follows a tag name, up to the ">". Like every pattern below it ends at the end of the
      * input too: a match that failed there would be tried again from each "<", in quadratic time.
      */
     private const string ATTRIBUTES = '(?:[^>=]++|=\s*+(?:"[^"]*+(?:"|\z)|\'[^\']*+(?:\'|\z))?+)*+(?:>|\z)';
 
-    private const string COMMENT = '<!--(?:[^-]++|-(?!->))*+(?:-->|\z)';
+    private const string COMMENT = '<!--(?:-?>|(?:[^-]++|-(?!-!?>))*+(?:--!?>|\z))';
 
-    /** Comments, style and script elements, and tags */
+    /**
+     * Comments, doctypes, elements whose content is text, and tags. Attributes are consumed with
+     * their tag, so that nothing written inside one is taken for markup.
+     */
     private const string MARKUP = '~'.self::COMMENT
-        .'|<(style|script)\b[^<>]*+>(?:[^<]++|<(?!/\1))*+(?:</\1\s*+>|\z)'
-        .'|<(/?+)([a-z][a-z0-9_-]*+)(?=[\s/>])('.self::ATTRIBUTES.')~i';
-
-    /** style and link elements */
-    private const string STYLES = '~<style\b[^<>]*+>(?:[^<]++|<(?!/style))*+(?:</style\s*+>|\z)|<link\b'.self::ATTRIBUTES.'~i';
+        .'|<[!?][^>]*+(?:>|\z)'
+        .'|<(?<raw>style|script|textarea|title|xmp|iframe|noembed|noframes)(?=[\s/>])'.self::ATTRIBUTES
+        .'(?:[^<]++|<(?!/\k<raw>[\s/>]))*+(?<end></\k<raw>'.self::ATTRIBUTES.')?+'
+        .'|<(?<slash>/?+)(?<name>[a-z][^\s/>]*+)(?<attributes>'.self::ATTRIBUTES.')~i';
 
     /** @var array<string, mixed> */
     private readonly array $config;
@@ -106,11 +121,18 @@ final class Mpdf
 
     private readonly bool $landscape;
 
-    /** @var list<string> HTML in the order written */
-    private array $chunks = [];
+    /** HTML in the order written */
+    private string $body = '';
 
-    /** @var list<string> The style and link elements among it, for headers and footers */
-    private array $styles = [];
+    /** The style and link elements in it, for headers and footers */
+    private string $styles = '';
+
+    private int $pageBreaks = 0;
+
+    /** @var array<string, true> Warnings of the adapter's own */
+    private array $notes = [];
+
+    private readonly Limits $limits;
 
     private bool $hasContent = false;
 
@@ -142,8 +164,9 @@ final class Mpdf
      *                         default_font, default_font_size (points), tempDir
      * @param  string|null  $baseDir  Where relative URLs in the HTML are read from; null reads no files
      */
-    public function __construct(mixed $config = [], private readonly ?string $baseDir = null, private readonly ?Limits $limits = null)
+    public function __construct(mixed $config = [], private readonly ?string $baseDir = null, ?Limits $limits = null)
     {
+        $this->limits = $limits ?? new Limits();
         if (! is_array($config)) {
             throw new PapyrusException('Mpdf takes its configuration as an array, such as ["format" => "A4-L"]; the positional arguments of old mPDF versions are not supported.');
         }
@@ -198,21 +221,10 @@ final class Mpdf
      */
     public function WriteHTML(string $html, int $mode = HTMLParserMode::DEFAULT_MODE, bool $init = true, bool $close = true): void
     {
-        $html = self::utf8($html);
-        if ($mode === HTMLParserMode::HEADER_CSS) {
-            $styles = preg_match('~<(?:style|link)\b~i', $html) === 1
-                ? self::stylesIn($html)
-                : ['<style>'.str_ireplace('</style', '<\/style', $html).'</style>'];
-            array_push($this->styles, ...$styles);
-            array_push($this->chunks, ...$styles);
-        } elseif ($mode === HTMLParserMode::DEFAULT_MODE || $mode === HTMLParserMode::HTML_BODY) {
-            $html = $this->translate($html);
-            array_push($this->styles, ...self::stylesIn($html));
-            $this->chunks[] = $html;
-            $this->hasContent = $this->hasContent || trim($html) !== '';
-        } else {
+        if ($mode !== HTMLParserMode::DEFAULT_MODE && $mode !== HTMLParserMode::HEADER_CSS && $mode !== HTMLParserMode::HTML_BODY) {
             throw new PapyrusException("Mpdf::WriteHTML(): mode $mode is not supported; use HTMLParserMode::DEFAULT_MODE, HEADER_CSS or HTML_BODY.");
         }
+        $this->bounded(fn () => $this->write($html, $mode === HTMLParserMode::HEADER_CSS));
         $this->result = null;
     }
 
@@ -231,7 +243,11 @@ final class Mpdf
                 throw new PapyrusException('Mpdf::AddPage(): only the orientation is supported. For page margins use a CSS @page rule.');
             }
         }
-        $this->chunks[] = self::PAGE_BREAK;
+        $this->bounded(function (): void {
+            $this->countPageBreak();
+            Budget::need(strlen($this->body) + strlen(self::PAGE_BREAK));
+            $this->body .= self::PAGE_BREAK;
+        });
         $this->addedPages++;
         $this->result = null;
     }
@@ -361,7 +377,7 @@ final class Mpdf
      */
     public function warnings(): array
     {
-        return $this->result()->warnings();
+        return [...array_keys($this->notes), ...$this->result()->warnings()];
     }
 
     /** @param array<mixed> $arguments */
@@ -406,7 +422,25 @@ final class Mpdf
         if (! in_array(strtoupper($side), ['', 'O', 'BLANK'], true)) {
             throw new PapyrusException("Mpdf::$method(): separate headers and footers for even pages are not supported.");
         }
-        $content = self::utf8((string) $content);
+        $content = (string) $content;
+        $max = $isHtml ? self::MAX_HTML_BAND : self::MAX_TEXT_BAND;
+        if (strlen($content) > $max) {
+            throw new PapyrusException("Mpdf::$method(): the text is longer than $max bytes.");
+        }
+        $content = self::utf8($content);
+        if (preg_match('/\{DATE [^{}]{'.(self::MAX_DATE_FORMAT + 1).',}+\}/', $content) === 1) {
+            throw new PapyrusException("Mpdf::$method(): a {DATE} format is longer than ".self::MAX_DATE_FORMAT.' bytes.');
+        }
+        if ($isHtml) {
+            $this->bounded(fn () => self::scan($content, static function (array $match) use ($method): string {
+                self::refuseMpdfMarkup($match, $method);
+                if (strtolower($match['name'] ?? '') === 'pagebreak') {
+                    throw new PapyrusException("Mpdf::$method(): a header or footer cannot hold <pagebreak>.");
+                }
+
+                return $match[0];
+            }));
+        }
         if (str_contains($content, '{colsum') || str_contains($content, '{iteration ')) {
             throw new PapyrusException("Mpdf::$method(): {colsum} and {iteration} are not supported.");
         }
@@ -423,49 +457,123 @@ final class Mpdf
         return $new;
     }
 
+    /**
+     * Preprocessing runs before Document's limits apply, so it has its own.
+     *
+     * @param  \Closure(): mixed  $work
+     */
+    private function bounded(\Closure $work): mixed
+    {
+        return Budget::run($this->limits->maxSeconds, $work);
+    }
+
+    private function write(string $html, bool $isCss): void
+    {
+        $this->checkSize(strlen($html));
+        // The text, the copies that the patterns make, and the longer collected string.
+        Budget::need(4 * strlen($html) + strlen($this->body) + strlen($this->styles));
+        $html = self::utf8($html);
+        if ($isCss) {
+            // CSS may mention "<style>" in a comment or a string: only markup starts with "<".
+            $styles = str_starts_with(ltrim($html), '<') ? self::stylesIn($html) : '';
+            $html = $styles !== '' ? $styles : '<style>'.str_ireplace('</style', '<\/style', $html).'</style>';
+            $styles = $html;
+        } else {
+            $html = $this->translate($html);
+            $styles = self::stylesIn($html);
+            $this->hasContent = $this->hasContent || trim($html) !== '';
+        }
+        $this->checkSize(strlen($html));
+        $this->body .= $html;
+        $this->styles .= $styles;
+    }
+
+    private function checkSize(int $added): void
+    {
+        if (strlen($this->body) + $added > self::MAX_WRITTEN) {
+            throw new PapyrusException('Mpdf::WriteHTML(): more than '.self::MAX_WRITTEN.' bytes were written.');
+        }
+    }
+
+    private function countPageBreak(): void
+    {
+        if (++$this->pageBreaks > $this->limits->maxPages) {
+            throw new PapyrusException("Mpdf: more than {$this->limits->maxPages} page breaks (Limits::\$maxPages).");
+        }
+    }
+
+    /**
+     * Calls $visit for each comment, raw text element and tag, and puts what it returns in place.
+     *
+     * @param  \Closure(array<int|string, string>): string  $visit
+     */
+    private static function scan(string $html, \Closure $visit): string
+    {
+        $result = preg_replace_callback(self::MARKUP, static function (array $match) use ($visit): string {
+            Budget::check();
+
+            return $visit($match);
+        }, $html);
+
+        return $result ?? throw new PapyrusException('Mpdf: the HTML could not be read.');
+    }
+
+    /** @param array<int|string, string> $match */
+    private static function refuseMpdfMarkup(array $match, string $method): void
+    {
+        $tag = strtolower($match['name'] ?? '');
+        if (in_array($tag, self::MPDF_TAGS, true)) {
+            throw new PapyrusException("Mpdf::$method(): the mPDF tag <$tag> is not supported. See docs/migrating-from-mpdf.md.");
+        }
+        if ($tag === 'barcode' && preg_match('/(?<![\w-])code\s*=/i', $match['attributes'] ?? '') === 1) {
+            throw new PapyrusException("Mpdf::$method(): write <barcode type=\"qr\" value=\"...\"></barcode>; the attribute \"code\" of mPDF is not supported.");
+        }
+    }
+
     /** mPDF's own markup: a plain <pagebreak> is translated, the rest is refused. */
     private function translate(string $html): string
     {
-        $result = preg_replace_callback(self::MARKUP, function (array $match): string {
-            // Groups that took no part are missing at the end of the array.
-            [, , $slash, $name, $attributes] = $match + ['', '', '', '', ''];
-            $tag = strtolower($name);
-            if ($tag === 'pagebreak') {
-                if ($slash === '' && trim($attributes, " \t\r\n\f/>") !== '') {
-                    throw new PapyrusException('Mpdf::WriteHTML(): attributes of <pagebreak> are not supported. For page margins use a CSS @page rule.');
-                }
+        $result = self::scan($html, function (array $match): string {
+            self::refuseMpdfMarkup($match, 'WriteHTML');
+            if (strtolower($match['name'] ?? '') !== 'pagebreak') {
+                return $match[0];
+            }
+            if (($match['slash'] ?? '') !== '') {
+                return '';
+            }
+            if (trim($match['attributes'] ?? '', " \t\r\n\f/>") !== '') {
+                throw new PapyrusException('Mpdf::WriteHTML(): attributes of <pagebreak> are not supported. For page margins use a CSS @page rule.');
+            }
+            $this->countPageBreak();
 
-                return $slash === '' ? self::PAGE_BREAK : '';
+            return self::PAGE_BREAK;
+        });
+        // Left as text rather than refused: the text may be a customer's name.
+        $text = self::scan($html, static fn (): string => ' ');
+        foreach (['{PAGENO}' => '\{PAGENO\}', '{nb}' => '\{nbp?g?\}', '{DATE}' => '\{DATE [^{}<>]*+\}'] as $kind => $pattern) {
+            if (preg_match("/$pattern/", $text) === 1) {
+                $this->notes["$kind is only replaced in headers and footers; in the body it was left as text"] = true;
             }
-            if (in_array($tag, self::MPDF_TAGS, true)) {
-                throw new PapyrusException("Mpdf::WriteHTML(): the mPDF tag <$tag> is not supported. See docs/migrating-from-mpdf.md.");
-            }
-            if ($tag === 'barcode' && preg_match('/(?<![\w-])code\s*=/i', $attributes) === 1) {
-                throw new PapyrusException('Mpdf::WriteHTML(): write <barcode type="qr" value="..."></barcode>; the attribute "code" of mPDF is not supported.');
-            }
-
-            return $match[0];
-        }, $html);
-        $text = preg_replace(self::MARKUP, ' ', $html);
-        if ($result === null || $text === null) {
-            throw new PapyrusException('Mpdf::WriteHTML(): the HTML could not be read.');
-        }
-        if (preg_match('/\{(?:PAGENO|nb|nbpg|DATE [^{}<>]*)\}/', $text, $found) === 1) {
-            throw new PapyrusException("Mpdf::WriteHTML(): {$found[0]} is only replaced in headers and footers; use SetHeader(), SetFooter() or their HTML forms.");
         }
 
         return $result;
     }
 
-    /** @return list<string> */
-    private static function stylesIn(string $html): array
+    /** The style and link elements, each closed, so that they can be repeated elsewhere. */
+    private static function stylesIn(string $html): string
     {
-        $bare = preg_replace('~'.self::COMMENT.'~', ' ', $html);
-        if ($bare === null || preg_match_all(self::STYLES, $bare, $matches) === false) {
-            throw new PapyrusException('Mpdf::WriteHTML(): the HTML could not be read.');
-        }
+        $styles = '';
+        self::scan($html, static function (array $match) use (&$styles): string {
+            if (strtolower($match['raw'] ?? '') === 'style') {
+                $styles .= $match[0].(($match['end'] ?? '') === '' ? '</style>' : '');
+            } elseif (strtolower($match['name'] ?? '') === 'link' && $match['slash'] === '' && str_ends_with($match[0], '>')) {
+                $styles .= $match[0];
+            }
 
-        return $matches[0];
+            return $match[0];
+        });
+
+        return $styles;
     }
 
     private static function utf8(string $text): string
@@ -503,7 +611,11 @@ final class Mpdf
         $state = serialize([$this->showWatermarkText, $this->showWatermarkImage, $this->watermarkTextAlpha,
             $this->watermarkImageAlpha, $this->watermarkAngle, $this->watermark_font, $this->watermarkImgBehind]);
         if ($this->result === null || $state !== $this->resultState) {
-            $this->result = $this->document()->render();
+            $document = null;
+            $this->bounded(function () use (&$document): void {
+                $document = $this->document();
+            });
+            $this->result = ($document ?? throw new \LogicException())->render();
             $this->resultState = $state;
         }
 
@@ -516,10 +628,9 @@ final class Mpdf
         $family = $this->config['default_font'];
         $defaults = '<style>body{font-size:'.sprintf('%.2F', $size > 0 ? $size : 11).'pt'
             .($family === '' ? '' : ";font-family:\"$family\"").'}</style>';
-        $document = $this->page(new Document('<!DOCTYPE html>'.$defaults.implode('', $this->chunks), $this->baseDir));
-        if ($this->limits !== null) {
-            $document->limits($this->limits);
-        }
+        Budget::need(strlen($this->body) + 3 * strlen($this->styles));
+        $document = $this->page(new Document('<!DOCTYPE html>'.$defaults.$this->body, $this->baseDir));
+        $document->limits($this->limits);
         foreach ($this->metadata as $field => $value) {
             $document->$field($value);
         }
@@ -527,7 +638,7 @@ final class Mpdf
         // Headers have a small type of their own unless the caller chose a size.
         $styles = ($size > 0 ? '<style>html>body{font-size:'.sprintf('%.2F', $size).'pt}</style>' : '')
             .($family === '' ? '' : "<style>html>body{font-family:\"$family\"}</style>")
-            .implode('', $this->styles);
+            .$this->styles;
         if ($this->header !== null) {
             $document->header('<!DOCTYPE html>'.$styles.$this->headerBox($this->content($this->header, 'bottom')));
         }
@@ -589,21 +700,32 @@ final class Mpdf
     private function content(array $band, string $line): string
     {
         [$isHtml, $content] = $band;
-        $date = static fn (array $m): string => htmlspecialchars(date($m[1]), ENT_QUOTES, 'UTF-8');
-        if (! $isHtml) {
-            $content = htmlspecialchars($content, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        }
-        $content = (string) preg_replace_callback('/\{DATE ([^{}<>]*)\}/', $date, $content);
-        $content = strtr($content, ['{PAGENO}' => '{page}', '{nb}' => '{pages}', '{nbpg}' => '{pages}']);
+        $left = self::MAX_DATES;
+        // Dates first, then escaping, so that a format with quotes comes out right.
+        $dates = static function (string $text, bool $escape) use (&$left): string {
+            return (string) preg_replace_callback('/\{DATE ([^{}]*+)\}/', static function (array $match) use (&$left, $escape): string {
+                $date = date($match[1]);
+                $left -= strlen($date);
+                if ($left < 0) {
+                    throw new PapyrusException('Mpdf: the dates of a header or footer are longer than '.self::MAX_DATES.' bytes together.');
+                }
+
+                return $escape ? htmlspecialchars($date, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') : $date;
+            }, $text);
+        };
+        $numbers = ['{PAGENO}' => '{page}', '{nb}' => '{pages}', '{nbpg}' => '{pages}'];
         if ($isHtml) {
-            return $content;
+            Budget::need(3 * strlen($content));
+
+            return strtr($dates($content, true), $numbers);
         }
         $parts = explode('|', $content);
         $parts = count($parts) === 3 ? $parts : ['', '', $content];
         $cells = '';
         foreach (['left', 'center', 'right'] as $i => $align) {
+            $part = strtr(htmlspecialchars($dates($parts[$i], false), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $numbers);
             $cells .= "<td style=\"width:33.33%;padding:0!important;border:0!important;border-$line:0!important;"
-                ."text-align:$align!important;background:none!important\">{$parts[$i]}</td>";
+                ."text-align:$align!important;background:none!important\">$part</td>";
         }
 
         return '<table style="width:100%!important;table-layout:fixed!important;border-collapse:collapse!important;'
@@ -638,7 +760,9 @@ final class Mpdf
     {
         $bytes = $this->result()->bytes();
         $web = ! in_array(PHP_SAPI, ['cli', 'phpdbg'], true);
-        if ($web && (headers_sent() || (int) ob_get_length() > 0)) {
+        // Every level: an empty buffer may lie on one that holds output.
+        $levels = ob_get_status(true);
+        if ($web && (headers_sent() || array_any($levels, static fn (array $level): bool => $level['buffer_used'] > 0))) {
             throw new PapyrusException('Mpdf::Output(): the PDF cannot be sent because something was already written to the response.');
         }
         if ($web) {
@@ -651,7 +775,8 @@ final class Mpdf
             header('Cache-Control: private, max-age=0, must-revalidate');
             header('X-Content-Type-Options: nosniff');
             // Compression would change the length of what is sent.
-            if (in_array(strtolower((string) ini_get('zlib.output_compression')), ['', '0', 'off'], true)) {
+            if (in_array(strtolower((string) ini_get('zlib.output_compression')), ['', '0', 'off'], true)
+                && array_all($levels, static fn (array $level): bool => $level['name'] === 'default output handler')) {
                 header('Content-Length: '.strlen($bytes));
             }
         }
