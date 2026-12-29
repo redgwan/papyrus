@@ -66,24 +66,6 @@ final class BoxBuilderTest extends HtmlTestCase
             '<div style="height:200px"><i style="height:50%"></i></div><div style="height:100px"><i style="height:50%"></i></div>', [100, 50],
         ];
         yield 'a container as high as its content' => ['<div style="height:200px"><div><i style="height:50%"></i></div></div>', [-1]];
-        $div = '<div style="height:200px">';
-        $full = '<i style="height:100%">a</i>';
-        yield 'all of it' => ["$div$full</div>", [200]];
-        yield 'all of it below content' => ["$div<p>h</p>$full <!-- c --> <b style='display:none'>n</b><a id=x></a><p></p></div>", [200]];
-        yield 'all of it above an empty box' => ["$div<p>h</p>$full<div style='clear:both'></div></div>", [200]];
-        yield 'all of it above content' => ["$div$full<p>f</p></div>", [null]];
-        yield 'all of it above text' => ["$div$full f</div>", [null]];
-        yield 'all of it above an empty box with a height' => ["$div$full<p style='height:1px'></p></div>", [null]];
-        yield 'more than all of it above content' => ["$div<i style='height:150%'></i><p>f</p></div>", [null]];
-        yield 'nearly all of it above content' => ["$div<i style='height:calc(100% - 50px)'></i><p>f</p></div>", [150]];
-        yield 'all of it as the least' => ["$div<i style='height:10%;min-height:100%'></i><p>f</p></div>", [20]];
-        yield 'all of it with a limit' => ["$div<i style='height:100%;max-height:50%'></i><p>f</p></div>", [200]];
-        yield 'all of it in a box that is auto' => ["$div<i style='height:100%'>$full</i><p>f</p></div>", [null, -1]];
-        yield 'all of it before a forced break' => ["$div<i style='height:100%;break-after:page'></i>$full</div>", [200, 200]];
-        yield 'all of it under a negative margin' => ["$div$full<p style='margin-top:-20px'>f</p></div>", [200]];
-        yield 'all of it with a negative margin' => ["$div<i style='height:100%;margin-bottom:-20px'></i><p>f</p></div>", [200]];
-        yield 'all of it kept whole below content' => ["$div<p>h</p><i style='height:100%;break-inside:avoid'></i></div>", [null]];
-        yield 'all of it kept whole' => ["$div<i style='height:100%;break-inside:avoid'></i></div>", [200]];
         yield 'the page' => ['<style>html,body{height:100%}</style><i style="height:50%"></i>', [-1]];
         yield 'a cell' => ['<table style="height:200px"><tr style="height:50%"><td style="height:50px"><i style="height:50%"></i></table>', [-1]];
     }
@@ -113,34 +95,6 @@ final class BoxBuilderTest extends HtmlTestCase
         [$before, $image] = $body->children[0]->children;
 
         self::assertSame([20.0, 40.0], [$before->style->height?->px, $image->children[0]->style->height?->px]);
-    }
-
-    /** @return iterable<string, array{string, float|null}> what stands in a block 200px high, with the image as * */
-    public static function fullImages(): iterable
-    {
-        yield 'alone' => ['*', 200];
-        yield 'alone, as a block' => ['<b>*</b>', 200];
-        yield 'below a block' => ['<p>h</p>*', null];
-        yield 'below a block, as a block' => ['<p>h</p><b>*</b>', null];
-        yield 'above a block, in an inline element' => ['<u>*</u><p>f</p>', null];
-        yield 'on a line with text' => ['a * b', 200];
-        yield 'below a line' => ['a<br>*', null];
-        yield 'above a line' => ['*<br>a', null];
-        yield 'before a last line break' => [' *<br> ', 200];
-        yield 'in a box below a block' => ['<p>h</p><div style="height:100%">*</div>', null];
-        yield 'in a lower box below a block' => ['<p>h</p><div style="height:50%">*</div>', 100];
-    }
-
-    #[Test]
-    #[DataProvider('fullImages')]
-    public function an_image_as_high_as_its_block_must_be_alone_in_it(string $html, ?float $expected): void
-    {
-        foreach ([self::image('style="height:100%"'), '<barcode type="qr" value="x" style="height:100%"></barcode>'] as $image) {
-            $body = $this->body('<style>b *{display:block}</style><div style="height:200px">'.str_replace('*', $image, $html).'</div>');
-            $found = array_values(array_filter(self::all($body), static fn (Box $box): bool => $box->kind === BoxKind::Image));
-
-            self::assertSame($expected, $found[0]->style->height?->px);
-        }
     }
 
     #[Test]
