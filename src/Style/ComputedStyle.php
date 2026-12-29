@@ -93,6 +93,7 @@ final readonly class ComputedStyle
         public array $backgroundClip = ['border-box'],
         public string $direction = 'ltr',
         public string $unicodeBidi = 'normal',
+        public string $language = '',
     ) {
     }
 

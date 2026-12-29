@@ -104,8 +104,9 @@ final class ShapePlan
      * @param bool         $indic  Whether the script needs the Indic shaper
      * @param bool         $arabic Whether it has joining forms
      * @param bool         $rtl    Whether it runs from right to left
+     * @param list<string> $languages OpenType language system tags, best first
      */
-    public static function create(LayoutTable $substitutions, LayoutTable $positioning, array $tags, bool $indic, bool $arabic = false, bool $rtl = false): self
+    public static function create(LayoutTable $substitutions, LayoutTable $positioning, array $tags, bool $indic, bool $arabic = false, bool $rtl = false, array $languages = []): self
     {
         $script = $substitutions->script($tags);
         // A font that only has features for other scripts does not expect reordered text.
@@ -122,9 +123,10 @@ final class ShapePlan
                 }
             }
         }
-        $features = $script === null ? [] : $substitutions->features($script);
+        $features = $script === null ? [] : $substitutions->features($script, $substitutions->language($script, $languages));
         $positionScript = $positioning->script($tags);
-        $positionFeatures = $positionScript === null ? [] : $positioning->features($positionScript);
+        $positionFeatures = $positionScript === null ? []
+            : $positioning->features($positionScript, $positioning->language($positionScript, $languages));
         $bit = self::EVERYWHERE;
         foreach ($stages as $stage => $tagsOfStage) {
             foreach ($tagsOfStage as $tag => $flags) {

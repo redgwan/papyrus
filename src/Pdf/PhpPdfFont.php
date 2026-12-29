@@ -133,50 +133,51 @@ final class PhpPdfFont implements Font
      *
      * @param bool|null $rtl Direction the text is drawn in; null for that of its script
      */
-    public function glyphs(string $text, ?bool $rtl = null): ?GlyphRun
+    public function glyphs(string $text, ?bool $rtl = null, string $language = ''): ?GlyphRun
     {
         if ($rtl !== true && !Shaper::handles($text)) {
             return null;
         }
         $text = implode('', $this->segments($text));
 
-        return self::guarded(function () use ($text, $rtl): GlyphRun {
+        return self::guarded(function () use ($text, $rtl, $language): GlyphRun {
             $this->shaper ??= new Shaper($this->ttf->bytes(), $this->budget);
 
-            return new GlyphRun($text, $this->shaper->shape($text, $rtl));
+            return new GlyphRun($text, $this->shaper->shape($text, $rtl, $language));
         });
     }
 
-    public function letters(string $text): int
+    public function letters(string $text, string $language = ''): int
     {
         $letters = 0;
         foreach (Clusters::chunks($text) as $chunk) {
-            $letters += $this->chunkLetters($chunk);
+            $letters += $this->chunkLetters($chunk, $language);
         }
 
         return $letters;
     }
 
-    private function chunkLetters(string $text): int
+    private function chunkLetters(string $text, string $language): int
     {
-        $run = $this->glyphs($text);
+        $run = $this->glyphs($text, null, $language);
 
         return $run === null ? mb_strlen($text, 'UTF-8') : count($run->clusters());
     }
 
-    public function width(string $text, float $size): float
+    public function width(string $text, float $size, string $language = ''): float
     {
-        $units = $this->widths[$text] ?? null;
+        $key = $language === '' ? $text : "$language\0$text";
+        $units = $this->widths[$key] ?? null;
         if ($units === null) {
             $units = 0;
             foreach (Clusters::chunks($text) as $chunk) {
-                $units += $this->units($chunk);
+                $units += $this->units($chunk, $language);
             }
             if (strlen($text) <= self::CACHEABLE) {
                 if (count($this->widths) >= self::CACHE_MAX) {
                     unset($this->widths[array_key_first($this->widths)]);
                 }
-                $this->widths[$text] = $units;
+                $this->widths[$key] = $units;
             }
         }
 
@@ -184,10 +185,10 @@ final class PhpPdfFont implements Font
     }
 
     /** The advance of one chunk in 1000/em units */
-    private function units(string $text): float|int
+    private function units(string $text, string $language): float|int
     {
         Budget::check();
-        $run = $this->glyphs($text);
+        $run = $this->glyphs($text, null, $language);
         if ($run !== null) {
             return $run->width($this->ttf->unitsPerEm(), 1000);
         }

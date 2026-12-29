@@ -38,6 +38,12 @@ final class PresentationalHints
         if (! $element->hasAttributes() && $name !== 'bdi') {
             return implode(';', $css);
         }
+        $language = $element->getAttribute('lang');
+        if ($language !== null) {
+            // Anything that is not a language tag leaves the language unknown.
+            $language = trim($language);
+            $css[] = '-x-lang:"'.(preg_match('/^[a-z0-9]{1,8}(?:-[a-z0-9]{1,8}){0,4}$/iD', $language) === 1 ? strtolower($language) : '').'"';
+        }
         $direction = strtolower($element->getAttribute('dir') ?? '');
         if ($direction === 'ltr' || $direction === 'rtl') {
             $css[] = "direction:$direction";

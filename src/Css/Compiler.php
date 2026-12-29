@@ -17,7 +17,7 @@ final class Compiler
     private const string KEYWORDS = '/^(?:inherit|initial|unset|revert|revert-layer)$/';
 
     /** Interactive properties, which mean nothing on paper. */
-    private const string SILENT = '/^(?:-|cursor$|transition|animation|outline|user-select$|pointer-events$|scroll-|will-change$)/';
+    private const string SILENT = '/^(?:-(?!x-lang$)|cursor$|transition|animation|outline|user-select$|pointer-events$|scroll-|will-change$)/';
 
     public function __construct(private readonly Warnings $warnings)
     {

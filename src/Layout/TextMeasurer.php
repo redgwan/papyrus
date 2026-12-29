@@ -56,18 +56,18 @@ final class TextMeasurer
     /** Width including letter-spacing. */
     public function width(string $text, Font $font, ComputedStyle $style): float
     {
-        $key = $style->fontSize.'/'.$style->letterSpacing.'/'.$text;
+        $key = $style->fontSize.'/'.$style->letterSpacing.'/'.$style->language.'/'.$text;
         $cached = $this->widths[$font][$key] ?? null;
         if ($cached !== null) {
             return $cached;
         }
-        $width = $font->width($text, $style->fontSize);
+        $width = $font->width($text, $style->fontSize, $style->language);
         $spacing = $style->letterSpacing === 0.0 ? 0.0 : self::spacing($text, $style->letterSpacing);
         if ($spacing !== 0.0) {
             // The backend spaces every character it draws, and never draws soft hyphens
             // or (see WordSplitter) variation selectors.
             $drawn = preg_replace('/[\x{AD}\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}]/u', '', $text) ?? $text;
-            $width += $spacing * $font->letters($drawn);
+            $width += $spacing * $font->letters($drawn, $style->language);
         }
         if (strlen($text) <= self::CACHEABLE) {
             $this->widths[$font] ??= [];

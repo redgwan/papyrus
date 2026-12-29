@@ -23,6 +23,7 @@ final readonly class DrawText implements Command
         public Color $color,
         public float $letterSpacing = 0.0,
         public bool $rtl = false,
+        public string $language = '',
     ) {
     }
 }

@@ -197,14 +197,15 @@ final class Painter
         $total = 0.0;
         foreach ($parts as $part) {
             foreach ($this->fonts->runs($part, $style->fontFamily, $style->fontWeight, $style->italic) as $run) {
-                $size = $run['font']->width($run['text'], $style->fontSize) + $style->letterSpacing * $run['font']->letters($run['text']);
+                $size = $run['font']->width($run['text'], $style->fontSize, $style->language)
+                    + $style->letterSpacing * $run['font']->letters($run['text'], $style->language);
                 $runs[] = [$run, $size];
                 $total += $size;
             }
         }
         $x = $rtl ? $edge + $style->fontSize / 2 : $edge - $style->fontSize / 2 - $total;
         foreach ($runs as [$run, $size]) {
-            $page->add(new DrawText($x, $baseline, $run['text'], $run['font'], $style->fontSize, $style->color, $style->letterSpacing));
+            $page->add(new DrawText($x, $baseline, $run['text'], $run['font'], $style->fontSize, $style->color, $style->letterSpacing, language: $style->language));
             $x += $size;
         }
     }

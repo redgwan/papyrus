@@ -297,7 +297,7 @@ final class PhpPdfBackend implements PdfBackend
             Budget::check();
             $this->drawChunk($pdf, $command, $chunk, $x, $baseline);
             if ($chunk !== $command->text) {
-                $x += $font->width($chunk, $size) + $font->letters($chunk) * $command->letterSpacing * self::PT_PER_PX;
+                $x += $font->width($chunk, $size, $command->language) + $font->letters($chunk, $command->language) * $command->letterSpacing * self::PT_PER_PX;
             }
         }
     }
@@ -307,7 +307,7 @@ final class PhpPdfBackend implements PdfBackend
         $font = $command->font;
         assert($font instanceof PhpPdfFont);
         $size = $command->size * self::PT_PER_PX;
-        $run = $font->glyphs($text, $command->rtl ?: null);
+        $run = $font->glyphs($text, $command->rtl ?: null, $command->language);
         if ($run !== null) {
             $this->drawGlyphs($pdf, new DrawGlyphs($command->x, $command->y, $run, $font, $command->size, $command->color, $command->letterSpacing), $x, $baseline);
 

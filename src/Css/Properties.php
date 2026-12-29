@@ -73,6 +73,8 @@ final class Properties
         'widows' => ['widows', true],
         'direction' => ['direction', true],
         'unicode-bidi' => ['unicodeBidi', false],
+        // Set from the lang attribute, which is what picks a font's forms for a language.
+        '-x-lang' => ['language', true],
     ];
 
     /** Logical properties => the physical one they stand for, when text runs left to right and right to left */
@@ -96,7 +98,7 @@ final class Properties
     /** @return list<string> every longhand that "all" resets, which leaves the direction alone */
     public static function names(): array
     {
-        return array_keys(array_diff_key(self::FIELDS, ['direction' => true, 'unicode-bidi' => true]));
+        return array_keys(array_diff_key(self::FIELDS, ['direction' => true, 'unicode-bidi' => true, '-x-lang' => true]));
     }
 
     public static function has(string $name): bool
@@ -139,6 +141,7 @@ final class Properties
 
         return match ($name) {
             'direction' => self::oneOf($keyword, ['ltr', 'rtl']),
+            '-x-lang' => self::language($part[0]),
             'unicode-bidi' => self::oneOf($keyword, ['normal', 'embed', 'isolate', 'bidi-override', 'isolate-override', 'plaintext']),
             'display' => self::display($keyword, $context),
             'margin-top', 'margin-right', 'margin-bottom', 'margin-left' => $keyword === 'auto' ? null : Values::length($part, $values),
@@ -188,6 +191,12 @@ final class Properties
             'orphans', 'widows' => self::positiveInteger($part, $values),
             default => throw new InvalidValue(),
         };
+    }
+
+    /** A string holding a language tag, or nothing where the language is not known. */
+    private static function language(Token $token): string
+    {
+        return $token->type === 'string' ? $token->value : throw new InvalidValue();
     }
 
     /** @param list<string> $allowed */

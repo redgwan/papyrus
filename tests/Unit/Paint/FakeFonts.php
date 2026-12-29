@@ -10,12 +10,12 @@ use Papyrus\Text\FontProvider;
 /** One font: every character is half the size wide, ascent 0.8 and descent 0.2. */
 final class FakeFonts implements Font, FontProvider
 {
-    public function width(string $text, float $size): float
+    public function width(string $text, float $size, string $language = ''): float
     {
         return mb_strlen($text) * $size / 2;
     }
 
-    public function letters(string $text): int
+    public function letters(string $text, string $language = ''): int
     {
         return mb_strlen($text);
     }

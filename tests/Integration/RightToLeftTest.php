@@ -184,6 +184,25 @@ final class RightToLeftTest extends TestCase
     }
 
     #[Test]
+    public function theLangAttributePicksTheFormsOfTheLanguageAndIsInherited(): void
+    {
+        $pages = static fn (string $body, string $css = ''): array => PdfInspector::contents(self::render($body, $css)->bytes());
+        $digits = '<p><span>۴۶۷</span></p>';
+        $urdu = $pages("<div lang=\"ur\">$digits</div>");
+
+        self::assertNotSame($pages($digits), $urdu);
+        self::assertSame($urdu, $pages("<html lang=\"ur\">$digits</html>"));
+        // The nearest ancestor decides, and an empty value says that the language is not known.
+        self::assertSame($pages($digits), $pages("<div lang=\"ur\"><div lang=\"en\">$digits</div></div>"));
+        self::assertSame($pages($digits), $pages("<div lang=\"ur\"><div lang=\"\">$digits</div></div>"));
+        // Two elements alike but for the language share neither style nor glyphs.
+        $both = self::render('<p lang="ur">۴۶۷</p><p>۴۶۷</p>');
+        $same = self::render('<p>۴۶۷</p><p>۴۶۷</p>');
+        self::assertNotSame(PdfInspector::contents($same->bytes()), PdfInspector::contents($both->bytes()));
+        self::assertSame([], $both->warnings());
+    }
+
+    #[Test]
     public function marginBoxesTakeTheDirectionOfTheDocument(): void
     {
         $result = self::render('<html dir="rtl"><p>x</p></html>', '@page{@bottom-center{content:"עמוד 7"}}');

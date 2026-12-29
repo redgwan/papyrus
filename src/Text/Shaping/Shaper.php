@@ -18,7 +18,7 @@ use Papyrus\Text\FontBudget;
 final class Shaper
 {
     /** What belongs to no script in particular */
-    private const NEUTRAL = '[^\p{L}\x{0980}-\x{09FF}]';
+    private const NEUTRAL = '[^\p{L}\x{0980}-\x{09FF}\x{0660}-\x{0669}\x{06F0}-\x{06F9}]';
 
     /** Characters of each script told apart, in ranges because what \p{Latin} means depends on the PCRE version */
     private const SCRIPTS = [
@@ -99,26 +99,30 @@ final class Shaper
      * The glyphs from left to right. Bytes that are not UTF-8 count as question marks.
      *
      * @param bool|null $rtl Direction the text is drawn in; null for that of its first script
+     * @param string $language BCP 47 tag of the text, or empty when it is not known
      *
      * @return list<ShapedGlyph>
      */
-    public function shape(string $text, ?bool $rtl = null): array
+    public function shape(string $text, ?bool $rtl = null, string $language = ''): array
     {
+        $languages = $language === '' ? [] : LanguageTags::of($language);
         if (!mb_check_encoding($text, 'UTF-8')) {
             $text = $this->repair($text);
         }
         $stretches = $this->stretches($text);
         $first = $stretches[0][0] ?? 'DFLT';
-        $rtl ??= $first === 'arab' || $first === 'hebr';
+        // Numbers run from left to right, those of the Arabic script too.
+        $rtl ??= ($first === 'arab' && preg_match('/\p{L}/u', $stretches[0][1]) === 1) || $first === 'hebr';
         $runs = [];
         $offset = 0;
         foreach ($stretches as [$script, $stretch]) {
             // A script is shaped in its own direction, whichever way it is then drawn.
-            $native = $script === 'arab' || $script === 'hebr' || ($script === 'DFLT' && $rtl);
-            $plan = $this->plan($script, $native);
+            $native = $script === 'hebr' || ($script === 'DFLT' && $rtl)
+                || ($script === 'arab' && ($rtl || preg_match('/\p{L}/u', $stretch) === 1));
+            [$plan, $planned] = $this->plan($script, $native, $languages);
             $glyphs = [];
             foreach ($plan->wordsAreIndependent ? $this->words($stretch) : $this->pieces($stretch) as $word) {
-                foreach ($this->shapeWord($plan, $script, $word, $native, $rtl) as $glyph) {
+                foreach ($this->shapeWord($plan, $planned, $script, $word, $native, $rtl) as $glyph) {
                     $glyphs[] = $offset === 0
                         ? $glyph
                         : new ShapedGlyph($glyph->gid, $glyph->advance, $glyph->xOffset, $glyph->yOffset, $offset + $glyph->cluster);
@@ -171,7 +175,7 @@ final class Shaper
             $neutral = self::NEUTRAL;
             $patterns = [];
             foreach (self::SCRIPTS as $tag => $class) {
-                $patterns[] = "(?=[\\p{L}\\x{0980}-\\x{09FF}])[$class](?>[$class]|$neutral)*+(*MARK:$tag)";
+                $patterns[] = "(?=[\\p{L}\\x{0980}-\\x{09FF}\\x{0660}-\\x{0669}\\x{06F0}-\\x{06F9}])[$class](?>[$class]|$neutral)*+(*MARK:$tag)";
             }
             $other = '(?!['.implode('', self::SCRIPTS).'])\p{L}';
             $patterns[] = "$other(?>$other|$neutral)*+(*MARK:DFLT)";
@@ -212,28 +216,41 @@ final class Shaper
         return $pieces[0];
     }
 
-    private function plan(string $script, bool $rtl): ShapePlan
+    /**
+     * @param list<string> $languages OpenType language system tags, best first
+     *
+     * @return array{ShapePlan, string} The plan, and the name it is cached by
+     */
+    private function plan(string $script, bool $rtl, array $languages): array
     {
-        $key = $rtl ? $script.' rtl' : $script;
+        $tags = match ($script) {
+            'beng' => ['bng2', 'beng'],
+            'DFLT' => [],
+            default => [$script],
+        };
+        // Only a language the font treats differently needs a plan of its own.
+        $own = '';
+        if ($languages !== []) {
+            foreach ([$this->gsub, $this->gpos] as $table) {
+                $found = $table->script($tags);
+                $own .= '/'.($found === null ? '' : $table->language($found, $languages));
+            }
+        }
+        $key = ($rtl ? $script.' rtl' : $script).($own === '/' || $own === '//' ? '' : $own);
         if (!isset($this->plans[$key])) {
             $isBengali = $script === 'beng';
-            $tags = match ($script) {
-                'beng' => ['bng2', 'beng'],
-                'DFLT' => [],
-                default => [$script],
-            };
-            $plan = ShapePlan::create($this->gsub, $this->gpos, $tags, $isBengali, $script === 'arab', $rtl);
+            $plan = ShapePlan::create($this->gsub, $this->gpos, $tags, $isBengali, $script === 'arab', $rtl, $languages);
             $plan->wordsAreIndependent = SpaceCheck::wordsAreIndependent($plan, $this->font, $this->sets, $this->classes, $this->budget);
             $this->plans[$key] = $plan;
         }
 
-        return $this->plans[$key];
+        return [$this->plans[$key], $key];
     }
 
     /** @return list<ShapedGlyph> In logical order, with clusters counted from the start of the word */
-    private function shapeWord(ShapePlan $plan, string $script, string $word, bool $native, bool $rtl): array
+    private function shapeWord(ShapePlan $plan, string $planned, string $script, string $word, bool $native, bool $rtl): array
     {
-        $key = $script.($native ? '<' : '>').($rtl ? '<' : '>').$word;
+        $key = $planned.($native ? '<' : '>').($rtl ? '<' : '>').$word;
         if (isset($this->words[$key])) {
             $surplus = $this->surplus[$key] ?? 0;
             // A repeated word takes as much memory as a new one. One that was multiplied while
