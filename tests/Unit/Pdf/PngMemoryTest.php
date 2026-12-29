@@ -41,6 +41,25 @@ final class PngMemoryTest extends TestCase
         }
     }
 
+    /** An opaque image goes into the PDF as it is, but its data is still copied. */
+    public function testReadingALargeImageAsksForMemoryFirst(): void
+    {
+        $data = str_repeat('x', 12_000_000);
+        $png = "\x89PNG\r\n\x1a\n".pack('N', 13).'IHDR'.pack('NNCCCCC', 2000, 2000, 8, 2, 0, 0, 0).'crc.'
+            .pack('N', strlen($data)).'IDAT'.$data.'crc.'.pack('N', 0).'IENDcrc.';
+        unset($data);
+        gc_mem_caches();
+        $before = ini_get('memory_limit');
+        ini_set('memory_limit', (string) (memory_get_usage(true) + 16_000_000));
+        try {
+            $this->expectException(PapyrusException::class);
+            $this->expectExceptionMessage('memory_limit');
+            Budget::run(60, static fn () => PdfImage::fromBytes($png));
+        } finally {
+            ini_set('memory_limit', (string) $before);
+        }
+    }
+
     private static function png(int $type, int $depth, int $side): string
     {
         $row = "\0".str_repeat("\x55", intdiv($side * [3 => 1, 4 => 2, 6 => 4][$type] * $depth + 7, 8));
