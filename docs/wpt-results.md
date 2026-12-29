@@ -16,7 +16,7 @@ version of Papyrus with another, not Papyrus with a browser.
 
 | Area | Tests | Judged | Passed | Failed | Unsupported | Blank | Passed of judged | Passed of all |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| `css/CSS2/backgrounds` | 50 | 32 | 29 | 3 | 18 | 0 | 91 % | 58 % |
+| `css/CSS2/backgrounds` | 50 | 32 | 30 | 2 | 18 | 0 | 94 % | 60 % |
 | `css/CSS2/borders` | 50 | 39 | 38 | 1 | 11 | 0 | 97 % | 76 % |
 | `css/CSS2/box` | 17 | 9 | 7 | 2 | 8 | 0 | - | - |
 | `css/CSS2/box-display` | 50 | 27 | 25 | 2 | 23 | 0 | 93 % | 50 % |
@@ -24,9 +24,9 @@ version of Papyrus with another, not Papyrus with a browser.
 | `css/CSS2/linebox` | 50 | 7 | 7 | 0 | 43 | 0 | - | - |
 | `css/CSS2/lists` | 50 | 6 | 6 | 0 | 44 | 0 | - | - |
 | `css/CSS2/margin-padding-clear` | 50 | 34 | 33 | 1 | 16 | 0 | 97 % | 66 % |
-| `css/CSS2/normal-flow` | 53 | 23 | 21 | 2 | 30 | 0 | 91 % | 40 % |
-| `css/CSS2/pagination` | 43 | 29 | 18 | 11 | 14 | 0 | 62 % | 42 % |
-| `css/CSS2/tables` | 50 | 27 | 25 | 2 | 23 | 0 | 93 % | 50 % |
+| `css/CSS2/normal-flow` | 53 | 23 | 22 | 1 | 30 | 0 | 96 % | 42 % |
+| `css/CSS2/pagination` | 43 | 29 | 27 | 2 | 14 | 0 | 93 % | 63 % |
+| `css/CSS2/tables` | 50 | 27 | 27 | 0 | 23 | 0 | 100 % | 54 % |
 | `css/CSS2/text` | 50 | 27 | 27 | 0 | 23 | 0 | 100 % | 54 % |
 | `css/CSS2/values` | 25 | 16 | 13 | 3 | 9 | 0 | - | - |
 | `css/CSS2/visudet` | 28 | 1 | 0 | 1 | 27 | 0 | - | - |
@@ -34,13 +34,13 @@ version of Papyrus with another, not Papyrus with a browser.
 | `css/css-box` | 48 | 0 | 0 | 0 | 48 | 0 | - | - |
 | `css/css-break` | 52 | 0 | 0 | 0 | 52 | 0 | - | - |
 | `css/css-sizing` | 100 | 1 | 1 | 0 | 99 | 0 | - | - |
-| `css/css-tables` | 90 | 30 | 20 | 10 | 60 | 0 | 67 % | 22 % |
+| `css/css-tables` | 90 | 30 | 22 | 8 | 60 | 0 | 73 % | 24 % |
 | `css/printing` | 30 | 0 | 0 | 0 | 30 | 0 | - | - |
-| **All** | 955 | 327 | 289 | 38 | 628 | 0 | 88 % | 30 % |
+| **All** | 955 | 327 | 304 | 23 | 628 | 0 | 93 % | 32 % |
 
 ## Weak spots
 
-- 41 of the 289 passes also hold with the test's own CSS taken away, so they show little.
+- 41 of the 304 passes also hold with the test's own CSS taken away, so they show little.
 - A difference thinner than a CSS pixel is not seen.
 - CSS that Papyrus drops without a warning, such as `outline`, cannot make a test unsupported.
 

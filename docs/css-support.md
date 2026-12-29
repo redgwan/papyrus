@@ -9,9 +9,9 @@ The results of a sample of web-platform-tests are in [wpt-results.md](wpt-result
 | Property | Values |
 |---|---|
 | `display` | `block`, `inline`, `list-item`, `none`, `table`, `table-row`, `table-cell`, `table-caption` and the other `table-*` values; missing table boxes are added |
-| `margin`, `padding` and their sides | lengths, percentages; `auto` margins centre a box with a width |
+| `margin`, `padding` and their sides | lengths, percentages; `auto` margins centre a box with a width; a top margin on `html` moves the content of the first page down |
 | `border` and its sides, `border-width`, `border-style`, `border-color` | widths (`thin`, `medium`, `thick`); `none`, `solid`, `dashed`, `dotted`, `double`; colours |
-| `width`, `height`, `min-*`, `max-*` | lengths, percentages |
+| `width`, `height`, `min-*`, `max-*` | lengths, percentages; a percentage height counts only inside a block with a set height, not against the page (`html, body { height: 100% }`) or a table cell, nor with `border-box` and percentage padding. In a block as high as the page, a box of `height: 100%` beside a header and footer runs onto a further page; write `height: calc(100% - 100px)`, with their height in place of 100px |
 | `box-sizing` | `content-box`, `border-box` |
 | `color`, `background-color` | colours |
 | `background-image` | `none`, `url()` to PNG or JPEG; up to 8 layers. On `body`, `html` and `@page` it covers the whole page, margins included, on every page |
@@ -120,11 +120,11 @@ Korean text breaks between any two syllables, also without styles; `word-break: 
 ## Tables across pages
 
 - `thead` and `tfoot` repeat on every page if each is at most a quarter of the page high. `break-inside: auto` on them turns this off. The footer stands right under the last row of the page.
-- A row up to half a page high moves to the next page as a whole. Higher rows, and rows inside a `rowspan`, are split when they do not fit. `break-inside: avoid` keeps every row whole that fits on a page.
+- A row up to half a page high moves to the next page as a whole. Higher rows, and rows inside a `rowspan`, are split when they do not fit. `break-inside: avoid` moves a row or row group that does not fit to the next page, even if it is higher than a page and is split there. It stays if only rows tied to it stand above it on the page, or if it contains a forced break.
 - `break-before`, `break-after` and `break-inside` work on rows and row groups.
 - Links and bookmarks lead to the first copy of a repeated header.
 
-Differences from browsers: a table's `height` is shared equally, not in proportion, among the rows between header and footer that have no set height. Top padding higher than the page ends with the page. Percentage heights of rows and cells count as `auto`. The background image of a row is placed in each cell separately if the cells are not adjacent or one spans several rows. If a table is too wide, words are broken only as far as `overflow-wrap` allows, and then only as much as needed. The attributes `rules` and `frame` have no effect. The tables of a document may have a million rows times columns together (`Limits::$maxTableSlots`).
+Differences from browsers: a table's `height` is shared equally, not in proportion, among the rows between header and footer that have cells and no set height. The `height` of a row group counts only if the whole group is on one page, and not for a group without rows. Top padding higher than the page ends with the page. Percentage heights of rows and cells count as `auto`. The background image of a row is placed in each cell separately if the cells are not adjacent or one spans several rows. If a table is too wide, words are broken only as far as `overflow-wrap` allows, and then only as much as needed. The attributes `rules` and `frame` have no effect. The tables of a document may have a million rows times columns together (`Limits::$maxTableSlots`).
 
 `direction: rtl` on a table (or `dir="rtl"` on it or around it) puts its first column on the right; widths, spans, borders, repeated headers and captions follow, and of two equal collapsed borders the one further to the start wins. On a row, row group or cell it changes only the text inside. A table stands where the direction of the block around it puts it.
 

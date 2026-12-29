@@ -136,6 +136,15 @@ final class BlockLayoutTest extends TestCase
     }
 
     #[Test]
+    public function theRootsMarginStaysApartFromItsChildrens(): void
+    {
+        self::assertPages([['a@80', 'b@90'], ['c@0']], self::div(['marginTop' => 40], self::p('a b c', ['marginTop' => 40])));
+        // It must not push the first line off the page.
+        self::assertPages([['a@0']], self::div(['marginTop' => 95], self::p('a')));
+        self::assertPages([['a@0']], self::div(['marginTop' => 40], self::p('a', ['marginTop' => 95])), 40);
+    }
+
+    #[Test]
     public function linesBreakAcrossPagesAndMarginsAtTheBreakAreDropped(): void
     {
         self::assertPages([['a@0', 'b@10', 'c@20'], ['d@0', 'e@25']], self::div([],
@@ -304,6 +313,33 @@ final class BlockLayoutTest extends TestCase
         self::assertPages([['a@0', 'b@30']], self::div([],
             self::div(['height' => new Length(0, 50), 'marginBottom' => 20], self::p('a', ['marginBottom' => 15])), self::p('b'),
         ));
+    }
+
+    #[Test]
+    public function anEmptyOverflowOfASetHeightTakesNoPage(): void
+    {
+        $page = static fn (array $style, Box ...$children): Box => self::div(['height' => 100, 'breakAfter' => 'page', ...$style], ...$children);
+        $full = static fn (string $words, array $style = []): Box => self::p($words, ['height' => 100, ...$style]);
+
+        // Below a heading, with borders, and in a box as high as its content
+        self::assertPages([['h@0', 'a@10'], ['b@2'], ['h@0', 'c@10'], ['d@0']], self::div([],
+            $page([], self::p('h'), $full('a')),
+            $page([], $full('b', ['borderTopWidth' => 2, 'borderBottomWidth' => 2])),
+            $page([], self::p('h'), self::div([], $full('c'))),
+            self::p('d'),
+        ));
+        // Running into the padding is not running off the page.
+        self::assertPages([['h@15', 'a@25'], ['b@0']], self::div([],
+            $page(['borderBox' => true, 'paddingTop' => 15, 'paddingBottom' => 15], self::p('h'), self::p('a', ['height' => 70])),
+            self::p('b'),
+        ));
+        // Text is never dropped, neither in the child nor below it.
+        self::assertPages([['h@0', 'a@10', 'b@20'], ['c@0'], ['d@0']], self::div([],
+            self::div(['height' => 30, 'breakAfter' => 'page'], self::p('h'), self::p('a b c', ['height' => 30])),
+            self::p('d'),
+        ), 30);
+        self::assertPages([['h@0', 'a@10'], ['f@10']], self::div([], $page([], self::p('h'), $full('a'), self::p('f'))));
+        self::assertPages([['h@0', 'a@10'], ['f@10']], self::div([], $page([], self::p('h'), self::div([], $full('a'), self::p('f')))));
     }
 
     #[Test]
