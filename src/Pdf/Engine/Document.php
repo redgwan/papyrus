@@ -268,7 +268,7 @@ final class Document
     /**
      * Embedded files (attachments).
      *
-     * @var list<array{name: string, bytes: string, mimeType: ?string, description: ?string}>
+     * @var list<EmbeddedFile>
      */
     private array $embeddedFiles = [];
 
@@ -276,14 +276,22 @@ final class Document
      * Attach a file to the PDF. The file does not appear in page content;
      * it is shown in the reader's attachments panel (Acrobat, Foxit, etc.).
      */
-    public function attachFile(string $name, string $bytes, ?string $mimeType = null, ?string $description = null): self
-    {
-        $this->embeddedFiles[] = [
-            'name' => $name,
-            'bytes' => $bytes,
-            'mimeType' => $mimeType,
-            'description' => $description,
-        ];
+    public function attachFile(
+        string $name,
+        string $bytes,
+        ?string $mimeType = null,
+        ?string $description = null,
+        string $relationship = 'Unspecified',
+        ?\DateTimeInterface $modified = null,
+    ): self {
+        $this->embeddedFiles[] = new EmbeddedFile(
+            $name,
+            $bytes,
+            $mimeType,
+            $description,
+            $relationship,
+            $modified === null ? null : $this->formatPdfDate($modified),
+        );
 
         return $this;
     }
@@ -591,7 +599,7 @@ final class Document
     public function enablePdfA(PdfAConfig $config): self
     {
         $this->pdfA = $config;
-        $this->pdfVersion = '1.4';
+        $this->pdfVersion = $config->part === PdfAConfig::PART_1 ? '1.4' : '1.7';
         if ($config->conformance === PdfAConfig::CONFORMANCE_A && ! $this->tagged) {
             $this->enableTagged();
         }
@@ -1263,42 +1271,24 @@ final class Document
             $namesEntries[] = "/Dests $destsId 0 R";
         }
 
-        // Embedded files (attachments) — /EmbeddedFiles in Names tree.
+        // Embedded files (attachments): the /EmbeddedFiles name tree, and /AF in the Catalog
+        // to make each one an associated file of the whole document (PDF/A-3, PDF 2.0).
+        $associatedRef = '';
         if ($this->embeddedFiles !== []) {
             $efEntries = [];
-            // Sort by name for deterministic output.
-            $sortedFiles = $this->embeddedFiles;
-            usort($sortedFiles, fn ($a, $b) => strcmp($a['name'], $b['name']));
-            foreach ($sortedFiles as $file) {
-                // Embedded file stream — bytes + Subtype + Params /Size.
-                $fileSize = strlen($file['bytes']);
-                $efStreamBody = sprintf(
-                    '<< /Type /EmbeddedFile%s /Length %d /Params << /Size %d >> >>',
-                    $file['mimeType'] !== null ? ' /Subtype /'.$this->sanitizeMimeName($file['mimeType']) : '',
-                    $fileSize,
-                    $fileSize,
-                );
-                $efStreamId = $writer->addObject(sprintf(
-                    "%s\nstream\n%s\nendstream",
-                    $efStreamBody, $file['bytes'],
-                ));
-                // Filespec dict.
-                $descPart = $file['description'] !== null
-                    ? ' /Desc '.$this->pdfString($file['description'])
-                    : '';
-                $filespecId = $writer->addObject(sprintf(
-                    '<< /Type /Filespec /F %s /UF %s%s '
-                    .'/EF << /F %d 0 R /UF %d 0 R >> >>',
-                    $this->pdfString($file['name']),
-                    $this->pdfString($file['name']),
-                    $descPart,
-                    $efStreamId,
-                    $efStreamId,
-                ));
-                $efEntries[] = $this->pdfString($file['name'])." $filespecId 0 R";
+            $associated = [];
+            // A name tree is sorted by the bytes of its keys as strings.
+            $keys = array_map(fn (EmbeddedFile $file): string => $this->textStringBytes($file->name), $this->embeddedFiles);
+            asort($keys, SORT_STRING);
+            foreach (array_keys($keys) as $index) {
+                $file = $this->embeddedFiles[$index];
+                $filespecId = $file->write($writer, $this->pdfTextString($file->name), $this->pdfTextString(...));
+                $efEntries[] = $this->pdfTextString($file->name)." $filespecId 0 R";
+                $associated[] = "$filespecId 0 R";
             }
             $efNamesId = $writer->addObject('<< /Names ['.implode(' ', $efEntries).'] >>');
             $namesEntries[] = "/EmbeddedFiles $efNamesId 0 R";
+            $associatedRef = ' /AF ['.implode(' ', $associated).']';
         }
 
         if ($namesEntries !== []) {
@@ -1473,10 +1463,10 @@ final class Document
             );
             $outputIntentId = $writer->addObject($outputIntentBody);
             $pdfARef = sprintf(
-                ' /Metadata %d 0 R /OutputIntents [%d 0 R] /Lang %s',
+                ' /Metadata %d 0 R /OutputIntents [%d 0 R]%s',
                 $metadataId,
                 $outputIntentId,
-                $this->pdfString($this->pdfA->lang),
+                $this->pdfA->lang === '' ? '' : ' /Lang '.$this->pdfString($this->pdfA->lang),
             );
         }
 
@@ -1608,7 +1598,7 @@ final class Document
             }
         }
 
-        $writer->setObject($catalogId, "<< /Type /Catalog /Pages $pagesId 0 R$namesRef$outlinesRef$pdfARef$taggedRef$openActionRef$pageModeRef$pageLayoutRef$pageLabelsRef$viewerPrefsRef$langRef >>");
+        $writer->setObject($catalogId, "<< /Type /Catalog /Pages $pagesId 0 R$namesRef$associatedRef$outlinesRef$pdfARef$taggedRef$openActionRef$pageModeRef$pageLayoutRef$pageLabelsRef$viewerPrefsRef$langRef >>");
 
         $writer->setRoot($catalogId);
 
@@ -1841,25 +1831,6 @@ final class Document
     }
 
     /**
-     * PDF name objects only allow specific chars. Mime types containing
-     * '/' must be converted into hash-escaped form (#2F).
-     */
-    private function sanitizeMimeName(string $mime): string
-    {
-        $out = '';
-        for ($i = 0; $i < strlen($mime); $i++) {
-            $c = $mime[$i];
-            if (preg_match('@[A-Za-z0-9]@', $c)) {
-                $out .= $c;
-            } else {
-                $out .= '#'.sprintf('%02X', ord($c));
-            }
-        }
-
-        return $out;
-    }
-
-    /**
      * Escape a string for a PDF literal: wrap in `()`, escape `(`, `)`, `\`.
      * Used for URIs and name values in the Names tree.
      */
@@ -1888,12 +1859,17 @@ final class Document
             return $this->pdfString($s);
         }
 
-        $utf16 = @iconv('UTF-8', 'UTF-16BE', $s);
-        if ($utf16 === false) {
-            return $this->pdfString($s);
-        }
+        $utf16 = mb_convert_encoding($s, 'UTF-16BE', 'UTF-8');
 
         return '<'.strtoupper(bin2hex("\xFE\xFF".$utf16)).'>';
+    }
+
+    /** The bytes that pdfTextString() stands for */
+    private function textStringBytes(string $s): string
+    {
+        return preg_match('/[^\x20-\x7E\x09\x0A\x0D]/', $s) === 1
+            ? "\xFE\xFF".mb_convert_encoding($s, 'UTF-16BE', 'UTF-8')
+            : $s;
     }
 
     /**

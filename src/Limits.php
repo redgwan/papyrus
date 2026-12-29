@@ -71,6 +71,12 @@ final readonly class Limits
         public int $maxBarcodeModules = 32_768,
         /** The same, summed over all barcodes of one document, repeated ones included; none is drawn after it */
         public int $maxTotalBarcodeModules = 4_000_000,
+        /** Files attached to one document, the invoice XML included */
+        public int $maxAttachments = 100,
+        /** Bytes of all attached files together */
+        public int $maxAttachmentBytes = 16 * 1024 * 1024,
+        /** Bytes of the Factur-X / ZUGFeRD invoice XML */
+        public int $maxInvoiceXmlBytes = 8 * 1024 * 1024,
     ) {
     }
 }
