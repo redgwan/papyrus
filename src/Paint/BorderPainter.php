@@ -56,6 +56,12 @@ final class BorderPainter
         if ($present === [] || $width <= 0 || $height <= 0) {
             return;
         }
+        $rounded = RoundedRect::of($style, $x, $y, $width, $height, $top, $right, $bottom, $left);
+        if ($rounded !== null) {
+            RoundedBorderPainter::paint($page, $rounded, $widths, $styles, $colors);
+
+            return;
+        }
         $box = [$x, $y, $x + $width, $y + $height];
 
         $first = $present[0];
@@ -97,7 +103,8 @@ final class BorderPainter
         }
     }
 
-    private static function kind(BorderStyle $style, float $width): BorderStyle
+    /** @internal */
+    public static function kind(BorderStyle $style, float $width): BorderStyle
     {
         return $style === BorderStyle::Double && $width < 3 ? BorderStyle::Solid : $style;
     }
@@ -107,7 +114,7 @@ final class BorderPainter
      *
      * @return list<array{float, float, float}>
      */
-    private static function bands(BorderStyle $style, int $side): array
+    public static function bands(BorderStyle $style, int $side): array
     {
         // Light comes from the top left.
         $sunken = $side === 0 || $side === 3 ? 2 / 3 : 1.0;

@@ -229,7 +229,7 @@ final class CssSupportTest extends TestCase
     public static function reported(): iterable
     {
         foreach (['float: left', 'clear: both', 'position: absolute', 'top: 0', 'z-index: 1', 'overflow: hidden', 'opacity: .5',
-            'transform: none', 'box-shadow: none', 'text-shadow: none', 'border-radius: 4px', 'word-spacing: 2px', 'font-variant: small-caps', 'direction: rtl', 'hyphens: auto', 'tab-size: 4',
+            'transform: none', 'box-shadow: none', 'text-shadow: none', 'word-spacing: 2px', 'font-variant: small-caps', 'direction: rtl', 'hyphens: auto', 'tab-size: 4',
             'column-count: 2', 'flex-direction: column', 'gap: 4px', 'quotes: none',
             'counter-reset: a', 'text-overflow: ellipsis'] as $declaration) {
             $name = strstr($declaration, ':', true);

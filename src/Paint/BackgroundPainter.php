@@ -50,7 +50,12 @@ final class BackgroundPainter
             // The colour is clipped as the bottom layer is.
             $clip = $style->backgroundClip[(count($style->backgroundImage) - 1) % max(1, count($style->backgroundClip))] ?? 'border-box';
             [$x, $y, $width, $height] = $area->rectangle($clip);
-            BorderPainter::background($page, $style->backgroundColor, $x, $y, $width, $height);
+            $shape = $area->shape($clip);
+            if ($shape === null) {
+                BorderPainter::background($page, $style->backgroundColor, $x, $y, $width, $height);
+            } elseif ($width > 0 && $height > 0) {
+                $page->add(new FillShape([$shape], $style->backgroundColor));
+            }
         }
         $this->layers($page, $style, $area, $position ?? $area);
     }
@@ -64,15 +69,23 @@ final class BackgroundPainter
             if ($image === null) {
                 continue;
             }
+            $clip = $style->backgroundClip[$i % count($style->backgroundClip)];
+            $shape = $area->shape($clip);
+            if ($shape !== null) {
+                $page->add(new BeginClip([$shape]));
+            }
             $this->layer(
                 $page,
                 $image,
-                $area->rectangle($style->backgroundClip[$i % count($style->backgroundClip)]),
+                $area->rectangle($clip),
                 $position->rectangle($style->backgroundOrigin[$i % count($style->backgroundOrigin)]),
                 $style->backgroundSize[$i % count($style->backgroundSize)],
                 $style->backgroundPosition[$i % count($style->backgroundPosition)],
                 $style->backgroundRepeat[$i % count($style->backgroundRepeat)],
             );
+            if ($shape !== null) {
+                $page->add(new EndClip);
+            }
         }
     }
 

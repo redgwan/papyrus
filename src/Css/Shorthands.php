@@ -36,6 +36,7 @@ final class Shorthands
         return match ($name) {
             'margin', 'padding' => self::sides("$name-", ''),
             'border-width', 'border-style', 'border-color' => self::sides('border-', substr($name, 6)),
+            'border-radius' => ['border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius'],
             'border-top', 'border-right', 'border-bottom', 'border-left' => ["$name-width", "$name-style", "$name-color"],
             'border' => [...self::sides('border-', '-width'), ...self::sides('border-', '-style'), ...self::sides('border-', '-color')],
             'background' => ['background-color', 'background-image', 'background-position', 'background-size',
@@ -70,6 +71,7 @@ final class Shorthands
         return match ($name) {
             'margin', 'padding', 'border-width', 'border-style', 'border-color' => self::box($longhands, $parts),
             'border', 'border-top', 'border-right', 'border-bottom', 'border-left' => self::border($longhands, $parts),
+            'border-radius' => self::radius($longhands, $parts),
             'background' => self::background($value),
             'font' => self::font($value, $warnings),
             'list-style' => self::listStyle($parts, $warnings),
@@ -109,6 +111,36 @@ final class Shorthands
         $right = $parts[1] ?? $top;
 
         return array_combine($longhands, [$top, $right, $parts[2] ?? $top, $parts[3] ?? $right]);
+    }
+
+    /**
+     * One to four horizontal radii and, after a slash, one to four vertical ones.
+     *
+     * @param  list<string>  $longhands  From the top left, clockwise
+     * @param  list<non-empty-list<Token>>  $parts
+     * @return array<string, list<Token>>
+     */
+    private static function radius(array $longhands, array $parts): array
+    {
+        $sides = [[]];
+        foreach ($parts as $part) {
+            if ($part[0]->type === '/') {
+                $sides[] = [];
+            } else {
+                $sides[count($sides) - 1][] = $part;
+            }
+        }
+        if (count($sides) > 2 || in_array([], $sides, true)) {
+            throw new InvalidValue();
+        }
+        $across = self::box($longhands, $sides[0]);
+        $down = isset($sides[1]) ? self::box($longhands, $sides[1]) : $across;
+        $result = [];
+        foreach ($longhands as $longhand) {
+            $result[$longhand] = [...$across[$longhand], new Token('ws', ' '), ...$down[$longhand]];
+        }
+
+        return $result;
     }
 
     /**

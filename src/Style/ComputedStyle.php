@@ -34,6 +34,7 @@ final readonly class ComputedStyle
      * @param  list<string>  $backgroundOrigin  border-box, padding-box or content-box
      * @param  list<string>  $backgroundClip  As for the origin
      * @param  array{float, float}  $borderSpacing  Across and down
+     * @param  array{Length, Length}|null  $borderTopLeftRadius  Across and down; null is square, likewise the other corners
      * @param  string  $captionSide  top or bottom
      */
     public function __construct(
@@ -101,6 +102,10 @@ final readonly class ComputedStyle
         public array $borderSpacing = [0.0, 0.0],
         public string $captionSide = 'top',
         public bool $emptyCells = true,
+        public ?array $borderTopLeftRadius = null,
+        public ?array $borderTopRightRadius = null,
+        public ?array $borderBottomRightRadius = null,
+        public ?array $borderBottomLeftRadius = null,
     ) {
     }
 

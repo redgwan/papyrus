@@ -20,6 +20,7 @@ final readonly class BoxArea
         public float $height,
         public array $border = [0.0, 0.0, 0.0, 0.0],
         public array $padding = [0.0, 0.0, 0.0, 0.0],
+        public ?RoundedRect $rounded = null,
     ) {
     }
 
@@ -50,7 +51,26 @@ final readonly class BoxArea
             $right ? $style->paddingRight->resolve($container) : 0.0,
             $bottom ? $style->paddingBottom->resolve($container) : 0.0,
             $left ? $style->paddingLeft->resolve($container) : 0.0,
-        ]);
+        ], RoundedRect::of($style, $x, $y, $width, $height, $top, $right, $bottom, $left));
+    }
+
+    /**
+     * The rounded outline of one of the box's rectangles, or null when it is a plain one.
+     *
+     * @param  string  $box  border-box, padding-box or content-box
+     */
+    public function shape(string $box): ?RoundedRect
+    {
+        if ($this->rounded === null) {
+            return null;
+        }
+        $shape = $this->rounded->inset(...match ($box) {
+            'padding-box' => $this->border,
+            'content-box' => array_map(static fn (float $a, float $b): float => $a + $b, $this->border, $this->padding),
+            default => [0.0, 0.0, 0.0, 0.0],
+        });
+
+        return $shape->isSquare() ? null : $shape;
     }
 
     /**

@@ -41,6 +41,10 @@ final class Properties
         'max-width' => ['maxWidth', false],
         'max-height' => ['maxHeight', false],
         'box-sizing' => ['borderBox', false],
+        'border-top-left-radius' => ['borderTopLeftRadius', false],
+        'border-top-right-radius' => ['borderTopRightRadius', false],
+        'border-bottom-right-radius' => ['borderBottomRightRadius', false],
+        'border-bottom-left-radius' => ['borderBottomLeftRadius', false],
         'color' => ['color', true],
         'background-color' => ['backgroundColor', false],
         'background-image' => ['backgroundImage', false],
@@ -128,6 +132,9 @@ final class Properties
             return BackgroundValues::compute($name, $value, $context);
         }
         $parts = Values::components($value);
+        if (str_ends_with($name, '-radius')) {
+            return self::radius($parts, $context->values);
+        }
         if ($name === 'border-spacing') {
             return self::spacing($parts, $context->values);
         }
@@ -193,6 +200,22 @@ final class Properties
             'orphans', 'widows' => self::positiveInteger($part, $values),
             default => throw new InvalidValue(),
         };
+    }
+
+    /**
+     * The horizontal and vertical radius of one corner.
+     *
+     * @param  list<non-empty-list<Token>>  $parts
+     * @return array{Length, Length}
+     */
+    private static function radius(array $parts, ValueContext $values): array
+    {
+        if ($parts === [] || count($parts) > 2) {
+            throw new InvalidValue();
+        }
+        $radii = array_map(static fn (array $part): Length => Values::length($part, $values, true, false), $parts);
+
+        return [$radii[0], $radii[1] ?? $radii[0]];
     }
 
     /** @param list<string> $allowed */

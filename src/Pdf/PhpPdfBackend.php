@@ -108,9 +108,12 @@ final class PhpPdfBackend implements PdfBackend
         $this->sectionPages++;
         $this->stamp($pdf, $width, $height, behind: true, local: true);
 
+        $effects = new EffectDrawer($pdf, $height);
         foreach ($page->commands as $command) {
             Budget::check();
-            $this->draw($pdf, $command, $height);
+            if (! $effects->draw($command)) {
+                $this->draw($pdf, $command, $height);
+            }
         }
         $this->stamp($pdf, $width, $height, behind: false, local: true);
     }
