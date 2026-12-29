@@ -228,7 +228,7 @@ final class CssSupportTest extends TestCase
     /** @return iterable<string, array{0: string, 1: string, 2?: string}> CSS, part of the warning, body */
     public static function reported(): iterable
     {
-        foreach (['float: left', 'clear: both', 'position: absolute', 'top: 0', 'z-index: 1', 'overflow: hidden', 'opacity: .5',
+        foreach (['float: left', 'clear: both', 'position: absolute', 'top: 0', 'z-index: 1', 'overflow: hidden',
             'transform: none', 'box-shadow: none', 'text-shadow: none', 'word-spacing: 2px', 'font-variant: small-caps', 'direction: rtl', 'hyphens: auto', 'tab-size: 4',
             'column-count: 2', 'flex-direction: column', 'gap: 4px', 'quotes: none',
             'counter-reset: a', 'text-overflow: ellipsis'] as $declaration) {

@@ -45,6 +45,7 @@ final class Properties
         'border-top-right-radius' => ['borderTopRightRadius', false],
         'border-bottom-right-radius' => ['borderBottomRightRadius', false],
         'border-bottom-left-radius' => ['borderBottomLeftRadius', false],
+        'opacity' => ['opacity', false],
         'color' => ['color', true],
         'background-color' => ['backgroundColor', false],
         'background-image' => ['backgroundImage', false],
@@ -147,6 +148,9 @@ final class Properties
 
         return match ($name) {
             'display' => self::display($keyword, $context),
+            'opacity' => max(0.0, min(1.0, $part[0]->type === 'percentage' && count($part) === 1
+                ? Calc::finite($part[0]->number) / 100
+                : Values::number($part, $values))),
             'margin-top', 'margin-right', 'margin-bottom', 'margin-left' => $keyword === 'auto' ? null : Values::length($part, $values),
             'padding-top', 'padding-right', 'padding-bottom', 'padding-left' => Values::length($part, $values, true, false),
             'border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width' => match ($keyword) {

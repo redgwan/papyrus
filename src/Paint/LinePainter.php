@@ -29,8 +29,11 @@ final class LinePainter
 
     private readonly BackgroundPainter $backgrounds;
 
-    public function __construct(private readonly FontProvider $fonts, ?BackgroundPainter $backgrounds = null)
+    private readonly Layers $layers;
+
+    public function __construct(private readonly FontProvider $fonts, ?BackgroundPainter $backgrounds = null, ?Layers $layers = null)
     {
+        $this->layers = $layers ?? new Layers;
         $this->backgrounds = $backgrounds ?? new BackgroundPainter;
         $this->sliced = new \WeakMap;
         $this->inside = new \WeakMap;
@@ -66,6 +69,7 @@ final class LinePainter
     {
         $box = $area->box;
         $style = $box->style;
+        $this->layers->checkInline($style);
         $left = $x + $area->x;
         $top = $y + $area->y;
         if ($area->isFirst) {
@@ -200,6 +204,10 @@ final class LinePainter
         if (! $style->visible) {
             return;
         }
+        $close = $this->layers->open($page, $style, $left, $top, $item->width, $item->height);
+        if ($close === null) {
+            return;
+        }
         $this->backgrounds->paint($page, $style, BoxArea::of($style, $left, $top, $item->width, $item->height, $container));
         BorderPainter::borders($page, $style, $left, $top, $item->width, $item->height);
 
@@ -220,6 +228,7 @@ final class LinePainter
         if ($shape !== null) {
             $page->add(new EndClip);
         }
+        $this->layers->close($page, $close);
     }
 
     private function text(Line $line, LineItem $item, Page $page, float $x, float $y): void

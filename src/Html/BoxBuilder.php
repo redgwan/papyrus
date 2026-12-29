@@ -180,6 +180,10 @@ final class BoxBuilder
     {
         $name = $element->localName;
         $isBlock = $style->display !== 'inline';
+        if ($style->opacity < 1
+            && in_array($style->display, ['table-row', 'table-row-group', 'table-header-group', 'table-footer-group', 'table-column', 'table-column-group'], true)) {
+            $this->warnings->add('"opacity" on table rows, row groups and columns is not supported');
+        }
         $marker = $style->display === 'list-item' ? $this->marker($element, $style) : null;
 
         $list = $name === 'ol' || $name === 'ul' || $name === 'menu';

@@ -110,12 +110,15 @@ final class TableFixup
         $zero = new Length(0);
         $inner = $table->withStyle(($this->restyle)($style, [
             'marginTop' => $zero, 'marginBottom' => $zero, 'breakBefore' => 'auto', 'breakAfter' => 'auto',
+            'opacity' => 1.0,
         ]));
         $inner->id = $inner->link = null;
         $inner->isBody = false;
         $wrapper = new Box(BoxKind::Block, ($this->restyle)($this->anonymous($style, 'block'), [
             'marginTop' => $style->marginTop, 'marginBottom' => $style->marginBottom,
             'breakBefore' => $style->breakBefore, 'breakAfter' => $style->breakAfter,
+            // Effects take the captions along.
+            'opacity' => $style->opacity,
         ]));
         $wrapper->id = $table->id;
         $wrapper->link = $table->link;

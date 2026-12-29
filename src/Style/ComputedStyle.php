@@ -106,6 +106,7 @@ final readonly class ComputedStyle
         public ?array $borderTopRightRadius = null,
         public ?array $borderBottomRightRadius = null,
         public ?array $borderBottomLeftRadius = null,
+        public float $opacity = 1.0,
     ) {
     }
 

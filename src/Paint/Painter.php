@@ -24,10 +24,13 @@ final class Painter
 
     private BackgroundPainter $backgrounds;
 
-    public function __construct(private readonly FontProvider $fonts, ?BackgroundPainter $backgrounds = null)
+    private Layers $layers;
+
+    public function __construct(private readonly FontProvider $fonts, ?BackgroundPainter $backgrounds = null, ?Layers $layers = null)
     {
         $this->backgrounds = $backgrounds ?? new BackgroundPainter;
-        $this->lines = new LinePainter($fonts, $this->backgrounds);
+        $this->layers = $layers ?? new Layers;
+        $this->lines = new LinePainter($fonts, $this->backgrounds, $this->layers);
         $this->anchors = new LostAnchors;
     }
 
@@ -42,8 +45,27 @@ final class Painter
             $this->backgrounds->canvas($page, $canvas->style);
         }
 
-        // Every block's background and borders come first, then the content (CSS 2.2 appendix E).
-        $this->content($this->blocks($root, $page, $x, $y, $containerWidth, $canvas), $page);
+        $this->stacked($root, $page, $x, $y, $containerWidth, $canvas, false);
+    }
+
+    /**
+     * Paints a box that is composited as one, and then those of its own inside it, which
+     * come over the rest of its content (CSS 2.2 appendix E).
+     */
+    private function stacked(Fragment $root, Page $page, float $x, float $y, float $containerWidth, ?Box $canvas, bool $repeated): void
+    {
+        $page->isRepeat = $repeated;
+        $close = $this->layers->open($page, $root->box->style, $x, $y, $root->width, $root->height);
+        if ($close !== null) {
+            // Every block's background and borders come first, then the content.
+            $inside = [];
+            $this->content($this->blocks($root, $page, $x, $y, $containerWidth, $canvas, $repeated, $inside), $page);
+            foreach ($inside as [$fragment, $left, $top, $container, $again]) {
+                $this->stacked($fragment, $page, $left, $top, $container, $canvas, $again);
+            }
+            $this->layers->close($page, $close);
+        }
+        $page->isRepeat = false;
     }
 
     /**
@@ -53,11 +75,13 @@ final class Painter
      *                                                         origin and width of their content box;
      *                                                         a null width marks the end of a list item;
      *                                                         and whether it repeats what another page has
+     *
+     * @param  list<array{Fragment, float, float, float, bool}>  $layered  Receives the boxes to paint on their own
      */
-    private function blocks(Fragment $root, Page $page, float $x, float $y, float $containerWidth, ?Box $canvas): array
+    private function blocks(Fragment $root, Page $page, float $x, float $y, float $containerWidth, ?Box $canvas, bool $isRepeat, array &$layered): array
     {
         $content = [];
-        $stack = [[$root, $x, $y, $containerWidth, false]];
+        $stack = [[$root, $x, $y, $containerWidth, $isRepeat]];
         while (($entry = array_pop($stack)) !== null) {
             Budget::check();
             [$fragment, $left, $top, $container, $repeated] = $entry;
@@ -69,6 +93,11 @@ final class Painter
             }
             $box = $fragment->box;
             $style = $box->style;
+            if ($fragment !== $root && $this->layers->isLayer($style)) {
+                $layered[] = [$fragment, $left, $top, $container, $repeated];
+
+                continue;
+            }
             $this->box($fragment, $page, $left, $top, $container, $box === $canvas);
             $paddingLeft = $style->paddingLeft->resolve($container);
             $contentLeft = $left + $style->borderLeftWidth + $paddingLeft;

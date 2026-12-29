@@ -47,6 +47,13 @@ final readonly class Limits
         public int $maxGradientStops = 1000,
         /** The same, summed over all boxes and pages of one document; later gradients are filled with one colour. */
         public int $maxTotalGradientStops = 200_000,
+        /**
+         * Groups for opacity and blend modes inside one another. Each costs a viewer a picture
+         * of the page, so deeper ones are drawn without their effect.
+         */
+        public int $maxGroupDepth = 32,
+        /** Such groups in one document */
+        public int $maxGroups = 10_000,
         /** @font-face rules that are used */
         public int $maxFontFaces = 200,
         /** Bytes of all different font files loaded by @font-face */

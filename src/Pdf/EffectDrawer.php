@@ -6,8 +6,10 @@ namespace Papyrus\Pdf;
 
 use Papyrus\Budget;
 use Papyrus\Paint\BeginClip;
+use Papyrus\Paint\BeginGroup;
 use Papyrus\Paint\Command;
 use Papyrus\Paint\EndClip;
+use Papyrus\Paint\EndGroup;
 use Papyrus\Paint\FillGradient;
 use Papyrus\Paint\FillShape;
 use Papyrus\Paint\Polygon;
@@ -37,6 +39,9 @@ final class EffectDrawer
     /** @var list<array<string, mixed>> */
     private array $scopes = [];
 
+    /** @var list<BeginGroup> */
+    private array $groups = [];
+
     /** @param float $pageHeight In points */
     public function __construct(private readonly PdfPage $pdf, private readonly float $pageHeight)
     {
@@ -46,6 +51,19 @@ final class EffectDrawer
     public function draw(Command $command): bool
     {
         switch (true) {
+            case $command instanceof BeginGroup:
+                $this->pdf->beginGroup();
+                $this->groups[] = $command;
+
+                return true;
+
+            case $command instanceof EndGroup:
+                $group = array_pop($this->groups) ?? throw new \LogicException('No group is open.');
+                $alpha = $group->opacity < 1 ? $group->opacity : null;
+                $this->pdf->endGroup(new PdfExtGState(fillOpacity: $alpha, strokeOpacity: $alpha));
+
+                return true;
+
             case $command instanceof FillGradient:
                 $this->gradient($command);
 

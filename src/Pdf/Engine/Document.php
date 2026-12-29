@@ -1090,6 +1090,16 @@ final class Document
                 $resourcesPattern .= sprintf(' /%s %d 0 R', $name, $tpId);
             }
 
+            if ($page->groups() !== []) {
+                // The groups draw with the same resources, which are written once for them all.
+                $shared = [];
+                foreach (['Font' => $resourcesFont, 'ExtGState' => $resourcesExtGState, 'Shading' => $resourcesShading] as $kind => $entries) {
+                    if ($entries !== '') {
+                        $shared[$kind] = "/$kind ".$writer->addObject("<<$entries >>").' 0 R';
+                    }
+                }
+                $resourcesXObj .= $this->groupForms($writer, $page, $contentStreamBody, implode(' ', $shared), $imageObjectIds);
+            }
             $resourcesParts = [];
             if ($resourcesFont !== '') {
                 $resourcesParts[] = '/Font <<'.$resourcesFont.' >>';
@@ -1625,6 +1635,50 @@ final class Document
         $writer->setInfo($infoId);
 
         return $writer;
+    }
+
+    /**
+     * Writes the groups of a page as forms. Added by Papyrus.
+     *
+     * @param  \SplObjectStorage<\Papyrus\Pdf\Engine\Image\PdfImage, int>  $images
+     * @return string The /XObject entries for the groups that the page itself draws
+     */
+    private function groupForms(Writer $writer, Page $page, string $content, string $shared, \SplObjectStorage $images): string
+    {
+        $ids = [];
+        foreach ($page->images() as $name => $image) {
+            $ids[$name] = $images[$image];
+        }
+        $uses = static function (string $body) use (&$ids): string {
+            preg_match_all('~^/(Grp\d+|Im\d+) Do$~m', $body, $found);
+            $entries = '';
+            foreach (array_unique($found[1]) as $name) {
+                $entries .= " /$name {$ids[$name]} 0 R";
+            }
+
+            return $entries;
+        };
+        foreach ($page->groups() as $name => $body) {
+            Budget::check();
+            $xObjects = $uses($body);
+            $data = $this->compressStreams ? (string) gzcompress($body, 6) : $body;
+            $ids[$name] = $writer->addObject(sprintf(
+                "<< /Type /XObject /Subtype /Form /BBox [-32000 -32000 32000 32000] /Group << /S /Transparency /I true /CS /DeviceRGB >> "
+                ."/Resources << %s /XObject <<%s >> >>%s /Length %d >>\nstream\n%s\nendstream",
+                $shared,
+                $xObjects,
+                $this->compressStreams ? ' /Filter /FlateDecode' : '',
+                strlen($data),
+                $data,
+            ));
+        }
+        preg_match_all('~^/(Grp\d+) Do$~m', $content, $found);
+        $entries = '';
+        foreach ($found[1] as $name) {
+            $entries .= " /$name {$ids[$name]} 0 R";
+        }
+
+        return $entries;
     }
 
     /** Writes a shading and its functions; equal functions are written once. Added by Papyrus. */

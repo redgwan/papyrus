@@ -404,6 +404,43 @@ final class Page
         return $this->registerExtGState(new PdfExtGState(fillOpacity: $clamped, strokeOpacity: $clamped));
     }
 
+    /** @var array<string, string> name → content of a transparency group, drawn as a form */
+    private array $groups = [];
+
+    /** @var list<array{string, array<string, mixed>}> */
+    private array $openGroups = [];
+
+    /** Draws what follows, up to endGroup(), into a group of its own; added by Papyrus. */
+    public function beginGroup(): void
+    {
+        $this->openGroups[] = $this->stream->beginCapture();
+    }
+
+    /** Paints the group as one object with the given graphics state. */
+    public function endGroup(?PdfExtGState $state): void
+    {
+        $saved = array_pop($this->openGroups) ?? throw new \LogicException('No group is open.');
+        $content = $this->stream->endCapture($saved);
+        $name = 'Grp'.(count($this->groups) + 1);
+        $this->groups[$name] = $content;
+        $this->blends = true;
+        $gs = $state === null ? '' : '/'.$this->registerExtGState($state)." gs\n";
+        // The form starts with what is in force here, and was written for the initial state.
+        $this->stream->raw("q\n0 g\n0 G\n0 Tc\n".$gs."/$name Do\nQ\n");
+    }
+
+    /**
+     * In the order they were closed, so that a group comes after those inside it.
+     *
+     * @return array<string, string>
+     *
+     * @internal
+     */
+    public function groups(): array
+    {
+        return $this->groups;
+    }
+
     /** @var array<string, PdfShading> name → shading that the sh operator paints */
     private array $shadings = [];
 
