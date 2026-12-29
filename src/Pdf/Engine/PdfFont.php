@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Pdf\Engine;
 
+use Papyrus\Budget;
 use Papyrus\Pdf\Engine\Font\Ttf\TtfFile;
 
 /**
@@ -42,9 +43,9 @@ use Papyrus\Pdf\Engine\Font\Ttf\TtfFile;
  * conversion: `PDF_width = TTF_width * 1000 / unitsPerEm`.
  *
  * OpenType fonts with CFF outlines use a CIDFontType0 descendant instead
- * (no /CIDToGIDMap) and embed the whole `CFF ` table as
- * /FontFile3 /Subtype /CIDFontType0C (ISO 32000-1 §9.9, Table 126) — valid
- * from PDF 1.3, so also in PDF/A-1. CFF fonts are not subset. Character
+ * (no /CIDToGIDMap) and embed a subset of the `CFF ` table (see CffSubsetter)
+ * as /FontFile3 /Subtype /CIDFontType0C (ISO 32000-1 §9.9, Table 126) — valid
+ * from PDF 1.3, so also in PDF/A-1. Character
  * codes are CIDs: equal to glyph IDs for name-keyed CFF, mapped through the
  * CFF charset for CID-keyed CFF (§9.7.4.2, see TtfFile::cidForGlyph()).
  */
@@ -95,10 +96,10 @@ final class PdfFont
 
     /**
      * @param  bool  $subset  If true, embed only used glyphs via
-     *                        TtfSubsetter (typically from ~411KB to ~5-50KB).
+     *                        CffSubsetter or TtfSubsetter (typically from ~411KB to ~5-50KB).
      *                        If false, full TTF (backward-compat for
      *                        corner-cases where subsetting causes issues).
-     *                        CFF-based fonts are always embedded whole.
+     *                        CFF-based fonts whose glyphs cannot be subset are embedded whole.
      */
     /**
      * @param  array<string, float>  $axes  Variable font axis coords
@@ -258,7 +259,16 @@ final class PdfFont
         $fontName = self::encodeName($this->ttf->postScriptName());
         if ($isCff) {
             // FontFile3 carries /Subtype instead of /Length1 (Table 127).
-            $fontBytes = $this->ttf->cffTableBytes();
+            $fontBytes = $this->subset
+                ? (new \Papyrus\Pdf\Engine\Font\Ttf\CffSubsetter)->subset($this->ttf, array_keys($this->usedGlyphs))
+                : null;
+            if ($fontBytes !== null) {
+                $fontName = self::subsetTag($fontBytes).'+'.$fontName;
+            }
+            if ($fontBytes === null) {
+                Budget::need(4 * ($this->ttf->tableInfo('CFF ')['length'] ?? 0));
+                $fontBytes = $this->ttf->cffTableBytes();
+            }
             $streamKeys = '/Subtype /CIDFontType0C';
         } else {
             $fontBytes = $this->subset

@@ -120,8 +120,10 @@ You supply the invoice XML, and Papyrus embeds it in a PDF/A-3 file. More in [do
 | <img src="docs/images/icons/scroll-text.svg" alt="" width="20" height="20"> | [Bangla notice](examples/bangla-notice.pdf) on letterhead, two pages | [HTML](examples/bangla-notice.html) |
 | <img src="docs/images/icons/languages.svg" alt="" width="20" height="20"> | [Hindi notice](examples/hindi-notice.pdf) with numerals and a verse | [HTML](examples/hindi-notice.html) |
 | <img src="docs/images/icons/badge-check.svg" alt="" width="20" height="20"> | E-invoice with embedded XML | [HTML, XML and script](examples/e-invoice) |
+| <img src="docs/images/icons/file-text.svg" alt="" width="20" height="20"> | [Invoice](examples/invoice.pdf), two pages with a repeated table header | [HTML](examples/invoice.html) |
+| <img src="docs/images/icons/file-stack.svg" alt="" width="20" height="20"> | [Report](examples/report.pdf) with a title page, a long table and a figure | [HTML](examples/report.html) |
 
-`php examples/render.php` makes the notices and the certificate again.
+`php examples/render.php` makes them again, except for the e-invoice.
 
 ## CSS support
 
@@ -137,7 +139,7 @@ You supply the invoice XML, and Papyrus embeds it in a PDF/A-3 file. More in [do
 | <img src="docs/images/icons/layout-grid.svg" alt="" width="20" height="20"> | Flexbox and grid | Planned |
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Hindi and other Indic scripts | Done |
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Arabic, Hebrew and Urdu | Done |
-| <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Chinese, Japanese and Korean | Planned |
+| <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Chinese, Japanese and Korean, with fonts you add | Done |
 | <img src="docs/images/icons/file-stack.svg" alt="" width="20" height="20"> | Letterhead, watermarks, merging PDFs | Done |
 | <img src="docs/images/icons/scroll-text.svg" alt="" width="20" height="20"> | Table of contents, footnotes | Planned |
 | <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Barcodes: QR, Code 128, EAN-13 | Done |

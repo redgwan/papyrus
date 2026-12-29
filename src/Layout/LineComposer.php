@@ -72,6 +72,8 @@ final class LineComposer
         $run = null;
         $x = 0.0;
         $spaces = 0;
+        // The last text of the line, after whose last character there is no gap to widen
+        $final = $justify ? $this->lastText($pieces) : null;
         $flush = function () use (&$run, &$items, &$x, &$spaces): void {
             if ($run === null) {
                 return;
@@ -94,21 +96,31 @@ final class LineComposer
                         break;
                     }
                     $isSpace = $piece->kind === InlinePieceKind::Space;
-                    if ($run !== null && ($run['box'] !== $piece->box || $run['font'] !== $piece->font
-                        || ($justify && ! $isSpace && $run['own'] > 0))) {
-                        $flush();
-                    }
-                    if ($run === null) {
-                        $this->extend($piece->box->style, $shift);
-                        // A normal line height also makes room for fallback fonts (CSS Inline 3, 5.3).
-                        if ($piece->box->style->lineHeight === null) {
-                            $size = $piece->box->style->fontSize;
-                            $this->room($piece->font->ascent($size), $piece->font->descent($size), $piece->font->lineGap($size), null, $shift);
+                    // Chinese and Japanese have no spaces: a justified line also grows after each
+                    // of their characters, which then is an item of its own.
+                    $parts = $justify && ! $isSpace ? $this->characters($piece->text) : [$piece->text];
+                    foreach ($parts as $n => $part) {
+                        if ($run !== null && ($run['box'] !== $piece->box || $run['font'] !== $piece->font
+                            || ($justify && ! $isSpace && $run['own'] > 0))) {
+                            $flush();
                         }
-                        $run = ['box' => $piece->box, 'font' => $piece->font, 'text' => '', 'shift' => $shift, 'own' => 0];
+                        if ($run === null) {
+                            $this->extend($piece->box->style, $shift);
+                            // A normal line height also makes room for fallback fonts (CSS Inline 3, 5.3).
+                            if ($piece->box->style->lineHeight === null) {
+                                $size = $piece->box->style->fontSize;
+                                $this->room($piece->font->ascent($size), $piece->font->descent($size), $piece->font->lineGap($size), null, $shift);
+                            }
+                            $run = ['box' => $piece->box, 'font' => $piece->font, 'text' => '', 'shift' => $shift, 'own' => 0];
+                        }
+                        $run['text'] .= $part;
+                        $run['own'] += $isSpace ? strlen($part) : 0;
+                        if ($justify && ! $isSpace && ($piece !== $final || $n < count($parts) - 1)
+                            && preg_match('/'.InlineCollector::WIDE.'\p{M}*$/uD', $part) === 1) {
+                            $run['own'] = 1;
+                            $flush();
+                        }
                     }
-                    $run['text'] .= $piece->text;
-                    $run['own'] += $isSpace ? strlen($piece->text) : 0;
                     break;
                 case InlinePieceKind::Open:
                     $flush();
@@ -177,8 +189,34 @@ final class LineComposer
         );
     }
 
+    /** @param list<InlinePiece> $pieces */
+    private function lastText(array $pieces): ?InlinePiece
+    {
+        for ($i = count($pieces) - 1; $i >= 0; $i--) {
+            if ($pieces[$i]->kind === InlinePieceKind::Image || $pieces[$i]->text !== '') {
+                return $pieces[$i];
+            }
+        }
+
+        return null;
+    }
+
     /**
-     * How much each space of a justified line grows. Words drawn on their own lose what a font
+     * A text cut after each of its East Asian wide characters and the marks on it.
+     *
+     * @return list<string>
+     */
+    private function characters(string $text): array
+    {
+        if (preg_match('/'.InlineCollector::WIDE.'/u', $text) !== 1) {
+            return [$text];
+        }
+
+        return preg_split('/(?<='.InlineCollector::WIDE.')(?!\p{M})/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [$text];
+    }
+
+    /**
+     * How much each space of a justified line, and each gap between CJK characters, grows. Words drawn on their own lose what a font
      * kerns across spaces, so a line may be slightly too long, and its spaces then shrink.
      */
     private function stretch(bool $justify, float $free, int $spaces): float

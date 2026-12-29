@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Papyrus\Pdf;
 
+use Papyrus\Pdf\Engine\Font\Ttf\CffFont;
+use Papyrus\Pdf\Engine\Font\Ttf\CffIndex;
+
 /**
  * Checks a font before php-pdf parses it. php-pdf trusts the counts and offsets in the file, so
  * a damaged or hostile one can exhaust memory or time, which cannot be caught. This walks what
@@ -40,8 +43,6 @@ final class FontGuard
     private const MAX_COMPONENTS = 64;
 
     private const MAX_ALL_COMPONENTS = 100_000;
-
-    private const MAX_CFF_DICT_BYTES = 65_536;
 
     private int $size;
 
@@ -226,30 +227,12 @@ final class FontGuard
         $this->require($this->characters <= self::MAX_CHARACTERS, 'cmap maps too many characters');
     }
 
-    /** php-pdf turns the CFF name and top dictionaries into arrays, several values per byte of file. */
+    /** The CFF structure that the parser and the subsetter read, all of it within limits. */
     private function cff(): void
     {
         $start = $this->table('CFF ', 4);
-        $position = $start + ord($this->bytes[$start + 2]);
-        for ($index = 0; $index < 2; $index++) {
-            $count = $this->u16($position);
-            if ($count === 0) {
-                $position += 2;
-
-                continue;
-            }
-            $this->span($position + 2, 1);
-            $width = ord($this->bytes[$position + 2]);
-            $this->require($width >= 1 && $width <= 4, 'bad CFF index');
-            $last = $position + 3 + $count * $width;
-            $this->span($last, $width);
-            $end = 0;
-            for ($i = 0; $i < $width; $i++) {
-                $end = $end << 8 | ord($this->bytes[$last + $i]);
-            }
-            $this->require($end <= self::MAX_CFF_DICT_BYTES, 'CFF dictionaries too large');
-            $position += 2 + ($count + 1) * $width + $end;
-        }
+        $cff = CffFont::read($this->bytes, $start, $this->tables['CFF '][1], $this->glyphs);
+        $this->work($cff->globalSubrs->count + array_sum(array_map(static fn (?CffIndex $subrs): int => $subrs->count ?? 0, $cff->localSubrs)));
     }
 
     /** The loca offsets and composite glyphs, which the subsetter follows. */

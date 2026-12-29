@@ -30,7 +30,7 @@ final class WordSplitter
                 default => '',
             };
         }
-        $marked = LineBreakOpportunities::mark($flat);
+        $marked = LineBreakStyles::mark($flat, $pieces);
         unset($flat);
 
         $at = 0;
