@@ -910,12 +910,13 @@ final class PdfFont
     public bool $restrictUnicode = false;
 
     /**
-     * A glyph with no ink, to mark the edge of an ActualText span: a zero-width character
-     * if the font has one, else its space. It is added to the subset.
+     * A glyph with no ink, to mark the edge of an ActualText span: a zero-width space
+     * if the font has one, else its space. Joiners often have a visible glyph. It is added
+     * to the subset.
      */
     public function blankGlyph(): ?int
     {
-        foreach ([0x200B, 0x200D, 0x20] as $cp) {
+        foreach ([0x200B, 0x20] as $cp) {
             $gid = $this->ttf->glyphIdForChar($cp);
             if ($gid !== 0 && ($cp === 0x20 || $this->ttf->advanceWidth($gid) === 0)) {
                 $this->useGlyph($gid, mb_chr($cp, 'UTF-8'));

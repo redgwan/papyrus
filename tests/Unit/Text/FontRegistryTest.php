@@ -98,12 +98,12 @@ final class FontRegistryTest extends TestCase
     public function testFallbackKeepsMarksWithTheirBase(): void
     {
         $limited = new class implements Font {
-            public function width(string $text, float $size): float
+            public function width(string $text, float $size, string $language = ''): float
             {
                 return 0;
             }
 
-            public function letters(string $text): int
+            public function letters(string $text, string $language = ''): int
             {
                 return mb_strlen($text);
             }

@@ -21,6 +21,7 @@ final readonly class LineItem
         public string $text = '',
         public ?Font $font = null,
         public float $height = 0.0,
+        public bool $rtl = false,
     ) {
     }
 }

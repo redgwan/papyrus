@@ -31,6 +31,14 @@ final class CounterFormatTest extends TestCase
         yield [1984, 'upper-roman', 'MCMLXXXIV'];
         yield [4000, 'lower-roman', '4000'];
         yield [2, 'lower-greek', 'β'];
+        yield [2026, 'arabic-indic', '٢٠٢٦'];
+        yield [-45, 'persian', '-۴۵'];
+        yield [0, 'hebrew', '0'];
+        yield [15, 'hebrew', 'טו'];
+        yield [116, 'hebrew', 'קטז'];
+        yield [5786, 'hebrew', 'ה׳תשפו'];
+        yield [11000, 'hebrew', '11000'];
+        yield [5, 'urdu', '5'];
         yield [5, 'nonsense', '5'];
     }
 

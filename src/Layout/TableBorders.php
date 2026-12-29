@@ -44,8 +44,16 @@ final class TableBorders
     /** @var array<string, Box> */
     private array $boxes = [];
 
+    /** The side of a box where its columns begin and where they end: left and right, or from right to left the reverse */
+    private int $start;
+
+    private int $end;
+
     public function __construct(TableGrid $grid, private readonly ComputedStyle $table)
     {
+        // Lines between columns are counted in the order of the columns. So the first of two
+        // equal borders is the one further to the start, as CSS 2.2 asks for either direction.
+        [$this->start, $this->end] = $table->direction === 'rtl' ? [1, 3] : [3, 1];
         $none = [0.0, -1, BorderStyle::None, new Color(0, 0, 0, 0)];
         $this->borders = [$none, $none];
         $this->ofStyle = new \WeakMap;
@@ -126,7 +134,8 @@ final class TableBorders
             $right = max($right, $this->width($this->down($r, $cell->column + $cell->colSpan)));
         }
 
-        return [$top / 2, $right / 2, $bottom / 2, $left / 2];
+        // $left and $right are those of the start and the end.
+        return $this->start === 3 ? [$top / 2, $right / 2, $bottom / 2, $left / 2] : [$top / 2, $left / 2, $bottom / 2, $right / 2];
     }
 
     /**
@@ -229,11 +238,11 @@ final class TableBorders
                 continue;
             }
             $candidates = [
-                $a === null ? self::NONE : $this->of($a->box->style)[1],
-                $b === null ? self::NONE : $this->of($b->box->style)[3],
+                $a === null ? self::NONE : $this->of($a->box->style)[$this->end],
+                $b === null ? self::NONE : $this->of($b->box->style)[$this->start],
             ];
             $isOutside = $c === 0 || $c === $grid->columns;
-            $side = $c === 0 ? 3 : 1;
+            $side = $c === 0 ? $this->start : $this->end;
             if ($isOutside) {
                 array_push($candidates, $row[$side], $group[$side]);
             }
@@ -241,8 +250,8 @@ final class TableBorders
             $right = $grid->columnBoxes[$c] ?? [null, null];
             foreach ([0, 1] as $i) {
                 if ($i === 0 || $left[1] !== $right[1]) {
-                    $candidates[] = $left[$i] === null ? self::NONE : $this->of($left[$i]->style)[1];
-                    $candidates[] = $right[$i] === null ? self::NONE : $this->of($right[$i]->style)[3];
+                    $candidates[] = $left[$i] === null ? self::NONE : $this->of($left[$i]->style)[$this->end];
+                    $candidates[] = $right[$i] === null ? self::NONE : $this->of($right[$i]->style)[$this->start];
                 }
             }
             if ($isOutside) {
