@@ -24,12 +24,15 @@ final class BackgroundPainter
 
     private readonly Gradients $gradients;
 
+    private readonly Shadows $shadows;
+
     public function __construct(
         private readonly ?ImageSource $images = null,
         private readonly Warnings $warnings = new Warnings,
         private readonly Limits $limits = new Limits,
     ) {
         $this->gradients = new Gradients($warnings, $limits);
+        $this->shadows = new Shadows($warnings, $limits);
     }
 
     /** Whether a style has a colour or an image to show. */
@@ -50,6 +53,7 @@ final class BackgroundPainter
     /** @param BoxArea|null $position What positions and sizes the images, when not $area itself */
     public function paint(Page $page, ComputedStyle $style, BoxArea $area, ?BoxArea $position = null): void
     {
+        $this->shadows->outer($page, $style, $area);
         if ($style->backgroundColor->alpha > 0) {
             // The colour is clipped as the bottom layer is.
             $clip = $style->backgroundClip[(count($style->backgroundImage) - 1) % max(1, count($style->backgroundClip))] ?? 'border-box';
@@ -62,6 +66,7 @@ final class BackgroundPainter
             }
         }
         $this->layers($page, $style, $area, $position ?? $area);
+        $this->shadows->inner($page, $style, $area);
     }
 
     private function layers(Page $page, ComputedStyle $style, BoxArea $area, BoxArea $position): void

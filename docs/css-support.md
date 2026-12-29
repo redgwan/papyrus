@@ -11,6 +11,7 @@ What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php`
 | `border` and its sides, `border-width`, `border-style`, `border-color` | widths (`thin`, `medium`, `thick`); `none`, `solid`, `dashed`, `dotted`, `double`; colours |
 | `border-radius` and the four `border-*-radius` | circular and elliptical, lengths and percentages; rounds borders, backgrounds and images. Cut edges of split boxes are square; collapsed table borders ignore it |
 | `opacity` | numbers and percentages, on blocks, tables, cells and images; the box and its content are composited as one, up to 32 deep. Not on inline elements, table rows or cells with collapsed borders (warned) |
+| `box-shadow` | up to 16 shadows, outer and `inset`, with offset, blur, spread and colour; vectors, a blur as nested shapes that fade. Cut edges of split boxes have none; none on cells with collapsed borders, table rows or the page background |
 | `width`, `height`, `min-*`, `max-*` | lengths, percentages |
 | `box-sizing` | `content-box`, `border-box` |
 | `color`, `background-color` | colours |
@@ -102,7 +103,7 @@ Differences from browsers: a table's `height` is shared equally, not in proporti
 
 | Input | What happens |
 |---|---|
-| `float`, `clear`, `position`, `top`, `z-index`, `overflow`, `transform`, `box-shadow`, `text-shadow`, `word-spacing`, `font-variant`, `direction`, `hyphens`, `tab-size`, `column-count`, `flex-direction`, `gap`, `quotes`, `counter-reset`, `text-overflow` | the declaration is dropped |
+| `float`, `clear`, `position`, `top`, `z-index`, `overflow`, `transform`, `text-shadow`, `word-spacing`, `font-variant`, `direction`, `hyphens`, `tab-size`, `column-count`, `flex-direction`, `gap`, `quotes`, `counter-reset`, `text-overflow` | the declaration is dropped |
 | `display: flex`, `grid`, `flow-root` | laid out as a block |
 | `display: inline-block`, `inline-flex`, `inline-grid`, `contents` | laid out inline |
 | `display: inline-table` | laid out as a table on a line of its own |

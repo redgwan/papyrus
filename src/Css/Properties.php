@@ -46,6 +46,7 @@ final class Properties
         'border-bottom-right-radius' => ['borderBottomRightRadius', false],
         'border-bottom-left-radius' => ['borderBottomLeftRadius', false],
         'opacity' => ['opacity', false],
+        'box-shadow' => ['boxShadow', false],
         'color' => ['color', true],
         'background-color' => ['backgroundColor', false],
         'background-image' => ['backgroundImage', false],
@@ -131,6 +132,9 @@ final class Properties
         }
         if (str_starts_with($name, 'background-') && $name !== 'background-color') {
             return BackgroundValues::compute($name, $value, $context);
+        }
+        if ($name === 'box-shadow') {
+            return ShadowValues::parse($value, $context);
         }
         $parts = Values::components($value);
         if (str_ends_with($name, '-radius')) {

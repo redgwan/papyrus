@@ -34,6 +34,7 @@ final readonly class ComputedStyle
      * @param  list<string>  $backgroundOrigin  border-box, padding-box or content-box
      * @param  list<string>  $backgroundClip  As for the origin
      * @param  array{float, float}  $borderSpacing  Across and down
+     * @param  list<BoxShadow>  $boxShadow  The first is on top
      * @param  array{Length, Length}|null  $borderTopLeftRadius  Across and down; null is square, likewise the other corners
      * @param  string  $captionSide  top or bottom
      */
@@ -107,6 +108,7 @@ final readonly class ComputedStyle
         public ?array $borderBottomRightRadius = null,
         public ?array $borderBottomLeftRadius = null,
         public float $opacity = 1.0,
+        public array $boxShadow = [],
     ) {
     }
 

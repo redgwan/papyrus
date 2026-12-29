@@ -21,6 +21,8 @@ final readonly class BoxArea
         public array $border = [0.0, 0.0, 0.0, 0.0],
         public array $padding = [0.0, 0.0, 0.0, 0.0],
         public ?RoundedRect $rounded = null,
+        /** @var array{bool, bool, bool, bool} Which edges are not cut off a sliced box */
+        public array $edges = [true, true, true, true],
     ) {
     }
 
@@ -51,7 +53,7 @@ final readonly class BoxArea
             $right ? $style->paddingRight->resolve($container) : 0.0,
             $bottom ? $style->paddingBottom->resolve($container) : 0.0,
             $left ? $style->paddingLeft->resolve($container) : 0.0,
-        ], RoundedRect::of($style, $x, $y, $width, $height, $top, $right, $bottom, $left));
+        ], RoundedRect::of($style, $x, $y, $width, $height, $top, $right, $bottom, $left), [$top, $right, $bottom, $left]);
     }
 
     /**

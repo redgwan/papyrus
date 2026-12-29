@@ -54,6 +54,8 @@ final readonly class Limits
         public int $maxGroupDepth = 32,
         /** Such groups in one document */
         public int $maxGroups = 10_000,
+        /** Shapes drawn for blurred shadows in one document; later ones are drawn sharp */
+        public int $maxShadowLayers = 100_000,
         /** @font-face rules that are used */
         public int $maxFontFaces = 200,
         /** Bytes of all different font files loaded by @font-face */
