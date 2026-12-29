@@ -52,8 +52,9 @@ No browser, no server process, no binaries. Made for shared hosting.
 | <img src="docs/images/icons/languages.svg" alt="" width="20" height="20"> | Scripts | Latin, Greek, Cyrillic and Bangla |
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Fonts | Noto Sans, Serif and Mono included; add your own with `font()` or `@font-face` |
 | <img src="docs/images/icons/image.svg" alt="" width="20" height="20"> | Images | PNG and JPEG, also as backgrounds that fill the page |
+| <img src="docs/images/icons/file-stack.svg" alt="" width="20" height="20"> | Existing PDFs | Letterhead, watermarks, and adding pages before or after |
 | <img src="docs/images/icons/link.svg" alt="" width="20" height="20"> | Navigation | Links, anchors, and bookmarks from headings |
-| <img src="docs/images/icons/shield-check.svg" alt="" width="20" height="20"> | Safety | Reads files only from the folder you allow, never from the network |
+| <img src="docs/images/icons/shield-check.svg" alt="" width="20" height="20"> | Safety | HTML can load files only from the folder you allow, never from the network |
 | <img src="docs/images/icons/triangle-alert.svg" alt="" width="20" height="20"> | Clear warnings | Tells you which CSS it ignored |
 
 ## Requirements
@@ -82,6 +83,20 @@ echo $result->pageCount(), " page(s)\n";
 
 `Papyrus::file()` reads an HTML file instead. The page setters, `css()`, `header()` and `font()` are on the returned `Document`. Fonts can be TrueType or OpenType files; WOFF and WOFF2 are not supported yet.
 
+### Letterhead, watermark and merging
+
+```php
+Papyrus::html('<h1>Offer</h1><p>Our terms are attached.</p>')
+    ->page('A4', ['45mm', '20mm', '30mm', '20mm'])
+    ->letterhead('letterhead.pdf')
+    ->append('terms.pdf', '1-3')
+    ->watermark('DRAFT')
+    ->render()
+    ->save('offer.pdf');
+```
+
+The letterhead lies beneath your own pages, and the watermark covers every page, added ones included.
+
 ## Samples
 
 | <img src="docs/images/icons/file-text.svg" alt="" width="20" height="20"> | Document | Source |
@@ -103,7 +118,8 @@ echo $result->pageCount(), " page(s)\n";
 | <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Tables, floats and positioning (first release) | Next |
 | <img src="docs/images/icons/layout-grid.svg" alt="" width="20" height="20"> | Flexbox and grid | Planned |
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Arabic, Hebrew, Urdu, Hindi and other Indic scripts, CJK | Planned |
-| <img src="docs/images/icons/file-stack.svg" alt="" width="20" height="20"> | Table of contents, footnotes, merging, watermarks | Planned |
+| <img src="docs/images/icons/file-stack.svg" alt="" width="20" height="20"> | Letterhead, watermarks, merging PDFs | Done |
+| <img src="docs/images/icons/scroll-text.svg" alt="" width="20" height="20"> | Table of contents, footnotes | Planned |
 | <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Barcodes: QR, Code 128, EAN-13 | Done |
 | <img src="docs/images/icons/badge-check.svg" alt="" width="20" height="20"> | PDF/A and e-invoices | Planned |
 | <img src="docs/images/icons/puzzle.svg" alt="" width="20" height="20"> | Adapter for moving existing projects over | Planned |
