@@ -7,9 +7,9 @@ What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php`
 | Property | Values |
 |---|---|
 | `display` | `block`, `inline`, `list-item`, `none`, `table`, `table-row`, `table-cell`, `table-caption` and the other `table-*` values; missing table boxes are added |
-| `margin`, `padding` and their sides | lengths, percentages; `auto` margins centre a box with a width |
+| `margin`, `padding` and their sides | lengths, percentages; `auto` margins centre a box with a width; a top margin on `html` moves the content of the first page down |
 | `border` and its sides, `border-width`, `border-style`, `border-color` | widths (`thin`, `medium`, `thick`); `none`, `solid`, `dashed`, `dotted`, `double`; colours |
-| `width`, `height`, `min-*`, `max-*` | lengths, percentages; a percentage height counts only inside a block with a set height, not against the page or a table cell |
+| `width`, `height`, `min-*`, `max-*` | lengths, percentages; a percentage height counts only inside a block with a set height, not against the page (`html, body { height: 100% }`) or a table cell, nor with `border-box` and percentage padding |
 | `box-sizing` | `content-box`, `border-box` |
 | `color`, `background-color` | colours |
 | `background-image` | `none`, `url()` to PNG or JPEG; up to 8 layers. On `body`, `html` and `@page` it covers the whole page, margins included, on every page |
@@ -118,7 +118,7 @@ Korean text breaks between any two syllables, also without styles; `word-break: 
 ## Tables across pages
 
 - `thead` and `tfoot` repeat on every page if each is at most a quarter of the page high. `break-inside: auto` on them turns this off. The footer stands right under the last row of the page.
-- A row up to half a page high moves to the next page as a whole. Higher rows, and rows inside a `rowspan`, are split when they do not fit. `break-inside: avoid` keeps every row whole that fits on a page.
+- A row up to half a page high moves to the next page as a whole. Higher rows, and rows inside a `rowspan`, are split when they do not fit. `break-inside: avoid` moves a row or row group that does not fit to the next page, even if it is higher than a page and is split there. It stays if only rows tied to it stand above it on the page, or if it contains a forced break.
 - `break-before`, `break-after` and `break-inside` work on rows and row groups.
 - Links and bookmarks lead to the first copy of a repeated header.
 

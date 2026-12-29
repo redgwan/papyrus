@@ -31,7 +31,7 @@ Three rules go beyond the draft. A percentage makes an automatic table wide enou
 
 - A row stays whole when its height is at most half of both the page's height and width, and no cell in it spans into a later row. It moves to the next page if it does not fit.
 - Any other row may be split. Each cell stops and resumes on its own.
-- `break-inside: avoid` keeps any row whole that fits on an empty page.
+- `break-inside: avoid` on a row or row group moves it to the next page if it does not fit, even if it is higher than a page; there it is split. This follows blocks and Chromium. It does not move if only rows tied to it stand above it on the page, or if it contains a forced break.
 - Header and footer groups repeat when each is at most a quarter of the page height and has `break-inside: avoid`. Our default stylesheet sets that, so they repeat unless the document says otherwise. The repeated footer sits directly under the last row on the page.
 - On a page where header, footer and edges would take more than half of the space, or leave too little for the next row to begin, neither repeats. The draft compares with the page only, but a nested table may have much less than a page, and would then never get past its header.
 - Specified heights are minimums for a row. A table's own `height` counts only when the whole table is on one page.
