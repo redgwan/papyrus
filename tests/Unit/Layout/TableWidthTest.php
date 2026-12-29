@@ -112,6 +112,15 @@ final class TableWidthTest extends TableTestCase
         $this->pages(str_repeat($table, 3));
     }
 
+    /** Columns that one span covers are kept as one, so they do not use up the limit. */
+    #[Test]
+    public function wide_spans_in_many_tables_are_fine(): void
+    {
+        $page = $this->pages(str_repeat('<table><tr><td colspan=1000>x</table>', 150), 400, 5000);
+
+        self::assertCount(150, self::cells($page[0]));
+    }
+
     #[Test]
     public function too_many_columns_are_refused(): void
     {

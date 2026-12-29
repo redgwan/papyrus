@@ -13,6 +13,7 @@ readonly class BreakToken
      * @param  float  $consumed  Border-box height already placed on earlier pages
      * @param  bool  $forced  The break came from break-before or break-after
      * @param  float|null  $remaining  Set once all content is placed: the height still to fill
+     * @param  bool  $marker  No line has been placed yet, so the item's number or bullet is still to come
      */
     public function __construct(
         public int $child,
@@ -20,6 +21,7 @@ readonly class BreakToken
         public float $consumed = 0.0,
         public bool $forced = false,
         public ?float $remaining = null,
+        public bool $marker = false,
     ) {
     }
 }

@@ -89,14 +89,9 @@ final class TableLayout
         if ($isLast && $token === null && $body->rows !== []) {
             $wanted = min($this->wantedHeight($table->style, $shape), $constraints->available - $constraints->reserve);
             if ($wanted > $height) {
-                $parts = array_filter([$head, $body, $foot]);
-                $rows = array_merge(...array_map(static fn (TablePart $part): array => array_values(array_intersect_key($part->isSet, $part->rows)), $parts));
-                $free = count(array_filter($rows, static fn (bool $isSet): bool => ! $isSet));
-                foreach ($parts as $part) {
-                    $part->stretch(($wanted - $height) / ($free ?: count($rows)), $free > 0);
-                }
+                $rows = $this->growing($grid, $body);
+                $body->stretch(($wanted - $height) / count($rows), $rows);
                 $height = $wanted;
-                $top = $bodyTop + ($head->height ?? 0.0);
             }
         }
         if (! $isLast) {
@@ -505,6 +500,22 @@ final class TableLayout
     {
         return self::pixels($grid->rows[$r]->style->height) > 0
             || array_any($grid->cells[$r], static fn (TableCell $cell): bool => $cell->rowSpan === 1 && self::pixels($cell->box->style->height) > 0);
+    }
+
+    /**
+     * The rows that take a table's extra height: those between header and footer, if there are any,
+     * and of these the ones without a set height, if there are any.
+     *
+     * @return non-empty-array<int, true>
+     */
+    private function growing(TableGrid $grid, TablePart $part): array
+    {
+        $all = array_fill_keys(array_keys($part->rows), true);
+        $end = count($grid->rows) - $grid->footRows;
+        $between = array_filter($all, static fn (int $r): bool => $r >= $grid->headRows && $r < $end, ARRAY_FILTER_USE_KEY) ?: $all;
+        $rows = array_filter($between, static fn (int $r): bool => ! $part->isSet[$r], ARRAY_FILTER_USE_KEY) ?: $between;
+
+        return $rows === [] ? throw new \LogicException('A table without rows cannot be stretched.') : $rows;
     }
 
     private function wantedHeight(ComputedStyle $style, TableShape $shape): float

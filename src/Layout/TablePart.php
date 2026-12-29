@@ -72,12 +72,16 @@ final class TablePart
         return $this->rows[$last][0] + $this->rows[$last][1];
     }
 
-    /** Makes every row higher by the same amount, or only those without a set height. */
-    public function stretch(float $each, bool $onlyFree): void
+    /**
+     * Makes some rows higher by the same amount.
+     *
+     * @param  array<int, true>  $rows  by number
+     */
+    public function stretch(float $each, array $rows): void
     {
         $moved = 0.0;
         foreach ($this->rows as $r => [$top, $height]) {
-            $more = $onlyFree && $this->isSet[$r] ? 0.0 : $each;
+            $more = isset($rows[$r]) ? $each : 0.0;
             $this->rows[$r] = [$top + $moved, $height + $more];
             $moved += $more;
         }

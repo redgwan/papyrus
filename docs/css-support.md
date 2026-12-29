@@ -94,7 +94,7 @@ Every page has the same content width, so left and right margins must have the s
 - `break-before`, `break-after` and `break-inside` work on rows and row groups.
 - Links and bookmarks lead to the first copy of a repeated header.
 
-Differences from browsers: a table's `height` is shared equally among the rows without a set height, header and footer included. Percentage heights of rows and cells count as `auto`. The background image of a row is placed in each cell separately if the cells are not adjacent or one spans several rows. If a table is too wide, words are broken only as far as `overflow-wrap` allows, and then only as much as needed. The attributes `rules` and `frame` have no effect. The tables of a document may have a million rows times columns together (`Limits::$maxTableSlots`).
+Differences from browsers: a table's `height` is shared equally, not in proportion, among the rows between header and footer that have no set height. Top padding higher than the page ends with the page. Percentage heights of rows and cells count as `auto`. The background image of a row is placed in each cell separately if the cells are not adjacent or one spans several rows. If a table is too wide, words are broken only as far as `overflow-wrap` allows, and then only as much as needed. The attributes `rules` and `frame` have no effect. The tables of a document may have a million rows times columns together (`Limits::$maxTableSlots`).
 
 ## Ignored with a warning
 

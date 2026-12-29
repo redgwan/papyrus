@@ -38,7 +38,7 @@ Three rules go beyond the draft. A percentage makes an automatic table wide enou
 
 **Contract change.** `BreakToken` stays as it is. A `TableBreakToken` extends it with the row to resume at, and one entry per cell that is still open, rowspans included: its own token, or that it is done. Only `TableLayout` reads it. Block layout passes it through unchanged.
 
-**Row heights.** Height missing for a spanning cell is shared among the rows it covers, shorter spans first, in proportion to the heights they have. Rows with a set height take part only if there are no others, as in Chromium; the draft names no such preference, but calls its text on spans wrong. Empty rows leave the height to the last one. Rows on earlier pages are already printed, so content that a cell still has after a break goes to its last row, and a height set for a spanning cell is not carried over the break. A table's own `height` is shared as the draft says: equally among the rows without a set height, header and footer included, or among all rows if each has one. Chromium shares it in proportion and leaves out header and footer.
+**Row heights.** Height missing for a spanning cell is shared among the rows it covers, shorter spans first, in proportion to the heights they have. Rows with a set height take part only if there are no others, as in Chromium; the draft names no such preference, but calls its text on spans wrong. Empty rows leave the height to the last one. Rows on earlier pages are already printed, so content that a cell still has after a break goes to its last row, and a height set for a spanning cell is not carried over the break. A table's own `height` goes to the rows between header and footer, as in Chromium; the header and footer take it only if there are no other rows. Among those rows it is shared as the draft says: "auto-height rows receive their reference size plus some increment which is equal to the height missing to amount to the specified table height divided by the amount of such rows", and all rows do so if each has a set height. Chromium shares it in proportion to the rows' heights instead.
 
 **Rowspans.** A break may fall inside a rowspan: the cell is then split like a tall row's cell.
 
@@ -46,7 +46,7 @@ Three rules go beyond the draft. A percentage makes an automatic table wide enou
 
 **Where it lives.** A new `TableLayout` beside `BlockLayout`, behind the same interface: constraints in, fragment out. Cells use `BlockLayout` for their content, so nested tables need nothing special.
 
-**Limits.** `Limits::$maxTableSlots` caps rows times columns, summed over all tables, whose grids stay in memory. A table counts as at least ten rows, because a column costs memory of its own. A header that is too high to repeat is laid out once, not on every page. Widths of nested tables are cached per box, and a resumed cell is laid out once per page, so nesting does not multiply the work.
+**Limits.** `Limits::$maxTableSlots` caps rows times columns, summed over all tables, whose grids stay in memory. Columns that only one span covers are kept, and counted, as one. A table counts as at least ten rows, because a column costs memory of its own. A header that is too high to repeat is laid out once, not on every page. Widths of nested tables are cached per box, and a resumed cell is laid out once per page, so nesting does not multiply the work.
 
 ## Alternatives
 
@@ -61,7 +61,7 @@ Three rules go beyond the draft. A percentage makes an automatic table wide enou
 
 - All cells of an automatic table are measured before the first page appears. The goal was 5,000 rows of 6 cells within 128 MB and 30 seconds; `composer bench` checks it. Measured on a shared four-core machine: 122 pages, 92 MB, and 10 to 25 seconds depending on what else runs.
 - Text is laid out twice, once to measure and once to place.
-- A top border, padding or spacing that leaves no room for the first line fills the page, and the text begins on the next one.
+- A top border, padding or spacing that leaves no room for the first line fills the page, and the text begins at the top of the next one: what is left of the edge ends with the page, as margins do. The number of a list item stays with its first line.
 - On pages with room for only a few lines, content that cannot be split may run past the page, for example the borders of a nested table. Text is never lost.
 - Block layout gains one new kind of child, and must reject a table token it did not create.
 - Differences from browsers are possible where the draft leaves the choice open. `css-support.md` will list them.

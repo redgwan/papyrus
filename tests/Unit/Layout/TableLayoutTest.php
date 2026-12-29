@@ -41,13 +41,17 @@ final class TableLayoutTest extends TableTestCase
             '<table style="height:200px"><tr><td>a<tr style="height:40px"><td>b</table>',
             ['a 0,0 10×160', 'b 0,160 10×40'],
         ];
+        yield 'table height goes to the header if there is nothing else' => ['<table style="height:120px"><thead><tr><td>h</thead></table>', ['h 0,0 10×120']];
+        yield 'table height beside a header too high to repeat' => [
+            '<table style="height:900px"><thead><tr style="height:300px"><td>h</thead><tr><td>a<tr><td>b</table>', ['h 0,0 10×300', 'a 0,300 10×300', 'b 0,600 10×300'],
+        ];
         yield 'table height goes to all rows when each has a set height' => [
             '<table style="height:200px"><tr style="height:20px"><td>a<tr style="height:60px"><td>b</table>',
             ['a 0,0 10×80', 'b 0,80 10×120'],
         ];
-        yield 'table height counts the header and footer in' => [
+        yield 'table height leaves header and footer alone' => [
             '<table style="height:120px"><thead><tr><td>h</thead><tr><td>a</tr><tfoot><tr><td>f</tfoot></table>',
-            ['h 0,0 10×40', 'a 0,40 10×40', 'f 0,80 10×40'],
+            ['h 0,0 10×10', 'a 0,10 10×100', 'f 0,110 10×10'],
         ];
         yield 'rowspan=0 reaches the end of the group' => [
             '<table><tr><td rowspan=0>a<td>b</tr><tr><td>c</tr><tr><td>d</tr><tbody><tr><td>e<td>f</table>',
@@ -226,7 +230,7 @@ final class TableLayoutTest extends TableTestCase
     /** @return iterable<string, array{string, list<list<string>>}> */
     public static function hugeEdges(): iterable
     {
-        yield 'block' => ['<div style="padding-top:250px">a</div>b', [[], ['a 0'], ['b 50']]];
+        yield 'block' => ['<div style="padding-top:250px">a</div>b', [[], ['a 0', 'b 10']]];
         yield 'nested block' => ['<div style="padding-top:20px"><div style="border-top:90px solid">a</div></div>b', [[], ['a 90'], ['b 0']]];
         yield 'cell' => ['<table><tr><td style="padding-top:250px">a<td>b</table>', [['b 0'], ['a 0']]];
         yield 'table' => ['<table style="padding-top:250px"><tr><td>a</table>', [[], ['a 0']]];

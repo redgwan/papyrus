@@ -75,6 +75,29 @@ final class BlockLayout
     /** The first or resumed fragment of a box. Its x and its vertical margins are up to the parent. */
     private function layout(Box $box, Constraints $constraints, ?BreakToken $token, bool $isRoot = false, ?float $cellWidth = null): Fragment
     {
+        $fragment = $this->part($box, $constraints, $token, $isRoot, $cellWidth);
+        if ($box->marker === null || ($token !== null && ! $token->marker)) {
+            return $fragment;
+        }
+        $next = $fragment->breakToken;
+        if ($next !== null && $next->remaining === null && ! self::hasLines($fragment)) {
+            // A number stays with the first line.
+            $fragment->breakToken = new BreakToken($next->child, $next->inner, $next->consumed, $next->forced, marker: true);
+            $fragment->hasMarker = false;
+        } else {
+            $fragment->hasMarker = true;
+        }
+
+        return $fragment;
+    }
+
+    private static function hasLines(Fragment $fragment): bool
+    {
+        return $fragment->lines !== [] || array_any($fragment->children, self::hasLines(...));
+    }
+
+    private function part(Box $box, Constraints $constraints, ?BreakToken $token, bool $isRoot, ?float $cellWidth): Fragment
+    {
         Budget::check();
         if (self::isTable($box)) {
             return $this->tables->layout($box, $constraints, $token);
@@ -95,7 +118,12 @@ final class BlockLayout
             $least = $this->leastHeight($box, $constraints->width, $contentWidth);
             if ($least > $constraints->available && $least - $top <= $constraints->available) {
                 // The top edge leaves no room for the first line, which would run off the page.
-                return $this->split($fragment, new BreakToken(0), $constraints->available, 0.0, 0.0);
+                // What is left of the edge ends with the page, as margins do.
+                $fragment->height = $constraints->available;
+                $fragment->isLast = false;
+                $fragment->breakToken = new BreakToken(0, null, max($top, $constraints->available));
+
+                return $fragment;
             }
         }
         if ($box->hasInlineChildren()) {

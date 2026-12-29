@@ -27,6 +27,9 @@ final class Fragment
     /** Shown before on another page, so links and bookmarks do not lead here */
     public bool $repeated = false;
 
+    /** Whether a list item's number or bullet belongs here; null means on its first fragment */
+    public ?bool $hasMarker = null;
+
     public function __construct(
         public readonly Box $box,
         public float $x = 0.0,

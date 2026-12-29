@@ -46,7 +46,7 @@ final class TableGrid
      * @param  Box  $table  As Html\TableFixup leaves it
      * @param  int  $used  Slots of the document's other tables
      */
-    public function __construct(Box $table, Limits $limits, private readonly int $used = 0)
+    public function __construct(Box $table, Limits $limits, int $used = 0)
     {
         /** @var list<array{Box, int, int, int, int}> $places box, row, column, row span, column span */
         $places = [];
@@ -54,7 +54,7 @@ final class TableGrid
         foreach ($table->children as $group) {
             $display = $group->style->display;
             if ($display === 'table-column' || $display === 'table-column-group') {
-                $this->addColumns($group, $limits);
+                $this->addColumns($group, $used, $limits);
 
                 continue;
             }
@@ -94,12 +94,12 @@ final class TableGrid
                     $column = $end;
                     $ends[$end] = true;
                     $this->columns = max($this->columns, $end);
-                    $this->check($r + 1, $limits);
+                    $this->check($this->columns, $r + 1, 0, $limits);
                 }
             }
         }
         $this->columns = max($this->columns, count($this->columnBoxes));
-        $this->check(count($this->rows), $limits);
+        $this->check($this->columns, count($this->rows), 0, $limits);
 
         // Columns that only ever continue another one do not count, unless a <col> made them.
         $merged = [];
@@ -114,6 +114,7 @@ final class TableGrid
         }
         // A merged column shares the number of the column before it, so an end inside one is the next real column.
         $this->columns = $kept - 1;
+        $this->slots = $this->check($this->columns, count($this->rows), $used, $limits);
         $this->cells = $this->rows === [] ? [] : array_fill(0, count($this->rows), []);
         foreach ($places as [$box, $row, $column, $rowSpan, $colSpan]) {
             $cell = new TableCell($box, $row, $merged[$column], $rowSpan, $merged[$column + $colSpan] - $merged[$column]);
@@ -124,16 +125,22 @@ final class TableGrid
         }
     }
 
-    private function check(int $rows, Limits $limits): void
+    /**
+     * Columns that will be merged away are only in memory while this grid is built, so until then
+     * a table counts by itself. Columns of <col> elements stay.
+     */
+    private function check(int $columns, int $rows, int $used, Limits $limits): int
     {
         // Each column costs memory of its own, even in a table of one row.
-        $this->slots = $this->columns * max(10, $rows);
-        if ($this->used + $this->slots > $limits->maxTableSlots) {
+        $slots = $columns * max(10, $rows);
+        if ($used + $slots > $limits->maxTableSlots) {
             throw new PapyrusException("The tables have more than {$limits->maxTableSlots} rows times columns (Limits::\$maxTableSlots).");
         }
+
+        return $slots;
     }
 
-    private function addColumns(Box $box, Limits $limits): void
+    private function addColumns(Box $box, int $used, Limits $limits): void
     {
         $isGroup = $box->style->display === 'table-column-group';
         if ($isGroup && $box->children !== []) {
@@ -142,8 +149,7 @@ final class TableGrid
                 for ($i = 0; $i < $column->colSpan; $i++) {
                     $this->columnBoxes[] = [$column, $box];
                 }
-                $this->columns = count($this->columnBoxes);
-                $this->check(0, $limits);
+                $this->check(count($this->columnBoxes), 0, $used, $limits);
             }
 
             return;
@@ -152,7 +158,6 @@ final class TableGrid
         for ($i = 0; $i < $box->colSpan; $i++) {
             $this->columnBoxes[] = $isGroup ? [null, $box] : [$box, null];
         }
-        $this->columns = count($this->columnBoxes);
-        $this->check(0, $limits);
+        $this->check(count($this->columnBoxes), 0, $used, $limits);
     }
 }

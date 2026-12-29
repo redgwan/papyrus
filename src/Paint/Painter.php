@@ -76,7 +76,7 @@ final class Painter
             $contentWidth = max(0.0, $fragment->width - $style->borderLeftWidth - $style->borderRightWidth
                 - $paddingLeft - $style->paddingRight->resolve($container));
 
-            $isItem = $box->marker !== null && $fragment->isFirst;
+            $isItem = $box->marker !== null && ($fragment->hasMarker ?? $fragment->isFirst);
             if ($isItem || $fragment->lines !== []) {
                 $content[] = [$fragment, $contentLeft, $contentTop, $contentWidth, $repeated];
             }
@@ -112,7 +112,7 @@ final class Painter
 
                 continue;
             }
-            if ($fragment->box->marker !== null && $fragment->isFirst) {
+            if ($fragment->box->marker !== null && ($fragment->hasMarker ?? $fragment->isFirst)) {
                 $markers[] = [$fragment, $left, $top];
             }
             foreach ($fragment->lines as $line) {
