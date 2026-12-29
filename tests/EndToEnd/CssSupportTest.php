@@ -69,6 +69,24 @@ final class CssSupportTest extends TestCase
         yield 'text-transform: lowercase' => ['', '.t { text-transform: lowercase }', '<p class="t">ABC</p>'];
         yield 'text-align: left' => $on('text-align: left', 'section { text-align: right }');
         yield 'text-align: start' => $on('text-align: start', 'section { text-align: right }');
+        yield 'direction: rtl' => $on('direction: rtl');
+        yield 'unicode-bidi: bidi-override' => $on('unicode-bidi: bidi-override', '.t { direction: rtl }');
+        yield 'unicode-bidi: plaintext' => $on('unicode-bidi: plaintext', '.t { direction: rtl }');
+        yield 'margin-inline-start' => $on('margin-inline-start: 30px');
+        yield 'margin-inline-end' => $on('margin-inline-end: 90%');
+        yield 'padding-inline-start' => $on('padding-inline-start: 30px');
+        yield 'padding-inline-end' => $on('padding-inline-end: 90%');
+        foreach (['margin-inline: 30px', 'padding-inline: 30px', 'margin-block: 30px', 'margin-block-start: 30px',
+            'margin-block-end: 30px', 'padding-block: 30px', 'padding-block-start: 30px', 'padding-block-end: 30px',
+            'border-inline: 2px solid', 'border-inline-start: 2px solid', 'border-inline-end: 2px solid',
+            'border-block: 2px solid', 'border-block-start: 2px solid', 'border-block-end: 2px solid'] as $declaration) {
+            yield $declaration => $on($declaration);
+        }
+        foreach (['inline-start', 'inline-end', 'block-start', 'block-end', 'inline', 'block'] as $side) {
+            yield "border-$side-width" => $on("border-$side-width: 8px", '.t { border: 1px solid }');
+            yield "border-$side-style" => $on("border-$side-style: none", '.t { border: 6px solid }');
+            yield "border-$side-color" => $on("border-$side-color: blue", '.t { border: 6px solid red }');
+        }
         foreach (['pre', 'pre-wrap', 'pre-line'] as $value) {
             yield "white-space: $value" => ['', ".t { white-space: $value }", "<p class=\"t\">a    b\n    c</p>"];
         }
@@ -99,7 +117,7 @@ final class CssSupportTest extends TestCase
 
         // Lists
         foreach (['none', 'circle', 'square', 'decimal', 'decimal-leading-zero', 'lower-alpha', 'upper-alpha', 'lower-latin',
-            'upper-latin', 'lower-roman', 'upper-roman', 'lower-greek'] as $type) {
+            'upper-latin', 'lower-roman', 'upper-roman', 'lower-greek', 'arabic-indic', 'persian', 'hebrew'] as $type) {
             yield "list-style-type: $type" => ['', "li { list-style-type: $type }", '<ul><li>a</li><li>b</li></ul>'];
         }
         yield 'list-style' => ['', 'ul { list-style: square outside }', '<ul><li>a</li></ul>'];
@@ -205,6 +223,9 @@ final class CssSupportTest extends TestCase
         yield 'hidden' => ['<p>a</p>', '<p hidden>a</p>'];
         yield 'style attribute' => ['<p>a</p>', '<p style="color: red">a</p>'];
         yield 'align attribute' => ['<p>a</p>', '<p align="right">a</p>'];
+        yield 'dir attribute' => ['<p>a</p>', '<p dir="rtl">a</p>'];
+        yield 'bdi' => ['<p>אבג 3: x</p>', '<p><bdi>אבג</bdi> 3: x</p>'];
+        yield 'bdo' => ['<p>abc</p>', '<p><bdo dir="rtl">abc</bdo></p>'];
         yield 'bgcolor attribute' => ['<div>a</div>', '<div bgcolor="#ff0000">a</div>'];
         yield '<font>' => ['a', '<font color="red" size="5" face="serif">a</font>'];
         yield 'ol start' => ['<ol><li>a</li></ol>', '<ol start="4"><li>a</li></ol>'];
@@ -229,7 +250,7 @@ final class CssSupportTest extends TestCase
     public static function reported(): iterable
     {
         foreach (['float: left', 'clear: both', 'position: absolute', 'top: 0', 'z-index: 1', 'overflow: hidden',
-            'text-shadow: none', 'word-spacing: 2px', 'font-variant: small-caps', 'direction: rtl', 'hyphens: auto', 'tab-size: 4',
+            'text-shadow: none', 'word-spacing: 2px', 'font-variant: small-caps', 'hyphens: auto', 'tab-size: 4',
             'column-count: 2', 'flex-direction: column', 'gap: 4px', 'quotes: none',
             'counter-reset: a', 'text-overflow: ellipsis'] as $declaration) {
             $name = strstr($declaration, ':', true);

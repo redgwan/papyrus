@@ -33,14 +33,18 @@ What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php`
 | `border-spacing` | one or two lengths |
 | `caption-side` | `top`, `bottom` |
 | `empty-cells` | `show`, `hide` |
-| `text-align` | `left`, `right`, `start`, `end`, `center`, `justify` |
+| `text-align` | `left`, `right`, `start` (initial), `end`, `center`, `justify` |
+| `direction` | `ltr`, `rtl`. Text of either direction is reordered line by line; a list's padding and markers, the edges of inline boxes and narrow blocks move to the side the direction gives. `all` leaves it alone |
+| `unicode-bidi` | `normal`, `embed`, `isolate`, `bidi-override`, `isolate-override`, `plaintext` |
+| `margin-block`, `padding-block`, `border-block` and their `-start`, `-end`, `-width`, `-style`, `-color` forms | as their physical properties; block start is the top |
+| `margin-inline`, `padding-inline`, `border-inline` and their `-start`, `-end`, `-width`, `-style`, `-color` forms | as their physical properties; start is the side the `direction` gives. One of these and its physical side cascade as one property |
 | `text-indent`, `letter-spacing` | lengths |
 | `text-decoration`, `text-decoration-line` | `underline`, `overline`, `line-through` |
 | `text-transform` | `uppercase`, `lowercase`, `capitalize` |
 | `white-space` | `normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line` |
 | `overflow-wrap`, `word-wrap`, `word-break` | `break-word`, `anywhere`, `break-all` |
 | `visibility` | `visible`, `hidden` |
-| `list-style`, `list-style-type` | `none`, `disc`, `circle`, `square`, `decimal`, `decimal-leading-zero`, `lower-alpha`, `upper-alpha`, `lower-latin`, `upper-latin`, `lower-roman`, `upper-roman`, `lower-greek`, `bengali`, `devanagari`, `gurmukhi`, `gujarati`, `oriya`, `tamil`, `telugu`, `kannada`, `malayalam` |
+| `list-style`, `list-style-type` | `none`, `disc`, `circle`, `square`, `decimal`, `decimal-leading-zero`, `lower-alpha`, `upper-alpha`, `lower-latin`, `upper-latin`, `lower-roman`, `upper-roman`, `lower-greek`, `bengali`, `arabic-indic`, `persian`, `hebrew` (1 to 10999), `devanagari`, `gurmukhi`, `gujarati`, `oriya`, `tamil`, `telugu`, `kannada`, `malayalam`; the same names in `counter()` |
 | `content` | strings, `attr()`, quote keywords; `counter()` in page margin boxes only |
 | `break-before`, `break-after`, `page-break-*` | `auto`, `avoid`, `page`, `always`; `left` and `right` break like `page` |
 | `break-inside`, `page-break-inside` | `auto`, `avoid` |
@@ -48,6 +52,10 @@ What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php`
 | `all`, custom properties | `var()` with fallbacks |
 
 All properties accept `inherit`, `initial`, `unset` and `revert`, and `!important`.
+
+## Right-to-left scripts
+
+Arabic, Urdu, Persian and Hebrew are shaped with the font's own rules. Noto Naskh Arabic and Noto Sans Hebrew are used where the chosen font has no glyph; Noto Nastaliq Urdu is bundled for `font-family: "Noto Nastaliq Urdu"`. `letter-spacing` does not apply to Arabic letters. Limits of this version: letters do not join across the edge of an element or where `overflow-wrap` cuts a word; a paragraph with right-to-left text holds at most 200,000 characters.
 
 ## Values
 
@@ -89,6 +97,8 @@ Every page has the same content width, so left and right margins must have the s
 | Text | `a` (web, `mailto`, `tel`, `#id` links), `b`, `strong`, `i`, `em`, `cite`, `var`, `dfn`, `u`, `ins`, `s`, `del`, `strike`, `small`, `big`, `sub`, `sup`, `mark`, `code`, `kbd`, `samp`, `br`, `wbr`, `font` |
 | Tables | `table` (`border`, `cellpadding`, `cellspacing`, `width`, `height`, `align`, `bgcolor`), `caption`, `colgroup`, `col` (`span`, `width`), `thead`, `tbody`, `tfoot`, `tr`, `td`, `th` (`colspan`, `rowspan`, `width`, `height`, `align`, `valign`, `bgcolor`, `nowrap`) |
 | Images | `img` with PNG or JPEG from a `data:` URL or a file under the base directory; `width`, `height` |
+| Direction | `dir` (`ltr`, `rtl`, `auto`), `bdi`, `bdo` |
+| Language | `lang`, inherited: a font's forms for that language are used in Bangla, Arabic-script, Hebrew and right-to-left text; other Latin, Greek and Cyrillic text is not affected |
 | Barcodes | `barcode` with `type` (`qr`, `code128`, `ean13`), `value`, `error` for QR (`L`, `M`, `Q`, `H`, default `M`), `text` to print the value under `code128` and `ean13`, and `alt` for a value that cannot be drawn; sized and coloured with CSS `width`, `height`, `color`; drawn as vectors, a QR code stays square; close it with `</barcode>`, as HTML ignores `/>` |
 | Other | `style`, `link rel="stylesheet"` (a `data:` URL or a file named `.css`), `style=""`, `hidden`, `align`, `bgcolor` |
 
@@ -101,11 +111,13 @@ Every page has the same content width, so left and right margins must have the s
 
 Differences from browsers: a table's `height` is shared equally, not in proportion, among the rows between header and footer that have no set height. Top padding higher than the page ends with the page. Percentage heights of rows and cells count as `auto`. The background image of a row is placed in each cell separately if the cells are not adjacent or one spans several rows. If a table is too wide, words are broken only as far as `overflow-wrap` allows, and then only as much as needed. The attributes `rules` and `frame` have no effect. The tables of a document may have a million rows times columns together (`Limits::$maxTableSlots`).
 
+`direction: rtl` on a table (or `dir="rtl"` on it or around it) puts its first column on the right; widths, spans, borders, repeated headers and captions follow, and of two equal collapsed borders the one further to the start wins. On a row, row group or cell it changes only the text inside. A table stands where the direction of the block around it puts it.
+
 ## Ignored with a warning
 
 | Input | What happens |
 |---|---|
-| `float`, `clear`, `position`, `top`, `z-index`, `overflow`, `text-shadow`, `word-spacing`, `font-variant`, `direction`, `hyphens`, `tab-size`, `column-count`, `flex-direction`, `gap`, `quotes`, `counter-reset`, `text-overflow` | the declaration is dropped |
+| `float`, `clear`, `position`, `top`, `z-index`, `overflow`, `text-shadow`, `word-spacing`, `font-variant`, `hyphens`, `tab-size`, `column-count`, `flex-direction`, `gap`, `quotes`, `counter-reset`, `text-overflow` | the declaration is dropped |
 | `display: flex`, `grid`, `flow-root` | laid out as a block |
 | `display: inline-block`, `inline-flex`, `inline-grid`, `contents` | laid out inline |
 | `display: inline-table` | laid out as a table on a line of its own |

@@ -58,20 +58,31 @@ final class TextMeasurer
         return $runs;
     }
 
+    /** Letter spacing would pull the joined letters of Arabic apart, so such text gets none. */
+    public static function spacing(string $text, float $letterSpacing): float
+    {
+        return $letterSpacing !== 0.0 && preg_match('/[\x{0620}-\x{064A}\x{066E}-\x{06D3}\x{06FA}-\x{06FF}\x{0750}-\x{077F}\x{08A0}-\x{08C9}]/u', $text) === 1 ? 0.0 : $letterSpacing;
+    }
+
     /** Width including letter-spacing. */
     public function width(string $text, Font $font, ComputedStyle $style): float
     {
-        $key = $style->fontSize.'/'.$style->letterSpacing.'/'.$text;
+        if ($style->letterSpacing === 0.0) {
+            // The font remembers these itself.
+            return $font->width($text, $style->fontSize, $style->language);
+        }
+        $key = $style->fontSize.'/'.$style->letterSpacing.'/'.$style->language.'/'.$text;
         $cached = $this->widths[$font][$key] ?? null;
         if ($cached !== null) {
             return $cached;
         }
-        $width = $font->width($text, $style->fontSize);
-        if ($style->letterSpacing !== 0.0) {
+        $width = $font->width($text, $style->fontSize, $style->language);
+        $spacing = self::spacing($text, $style->letterSpacing);
+        if ($spacing !== 0.0) {
             // The backend spaces every character it draws, and never draws soft hyphens
             // or (see WordSplitter) variation selectors.
             $drawn = preg_replace('/[\x{AD}\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}]/u', '', $text) ?? $text;
-            $width += $style->letterSpacing * $font->letters($drawn);
+            $width += $spacing * $font->letters($drawn, $style->language);
         }
         if (strlen($text) <= self::CACHEABLE) {
             $this->widths[$font] ??= [];

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Papyrus\Text\Shaping;
 
 /**
- * Applies GPOS lookups to text that runs from left to right. Follows HarfBuzz's OT/Layout/GPOS.
+ * Applies GPOS lookups. The glyphs are in logical order; Buffer::$rtl says which way they are drawn. Follows HarfBuzz's OT/Layout/GPOS.
  *
  * @internal
  */
@@ -50,14 +50,22 @@ final class Positioning extends LookupApplier
         if ($parent->attachedTo !== 0) {
             $this->resolve($buffer, $to, $depth - 1);
         }
-        $glyph->yOffset += $parent->yOffset;
         if ($glyph->attachment === Glyph::ATTACH_CURSIVE) {
+            $glyph->lift = $parent->yOffset;
+            $glyph->yOffset += $glyph->lift;
+
             return;
         }
+        // A mark took the height of its parent when it was attached; only what cursive
+        // attachment adds to that is still missing.
+        $glyph->lift = $parent->lift;
+        $glyph->yOffset += $glyph->lift;
         $glyph->xOffset += $parent->xOffset;
         $buffer->steps -= $index - $to;
-        for ($i = $to; $i < $index && $buffer->steps > 0; $i++) {
-            $glyph->xOffset -= $buffer->glyphs[$i]->advance;
+        // Drawn from right to left, the mark comes before what it is on.
+        [$from, $end, $sign] = $buffer->rtl ? [$to + 1, $index + 1, 1] : [$to, $index, -1];
+        for ($i = $from; $i < $end && $buffer->steps > 0; $i++) {
+            $glyph->xOffset += $sign * $buffer->glyphs[$i]->advance;
         }
     }
 
@@ -153,10 +161,17 @@ final class Positioning extends LookupApplier
         }
         [$entryX, $entryY] = $this->anchor($entry);
         [$exitX, $exitY] = $this->anchor($exit);
-        $previous->advance = $exitX + $previous->xOffset;
-        $shift = $entryX + $glyph->xOffset;
-        $glyph->advance -= $shift;
-        $glyph->xOffset -= $shift;
+        if ($this->buffer->rtl) {
+            $shift = $exitX + $previous->xOffset;
+            $previous->advance -= $shift;
+            $previous->xOffset -= $shift;
+            $glyph->advance = $entryX + $glyph->xOffset;
+        } else {
+            $previous->advance = $exitX + $previous->xOffset;
+            $shift = $entryX + $glyph->xOffset;
+            $glyph->advance -= $shift;
+            $glyph->xOffset -= $shift;
+        }
 
         [$child, $parent, $yOffset] = ($this->flags & 0x01) !== 0
             ? [$before, $this->index, $entryY - $exitY]
@@ -304,7 +319,7 @@ final class Positioning extends LookupApplier
         $mark->attachedTo = $to - $this->index;
         $mark->attachment = Glyph::ATTACH_MARK;
         $mark->xOffset = $x - $markX;
-        $mark->yOffset = $y - $markY;
+        $mark->yOffset = $y - $markY + $this->buffer->glyphs[$to]->yOffset;
         $this->index++;
 
         return true;

@@ -67,14 +67,34 @@ final class LayoutTable
     }
 
     /**
-     * The lookups of each feature of a script's default language. The one every text in the
-     * script requires is listed under "required" too.
+     * The first of the languages that the script has features of its own for.
+     *
+     * @param list<string> $tags
+     */
+    public function language(string $script, array $tags): ?string
+    {
+        $table = $this->findScript($script);
+        foreach ($tags as $tag) {
+            if ($table !== 0 && $this->findLanguage($table, $tag) !== 0) {
+                return $tag;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The lookups of each feature of a script's default language, or of another. The one every
+     * text in the script requires is listed under "required" too.
      *
      * @return array<string, list<int>>
      */
-    public function features(string $script): array
+    public function features(string $script, ?string $tag = null): array
     {
-        $language = $this->font->follow($this->findScript($script), $this->findScript($script));
+        $table = $this->findScript($script);
+        // A font may list a language system for "no language in particular".
+        $language = $tag === null ? 0 : $this->findLanguage($table, $tag);
+        $language = $language ?: $this->findLanguage($table, 'dflt') ?: $this->font->follow($table, $table);
         $features = $this->font->follow($this->start, $this->start + 6);
         if ($language === 0 || $features === 0) {
             return [];
@@ -151,6 +171,22 @@ final class LayoutTable
         }
 
         return $this->font->follow($offset, $at);
+    }
+
+    private function findLanguage(int $script, string $tag): int
+    {
+        if ($script === 0) {
+            return 0;
+        }
+        $wanted = (int) hexdec(bin2hex($tag));
+        $count = min($this->font->u16($script + 2), self::MAX_SCRIPTS);
+        for ($i = 0; $i < $count; $i++) {
+            if ($this->font->u32($script + 4 + $i * 6) === $wanted) {
+                return $this->font->follow($script, $script + 8 + $i * 6);
+            }
+        }
+
+        return 0;
     }
 
     private function findScript(string $tag): int

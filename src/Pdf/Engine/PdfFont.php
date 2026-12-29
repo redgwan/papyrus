@@ -505,11 +505,12 @@ final class PdfFont
             $out = $this->shapeAndMap($cps);
         }
 
-        // Drop the oldest entry at the cap. unset, not array_shift: a key
-        // like "1" is stored as an integer, and array_shift would renumber it.
+        // Drop the oldest at the cap. Keys are kept, as one like "1" is stored as an integer and
+        // would be renumbered. The large cache drops half: after many single unsets,
+        // array_key_first has to search past all the dropped entries each time.
         if ($short) {
             if (count($this->decodeCache) >= self::DECODE_CACHE_MAX) {
-                unset($this->decodeCache[array_key_first($this->decodeCache)]);
+                $this->decodeCache = array_slice($this->decodeCache, intdiv(self::DECODE_CACHE_MAX, 2), null, true);
             }
             $this->decodeCache[$utf8] = $out;
         } else {
@@ -910,12 +911,13 @@ final class PdfFont
     public bool $restrictUnicode = false;
 
     /**
-     * A glyph with no ink, to mark the edge of an ActualText span: a zero-width character
-     * if the font has one, else its space. It is added to the subset.
+     * A glyph with no ink, to mark the edge of an ActualText span: a zero-width space
+     * if the font has one, else its space. Joiners often have a visible glyph. It is added
+     * to the subset.
      */
     public function blankGlyph(): ?int
     {
-        foreach ([0x200B, 0x200D, 0x20] as $cp) {
+        foreach ([0x200B, 0x20] as $cp) {
             $gid = $this->ttf->glyphIdForChar($cp);
             if ($gid !== 0 && ($cp === 0x20 || $this->ttf->advanceWidth($gid) === 0)) {
                 $this->useGlyph($gid, mb_chr($cp, 'UTF-8'));

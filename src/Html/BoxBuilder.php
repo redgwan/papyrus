@@ -171,12 +171,12 @@ final class BoxBuilder
         } elseif ($name === 'barcode' && $isHtml) {
             $this->barcode($element, $style, $parent ?? $style, $out);
         } else {
-            $this->container($element, $style, $depth, $out);
+            $this->container($element, $style, $depth, $out, $parent->direction ?? $style->direction);
         }
     }
 
     /** @param list<Box> $out */
-    private function container(Element $element, ComputedStyle $style, int $depth, array &$out): void
+    private function container(Element $element, ComputedStyle $style, int $depth, array &$out, string $around): void
     {
         $name = $element->localName;
         $isBlock = $style->display !== 'inline';
@@ -246,7 +246,7 @@ final class BoxBuilder
                 ! $isBlock, $this->tables->holdsParts($style) => $children,
                 default => $this->normalize($style, $children),
             };
-            $boxes = [$style->display === 'table' ? $this->tables->wrap($box) : $box];
+            $boxes = [$style->display === 'table' ? $this->tables->wrap($box, $around) : $box];
         } else {
             $boxes = $this->split($style, $link, $children);
             if ($id !== null && $boxes !== []) {
@@ -343,7 +343,7 @@ final class BoxBuilder
         if ($this->tables->holdsParts($style)) {
             $box->children = $this->tables->children($style, $box->children);
         }
-        $out[] = $style->display === 'table' ? $this->tables->wrap($box) : $box;
+        $out[] = $style->display === 'table' ? $this->tables->wrap($box, $parent->direction) : $box;
     }
 
     /**
@@ -469,11 +469,13 @@ final class BoxBuilder
                 continue;
             }
             $cut = [];
+            // Only the first part keeps the side the element starts on, which is the right one from right to left.
+            [$atStart, $atEnd] = $style->direction === 'rtl' ? ['Right', 'Left'] : ['Left', 'Right'];
             if ($i !== $first) {
-                $cut += ['marginLeft' => new Length(0), 'paddingLeft' => new Length(0), 'borderLeftWidth' => 0.0];
+                $cut += ["margin$atStart" => new Length(0), "padding$atStart" => new Length(0), "border{$atStart}Width" => 0.0];
             }
             if ($i !== $last) {
-                $cut += ['marginRight' => new Length(0), 'paddingRight' => new Length(0), 'borderRightWidth' => 0.0];
+                $cut += ["margin$atEnd" => new Length(0), "padding$atEnd" => new Length(0), "border{$atEnd}Width" => 0.0];
             }
             $box = new Box(BoxKind::Inline, $cut === [] ? $style : $this->restyle($style, $cut));
             $box->link = $link;
@@ -644,6 +646,7 @@ final class BoxBuilder
             'visible' => $style->visible,
             'textAlign' => match (true) {
                 $style->marginLeft !== null && $style->marginRight !== null && $parent->textAlign === '-webkit-center' => 'center',
+                $style->marginLeft !== null && $style->marginRight !== null => $parent->direction === 'rtl' ? 'right' : 'left',
                 $style->marginLeft !== null => 'left',
                 $style->marginRight === null => 'center',
                 default => 'right',

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus\Text\Shaping;
 
+use Papyrus\Budget;
+
 /**
  * Applies lookups to a buffer: finding where they start, matching the glyphs they need, and the
  * contextual lookups that GSUB and GPOS share. Follows HarfBuzz's hb-ot-layout-gsubgpos.hh.
@@ -57,6 +59,7 @@ abstract class LookupApplier
     {
         $lookup = $planned->lookup;
         $mask = $this->mask = $planned->mask;
+        Budget::check();
         $buffer->steps -= 1 + (count($buffer->glyphs) >> 4);
         if ($mask === 0 || $lookup->subtables === []) {
             return;

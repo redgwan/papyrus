@@ -144,6 +144,8 @@ final class PageRenderer
         $number = 0;
         /** @var \WeakMap<Box, array{float, int}> $solid */
         $solid = new \WeakMap;
+        // Building the boxes left cycles behind, which layout would otherwise hold on to.
+        gc_collect_cycles();
         do {
             $number++;
             if ($number > $limits->maxPages) {
@@ -153,11 +155,31 @@ final class PageRenderer
             $lines->nextPage();
             $constraints = new Constraints($styles->contentWidth(), $area($styles->page($number))[1], true);
             // A new layout for each page, so that only the line cache outlives it.
-            $fragment = (new BlockLayout($lines, $solid, $tables))->layoutRoot($root, $constraints, $token);
+            $layout = new BlockLayout($lines, $solid, $tables);
+            $fragment = self::withoutCollector(static fn (): Fragment => $layout->layoutRoot($root, $constraints, $token));
             $token = $fragment->breakToken;
 
             yield $number => $fragment;
         } while ($token !== null);
+    }
+
+    /**
+     * Layout creates no reference cycles, but it touches so many objects that PHP would search the
+     * whole box tree for them several times per page.
+     *
+     * @param  \Closure(): Fragment  $layout
+     */
+    private static function withoutCollector(\Closure $layout): Fragment
+    {
+        $collects = gc_enabled();
+        gc_disable();
+        try {
+            return $layout();
+        } finally {
+            if ($collects) {
+                gc_enable();
+            }
+        }
     }
 
     private static function showsPageCount(?Box $box): bool

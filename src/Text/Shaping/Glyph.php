@@ -64,6 +64,9 @@ final class Glyph
 
     public int $attachment = 0;
 
+    /** How far cursive attachment has raised the glyph, which the marks on it follow */
+    public int $lift = 0;
+
     /**
      * @param int  $flags   Flags of Characters
      * @param int  $cluster Byte offset in the text

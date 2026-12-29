@@ -49,8 +49,65 @@ final class Shorthands
             'page-break-inside' => ['break-inside'],
             'word-wrap' => ['overflow-wrap'],
             'all' => Properties::names(),
-            default => null,
+            default => self::logical($name),
         };
+    }
+
+    /**
+     * The flow-relative names. Text runs across the page, so the block sides are always the
+     * top and bottom; which side is the start of a line the element's direction says, so those
+     * stay logical until the style is built.
+     *
+     * @return list<string>|null
+     */
+    private static function logical(string $name): ?array
+    {
+        if (preg_match('/^(margin|padding|border)-(block|inline)(-start|-end)?(-width|-style|-color)?$/D', $name, $match) !== 1) {
+            return null;
+        }
+        [, $box, $axis, $side, $part] = $match + [3 => '', 4 => ''];
+        // Single margins and paddings of a line are longhands already.
+        if (($part !== '' && $box !== 'border') || ($axis === 'inline' && $side !== '' && ($box !== 'border' || $part !== ''))) {
+            return null;
+        }
+        $sides = $side === '' ? ['-start', '-end'] : [$side];
+        $sides = $axis === 'block'
+            ? array_map(static fn (string $s): string => $s === '-start' ? '-top' : '-bottom', $sides)
+            : array_map(static fn (string $s): string => "-inline$s", $sides);
+        $parts = $box !== 'border' ? [''] : ($part === '' ? ['-width', '-style', '-color'] : [$part]);
+        $longhands = [];
+        foreach ($parts as $each) {
+            foreach ($sides as $one) {
+                $longhands[] = $box.$one.$each;
+            }
+        }
+
+        return $longhands;
+    }
+
+    /**
+     * What a flow-relative shorthand or name sets. A border takes one value for both sides; the
+     * others take one for each, or one for both.
+     *
+     * @param  list<string>  $longhands
+     * @param  list<non-empty-list<Token>>  $parts
+     * @return array<string, list<Token>>
+     */
+    private static function logicalValues(string $name, array $longhands, array $parts): array
+    {
+        // border-block, border-inline, and one side of a border
+        if (preg_match('/^border-(block|inline)(-start|-end)?$/D', $name) === 1) {
+            return self::border($longhands, $parts);
+        }
+        if (count($parts) > (count($longhands) === 1 ? 1 : 2)) {
+            throw new InvalidValue();
+        }
+        $values = [];
+        foreach ($longhands as $i => $longhand) {
+            $values[$longhand] = $parts[$i] ?? $parts[0];
+        }
+
+        return $values;
     }
 
     /**
@@ -79,7 +136,7 @@ final class Shorthands
             'page-break-before', 'page-break-after' => [$longhands[0] => self::pageBreak($value, ['auto', 'always', 'avoid', 'left', 'right'])],
             'page-break-inside' => [$longhands[0] => self::pageBreak($value, ['auto', 'avoid'])],
             'word-wrap' => [$longhands[0] => $value],
-            default => throw new InvalidValue(),
+            default => self::logicalValues($name, $longhands, $parts),
         };
     }
 
