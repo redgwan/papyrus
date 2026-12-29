@@ -614,7 +614,7 @@ final class BlockLayout
         return max($edges, $width, $this->toBorderBox($style->minWidth->resolve($container), $edges, $style));
     }
 
-    /** Percentage heights count as auto: the page flow has no definite height to refer to. */
+    /** BoxBuilder has resolved the percentages that refer to a set height. The others count as auto. */
     private function borderBoxHeight(ComputedStyle $style, float $container, float $natural): float
     {
         $edges = $style->borderTopWidth + $style->borderBottomWidth
@@ -661,7 +661,7 @@ final class BlockLayout
         return max(0.0, $right === null ? $free / 2 : $free);
     }
 
-    /** Percentage heights have nothing to refer to and count as unset. */
+    /** Percentages left by BoxBuilder have nothing to refer to and count as unset. */
     private static function isZeroOrIndefinite(Length $length): bool
     {
         return $length->percent !== 0.0 || $length->px === 0.0;

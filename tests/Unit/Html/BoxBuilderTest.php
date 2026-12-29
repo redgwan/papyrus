@@ -52,6 +52,51 @@ final class BoxBuilderTest extends HtmlTestCase
         self::assertSame(0.0, $anonymous->borderTopWidth);
     }
 
+    /** @return iterable<string, array{string, list<float|null>}> html and the height of every i element, percentages as -1 */
+    public static function percentageHeights(): iterable
+    {
+        yield 'down the tree' => ['<div style="height:200px"><i style="height:50%"><i style="min-height:50%"></i></i></div>', [100, null, 50]];
+        yield 'of a box with limits' => ['<div style="height:200px;max-height:100px"><i style="height:50%;max-height:20%"></i></div>', [50]];
+        yield 'of the content box' => [
+            '<div style="height:200px;box-sizing:border-box;padding:10px 0;border-top:20px solid"><i style="height:50%"></i></div>', [80],
+        ];
+        yield 'an inline element is no container' => ['<div style="height:200px"><b style="height:9px"><i style="height:50%"></i></b></div>', [100]];
+        yield 'a percentage is inherited as such' => ['<div style="height:200px"><i style="height:50%"><i style="height:inherit"></i></i></div>', [100, 50]];
+        yield 'siblings in other containers' => [
+            '<div style="height:200px"><i style="height:50%"></i></div><div style="height:100px"><i style="height:50%"></i></div>', [100, 50],
+        ];
+        yield 'a container as high as its content' => ['<div style="height:200px"><div><i style="height:50%"></i></div></div>', [-1]];
+        yield 'the page' => ['<style>html,body{height:100%}</style><i style="height:50%"></i>', [-1]];
+        yield 'a cell' => ['<table style="height:200px"><tr style="height:50%"><td style="height:50px"><i style="height:50%"></i></table>', [-1]];
+    }
+
+    /** @param  list<float|null>  $expected */
+    #[Test]
+    #[DataProvider('percentageHeights')]
+    public function percentage_heights_refer_to_a_set_height(string $html, array $expected): void
+    {
+        $heights = [];
+        foreach (self::all($this->build("<style>i{display:block;color:red}</style>$html")) as $box) {
+            if ($box->kind === BoxKind::Block && $box->style->color->red === 1.0) {
+                foreach ([$box->style->height, $box->style->minHeight->px > 0 || $box->style->minHeight->percent > 0 ? $box->style->minHeight : null] as $i => $length) {
+                    if ($i === 0 || $length !== null) {
+                        $heights[] = $length === null ? null : ($length->percent > 0 ? -1.0 : $length->px);
+                    }
+                }
+            }
+        }
+        self::assertEquals($expected, $heights);
+    }
+
+    #[Test]
+    public function a_block_image_and_a_pseudo_element_take_percentage_heights(): void
+    {
+        $body = $this->body('<style>p::before{content:"";display:block;height:25%}</style><p style="height:80px">'.self::image('style="display:block;height:50%"').'</p>');
+        [$before, $image] = $body->children[0]->children;
+
+        self::assertSame([20.0, 40.0], [$before->style->height?->px, $image->children[0]->style->height?->px]);
+    }
+
     #[Test]
     public function preserved_white_space_between_blocks_stays(): void
     {

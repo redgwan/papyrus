@@ -9,7 +9,7 @@ What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php`
 | `display` | `block`, `inline`, `list-item`, `none`, `table`, `table-row`, `table-cell`, `table-caption` and the other `table-*` values; missing table boxes are added |
 | `margin`, `padding` and their sides | lengths, percentages; `auto` margins centre a box with a width |
 | `border` and its sides, `border-width`, `border-style`, `border-color` | widths (`thin`, `medium`, `thick`); `none`, `solid`, `dashed`, `dotted`, `double`; colours |
-| `width`, `height`, `min-*`, `max-*` | lengths, percentages |
+| `width`, `height`, `min-*`, `max-*` | lengths, percentages; a percentage height counts only inside a block with a set height, not against the page or a table cell |
 | `box-sizing` | `content-box`, `border-box` |
 | `color`, `background-color` | colours |
 | `background-image` | `none`, `url()` to PNG or JPEG; up to 8 layers. On `body`, `html` and `@page` it covers the whole page, margins included, on every page |
