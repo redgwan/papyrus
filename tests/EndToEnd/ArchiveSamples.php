@@ -54,7 +54,7 @@ final class ArchiveSamples
         $documents['attachments'] = Papyrus::html('<p>Files</p>')->pdfA(PdfA::A3b)
             ->attach(new Attachment('numbers.csv', "a,b\n1,2\n", 'text/csv', 'Numbers ü', AfRelationship::Data))
             ->attach(new Attachment('Zusatz ü (1).bin', "\0\1\2"));
-        $documents['right-to-left'] = Papyrus::html('<div dir="rtl" style="text-align:justify"><p lang="ar">مرحبا بالعالم ١٢٣ لا إله، English</p>'
+        $documents['right-to-left-2U'] = Papyrus::html('<div dir="rtl" style="text-align:justify"><p lang="ar">مرحبا بالعالم ١٢٣ لا إله، English</p>'
             .'<p lang="ur" style="font-family:\'Noto Nastaliq Urdu\'">تمام قارئین اور طلبہ کو اطلاع دی جاتی ہے ۴۶۷۔</p><p lang="he">שָׁלוֹם עולם</p></div>')
             ->pdfA(PdfA::A2u);
         $documents['invoice'] = self::invoice();
