@@ -57,6 +57,9 @@ final class Page
 
     private int $tilingPatternCounter = 0;
 
+    /** @var list<array{FormXObject, array{float, float, float, float, float, float}, float, bool}> */
+    private array $forms = [];
+
     /** Page rotation in degrees (0, 90, 180, 270). */
     private int $rotation = 0;
 
@@ -207,6 +210,25 @@ final class Page
         public readonly ?array $customDimensionsPt = null,
     ) {
         $this->stream = new ContentStream;
+    }
+
+    /**
+     * Draws a form with this matrix and opacity, beneath or above everything else on the page.
+     * Forms on one side are drawn in the order they were placed.
+     *
+     * @param  array{float, float, float, float, float, float}  $matrix
+     */
+    public function placeForm(FormXObject $form, array $matrix, float $opacity = 1.0, bool $behind = false): self
+    {
+        $this->forms[] = [$form, $matrix, $opacity, $behind];
+
+        return $this;
+    }
+
+    /** @return list<array{FormXObject, array{float, float, float, float, float, float}, float, bool}> */
+    public function forms(): array
+    {
+        return $this->forms;
     }
 
     public function widthPt(): float
