@@ -21,8 +21,11 @@ final class InlineCollector
     /** Characters looked at on either side of an element's edge */
     private const int CLUSTER_MAX = 16;
 
-    /** East Asian wide characters that are not Hangul, between which a source line end is no space */
-    private const string WIDE = '[\x{2E80}-\x{312F}\x{3190}-\x{A4CF}\x{F900}-\x{FAFF}\x{FE10}-\x{FE6F}\x{FF00}-\x{FF9F}\x{FFE0}-\x{FFE6}\x{20000}-\x{3FFFD}]';
+    /**
+     * East Asian wide characters that are not Hangul: a source line end between two is no space,
+     * and a justified line may widen the gap after one.
+     */
+    public const string WIDE = '[\x{2E80}-\x{312F}\x{3190}-\x{A4CF}\x{F900}-\x{FAFF}\x{FE10}-\x{FE6F}\x{FF00}-\x{FF9F}\x{FFE0}-\x{FFE6}\x{20000}-\x{3FFFD}]';
 
     /** @var list<InlinePiece> */
     private array $pieces = [];
