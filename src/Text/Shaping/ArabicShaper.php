@@ -53,6 +53,12 @@ final class ArabicShaper
         if (!$marks) {
             return;
         }
+        $glyphs = self::decompose($glyphs, $font);
+        $classes = [];
+        foreach ($glyphs as $i => $glyph) {
+            $class = RtlTables::COMBINING[$glyph->character] ?? 0;
+            $classes[$i] = self::MODIFIED_CLASSES[$class] ?? $class;
+        }
         $count = count($glyphs);
         for ($start = 0; $start < $count; $start = $end + 1) {
             for ($end = $start; $end < $count && $classes[$end] !== 0; $end++);
@@ -61,6 +67,42 @@ final class ArabicShaper
             }
         }
         $buffer->glyphs = self::compose($glyphs, $classes, $font);
+    }
+
+    /**
+     * Takes apart the letters that have marks after them, so that all their marks sort together.
+     *
+     * @param list<Glyph> $glyphs
+     *
+     * @return list<Glyph>
+     */
+    private static function decompose(array $glyphs, FontData $font): array
+    {
+        static $parts = null;
+        if ($parts === null) {
+            $parts = [];
+            foreach (RtlTables::COMPOSE as $first => $seconds) {
+                foreach ($seconds as $second => $composed) {
+                    $parts[$composed] = [$first, $second];
+                }
+            }
+        }
+        $out = [];
+        foreach ($glyphs as $i => $glyph) {
+            $next = $glyphs[$i + 1] ?? null;
+            $pair = $parts[$glyph->character] ?? null;
+            if ($pair !== null && $next !== null && ($next->flags & Characters::MARK) !== 0
+                && $font->glyph($pair[0]) !== 0 && $font->glyph($pair[1]) !== 0) {
+                foreach ($pair as $code) {
+                    $out[] = new Glyph($code, Characters::flags($code), $glyph->cluster);
+                }
+
+                continue;
+            }
+            $out[] = $glyph;
+        }
+
+        return $out;
     }
 
     /**

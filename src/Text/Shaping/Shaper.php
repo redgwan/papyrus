@@ -29,7 +29,7 @@ final class Shaper
     /** Characters of each script told apart, in ranges because what \p{Latin} means depends on the PCRE version */
     private const SCRIPTS = [
         'hebr' => '\x{0591}-\x{05F4}\x{FB1D}-\x{FB4F}',
-        'arab' => '\x{0600}-\x{0604}\x{0606}-\x{060B}\x{060D}-\x{061A}\x{061C}-\x{061E}\x{0620}-\x{063F}\x{0641}-\x{064A}'
+        'arab' => '\x{0600}-\x{0604}\x{0606}-\x{060B}\x{060D}-\x{061A}\x{061C}-\x{061E}\x{0620}-\x{064A}'
             .'\x{0656}-\x{066F}\x{0671}-\x{06DC}\x{06DE}-\x{06FF}\x{0750}-\x{077F}\x{08A0}-\x{08E1}\x{08E3}-\x{08FF}'
             .'\x{FB50}-\x{FDFF}\x{FE70}-\x{FEFC}',
         'deva' => '\x{0900}-\x{0950}\x{0955}-\x{0963}\x{0966}-\x{097F}\x{A8E0}-\x{A8FF}',
@@ -59,6 +59,8 @@ final class Shaper
     private const SMALL_SURPLUS = 8;
 
     private const STEPS_PER_GLYPH = 128;
+
+    private const ARABIC_EFFORT = 5;
 
     /** Matches a stretch of one script. Neutral text joins the one before it, or the one after it at the start. */
     private static string $stretches = '';
@@ -136,9 +138,12 @@ final class Shaper
         foreach ($stretches as [$script, $stretch]) {
             $plan = $this->plan($script);
             // Each script is shaped in its own direction, and neutral text in that of the whole.
-            $native = isset(self::RIGHT_TO_LEFT[$script]) || ($script === 'DFLT' && $rtl);
+            // As HarfBuzz: numbers without letters read from left to right in any script.
+            $native = isset(self::RIGHT_TO_LEFT[$script])
+                ? $rtl || preg_match('/\p{L}/u', $stretch) === 1 || preg_match('/\p{Nd}/u', $stretch) !== 1
+                : $script === 'DFLT' && $rtl;
             $glyphs = [];
-            foreach ($plan->wordsAreIndependent ? $this->words($stretch) : $this->pieces($stretch) as $word) {
+            foreach ($plan->wordsAreIndependent && $native === $rtl ? $this->words($stretch) : $this->pieces($stretch) as $word) {
                 foreach ($this->shapeWord($plan, $script, $word, $rtl, $native) as $glyph) {
                     $glyphs[] = $offset === 0
                         ? $glyph
@@ -149,19 +154,15 @@ final class Shaper
             if ($native) {
                 $glyphs = array_reverse($glyphs);
             }
-            $parts[] = $native === $rtl ? $glyphs : $this->reverseClusters($glyphs);
+            $parts[] = $glyphs;
         }
 
         return array_merge(...($rtl ? array_reverse($parts) : $parts));
     }
 
-    /**
-     * @param list<ShapedGlyph> $glyphs
-     *
-     * @return list<ShapedGlyph> The clusters in the opposite order, the glyphs within each as they were
-     */
-    private function reverseClusters(array $glyphs): array
+    private function reverseClusters(Buffer $buffer): void
     {
+        $glyphs = $buffer->glyphs;
         $reversed = [];
         for ($end = count($glyphs); $end > 0; $end = $start) {
             for ($start = $end - 1; $start > 0 && $glyphs[$start - 1]->cluster === $glyphs[$end - 1]->cluster; $start--);
@@ -169,8 +170,7 @@ final class Shaper
                 $reversed[] = $glyphs[$i];
             }
         }
-
-        return $reversed;
+        $buffer->glyphs = $reversed;
     }
 
     private function repair(string $text): string
@@ -193,6 +193,10 @@ final class Shaper
             $other = '(?!['.implode('', self::SCRIPTS).'])\p{L}';
             $patterns[] = "$other(?>$other|$neutral)*+(*MARK:DFLT)";
             self::$stretches = "~\\G$neutral*+(?>".implode('|', $patterns).'|(*MARK:DFLT))~u';
+        }
+        // Marks with no letter anywhere still have their script.
+        if (preg_match('/\p{L}/u', $text) !== 1 && preg_match('/([\x{0591}-\x{05C7}])|[\x{064B}-\x{065F}\x{0670}]/u', $text, $mark) === 1) {
+            return [[isset($mark[1]) ? 'hebr' : 'arab', $text]];
         }
         $found = [];
         for ($offset = 0, $length = strlen($text); $offset < $length; $offset += strlen($match[0])) {
@@ -259,7 +263,8 @@ final class Shaper
         $mayMultiply = $this->budget->glyphs >= 0;
         $glyphs = $this->shapeAnew($plan, $script, $word, $mirrored, $backward);
         $length = mb_strlen($word, 'UTF-8');
-        $surplus = count($glyphs) - $length - ($length >> 2);
+        // Arabic fonts take letters apart into their skeletons and dots, Nastaliq ones further.
+        $surplus = count($glyphs) - ($script === 'arab' ? 3 * $length : $length + ($length >> 2));
         if ($surplus > 0) {
             $this->budget->glyphs -= $surplus;
         }
@@ -284,7 +289,9 @@ final class Shaper
     private function shapeAnew(ShapePlan $plan, string $script, string $text, bool $mirrored, bool $backward): array
     {
         // Once an allowance is used up, a word gets no more than real fonts need of it.
-        $buffer = new Buffer($this->characters($text), $this->budget->glyphs >= 0, $this->budget->steps >= 0);
+        // Nastaliq fonts step through long chains of contexts to place each letter.
+        $effort = $script === 'arab' ? self::ARABIC_EFFORT : 1;
+        $buffer = new Buffer($this->characters($text), $this->budget->glyphs >= 0, $this->budget->steps >= 0, $effort);
         if (isset(self::RIGHT_TO_LEFT[$script])) {
             ArabicShaper::normalize($buffer, $this->font);
         }
@@ -295,6 +302,10 @@ final class Shaper
                     $glyph->character = $mirror;
                 }
             }
+        }
+        // Text shown against the direction of its script is turned around first, cluster by cluster.
+        if ($mirrored !== $backward) {
+            $this->reverseClusters($buffer);
         }
         if ($script === 'arab') {
             ArabicShaper::join($buffer, $plan);
@@ -328,7 +339,7 @@ final class Shaper
         }
         $this->position($plan, $buffer);
         $used = $buffer->stepsUsed();
-        $earned = self::STEPS_PER_GLYPH * $length;
+        $earned = $effort * self::STEPS_PER_GLYPH * $length;
         $this->budget->steps += $earned - $used;
         // Another font may have used up the allowance, so only one that needs more than usual stops.
         if ($this->budget->steps < 0 && $used > $earned) {

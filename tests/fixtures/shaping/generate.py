@@ -1,4 +1,4 @@
-"""Writes what HarfBuzz makes of text in Indic scripts, for ShaperFixtureTest to compare with.
+"""Writes what HarfBuzz makes of text in Indic scripts, Arabic and Hebrew, for ShaperFixtureTest to compare with.
 
 Needs uharfbuzz and fonttools (pip install uharfbuzz fonttools). Run from anywhere:
 
@@ -148,6 +148,91 @@ def indic_texts(tag, cldr, full):
             yield text
 
 
+# Right-to-left scripts: languages, HarfBuzz script, fonts, letters, marks and sentences
+RTL = {
+    "Arab": (["ar"], "Arab", ["NotoSansArabic-Regular", "NotoSansArabic-Bold", "NotoNaskhArabic-Regular", "NotoNaskhArabic-Bold"],
+             "\u0621\u0622\u0623\u0624\u0625\u0626\u0627\u0628\u0629\u062a\u062b\u062c\u062d\u062e\u062f\u0630\u0631\u0632\u0633\u0634\u0635\u0636\u0637\u0638\u0639\u063a\u0641\u0642\u0643\u0644\u0645\u0646\u0647\u0648\u0649\u064a",
+             "\u064b\u064c\u064d\u064e\u064f\u0650\u0651\u0652\u0653\u0654\u0655\u0670",
+             ["بِسْمِ ٱللَّٰهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ", "اللغة العربية جميلة، أليس كذلك؟", "السعر: ١٬٢٥٠٫٥٠ ر.س (٢٠٪)",
+              "لا إله إلا الله؛ الأولى والآخرة", "مـــرحـــبـــا", "ﻻ ﷲ"]),
+    "Urdu": (["ur"], "Arab", ["NotoNastaliqUrdu-Regular", "NotoNastaliqUrdu-Bold", "NotoNaskhArabic-Regular"],
+             "\u0627\u0628\u067e\u062a\u0679\u062b\u062c\u0686\u062d\u062e\u062f\u0688\u0630\u0631\u0691\u0632\u0698\u0633\u0634\u0635\u0636\u0637\u0638\u0639\u063a\u0641\u0642\u06a9\u06af\u0644\u0645\u0646\u06ba\u0648\u06c1\u06be\u0621\u06cc\u06d2",
+             "\u064e\u064f\u0650\u0651\u0652\u0654\u0670",
+             ["تمام انسان آزاد اور حقوق و عزت کے اعتبار سے برابر پیدا ہوئے ہیں۔", "اردو زبان میں خوش آمدید", "قیمت: ۱٬۲۵۰ روپے (۲۰٪)",
+              "پاکستان، ہندوستان اور بنگلہ دیش", "کیا آپ ٹھیک ہیں؟"]),
+    "Hebr": (["he"], "Hebr", ["NotoSansHebrew-Regular", "NotoSansHebrew-Bold", "NotoSerifHebrew-Regular", "NotoSerifHebrew-Bold"],
+             "".join(chr(c) for c in range(0x5d0, 0x5eb)),
+             "".join(chr(c) for c in [*range(0x5b0, 0x5bd), 0x5bd, 0x5bf, 0x5c1, 0x5c2, 0x5c7]),
+             ["בְּרֵאשִׁית בָּרָא אֱלֹהִים אֵת הַשָּׁמַיִם וְאֵת הָאָרֶץ", "שָׁלוֹם עוֹלָם! מה נשמע?", "המחיר: 1,250 ₪ (20%)",
+              "וַיֹּ֥אמֶר אֱלֹהִ֖ים יְהִ֣י אֹ֑ור וַֽיְהִי־אֹֽור׃", "צה״ל ו־ג׳ירפה"]),
+}
+
+
+def rtl_words(language, cldr):
+    found = {}
+    for file in CLDR_FILES:
+        path = Path(cldr) / f"{language}-{file.split('/')[-1]}"
+        if not path.exists():
+            urllib.request.urlretrieve(CLDR + file.format(language), path)
+        pattern = "[\u0591-\u05f4]+" if language == "he" else "[\u0620-\u065f\u066e-\u06d3\u06d5\u200c\u200d]+"
+        for word in re.findall(pattern, path.read_text("utf-8")):
+            found[word] = True
+    return sorted(found)
+
+
+def rtl_texts(tag, cldr, full):
+    languages, _, _, letters, marks, sentences = RTL[tag]
+    for language in languages:
+        found = rtl_words(language, cldr)
+        yield from found if full else spread(found, 900)
+    yield from sentences
+    for sentence in sentences:
+        yield from sentence.split()
+    pairs = list(itertools.product(letters, letters))
+    for first, second in pairs if full else spread(pairs, 700):
+        yield first + second
+        yield second + first + second
+    turn = itertools.cycle(marks)
+    for letter in letters:
+        for mark in marks if full else [next(turn), next(turn), next(turn)]:
+            yield letter + mark
+            yield letter + mark + letter
+            yield letters[1] + letter + mark
+        # Two marks in either order, which shaping sorts.
+        first, second = next(turn), next(turn)
+        yield letter + first + second
+        yield letter + second + first + letters[2]
+        yield letter + ZWNJ + letter
+        yield letter + ZWJ
+        yield ZWJ + letter
+        yield letter + letter + ZWJ
+    if tag != "Hebr":
+        lam, alef, tatweel = "\u0644", "\u0627", "\u0640"
+        for a in ["\u0627", "\u0622", "\u0623", "\u0625", "\u0671"]:
+            for mark in ["", *marks]:
+                yield lam + mark + a
+                yield "\u0628" + lam + a + mark
+                yield lam + a + "\u0654"
+        yield from ["\u0627\u0653", "\u0648\u0654", "\u064a\u0654\u0628", "\u0627\u064e\u0654", tatweel * 3, "\u0628" + tatweel + "\u0628"]
+        yield from ["\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669", "\u06f0\u06f1\u06f2\u06f3\u06f4\u06f5\u06f6\u06f7\u06f8\u06f9"]
+    rng = random.Random(1)
+    alphabet = list(letters) * 3 + list(marks) + [ZWNJ, ZWJ, " ", " ", ".", "(", ")", "1"] + (["\u0640", "\u060c"] if tag != "Hebr" else ["\u05be"])
+    for _ in range(20000 if full else 500):
+        yield "".join(rng.choices(alphabet, k=rng.randint(1, 12)))
+
+
+def shape_rtl(font, text, tag):
+    offsets = [0, *itertools.accumulate(len(c.encode()) for c in text)]
+    buffer = hb.Buffer()
+    buffer.add_codepoints([ord(c) for c in text])
+    # Text without letters reads from left to right, as numbers do.
+    buffer.direction = "rtl" if any(unicodedata.category(c)[0] == "L" for c in text) else "ltr"
+    buffer.script, buffer.language = RTL[tag][1], "und"
+    hb.shape(font, buffer)
+    return " ".join(f"{i.codepoint},{offsets[i.cluster]},{p.x_advance},{p.x_offset},{p.y_offset}"
+                    for i, p in zip(buffer.glyph_infos, buffer.glyph_positions))
+
+
 def script(character):
     if "\u0951" <= character <= "\u0954" or character in "\u0964\u0965" or "\u1cd0" <= character <= "\u1cff":
         return None
@@ -212,16 +297,16 @@ def sample(font, text):
     return out.getvalue()
 
 
-def write(directory, name, font, texts):
+def write(directory, name, font, texts, shaped=shape):
     font = hb.Font(hb.Face(hb.Blob(font)))
-    lines = "".join(f"{text}\t{shape(font, text)}\n" for text in dict.fromkeys(texts))
+    lines = "".join(f"{text}\t{shaped(font, text)}\n" for text in dict.fromkeys(texts))
     (directory / f"{name}.txt.gz").write_bytes(gzip.compress(lines.encode(), 9, mtime=0))
     print(name, len(lines.splitlines()), "texts, HarfBuzz", hb.version_string())
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--only", help="a script, such as Deva")
+    parser.add_argument("--only", help="a script, such as Deva or Arab")
     parser.add_argument("--data", required=True)
     parser.add_argument("--full")
     options = parser.parse_args()
@@ -231,6 +316,18 @@ def main():
         texts += [*combinations(), *nonsense()]
         for name in NAMES:
             write(directory, name, (FONTS / f"{name}.ttf").read_bytes(), texts)
+    for tag, (_, _, names, *_) in RTL.items():
+        if options.only not in (None, tag):
+            continue
+        texts = list(rtl_texts(tag, options.data, options.full))
+        for name in names:
+            # Urdu in Naskh is a fixture of its own.
+            out = f"{name}-Urdu" if tag == "Urdu" and "Naskh" in name else name
+            # HarfBuzz 15.0 sets the upper of two marks into the lower one where the lower one hangs
+            # on a third; 8.3 stacks them, as the font's anchors say and as this shaper does.
+            stacked = re.compile("[\\u0652\\u0654\\u0670]{2}")
+            wanted = [t for t in texts if not (out.endswith("-Urdu") and stacked.search(t))]
+            write(directory, out, load(name, options.data), wanted, lambda f, t: shape_rtl(f, t, tag))
     for tag, (*_, names, sentences) in SCRIPTS.items():
         if options.only not in (None, tag):
             continue

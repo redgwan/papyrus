@@ -41,7 +41,7 @@ Noto Project Authors (<https://github.com/notofonts>).
 
 ## Unicode data
 
-`src/Text/Clusters.php` and `src/Text/Shaping/IndicTable.php` hold tables generated from the Unicode Character Database 18.0.0, and `tests/fixtures/GraphemeBreakTest.txt` is a copy of one of its files. Most words in `tests/fixtures/shaping/*.txt.gz` come from the Unicode Common Locale Data Repository 48. They are used under the license below. The bundled fonts have their own license in `resources/fonts/OFL.txt`.
+`src/Text/Clusters.php` and `src/Text/Shaping/IndicTable.php` hold tables generated from the Unicode Character Database 18.0.0, and `tests/fixtures/GraphemeBreakTest.txt` is a copy of one of its files. `src/Text/Bidi/BidiData.php` and `src/Text/Shaping/RtlTables.php` are generated from the same database (`tools/rtl-tables.php`), and the files in `tests/fixtures/bidi/` are reduced copies of its bidirectional conformance tests (`tools/bidi-tests.php`). Most words in `tests/fixtures/shaping/*.txt.gz` come from the Unicode Common Locale Data Repository 48. They are used under the license below. The bundled fonts have their own license in `resources/fonts/OFL.txt`.
 
 ```
 UNICODE LICENSE V3
@@ -99,6 +99,7 @@ Parts of the text shaping code in `src/Text/Shaping/` are ported from [HarfBuzz]
 | `Substitution.php` | `OT/Layout/GSUB/` |
 | `Positioning.php` | `OT/Layout/GPOS/` |
 | `Buffer.php`, `Glyph.php` | `hb-buffer.cc`, `hb-ot-layout.hh` |
+| `ArabicShaper.php` | `hb-ot-shaper-arabic.cc`, `hb-ot-shape-normalize.cc`, the modified combining classes of `hb-unicode.cc` |
 
 HarfBuzz is licensed under the "Old MIT" license:
 

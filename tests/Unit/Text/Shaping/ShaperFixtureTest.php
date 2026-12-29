@@ -58,6 +58,13 @@ final class ShaperFixtureTest extends TestCase
         }
         $name = 'NotoSansDevanagari-Regular';
         yield 'Devanagari of the older specification' => [self::FONTS."$name.ttf", self::FIXTURES."$name-old.txt.gz", 3000, 'dev'];
+        foreach (['NotoSansArabic', 'NotoNaskhArabic', 'NotoNastaliqUrdu', 'NotoSansHebrew', 'NotoSerifHebrew'] as $family) {
+            foreach (['Regular', 'Bold'] as $style) {
+                $name = "$family-$style";
+                yield $name => [self::FONTS."$name.ttf", self::FIXTURES."$name.txt.gz", 3100];
+            }
+        }
+        yield 'Urdu in Naskh' => [self::FONTS.'NotoNaskhArabic-Regular.ttf', self::FIXTURES.'NotoNaskhArabic-Regular-Urdu.txt.gz', 3400];
         $others = ['Gurmukhi' => 'gur', 'Gujarati' => 'gjr', 'Oriya' => 'ory', 'Tamil' => 'tml', 'Telugu' => '', 'Kannada' => 'knd', 'Malayalam' => 'mlm'];
         foreach ($others as $script => $tag) {
             $name = self::FIXTURES."NotoSerif$script-Regular";

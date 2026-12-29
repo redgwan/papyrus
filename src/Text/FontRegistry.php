@@ -39,12 +39,17 @@ final class FontRegistry implements FontProvider
         'noto serif bengali' => ['NotoSerifBengali', ['Regular' => [400, false], 'Bold' => [700, false]]],
         'noto sans devanagari' => ['NotoSansDevanagari', ['Regular' => [400, false], 'Bold' => [700, false]]],
         'noto serif devanagari' => ['NotoSerifDevanagari', ['Regular' => [400, false], 'Bold' => [700, false]]],
+        'noto sans arabic' => ['NotoSansArabic', ['Regular' => [400, false], 'Bold' => [700, false]]],
+        'noto naskh arabic' => ['NotoNaskhArabic', ['Regular' => [400, false], 'Bold' => [700, false]]],
+        'noto nastaliq urdu' => ['NotoNastaliqUrdu', ['Regular' => [400, false], 'Bold' => [700, false]]],
+        'noto sans hebrew' => ['NotoSansHebrew', ['Regular' => [400, false], 'Bold' => [700, false]]],
+        'noto serif hebrew' => ['NotoSerifHebrew', ['Regular' => [400, false], 'Bold' => [700, false]]],
     ];
 
     /** Bundled families that look alike and complete each other's scripts */
     private const COMPANIONS = [
-        'noto sans' => ['noto sans bengali', 'noto sans devanagari'],
-        'noto serif' => ['noto serif bengali', 'noto serif devanagari'],
+        'noto sans' => ['noto sans bengali', 'noto sans devanagari', 'noto sans arabic', 'noto sans hebrew'],
+        'noto serif' => ['noto serif bengali', 'noto serif devanagari', 'noto naskh arabic', 'noto serif hebrew'],
     ];
 
     /** @var array<string, list<array{source: string, isBytes: bool, key: string, weight: int, italic: bool, bundled: bool}>> */

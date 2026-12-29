@@ -32,10 +32,11 @@ final class Buffer
      * @param list<Glyph> $glyphs
      * @param bool        $mayGrow  Whether substitutions may multiply the glyphs
      * @param bool        $generous Whether lookups may take far more steps than fonts need
+     * @param int         $effort   How many times the usual steps the script needs
      */
-    public function __construct(public array $glyphs, bool $mayGrow = true, bool $generous = true)
+    public function __construct(public array $glyphs, bool $mayGrow = true, bool $generous = true, int $effort = 1)
     {
-        $perGlyph = $generous ? self::STEPS_PER_GLYPH : self::STEPS_PER_GLYPH >> 1;
+        $perGlyph = $effort * ($generous ? self::STEPS_PER_GLYPH : self::STEPS_PER_GLYPH >> 1);
         $this->steps = $this->budget = self::MIN_STEPS + $perGlyph * count($glyphs);
         $this->maxLength = $mayGrow ? 64 + self::MAX_GROWTH * count($glyphs) : 8 + count($glyphs);
     }

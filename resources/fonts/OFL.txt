@@ -5,6 +5,18 @@ Copyright 2015-2020 Google LLC.
 Noto Sans Devanagari and Noto Serif Devanagari
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari)
 
+Noto Sans Arabic and Noto Naskh Arabic
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/arabic)
+
+Noto Nastaliq Urdu
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/nastaliq)
+
+Noto Sans Hebrew
+Copyright 2024 The Noto Project Authors (https://github.com/notofonts/hebrew)
+
+Noto Serif Hebrew
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/hebrew)
+
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 
 PREAMBLE
