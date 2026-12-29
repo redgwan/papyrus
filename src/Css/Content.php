@@ -7,19 +7,31 @@ namespace Papyrus\Css;
 use Papyrus\Diagnostics\Warnings;
 
 /**
- * The "content" property of ::before and ::after.
+ * The "content" property of ::before and ::after, of page margin boxes and, in part, of "string-set".
  *
- * @phpstan-type Parts list<array{'string'|'attr', string}>
+ * A reference is where a target-*() function points: ['attr', name] or ['string', url].
+ *
+ * @phpstan-type Reference array{'attr'|'string', string}
+ * @phpstan-type Part array{'string'|'attr'|'content', string}|array{'counter', string, string, string|null}|array{'target-counter', Reference, string, string, string|null}|array{'target-text', Reference, string}
+ * @phpstan-type Parts list<Part>
  */
 final class Content
 {
+    /** A longer counters() separator is cut: it repeats once for each level. */
+    private const int MAX_SEPARATOR = 100;
+
+    private const array TEXT_PARTS = ['content', 'before', 'after', 'first-letter'];
+
+    private const array PAGE_KEYWORDS = ['first', 'start', 'last', 'first-except'];
+
     /**
      * @param  list<Token>  $value
+     * @param  bool  $setting  In "string-set", where content() reads the element and no quotes or targets exist
      * @return Parts|null null generates no box
      */
-    public static function parse(array $value, Warnings $warnings): ?array
+    public static function parse(array $value, Warnings $warnings, bool $setting = false): ?array
     {
-        if (in_array(Values::keyword($value), ['none', 'normal'], true)) {
+        if (! $setting && in_array(Values::keyword($value), ['none', 'normal'], true)) {
             return null;
         }
         $parts = [];
@@ -29,18 +41,43 @@ final class Content
         }
         foreach ($components as $component) {
             $first = $component[0];
+            $function = $first->type === 'function' ? $first->value : null;
             if ($first->type === 'string') {
                 $parts[] = ['string', $first->value];
-            } elseif ($first->type === 'function' && $first->value === 'attr') {
-                $name = Parser::trim(array_slice($component, 1, -1));
-                if (count($name) !== 1 || $name[0]->type !== 'ident') {
-                    throw new InvalidValue();
-                }
-                $parts[] = ['attr', $name[0]->value];
-            } elseif ($first->type === 'function' && in_array($first->value, ['counter', 'counters'], true)) {
-                $warnings->add("Ignored unsupported function {$first->value}() in \"content\"");
+            } elseif ($function === 'attr') {
+                $parts[] = ['attr', self::identifier(self::arguments($component, 1, 1)[0])];
+            } elseif ($function === 'counter' || $function === 'counters') {
+                $plural = $function === 'counters';
+                $arguments = self::arguments($component, $plural ? 2 : 1, $plural ? 3 : 2);
+                $parts[] = [
+                    'counter',
+                    self::identifier($arguments[0]),
+                    self::listStyle($arguments[$plural ? 2 : 1] ?? null),
+                    $plural ? self::separator($arguments[1]) : null,
+                ];
+            } elseif ($setting && $function === 'content') {
+                $arguments = self::arguments($component, 0, 1);
+                $what = $arguments === [] ? 'text' : strtolower(self::identifier($arguments[0]));
+                $what = $what === 'text' ? 'content' : $what;
+                $parts[] = ['content', in_array($what, self::TEXT_PARTS, true) ? $what : throw new InvalidValue()];
+            } elseif (! $setting && ($function === 'target-counter' || $function === 'target-counters')) {
+                $plural = $function === 'target-counters';
+                $arguments = self::arguments($component, $plural ? 3 : 2, $plural ? 4 : 3);
+                $parts[] = [
+                    'target-counter',
+                    self::reference($arguments[0]),
+                    self::identifier($arguments[1]),
+                    self::listStyle($arguments[$plural ? 3 : 2] ?? null),
+                    $plural ? self::separator($arguments[2]) : null,
+                ];
+            } elseif (! $setting && $function === 'target-text') {
+                $arguments = self::arguments($component, 1, 2);
+                $what = isset($arguments[1]) ? strtolower(self::identifier($arguments[1])) : 'content';
+                $parts[] = ['target-text', self::reference($arguments[0]), in_array($what, self::TEXT_PARTS, true) ? $what : throw new InvalidValue()];
+            } elseif ($function === 'string' || $function === 'element') {
+                $warnings->add("Ignored unsupported function $function() in \"content\": it works in page margin boxes only");
             } else {
-                $parts[] = ['string', match (Values::keyword($component)) {
+                $parts[] = ['string', match ($setting ? null : Values::keyword($component)) {
                     'open-quote' => "\u{201C}",
                     'close-quote' => "\u{201D}",
                     'no-open-quote', 'no-close-quote' => '',
@@ -53,38 +90,115 @@ final class Content
     }
 
     /**
-     * The text of a page margin box, where counters work and attr() has no element.
+     * The content of a page margin box, where attr() has no element.
      *
      * @param  list<Token>  $value  without var()
      * @param  \Closure(string, string): string  $counter  takes the counter's name and list style
-     * @return string|null null generates no box
+     * @param  (\Closure(string, string): string)|null  $string  takes a name and which value on the page
+     * @return string|RunningElement|null null generates no box
      */
-    public static function evaluate(array $value, Warnings $warnings, \Closure $counter): ?string
+    public static function evaluate(array $value, Warnings $warnings, \Closure $counter, ?\Closure $string = null): string|RunningElement|null
     {
         if (in_array(Values::keyword($value), ['none', 'normal'], true)) {
             return null;
         }
         $text = '';
-        foreach (Values::components($value) ?: throw new InvalidValue() as $component) {
-            if ($component[0]->type !== 'function' || $component[0]->value !== 'counter') {
-                foreach (self::parse($component, $warnings) ?? throw new InvalidValue() as [$type, $part]) {
-                    $text .= $type === 'string' ? $part : '';
+        $components = Values::components($value) ?: throw new InvalidValue();
+        foreach ($components as $component) {
+            $function = $component[0]->type === 'function' ? $component[0]->value : null;
+            if ($function === 'counter' || $function === 'counters') {
+                [[, $name, $format]] = self::parse($component, $warnings) ?? [];
+                $text .= $counter($name, $format);
+            } elseif ($function === 'string' || $function === 'element') {
+                $arguments = self::arguments($component, 1, 2);
+                $name = self::identifier($arguments[0]);
+                $keyword = isset($arguments[1]) ? strtolower(self::identifier($arguments[1])) : 'first';
+                if (! in_array($keyword, self::PAGE_KEYWORDS, true)) {
+                    throw new InvalidValue();
                 }
-
-                continue;
+                if ($function === 'element') {
+                    // An element is a box of its own, so nothing can stand beside it.
+                    return count($components) === 1 ? new RunningElement($name, $keyword) : throw new InvalidValue();
+                }
+                $text .= $string === null ? '' : $string($name, $keyword);
+            } else {
+                foreach (self::parse($component, $warnings) ?? throw new InvalidValue() as $part) {
+                    $text .= $part[0] === 'string' ? $part[1] : '';
+                }
             }
-            $words = array_values(array_filter(
-                array_slice($component, 1, -1),
-                static fn (Token $token): bool => $token->type !== 'ws',
-            ));
-            $plain = count($words) === 1 && $words[0]->type === 'ident';
-            $styled = count($words) === 3 && $words[0]->type === 'ident' && $words[1]->type === ',' && $words[2]->type === 'ident';
-            if (! $plain && ! $styled) {
-                throw new InvalidValue();
-            }
-            $text .= $counter($words[0]->value, $styled ? strtolower($words[2]->value) : 'decimal');
         }
 
         return $text;
+    }
+
+    /**
+     * @param  non-empty-list<Token>  $function  with its closing bracket
+     * @return list<list<Token>>
+     */
+    private static function arguments(array $function, int $min, int $max): array
+    {
+        $inside = array_slice($function, 1, $function[count($function) - 1]->type === ')' ? -1 : null);
+        $arguments = [[]];
+        $depth = 0;
+        foreach ($inside as $token) {
+            if ($depth === 0 && $token->type === ',') {
+                $arguments[] = [];
+
+                continue;
+            }
+            $depth += $token->type === 'function' || $token->type === '(' ? 1 : ($token->type === ')' ? -1 : 0);
+            $arguments[count($arguments) - 1][] = $token;
+        }
+        $arguments = array_map(Parser::trim(...), $arguments);
+        if ($arguments === [[]]) {
+            $arguments = [];
+        }
+        if (count($arguments) < $min || count($arguments) > $max) {
+            throw new InvalidValue();
+        }
+
+        return $arguments;
+    }
+
+    /** @param list<Token> $tokens */
+    private static function identifier(array $tokens): string
+    {
+        return count($tokens) === 1 && $tokens[0]->type === 'ident' ? $tokens[0]->value : throw new InvalidValue();
+    }
+
+    /** @param list<Token>|null $tokens */
+    private static function listStyle(?array $tokens): string
+    {
+        return $tokens === null ? 'decimal' : strtolower(self::identifier($tokens));
+    }
+
+    /** @param list<Token> $tokens */
+    private static function separator(array $tokens): string
+    {
+        return count($tokens) === 1 && $tokens[0]->type === 'string'
+            ? mb_strcut($tokens[0]->value, 0, self::MAX_SEPARATOR, 'UTF-8')
+            : throw new InvalidValue();
+    }
+
+    /**
+     * @param  list<Token>  $tokens
+     * @return Reference
+     */
+    private static function reference(array $tokens): array
+    {
+        $first = $tokens[0] ?? throw new InvalidValue();
+        if (count($tokens) === 1 && ($first->type === 'string' || $first->type === 'url')) {
+            return ['string', $first->value];
+        }
+        if ($first->type === 'function' && $first->value === 'attr') {
+            return ['attr', self::identifier(self::arguments($tokens, 1, 1)[0])];
+        }
+        if ($first->type === 'function' && $first->value === 'url') {
+            $inside = self::arguments($tokens, 1, 1)[0];
+
+            return count($inside) === 1 && $inside[0]->type === 'string' ? ['string', $inside[0]->value] : throw new InvalidValue();
+        }
+
+        throw new InvalidValue();
     }
 }

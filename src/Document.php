@@ -18,6 +18,7 @@ use Papyrus\Html\BoxBuilder;
 use Papyrus\Html\FontFaces;
 use Papyrus\Html\HtmlLoader;
 use Papyrus\Html\LoadedDocument;
+use Papyrus\Html\TableOfContents;
 use Papyrus\Import\Composer;
 use Papyrus\Import\PageRanges;
 use Papyrus\Import\WatermarkSpec;
@@ -90,6 +91,9 @@ final class Document
     private ?string $baseUrl = null;
 
     private Limits $limits;
+
+    /** Heading levels in the table of contents; null for none */
+    private ?int $tocDepth = null;
 
     private ?PdfA $pdfA = null;
 
@@ -244,6 +248,22 @@ final class Document
             throw new PapyrusException('The base URL must be an absolute http or https URL.');
         }
         $this->baseUrl = $url;
+
+        return $this;
+    }
+
+    /**
+     * Adds a table of contents of the headings h1 to h$depth, with links and page numbers.
+     * It replaces the content of the first <toc> element, or else stands at the start, on
+     * pages of its own. Headings with data-toc="none" are left out. Style it with the classes
+     * papyrus-toc, papyrus-toc-title, papyrus-toc-page and papyrus-toc-level-1 to -6.
+     */
+    public function tableOfContents(int $depth = 2): self
+    {
+        if ($depth < 1 || $depth > 6) {
+            throw new PapyrusException("The depth of a table of contents is 1 to 6, not $depth.");
+        }
+        $this->tocDepth = $depth;
 
         return $this;
     }
@@ -512,6 +532,16 @@ final class Document
         (new Parser($warnings, $this->limits, $media))->parse((string) file_get_contents(dirname(__DIR__).'/resources/ua.css'), $ua);
 
         $doc = (new HtmlLoader($assets, $warnings, $this->limits, $media))->load($this->html, $this->css);
+        $documentUa = $ua;
+        if ($this->tocDepth !== null) {
+            // Its own stylesheet, so that headers and footers keep the plain one.
+            $documentUa = new StyleSheet();
+            $parser = new Parser($warnings, $this->limits, $media);
+            foreach (['ua', 'toc'] as $name) {
+                $parser->parse((string) file_get_contents(dirname(__DIR__)."/resources/$name.css"), $documentUa);
+            }
+            TableOfContents::insert($doc->document, $this->tocDepth, $warnings, $this->limits);
+        }
         // Before any layout, so that the header and footer can use the same faces.
         (new FontFaces($doc->styles, $assets, $fonts, $warnings, $this->limits))->register();
         $root = count($chain) === 1;
@@ -526,13 +556,13 @@ final class Document
         $first = $styles->page(1);
         $width = $styles->contentWidth();
         $height = $first->height - $first->marginTop - $first->marginBottom;
-        $box = $this->box($doc, $ua, $assets, $warnings, $width, $height);
+        $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height);
 
         // Root style: @page margins may use var() and em, so the page is set up again from it.
         $checked = (new PageStyles($this->setup($doc->styles->pages, $box->style), new Warnings()))->contentWidth();
         if (abs($checked - $width) > 0.01) {
             $width = $checked;
-            $box = $this->box($doc, $ua, $assets, $warnings, $width, $height);
+            $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height);
         }
 
         $header = $this->band($this->header, $ua, $assets, $warnings, $width, $height);
@@ -665,7 +695,12 @@ final class Document
         }
         $loaded = (new HtmlLoader($assets, $warnings, $this->limits, $this->media()))->load($html, [self::HEADER_CSS, ...$this->css]);
 
-        return Stamp::withoutPageBackground($this->box($loaded, $ua, $assets, $warnings, $width, $height));
+        $box = $this->box($loaded, $ua, $assets, $warnings, $width, $height);
+        if ($box->needs !== null) {
+            $warnings->add('Headers and footers cannot use target-counter() page numbers, string-set or running elements');
+        }
+
+        return Stamp::withoutPageBackground($box);
     }
 
     /**

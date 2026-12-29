@@ -47,6 +47,15 @@ final class Box
     /** Rows that a table cell covers; 0 is all to the end of the row group */
     public int $rowSpan = 1;
 
+    /** Set on the box of a ::before or ::after pseudo-element */
+    public ?string $pseudo = null;
+
+    /** @var list<array{'string', string, string}|array{'running', string, Box}> What page margin boxes learn from the page this box starts on */
+    public array $marks = [];
+
+    /** On the root box: what needs to know about pages */
+    public ?PageNeeds $needs = null;
+
     public function __construct(public readonly BoxKind $kind, public readonly ComputedStyle $style)
     {
     }

@@ -70,7 +70,11 @@ final class Compiler
             return [];
         }
         $longhands = Shorthands::longhands($name);
-        if ($longhands === null && ! Properties::has($name)) {
+        // Of "position", only running() and "static" are supported.
+        $positioned = $name === 'position' && ! $declaration->hasVar && Values::keyword($value) !== 'static'
+            && ! self::isKeyword(Values::keyword($value))
+            && ($value[0]->type !== 'function' || $value[0]->value !== 'running');
+        if ($positioned || ($longhands === null && ! Properties::has($name))) {
             $this->warnings->add("Ignored unsupported CSS property \"$name\"");
 
             return [];

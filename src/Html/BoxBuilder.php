@@ -17,6 +17,7 @@ use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
+use Papyrus\Layout\PageNeeds;
 use Papyrus\Limits;
 use Papyrus\Paint\Image;
 use Papyrus\PapyrusException;
@@ -62,7 +63,20 @@ final class BoxBuilder
 
     private readonly TableFixup $tables;
 
-    /** @var array<string, true> ids already given to a box */
+    private Generator $generator;
+
+    /** @var list<array{Box, list<string|TargetReference>}> Text boxes of ::before and ::after that wait for targets */
+    private array $deferred = [];
+
+    /** Strings and running elements set so far, and the bytes of the strings */
+    private int $marks = 0;
+
+    private int $strings = 0;
+
+    /** Whether the boxes being built are those of a running element */
+    private bool $running = false;
+
+    /** @var array<string, int> ids already given to a box, with the state of the counters there */
     private array $ids = [];
 
     /** @var array<string, true>|null every id and anchor name in the document, once a link asks */
@@ -116,6 +130,10 @@ final class BoxBuilder
         $this->barcodes = $this->barcodeModules = 0;
         $this->symbols = [];
         $this->step = 1;
+        $this->generator = new Generator(new Counters($this->warnings, $this->limits), $this->warnings);
+        $this->deferred = [];
+        $this->marks = $this->strings = 0;
+        $this->running = false;
 
         $boxes = [];
         if ($document->documentElement !== null) {
@@ -123,7 +141,14 @@ final class BoxBuilder
         }
 
         // The root is always a block, so there is no box only when it is not displayed.
-        return $boxes[0] ?? new Box(BoxKind::Block, new ComputedStyle(display: 'block'));
+        $root = $boxes[0] ?? new Box(BoxKind::Block, new ComputedStyle(display: 'block'));
+        $numbers = (new References($this->generator->counters, $this->warnings, $this->limits))
+            ->resolve($root, $this->deferred, $this->ids, $this->target(...));
+        if ($numbers !== [] || $this->marks > 0) {
+            $root->needs = new PageNeeds($numbers, $this->marks > 0);
+        }
+
+        return $root;
     }
 
     /** @param list<Box> $out receives the element's boxes: none, one, or the parts of a split inline */
@@ -145,6 +170,32 @@ final class BoxBuilder
         if ($style->display === 'none' || ($name === 'dialog' && ! $element->hasAttribute('open'))) {
             return;
         }
+        $row = $element->getAttribute(TableOfContents::TARGET);
+        if ($row !== null && ! $this->inFlow($row)) {
+            return;
+        }
+        if ($style->running !== null && ! $this->running && $parent !== null && $name !== 'body') {
+            $this->running($element, $style, $parent, $depth, $out);
+
+            return;
+        }
+        $this->generator->counters->apply($style, $depth);
+        $start = count($out);
+        $this->generate($element, $style, $parent, $depth, $out);
+        // Elements without content still set their strings.
+        if ($style->stringSet !== [] && $isHtml && in_array($name, ['img', 'br', 'wbr', 'barcode'], true)) {
+            $anchor = $this->emptyAnchor(null, $style);
+            $anchor->marks = $this->strings($element, $style, []);
+            array_splice($out, $start, 0, [$anchor]);
+        }
+        $this->generator->counters->leave($depth);
+    }
+
+    /** @param list<Box> $out */
+    private function generate(Element $element, ComputedStyle $style, ?ComputedStyle $parent, int $depth, array &$out): void
+    {
+        $name = $element->localName;
+        $isHtml = $element->namespaceURI === self::HTML;
         if (! $isHtml && ($name === 'svg' || $name === 'math')) {
             $this->warnings->add("Unsupported element <$name>");
             if ($name === 'svg') {
@@ -175,6 +226,124 @@ final class BoxBuilder
         }
     }
 
+    /**
+     * position: running() leaves only a mark in the flow, from which element() takes the box.
+     *
+     * @param  list<Box>  $out
+     */
+    private function running(Element $element, ComputedStyle $style, ComputedStyle $parent, int $depth, array &$out): void
+    {
+        $name = (string) $style->running;
+        $display = $style->display === 'table' ? 'table' : 'block';
+        $boxes = [];
+        $this->running = true;
+        $this->generator->counters->apply($style, $depth);
+        $this->generate($element, $this->restyle($style, ['display' => $display, 'running' => null]), $parent, $depth, $boxes);
+        $this->generator->counters->leave($depth);
+        $this->running = false;
+        if (count($boxes) === 1 && $boxes[0]->kind === BoxKind::Block) {
+            $holder = $boxes[0];
+        } else {
+            $holder = new Box(BoxKind::Block, $this->anonymous($parent));
+            $holder->children = $this->normalize($parent, $boxes);
+        }
+
+        // The running element repeats on pages, so links lead to where it stood.
+        $id = null;
+        $count = 0;
+        $stack = [$holder];
+        while (($box = array_pop($stack)) !== null) {
+            $id ??= $box->id;
+            $box->id = $box->bookmarkLevel = null;
+            $box->marks = [];
+            $count++;
+            array_push($stack, ...$box->children);
+        }
+        if ($count > $this->limits->maxRunningBoxes) {
+            $this->warnings->add('Left out a running element with too much in it (Limits::$maxRunningBoxes)');
+        }
+        if ($count > $this->limits->maxRunningBoxes || ++$this->marks > $this->limits->maxStringSets) {
+            if ($this->marks > $this->limits->maxStringSets) {
+                $this->warnings->add('Ignored running elements and strings: too many (Limits::$maxStringSets)');
+            }
+            $holder = null;
+        }
+        if ($holder !== null || $id !== null) {
+            $anchor = $this->emptyAnchor($id, $parent);
+            $anchor->marks = $holder === null ? [] : [['running', $name, $holder]];
+            $out[] = $anchor;
+        }
+    }
+
+    /**
+     * The values of "string-set", read where the element's content begins.
+     *
+     * @param  list<Box>  $children
+     * @return list<array{'string', string, string}>
+     */
+    private function strings(Element $element, ComputedStyle $style, array $children, ?int $counters = null): array
+    {
+        if ($this->running) {
+            return [];
+        }
+        $marks = [];
+        foreach ($style->stringSet as [$name, $parts]) {
+            Budget::check();
+            if (++$this->marks > $this->limits->maxStringSets) {
+                $this->warnings->add('Ignored running elements and strings: too many (Limits::$maxStringSets)');
+                break;
+            }
+            $max = $this->limits->maxMarginContent;
+            $value = '';
+            foreach ($parts as $part) {
+                $value .= match ($part[0]) {
+                    'string' => $part[1],
+                    'attr' => $element->getAttribute($part[1]) ?? '',
+                    'counter' => $this->generator->counters->text($part[1], $part[2], $part[3], $counters),
+                    'content' => References::text($children, $part[1], $max, true),
+                    default => '',
+                };
+                if (strlen($value) > $max) {
+                    break;
+                }
+            }
+            if (strlen($value) > $max || $this->strings + strlen($value) > $this->limits->maxGeneratedContent) {
+                $this->warnings->add('Cut a "string-set" value that is too long (Limits::$maxMarginContent, $maxGeneratedContent)');
+                $value = mb_strcut($value, 0, max(0, min($max, $this->limits->maxGeneratedContent - $this->strings)), 'UTF-8');
+            }
+            $this->strings += strlen($value);
+            $marks[] = ['string', $name, $value];
+        }
+
+        return $marks;
+    }
+
+    /** The id an address inside the document points to: empty for its top, null for elsewhere. */
+    private function target(string $href): ?string
+    {
+        $href = trim(mb_scrub($href, 'UTF-8'), "\x00..\x20");
+
+        return str_starts_with($href, '#') ? substr($this->fragment(substr($href, 1)), 1) : null;
+    }
+
+    /** Whether the element with this id is part of the flow of pages. */
+    private function inFlow(string $id): bool
+    {
+        $chain = [];
+        for ($element = $this->document->getElementById($id); $element !== null; $element = $element->parentElement) {
+            $chain[] = $element;
+        }
+        $style = null;
+        foreach (array_reverse($chain) as $element) {
+            $style = $this->style($element, $style);
+            if ($style->display === 'none' || $style->running !== null) {
+                return false;
+            }
+        }
+
+        return $chain !== [];
+    }
+
     /** @param list<Box> $out */
     private function container(Element $element, ComputedStyle $style, int $depth, array &$out): void
     {
@@ -191,7 +360,12 @@ final class BoxBuilder
         // Taken before the children, so that the first occurrence wins.
         $id = $this->id($element);
         $children = [];
-        $this->pseudo($element, 'before', $style, $children);
+        $this->pseudo($element, 'before', $style, $depth + 1, $children);
+        // ::before often counts the element itself, so targets read the counters after it.
+        $counters = $this->generator->counters->now();
+        if ($id !== null) {
+            $this->ids[$id] = $counters;
+        }
         // A closed <details> shows its summary only.
         $closed = $name === 'details' && ! $element->hasAttribute('open');
         $first = $closed ? $this->summary($element) : null;
@@ -211,7 +385,8 @@ final class BoxBuilder
                 }
             }
         }
-        $this->pseudo($element, 'after', $style, $children);
+        $this->pseudo($element, 'after', $style, $depth + 1, $children);
+        $marks = $style->stringSet === [] ? [] : $this->strings($element, $style, $children, $counters);
         $children = $this->tables->children($style, $children);
 
         if ($list) {
@@ -254,6 +429,9 @@ final class BoxBuilder
         if ($title !== '' && $boxes !== []) {
             $boxes[0]->bookmarkLevel = $level;
             $boxes[0]->bookmarkTitle = $title;
+        }
+        if ($marks !== [] && $boxes !== []) {
+            $boxes[0]->marks = [...$marks, ...$boxes[0]->marks];
         }
         array_push($out, ...$boxes);
     }
@@ -303,7 +481,7 @@ final class BoxBuilder
         }
     }
 
-    private function emptyAnchor(string $id, ComputedStyle $style): Box
+    private function emptyAnchor(?string $id, ComputedStyle $style): Box
     {
         $zero = new Length(0);
         $box = new Box(BoxKind::Inline, $this->restyle($style, [
@@ -324,15 +502,24 @@ final class BoxBuilder
     }
 
     /** @param list<Box> $out */
-    private function pseudo(Element $element, string $which, ComputedStyle $parent, array &$out): void
+    private function pseudo(Element $element, string $which, ComputedStyle $parent, int $depth, array &$out): void
     {
-        $pseudo = $this->cascade->pseudo($element, $which, $parent);
+        $this->generator->depth = $depth;
+        $pseudo = $this->cascade->pseudo($element, $which, $parent, $this->generator);
         if ($pseudo === null) {
             return;
         }
         ['style' => $style, 'content' => $content] = $pseudo;
         $box = new Box($style->display === 'inline' ? BoxKind::Inline : BoxKind::Block, $style);
-        $box->children = $content === '' ? [] : [$this->text($content, $style)];
+        $box->pseudo = $which;
+        if (is_array($content)) {
+            // A placeholder that is not blank, so that the box stays.
+            $text = $this->text("\u{200B}", $style);
+            $this->deferred[] = [$text, $content];
+            $box->children = [$text];
+        } else {
+            $box->children = $content === '' ? [] : [$this->text($content, $style)];
+        }
         if ($this->tables->holdsParts($style)) {
             $box->children = $this->tables->children($style, $box->children);
         }
@@ -352,8 +539,14 @@ final class BoxBuilder
         }
         $result = [];
         $run = [];
-        $wrap = function () use ($style, &$result, &$run): void {
-            if ($this->matters($run)) {
+        /** @var list<array{'string', string, string}|array{'running', string, Box}> $carried */
+        $carried = [];
+        $wrap = function (?Box $next) use ($style, &$result, &$run, &$carried): void {
+            // Marks alone get no block of their own, which between two forced breaks would
+            // make an empty page: they belong to the block that follows.
+            if ($next !== null && $this->onlyMarks($run)) {
+                array_push($carried, ...$this->marksOf($run));
+            } elseif ($this->matters($run)) {
                 $wrapper = new Box(BoxKind::Block, $this->anonymous($style));
                 $wrapper->children = $run;
                 $result[] = $wrapper;
@@ -362,15 +555,61 @@ final class BoxBuilder
         };
         foreach ($children as $child) {
             if ($child->kind === BoxKind::Block) {
-                $wrap();
+                $wrap($child);
+                if ($carried !== []) {
+                    $child->marks = [...$carried, ...$child->marks];
+                    $carried = [];
+                }
                 $result[] = $child;
             } else {
                 $run[] = $child;
             }
         }
-        $wrap();
+        $wrap(null);
 
         return $result;
+    }
+
+    /**
+     * Whether the boxes are there for their strings and running elements and nothing else.
+     *
+     * @param  list<Box>  $run
+     */
+    private function onlyMarks(array $run): bool
+    {
+        return $run !== [] && $this->isBlank($run) && $this->marksWithoutId($run) > 0;
+    }
+
+    /**
+     * @param  list<Box>  $boxes
+     * @return int The number of boxes with marks, or -1 when one has an id that links need
+     */
+    private function marksWithoutId(array $boxes): int
+    {
+        $count = 0;
+        foreach ($boxes as $box) {
+            $inside = $this->marksWithoutId($box->children);
+            if ($box->id !== null || $inside < 0) {
+                return -1;
+            }
+            $count += $inside + ($box->marks === [] ? 0 : 1);
+        }
+
+        return $count;
+    }
+
+    /**
+     * @param  list<Box>  $boxes
+     * @return list<array{'string', string, string}|array{'running', string, Box}>
+     */
+    private function marksOf(array $boxes): array
+    {
+        $marks = [];
+        foreach ($boxes as $box) {
+            array_push($marks, ...$box->marks, ...$this->marksOf($box->children));
+        }
+
+        return $marks;
     }
 
     /**
@@ -420,7 +659,7 @@ final class BoxBuilder
     /** @param list<Box> $boxes */
     private function hasAnchor(array $boxes): bool
     {
-        return array_any($boxes, fn (Box $box): bool => $box->id !== null || $this->hasAnchor($box->children));
+        return array_any($boxes, fn (Box $box): bool => $box->id !== null || $box->marks !== [] || $this->hasAnchor($box->children));
     }
 
     /**
@@ -660,7 +899,7 @@ final class BoxBuilder
         if ($id === '' || isset($this->ids[$id])) {
             return null;
         }
-        $this->ids[$id] = true;
+        $this->ids[$id] = $this->generator->counters->now();
 
         return $id;
     }

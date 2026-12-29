@@ -63,7 +63,7 @@ final class LostAnchors
                 $broken = false;
                 $trailing = [];
             }
-            if ($box->kind !== BoxKind::Image && ($box->id !== null || $box->bookmarkLevel !== null)) {
+            if ($box->kind !== BoxKind::Image && ($box->id !== null || $box->bookmarkLevel !== null || $box->marks !== [])) {
                 $all[] = $box;
                 if ($broken) {
                     $trailing[] = $box;

@@ -1,0 +1,14 @@
+/* The table of contents of Document::tableOfContents(). Added to the default stylesheet, so any author rule wins. */
+toc, .papyrus-toc { display: block }
+.papyrus-toc-first { break-after: page }
+.papyrus-toc table { width: 100%; border-collapse: collapse }
+.papyrus-toc td { padding: 2px 0; vertical-align: bottom }
+.papyrus-toc a { color: inherit; text-decoration: none }
+.papyrus-toc-title a::before { content: target-text(attr(href), before) target-text(attr(href), content) target-text(attr(href), after) }
+.papyrus-toc-page { width: 3em; padding-left: 1em; text-align: right; white-space: nowrap }
+.papyrus-toc-page a::before { content: target-counter(attr(href), page) }
+.papyrus-toc-level-2 .papyrus-toc-title { padding-left: 1.5em }
+.papyrus-toc-level-3 .papyrus-toc-title { padding-left: 3em }
+.papyrus-toc-level-4 .papyrus-toc-title { padding-left: 4.5em }
+.papyrus-toc-level-5 .papyrus-toc-title { padding-left: 6em }
+.papyrus-toc-level-6 .papyrus-toc-title { padding-left: 7.5em }
