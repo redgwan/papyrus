@@ -25,7 +25,8 @@ final class BlockLayout
 
     private readonly TableModels $models;
 
-    private TableLayout $tables;
+    /** @var array{float, float} width and height of the content area of the first page */
+    private array $page = [0.0, 0.0];
 
     /**
      * @param  \WeakMap<Box, array{float, int}>|null  $lastSolid  kept from page to page, so that it is found once
@@ -34,7 +35,6 @@ final class BlockLayout
     public function __construct(private readonly InlineLayout $inline, ?\WeakMap $lastSolid = null, ?TableModels $models = null)
     {
         $this->models = $models ?? new TableModels($inline);
-        $this->tables = new TableLayout($this, $this->models, [0.0, 0.0]);
         if ($lastSolid === null) {
             /** @var \WeakMap<Box, array{float, int}> $lastSolid */
             $lastSolid = new \WeakMap;
@@ -44,10 +44,19 @@ final class BlockLayout
         $this->throughMargins = new \WeakMap;
     }
 
+    /**
+     * Made for each table and not kept: the two refer to each other, and layout runs without the
+     * collector, so a kept one would hold every page's layout and lines until the collector ran.
+     */
+    private function tables(): TableLayout
+    {
+        return new TableLayout($this, $this->models, $this->page);
+    }
+
     /** Lays out the root box, whose margins do not collapse with its children's. */
     public function layoutRoot(Box $root, Constraints $constraints, ?BreakToken $token = null): Fragment
     {
-        $this->tables = new TableLayout($this, $this->models, [$constraints->width, $constraints->available]);
+        $this->page = [$constraints->width, $constraints->available];
 
         return $this->layout($root, $constraints, $token, true);
     }
@@ -100,7 +109,7 @@ final class BlockLayout
     {
         Budget::check();
         if (self::isTable($box)) {
-            return $this->tables->layout($box, $constraints, $token);
+            return $this->tables()->layout($box, $constraints, $token);
         }
         $style = $box->style;
         $width = $cellWidth ?? $this->borderBoxWidth($style, $constraints->width);
@@ -524,7 +533,7 @@ final class BlockLayout
         $height = 0.0;
         while (true) {
             if (self::isTable($box)) {
-                return $height + $this->tables->leastHeight($box, $width);
+                return $height + $this->tables()->leastHeight($box, $width);
             }
             $style = $box->style;
             $height += $style->borderTopWidth + $style->paddingTop->resolve($width);
