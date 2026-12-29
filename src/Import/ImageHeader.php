@@ -15,7 +15,7 @@ final class ImageHeader
     /** @return array{int, int}|null width and height; null if they cannot be found */
     public static function size(string $data, string $filter): ?array
     {
-        return $filter === 'DCTDecode' ? self::jpeg($data) : self::jpx($data);
+        return $filter === 'JPXDecode' ? self::jpx($data) : self::jpeg($data);
     }
 
     /** @return array{int, int}|null */

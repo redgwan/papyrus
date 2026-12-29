@@ -247,7 +247,8 @@ final class Document
     /**
      * Draws a page of an existing PDF beneath the content of every page of this document. A page
      * of another size is scaled to fit and centred. Its links and form fields are not kept, and
-     * a background colour on the html or body element would cover it.
+     * a background colour on the html or body element would cover it. What a camera stored inside
+     * its images, such as the place, is copied with them.
      *
      * @param  string|PdfSource  $pdf  A path, or PdfSource::bytes()
      * @param  int  $page  The page of the PDF to use, from 1
@@ -349,7 +350,8 @@ final class Document
      * Puts pages of an existing PDF, or another document, before this one. They keep their size
      * and look, and links to web addresses and between the pages taken. Form fields, scripts,
      * attached files, other annotations and bookmarks of a PDF are dropped, with a warning.
-     * Calls add up in the order made.
+     * Calls add up in the order made. What a camera stored inside images, such as the place, is
+     * copied with them.
      *
      * Page numbers in headers and footers count within each document.
      *

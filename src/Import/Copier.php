@@ -266,7 +266,7 @@ final class Copier
             }
             $this->pixels($width, $height);
             foreach ($filters as $i => $filter) {
-                if ($filter === 'DCTDecode' || $filter === 'JPXDecode') {
+                if (in_array($filter, ['DCTDecode', 'DCT', 'JPXDecode'], true)) {
                     Budget::need($stream->length);
                     $data = $i === 0 ? $stream->raw() : $reader->filters->decode($stream->raw(), array_slice($filters, 0, $i), array_slice($parameters, 0, $i));
                     $size = ImageHeader::size($data, $filter)

@@ -104,6 +104,7 @@ final class ImportHostileTest extends TestCase
         yield 'very long hexadecimal string' => [self::pdf([1 => '<'.str_repeat('41', 3 << 20).'>']), 'cannot be read'];
         yield 'lengths that need each other in a long row' => [self::lengthChain(1000), 'too many others'];
         yield 'JPEG larger than its dictionary says' => [self::using(self::image('DCTDecode', self::jpeg(60000, 60000))), 'maxImagePixels'];
+        yield 'JPEG with the short filter name' => [self::using(self::image('DCT', self::jpeg(60000, 60000))), 'maxImagePixels'];
         yield 'compressed JPEG larger than its dictionary says' => [
             self::using(self::image('FlateDecode /DCTDecode', (string) gzcompress(self::jpeg(60000, 60000)))),
             'maxImagePixels',
@@ -274,6 +275,22 @@ final class ImportHostileTest extends TestCase
         $this->expectException(PapyrusException::class);
         $this->expectExceptionMessage('maxSeconds');
         Papyrus::html('x')->limits(new Limits(maxSeconds: 0.05))->append(PdfSource::bytes($file))->render();
+    }
+
+    public function testGlyphsThatShareAStreamAreReadOnce(): void
+    {
+        $glyphs = implode('', array_map(static fn (int $i): string => "/g$i 6 0 R ", range(1, 30_000)));
+        $names = implode(' ', array_map(static fn (int $i): string => "/n$i", range(1, 30_000)));
+        $file = self::pdf([
+            3 => str_replace('>>', '/Resources << /Font << /R 5 0 R >> >> >>', self::PAGE),
+            4 => self::stream('', 'BT /R 1 Tf ET'),
+            5 => "<< /Type /Font /Subtype /Type3 /CharProcs << $glyphs >> >>",
+            6 => self::stream('', $names),
+        ]);
+
+        $result = Papyrus::html('x')->limits(new Limits(maxSeconds: 5))->append(PdfSource::bytes($file))->render();
+
+        self::assertSame(2, $result->pageCount());
     }
 
     /** @return iterable<string, array{string}> */

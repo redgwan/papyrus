@@ -141,6 +141,9 @@ final class ResourceUse
     private function follow(array $categories, array $names): ?array
     {
         $queue = array_keys($names);
+        // Many glyphs or forms may share one stream; it is read once.
+        /** @var \SplObjectStorage<PdfStream, true> $seen */
+        $seen = new \SplObjectStorage;
         for ($i = 0; $i < count($queue); $i++) {
             Budget::check();
             foreach ($categories as $category => $entries) {
@@ -148,6 +151,11 @@ final class ResourceUse
                     continue;
                 }
                 foreach ($this->children($category, $entries[$queue[$i]]) as $child) {
+                    Budget::check();
+                    if (isset($seen[$child])) {
+                        continue;
+                    }
+                    $seen[$child] = true;
                     $more = $this->namesIn($child);
                     if ($more === null) {
                         return null;
