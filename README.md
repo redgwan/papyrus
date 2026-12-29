@@ -103,7 +103,8 @@ echo $result->pageCount(), " page(s)\n";
 | <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Tables, floats and positioning (first release) | Next |
 | <img src="docs/images/icons/layout-grid.svg" alt="" width="20" height="20"> | Flexbox and grid | Planned |
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Arabic, Hebrew, Urdu, Hindi and other Indic scripts, CJK | Planned |
-| <img src="docs/images/icons/file-stack.svg" alt="" width="20" height="20"> | Table of contents, footnotes, barcodes, merging, watermarks | Planned |
+| <img src="docs/images/icons/file-stack.svg" alt="" width="20" height="20"> | Table of contents, footnotes, merging, watermarks | Planned |
+| <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Barcodes: QR, Code 128, EAN-13 | Done |
 | <img src="docs/images/icons/badge-check.svg" alt="" width="20" height="20"> | PDF/A and e-invoices | Planned |
 | <img src="docs/images/icons/puzzle.svg" alt="" width="20" height="20"> | Adapter for moving existing projects over | Planned |
 

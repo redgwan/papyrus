@@ -11,8 +11,11 @@ use Papyrus\Text\FontProvider;
 /** Draws a code, and under a linear code its value if asked; the background shows through. */
 final class BarcodePainter
 {
-    /** Height of the line of text under the bars, in font sizes */
-    public const float TEXT_LINE = 1.25;
+    /** Height of the text under the bars, its gap included, in font sizes */
+    public const float TEXT_LINE = 1.4;
+
+    /** Space between the bars and the line of text, in font sizes */
+    private const float TEXT_GAP = 0.15;
 
     public static function paint(
         Page $page,
@@ -57,6 +60,8 @@ final class BarcodePainter
         $scale = $total > $width ? $width / $total : 1.0;
         $font = $fonts->primary($style->fontFamily, $style->fontWeight, $style->italic);
         $size *= $scale;
+        $top += self::TEXT_GAP * $size;
+        $line -= self::TEXT_GAP * $size;
         $baseline = $top + ($line - $font->ascent($size) - $font->descent($size)) / 2 + $font->ascent($size);
         $at = $x + ($width - $total * $scale) / 2;
         foreach ($runs as [$run, $advance]) {
