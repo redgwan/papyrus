@@ -83,6 +83,14 @@ final class Painter
             if ($isItem) {
                 $stack[] = [$fragment, 0.0, 0.0, null, $repeated];
             }
+            // Ids that nothing follows lead to the end of the document.
+            if ($fragment === $root && $fragment->isLast) {
+                foreach ($box->notes->endMarks ?? [] as [$kind, $name]) {
+                    if ($kind === 'id') {
+                        $page->add(new Destination($name, $left, $top + $fragment->height));
+                    }
+                }
+            }
             foreach ($this->anchors->of($fragment) as $anchor) {
                 $this->anchor($anchor, $page, $left, $top);
             }

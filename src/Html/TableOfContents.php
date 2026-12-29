@@ -72,22 +72,25 @@ final class TableOfContents
                     $id = 'papyrus-toc-'.++$number;
                 } while (isset($owners[$id]));
                 // The id attribute stays, for the author's selectors.
-                $contents->ids[$heading] = $id;
                 $owners[$id] = $heading;
             }
-            $rows[] = [$id, (int) $heading->localName[1]];
+            // Links are trimmed, so blanks and control characters are written as %XX.
+            $href = preg_match('/[\x00-\x20\x7f]/', $id) === 1 ? rawurlencode($id) : $id;
+            // The box builder notes which headings get their id: a hidden one gets none.
+            $contents->ids[$heading] = $id;
+            $rows[] = [$id, $href, (int) $heading->localName[1]];
         }
 
         $container = self::element($document, 'nav', 'papyrus-toc');
         $table = self::element($document, 'table', '');
         $container->appendChild($table);
-        foreach ($rows as [$id, $level]) {
+        foreach ($rows as [$id, $href, $level]) {
             $row = self::element($document, 'tr', "papyrus-toc-level-$level");
             $contents->rows[$row] = $id;
             foreach (['papyrus-toc-title', 'papyrus-toc-page'] as $class) {
                 $cell = self::element($document, 'td', $class);
                 $link = self::element($document, 'a', '');
-                $link->setAttribute('href', "#$id");
+                $link->setAttribute('href', "#$href");
                 $cell->appendChild($link);
                 $row->appendChild($cell);
             }
@@ -107,12 +110,15 @@ final class TableOfContents
 
     /**
      * Takes out the rows of headings that have no box, being hidden in one way or another, or
-     * no text. Contents on pages of their own that lose every row go as a whole.
+     * no text. Contents on pages of their own that lose every row go as a whole. A row also goes
+     * when the id of its heading was taken by another element, whose text it would show.
      *
      * @param  array<int|string, Box>  $aside  headings that are running elements, by id
-     * @return array<int|string, true> the ids left out
+     * @param  array<int|string, int>  $ids  all ids that some element got
+     * @param  array<int|string, true>  $claimed  those that a heading of the contents got
+     * @return array<int|string, true> the ids left out, to which references are dropped
      */
-    public static function prune(Box $root, array $aside = []): array
+    public static function prune(Box $root, array $aside, array $ids, array $claimed): array
     {
         $headings = $aside;
         $stack = [$root];
@@ -123,7 +129,16 @@ final class TableOfContents
             array_push($stack, ...$box->children);
         }
         $left = [];
+        // A heading that another element's id shadows is as good as absent.
+        $headings = array_intersect_key($headings, $claimed);
         self::rows($root, $headings, $left);
+
+        // References to an element that holds the id itself stay.
+        foreach ($left as $id => $_) {
+            if (isset($ids[$id]) && ! isset($claimed[$id])) {
+                unset($left[$id]);
+            }
+        }
 
         return $left;
     }

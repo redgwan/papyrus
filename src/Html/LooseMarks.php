@@ -18,27 +18,25 @@ final class LooseMarks
     /** @var list<array{'string', string, string}|array{'running', string, Box}|array{'id', string, string}> */
     private array $marks = [];
 
-    private ?Box $last = null;
-
     public static function place(Box $root): void
     {
         $pass = new self;
         $pass->walk($root);
-        if ($pass->marks === []) {
-            return;
+        if ($pass->marks !== []) {
+            // Not on the last block, which may get no place on a page.
+            $notes = $root->notes ??= new BoxNotes;
+            $notes->endMarks = $pass->marks;
         }
-        $notes = $root->notes ??= new BoxNotes;
-        foreach ($pass->marks as $mark) {
-            // A link to the end leads to the last block; strings count on the last page.
-            if ($mark[0] !== 'id') {
-                $notes->endMarks[] = $mark;
-            } elseif ($pass->last === null) {
-                $notes->marks[] = $mark;
-            } else {
-                $last = $pass->last->notes ??= new BoxNotes;
-                $last->marks[] = $mark;
-            }
-        }
+    }
+
+    /** Columns, and row groups without rows, get no place on a page: they cannot hold marks. */
+    public static function placeless(Box $box): bool
+    {
+        return match ($box->style->display) {
+            'table-column', 'table-column-group' => true,
+            'table-row-group', 'table-header-group', 'table-footer-group' => $box->children === [],
+            default => false,
+        };
     }
 
     private function walk(Box $box): void
@@ -54,12 +52,11 @@ final class LooseMarks
 
                 continue;
             }
-            if ($this->marks !== []) {
+            if ($this->marks !== [] && ! self::placeless($child)) {
                 $notes = $child->notes ??= new BoxNotes;
                 $notes->marks = [...$this->marks, ...$notes->marks];
                 $this->marks = [];
             }
-            $this->last = $child;
             $this->walk($child);
             $kept[] = $child;
         }

@@ -71,6 +71,9 @@ final class BoxBuilder
     /** @var array<int|string, Box> boxes of running elements that had an id, which are not in the tree */
     private array $aside = [];
 
+    /** @var array<int|string, true> ids that went to the headings the table of contents lists */
+    private array $claimed = [];
+
     /** Whether a table of contents has rows, which may have to go */
     private bool $contents = false;
 
@@ -130,7 +133,7 @@ final class BoxBuilder
     public function build(HTMLDocument $document, Cascade $cascade, ?Contents $contents = null): Box
     {
         $this->toc = $contents;
-        $this->aside = [];
+        $this->aside = $this->claimed = [];
         $this->document = $document;
         $this->cascade = $cascade;
         $this->anonymous = new \WeakMap();
@@ -154,7 +157,7 @@ final class BoxBuilder
 
         // The root is always a block, so there is no box only when it is not displayed.
         $root = $boxes[0] ?? new Box(BoxKind::Block, new ComputedStyle(display: 'block'));
-        $left = $this->contents ? TableOfContents::prune($root, $this->aside) : [];
+        $left = $this->contents ? TableOfContents::prune($root, $this->aside, $this->ids, $this->claimed) : [];
         if ($this->marks > 0) {
             LooseMarks::place($root);
         }
@@ -610,9 +613,7 @@ final class BoxBuilder
                 continue;
             }
             // Columns and row groups without rows get no place on a page, so they cannot hold marks.
-            $display = $child->style->display;
-            if ($display === 'table-column' || $display === 'table-column-group'
-                || ($child->children === [] && in_array($display, ['table-row-group', 'table-header-group', 'table-footer-group'], true))) {
+            if (LooseMarks::placeless($child)) {
                 if ($child->notes !== null) {
                     array_push($marks, ...$child->notes->marks);
                     $child->notes->marks = [];
@@ -957,6 +958,9 @@ final class BoxBuilder
         }
         $this->generator->counters->keep();
         $this->ids[$id] = $this->generator->counters->now();
+        if ($this->toc !== null && isset($this->toc->ids[$element])) {
+            $this->claimed[$id] = true;
+        }
 
         return $id;
     }

@@ -401,6 +401,67 @@ final class CountersTest extends TestCase
         self::assertSame(['h'], PdfInspector::links($result->bytes())['targets']);
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function hiddenHeadings(): iterable
+    {
+        yield 'hidden attribute' => ['<h1 id="x" hidden>Secret draft</h1>'];
+        yield 'display none' => ['<h1 id="x" style="display:none">Secret draft</h1>'];
+        yield 'closed details' => ['<details><summary>s</summary><h1 id="x">Secret draft</h1></details>'];
+    }
+
+    #[Test]
+    #[DataProvider('hiddenHeadings')]
+    public function a_hidden_heading_gets_no_row_when_its_id_is_used_again(string $heading): void
+    {
+        $css = 'a.ref::after { content: target-text(attr(href)) }';
+        $body = $heading.'<p id="x">A long paragraph.</p><h1>Real</h1><a class="ref" href="#x">see </a>';
+        $result = self::document($css, $body)->tableOfContents()->render();
+
+        self::assertSame([], $result->warnings());
+        $pages = self::text($result);
+        self::assertStringStartsWith('Real 2', $pages[0]);
+        self::assertStringNotContainsString('paragraph', $pages[0]);
+        // The author's own reference still reaches the paragraph.
+        self::assertStringContainsString('see A long paragraph.', $pages[1]);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function blankIds(): iterable
+    {
+        yield 'trailing space' => ['intro '];
+        yield 'leading space' => [' intro'];
+        yield 'tab and newline' => ["\tintro\n"];
+    }
+
+    #[Test]
+    #[DataProvider('blankIds')]
+    public function a_heading_with_blanks_around_its_id_has_a_row(string $id): void
+    {
+        $result = self::document('', "<h1 id=\"$id\">Introduction</h1>")->tableOfContents()->render();
+
+        self::assertSame([], $result->warnings());
+        self::assertStringStartsWith('Introduction 2', self::text($result)[0]);
+        self::assertCount(2, PdfInspector::links($result->bytes())['targets']);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function placelessEnds(): iterable
+    {
+        yield 'empty row group' => ['<table><tr><td>c</td></tr><tbody></tbody></table>'];
+        yield 'only a column group' => ['<table><colgroup></colgroup></table>'];
+        yield 'in the last cell, before an empty row group' => ['<table><tr><td>c<div class="r" id="y">S</div></td></tr><tbody></tbody></table>'];
+    }
+
+    #[Test]
+    #[DataProvider('placelessEnds')]
+    public function the_id_of_a_running_element_at_the_end_is_not_lost(string $before): void
+    {
+        $result = self::render('.r { position: running(h) }', '<a href="#x">go</a>'.$before.'<div class="r" id="x">R</div>');
+
+        self::assertSame([], $result->warnings());
+        self::assertSame(['x'], PdfInspector::links($result->bytes())['targets']);
+    }
+
     #[Test]
     public function css_cannot_change_the_list_item_counter(): void
     {
