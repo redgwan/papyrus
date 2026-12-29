@@ -5,10 +5,19 @@
 | Unit | `tests/Unit`, `tests/Integration` | Single classes and the joins between them | `vendor/bin/phpunit --testsuite unit,integration` |
 | End-to-end | `tests/EndToEnd` | Whole documents: text, links, bookmarks, page count, sound PDF | `vendor/bin/phpunit --testsuite end-to-end` |
 | Visual | `tests/Visual` | What the pages look like | `composer visual` |
+| Web-platform-tests | `tests/Wpt` | A sample of the browsers' own tests, against the outcomes listed ([ADR 0020](adr/0020-web-platform-tests.md)) | `vendor/bin/phpunit --testsuite wpt` |
 | Benchmark | `tests/Performance` | Time and memory budgets | `composer bench` |
 | Static analysis | `phpstan.neon.dist` | Types and dead or impossible code | `composer analyse` |
 
 `composer test` runs everything except the benchmark. Some end-to-end tests need `poppler-utils`, `qpdf` or `zbar-tools` (the barcode decoder) and are skipped without them.
+
+## Web-platform-tests
+
+`tests/Wpt/tests.txt` says what each chosen test gives today. The suite fails on any difference. After
+a change that is meant to alter outcomes, run `php tools/wpt.php --update`, which also writes
+[wpt-results.md](wpt-results.md), and check that no test stopped passing. `php tools/wpt.php --details`
+says why the others do not pass. They need `pdftoppm`; `tools/wpt-import.php` says how to renew the
+copies from a new commit.
 
 ## Visual tests
 
