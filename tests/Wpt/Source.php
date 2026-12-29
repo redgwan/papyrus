@@ -17,8 +17,13 @@ final readonly class Source
 
     public string $html;
 
-    public function __construct(public string $root, public string $path)
+    public function __construct(public string $root, public string $path, ?string $html = null)
     {
+        if ($html !== null) {
+            $this->html = $html;
+
+            return;
+        }
         $html = @file_get_contents("$root/$path");
         if ($html === false) {
             throw new \RuntimeException("Cannot read $path");
@@ -115,6 +120,14 @@ final readonly class Source
         return stripos($this->html, 'ahem') !== false;
     }
 
+    /** The HTML without its stylesheets and style attributes, to see whether a pass needs them. */
+    public function withoutCss(): self
+    {
+        $html = preg_replace('~<style\b[^>]*>.*?</style\s*>|<link\b[^>]*rel\s*=\s*["\']?stylesheet[^>]*>~is', '', $this->html) ?? '';
+
+        return new self($this->root, $this->path, preg_replace('~\sstyle\s*=\s*(?:"[^"]*"|\'[^\']*\')~i', '', $html) ?? '');
+    }
+
     /**
      * The HTML with every URL written from the root of the tests, which is Papyrus's base
      * directory, and the body margin of a browser. The Ahem stylesheet is left out: the runner
@@ -125,7 +138,7 @@ final readonly class Source
         $html = preg_replace('~<link\b[^>]*ahem\.css[^>]*>~i', '', $this->html) ?? '';
         // Tests are written for a browser's page margin, which Papyrus does not have. First in the
         // document, so that the test's own rules win.
-        $html = preg_replace('~^(\s*<!DOCTYPE[^>]*>)?~i', '$0<style>body { margin: 8px }</style>', $html, 1) ?? '';
+        $html = preg_replace('~^(\s*<!DOCTYPE[^>]*>)?~i', '$0<style>:where(body) { margin: 8px }</style>', $html, 1) ?? '';
         $html = preg_replace_callback('~<(?:img|link)\b[^>]*>~i', function (array $tag): string {
             if (preg_match('~rel\s*=\s*["\']?(?:mis)?match~i', $tag[0]) === 1) {
                 return $tag[0];

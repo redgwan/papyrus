@@ -20,7 +20,8 @@ final class Runner
     {
     }
 
-    public function run(string $path): Result
+    /** @param bool $bare Whether to drop the test's own CSS; its reference keeps it */
+    public function run(string $path, bool $bare = false): Result
     {
         try {
             $test = new Source($this->root, $path);
@@ -29,6 +30,9 @@ final class Runner
                 return new Result(Outcome::Unsupported, $excluded);
             }
             $selectors = $test->layoutSelectors();
+            if ($bare) {
+                $test = $test->withoutCss();
+            }
             if ($selectors !== []) {
                 return (new LayoutCheck(...self::SCREEN))->run($test, $selectors, $this->ahem($test));
             }
@@ -67,7 +71,7 @@ final class Runner
             }
             [$largest, $count] = Pages::difference($pages, $other);
             if ($match) {
-                $same = $count === 0 || ($largest <= $difference && $count <= $pixels * Pages::SCALE ** 2);
+                $same = $count === 0 || ($largest <= $difference && $count <= $pixels);
                 $matched = $matched || $same;
                 $failed ??= $same ? null : ($count === PHP_INT_MAX ? 'the page count or size differs' : "differs from $path");
             } elseif ($count === 0) {
@@ -88,7 +92,7 @@ final class Runner
         $margin = $print ? self::PAPER[2].'px' : '0';
         $document = Papyrus::html($source->document(), $this->root)
             ->page([$width.'px', $height.'px'], margin: $margin)
-            ->limits(new Limits(maxPages: 50, maxSeconds: 20));
+            ->limits(new Limits(maxPages: Pages::MAX_PAGES, maxSeconds: 20));
         $ahem = $this->ahem($source);
         if ($ahem !== null) {
             $document->font('Ahem', $ahem);

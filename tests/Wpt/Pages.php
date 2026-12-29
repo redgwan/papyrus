@@ -10,8 +10,8 @@ namespace Papyrus\Tests\Wpt;
  */
 final class Pages
 {
-    /** Enough for any test chosen; more would only cost time */
-    private const int MAX_PAGES = 20;
+    /** No test chosen needs more; Runner lets Papyrus make no more either */
+    public const int MAX_PAGES = 50;
 
     /** Three times the resolution of CSS, so that the artefacts of the drawing stay below a CSS pixel */
     public const int SCALE = 3;
@@ -24,7 +24,7 @@ final class Pages
         return trim((string) shell_exec('command -v pdftoppm 2>/dev/null')) !== '';
     }
 
-    /** @return list<string> PPM files as bytes */
+    /** @return list<string> PPM files, compressed: 50 pages as they are would fill the memory */
     public static function draw(string $pdf): array
     {
         $folder = sys_get_temp_dir().'/papyrus-wpt-'.bin2hex(random_bytes(8));
@@ -49,7 +49,7 @@ final class Pages
             $files = glob("$folder/page*.ppm") ?: [];
             sort($files, SORT_NATURAL);
 
-            return array_map(static fn (string $file): string => (string) file_get_contents($file), $files);
+            return array_map(static fn (string $file): string => (string) gzdeflate((string) file_get_contents($file), 1), $files);
         } finally {
             array_map(unlink(...), glob("$folder/*") ?: []);
             rmdir($folder);
@@ -73,14 +73,17 @@ final class Pages
      *
      * @param  list<string>  $first
      * @param  list<string>  $second
-     * @return array{int, int} The largest difference of a channel there and the number of such blocks
+     * @return array{int, int} The largest difference of a channel there and the number of CSS pixels
+     *                        where such a block starts, which is what "totalPixels" of WPT counts
      */
     public static function difference(array $first, array $second): array
     {
         if (count($first) !== count($second)) {
             return [255, PHP_INT_MAX];
         }
-        $largest = $count = 0;
+        $largest = 0;
+        /** @var array<int, true> $places */
+        $places = [];
         foreach ($first as $number => $page) {
             $other = $second[$number];
             if ($page === $other) {
@@ -117,21 +120,24 @@ final class Pages
                     continue;
                 }
                 $block = array_reduce($above, static fn (string $all, array $line): string => $all & $line[0], $mask);
-                $found = preg_match_all('/(?=\x01{'.self::SCALE.'})/', $block);
-                if ($found > 0) {
-                    $count += $found;
+                if (preg_match_all('/(?=\x01{'.self::SCALE.'})/', $block, $starts, PREG_OFFSET_CAPTURE) > 0) {
+                    $line = intdiv($y - self::SCALE + 1, self::SCALE) * $width + $number * $width * $height;
+                    foreach ($starts[0] as [, $x]) {
+                        $places[$line + intdiv($x, self::SCALE)] = true;
+                    }
                     $largest = max($largest, ...array_column($above, 1));
                 }
                 array_shift($above);
             }
         }
 
-        return [$largest, $count];
+        return [$largest, count($places)];
     }
 
     /** @return array{int, int, string} Width, height and RGB bytes */
-    private static function parse(string $ppm): array
+    private static function parse(string $page): array
     {
+        $ppm = (string) gzinflate($page);
         if (preg_match('/^P6\s+(\d+)\s+(\d+)\s+\d+\s/', $ppm, $header) !== 1) {
             throw new \RuntimeException('pdftoppm wrote no PPM picture');
         }

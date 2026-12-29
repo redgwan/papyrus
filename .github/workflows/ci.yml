@@ -35,8 +35,9 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist
 
+      # The chosen web-platform-tests run once, in their own job.
       - name: Run tests
-        run: composer test
+        run: composer test -- --exclude-group wpt
 
       - name: Keep the pictures of failed visual tests
         if: failure()
@@ -45,6 +46,27 @@ jobs:
           name: visual-php-${{ matrix.php }}
           path: build/visual/
           if-no-files-found: ignore
+
+  wpt:
+    name: Web-platform-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: dom, mbstring, zlib
+          coverage: none
+
+      - name: Install poppler-utils
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Run the chosen web-platform-tests
+        run: vendor/bin/phpunit --testsuite wpt --group wpt
 
   benchmark:
     name: Benchmark

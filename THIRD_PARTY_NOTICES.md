@@ -36,7 +36,11 @@ SOFTWARE.
 [web-platform-tests](https://github.com/web-platform-tests/wpt) and the files they use, at the commit
 in its `COMMIT` file. They are used under the 3-Clause BSD License; the full text is in
 `tests/Wpt/web-platform-tests/LICENSE.md`. Copyright © web-platform-tests contributors.
-`fonts/Ahem.ttf` there states that it is in the public domain, or else under CC0 1.0.
+`fonts/Ahem.ttf`, the only font copied, states that it is in the public domain, or else under CC0 1.0.
+The SVG files state that their copyright is dedicated to the public domain (CC0 1.0). The other
+pictures name no licence of their own and are under that of the tests. Fonts of web-platform-tests
+under other licences, or none, are not copied. These directories are not part of the archives that
+Composer installs.
 
 ## Noto fonts
 

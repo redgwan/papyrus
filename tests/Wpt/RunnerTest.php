@@ -117,6 +117,32 @@ final class RunnerTest extends TestCase
         self::assertSame('needs JavaScript', $this->runWith('test.html', $body, '')->detail);
     }
 
+    public function testOnlyALostPassOrANewErrorIsARegression(): void
+    {
+        self::assertTrue(TestList::isRegression('pass', 'unsupported'));
+        self::assertTrue(TestList::isRegression('fail', 'error'));
+        self::assertFalse(TestList::isRegression('fail', 'pass'));
+        self::assertFalse(TestList::isRegression('unsupported', 'fail'));
+        self::assertFalse(TestList::isRegression('error', 'error'));
+    }
+
+    public function testATestMayTakeAwayTheBodyMargin(): void
+    {
+        $test = '<link rel="match" href="ref.html"><style>body { margin: 0 }</style>'.self::BOX;
+
+        self::assertSame(Outcome::Fail, $this->runWith('test.html', $test, self::BOX)->outcome);
+    }
+
+    public function testWithoutItsCssATestIsAnotherPage(): void
+    {
+        file_put_contents("{$this->folder}/css/test.html", '<link rel="match" href="ref.html">'.self::BOX.'<p>a</p>');
+        file_put_contents("{$this->folder}/css/ref.html", self::BOX.'<p>a</p>');
+        $runner = new Runner($this->folder);
+
+        self::assertSame(Outcome::Pass, $runner->run('css/test.html')->outcome);
+        self::assertSame(Outcome::Fail, $runner->run('css/test.html', bare: true)->outcome);
+    }
+
     private function runWith(string $name, string $test, string $reference): Result
     {
         file_put_contents("{$this->folder}/css/$name", "<!DOCTYPE html>$test");

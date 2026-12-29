@@ -20,6 +20,7 @@ declare(strict_types=1);
 require dirname(__DIR__).'/vendor/autoload.php';
 
 use Papyrus\Tests\Wpt\Source;
+use Papyrus\Tests\Wpt\TestList;
 
 const COMMIT = '1fdab6e34908386fc0a60438b15ff407f759cc99';
 
@@ -31,6 +32,13 @@ const AREAS = [
 ];
 
 const AREA_LIMIT = 50;
+
+/*
+ * Fonts that are not copied: AD.woff and Revalia.woff are under the SIL Open Font License, not
+ * the licence of the tests, and the BaselineDiagnostic fonts name no licence. Tests that use
+ * them are left out.
+ */
+const LEFT_OUT = '~fonts/(?:AD\.woff|Revalia\.woff|baseline-diagnostic/)~';
 
 $arguments = $_SERVER['argv'] ?? [];
 $clone = rtrim($arguments[1] ?? '', '/');
@@ -55,7 +63,11 @@ foreach (AREAS as $area) {
             continue;
         }
         $test = new Source($clone, $path);
-        if ($test->excluded() !== null) {
+        $names = $test->html;
+        foreach (array_column($test->references(), 1) as $reference) {
+            $names .= is_file("$clone/$reference") ? (string) file_get_contents("$clone/$reference") : '';
+        }
+        if (preg_match(LEFT_OUT, $names) === 1 || $test->excluded() !== null) {
             continue;
         }
         if ($test->layoutSelectors() !== []) {
@@ -118,5 +130,7 @@ foreach (array_keys($files) as $path) {
     $bytes += filesize("$copy/$path");
 }
 file_put_contents("$copy/COMMIT", COMMIT."\n");
-file_put_contents(dirname(__DIR__).'/tests/Wpt/tests.txt', implode('', array_map(static fn (string $path): string => "? $path\n", $chosen)));
+// Known outcomes are kept, so that --update still notices a lost pass.
+$known = is_file(TestList::FILE) ? TestList::read() : [];
+TestList::write(array_combine($chosen, array_map(static fn (string $path): string => $known[$path] ?? '?', $chosen)));
 printf("%d tests, %d files, %d KiB\n", count($chosen), count($files), intdiv($bytes, 1024));

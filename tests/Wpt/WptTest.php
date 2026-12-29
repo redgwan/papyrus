@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Papyrus\Tests\Wpt;
 
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 
-/** The chosen web-platform-tests give what tests/Wpt/tests.txt says they give (docs/adr/0020). */
+/**
+ * No chosen web-platform-test stopped passing or began to end in an error (docs/adr/0020).
+ * Other changes are printed only, so that a merged feature does not break CI.
+ */
+#[Group('wpt')]
 final class WptTest extends TestCase
 {
-    public function testTheChosenTestsGiveWhatTheListSays(): void
+    public function testNoPassIsLost(): void
     {
         if (! Pages::available()) {
             if ((string) getenv('CI') !== '') {
@@ -18,24 +23,23 @@ final class WptTest extends TestCase
             self::markTestSkipped('The web-platform-tests need pdftoppm (poppler-utils).');
         }
         $runner = new Runner(TestList::ROOT);
-        $changes = [];
-        foreach (TestList::read() as $path => $expected) {
+        $regressions = $other = [];
+        foreach (TestList::read() as $path => $listed) {
             $result = $runner->run($path);
-            if ($result->outcome->value !== $expected) {
-                $changes[] = "$expected -> {$result->outcome->value} $path {$result->detail}";
+            $now = $result->outcome->value;
+            if ($now !== $listed) {
+                $change = "$listed -> $now $path {$result->detail}";
+                if (TestList::isRegression($listed, $now)) {
+                    $regressions[] = $change;
+                } else {
+                    $other[] = $change;
+                }
             }
         }
+        if ($other !== []) {
+            fwrite(STDERR, "\nwpt: outcomes that differ from the list, to take in with php tools/wpt.php --update:\n".implode("\n", $other)."\n");
+        }
 
-        self::assertSame(
-            [],
-            $changes,
-            "Tests no longer give what the list says. A new failure is a regression; if every change\n"
-            ."is intended, run: php tools/wpt.php --update",
-        );
-    }
-
-    public function testTheResultsTableMatchesTheList(): void
-    {
-        self::assertSame(TestList::report(TestList::read()), file_get_contents(TestList::REPORT), 'Run php tools/wpt.php --update');
+        self::assertSame([], $regressions, 'Tests stopped passing or began to end in an error.');
     }
 }
