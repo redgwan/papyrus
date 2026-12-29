@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Import;
 
+use Papyrus\Budget;
 use Papyrus\PapyrusException;
 
 /**
@@ -24,6 +25,9 @@ final class Parser
 
     private const int MAX_KEYS = 65_536;
 
+    /** Longer than any string of a real file; larger data is kept in streams */
+    private const int MAX_STRING = 1 << 20;
+
     private int $length;
 
     public function __construct(private readonly string $data, private int $position, private readonly Meter $meter)
@@ -40,7 +44,10 @@ final class Parser
     public function skip(): void
     {
         $from = $this->position;
-        while (true) {
+        for ($lines = 1; ; $lines++) {
+            if (($lines & 1023) === 0) {
+                Budget::check();
+            }
             $this->position += strspn($this->data, self::SPACE, $this->position);
             if (($this->data[$this->position] ?? '') !== '%') {
                 break;
@@ -100,6 +107,10 @@ final class Parser
             return $this->simple();
         }
         $this->meter->lexed($this->position - $start);
+        // The count of values says nothing about the size of long strings.
+        if ($value instanceof PdfString && strlen($value->bytes) > 4096) {
+            Budget::need(2 * strlen($value->bytes));
+        }
 
         return $value;
     }
@@ -155,13 +166,16 @@ final class Parser
         $steps = 0;
         while (true) {
             $plain = strcspn($this->data, "()\\\r", $this->position);
+            if (strlen($out) + $plain > self::MAX_STRING) {
+                throw self::broken();
+            }
             $out .= substr($this->data, $this->position, $plain);
             $this->position += $plain;
             if ($this->position >= $this->length) {
                 throw self::broken();
             }
             if ((++$steps & 4095) === 0) {
-                \Papyrus\Budget::check();
+                Budget::check();
             }
             $c = $this->data[$this->position++];
             if ($c === '(') {
@@ -220,12 +234,13 @@ final class Parser
     {
         $this->position++;
         $end = strpos($this->data, '>', $this->position);
-        if ($end === false) {
+        // Twice the digits, and as much again for spaces between them.
+        if ($end === false || $end - $this->position > 4 * self::MAX_STRING) {
             throw self::broken();
         }
         $hex = str_replace(["\x00", "\t", "\n", "\f", "\r", ' '], '', substr($this->data, $this->position, $end - $this->position));
         $this->position = $end + 1;
-        if ($hex !== '' && ! ctype_xdigit($hex)) {
+        if (strlen($hex) > 2 * self::MAX_STRING || ($hex !== '' && ! ctype_xdigit($hex))) {
             throw self::broken();
         }
 

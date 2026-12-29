@@ -24,8 +24,17 @@ final class Copier
         'Sound', 'Movie', 'Rendition', 'Hide', 'SetOCGState', 'Thread', 'Trans', 'GoTo3DView', 'RichMediaExecute',
     ];
 
-    /** Entries of a stream that name other files, hold private data or point back into the old document */
-    private const array DROPPED = ['FFilter', 'FDecodeParms', 'Ref', 'OPI', 'Metadata', 'PieceInfo', 'StructParent', 'StructParents', 'AF', 'AA', 'PS', 'Subtype2', 'DL', 'Length'];
+    /**
+     * Entries of any dictionary that hold private data, name other files or point back into
+     * the old document
+     */
+    private const array PRIVATE_KEYS = ['Metadata', 'PieceInfo', 'LastModified', 'SpiderInfo', 'OPI', 'Ref', 'AF', 'AA', 'StructParent', 'StructParents', 'Alternates'];
+
+    /** Entries of a stream that are about how it was packed, or about things left behind */
+    private const array DROPPED = ['FFilter', 'FDecodeParms', 'PS', 'Subtype2', 'DL', 'Length', 'OC', 'Resources'];
+
+    /** Dictionaries whose keys are names the file chose, such as glyphs and inks */
+    private const array BY_NAME = ['CharProcs', 'Colorants'];
 
     /** @var array<int, int> number in the source => id in the new file */
     private array $ids = [];
@@ -52,6 +61,8 @@ final class Copier
             return self::name($value->value);
         }
         if ($value instanceof PdfString) {
+            Budget::need(4 * strlen($value->bytes));
+
             return '<'.bin2hex($value->bytes).'>';
         }
         if ($value instanceof PdfDict) {
@@ -82,11 +93,64 @@ final class Copier
     public function dictionary(array $items, int $depth = 0): string
     {
         $out = '<<';
+        foreach (array_diff_key($items, array_flip(self::PRIVATE_KEYS)) as $key => $item) {
+            $key = (string) $key;
+            if ($key === 'Resources') {
+                // Only a Type 3 font, besides streams, draws with resources of its own.
+                if (isset($items['CharProcs'])) {
+                    $out .= ' /Resources '.$this->resources($this->source->use->prune($item, $this->glyphNames(new PdfDict($items))));
+                }
+
+                continue;
+            }
+            $named = in_array($key, self::BY_NAME, true) ? $this->source->reader->resolve($item) : null;
+            $out .= ' '.self::name($key).' '.($named instanceof PdfDict
+                ? $this->named($named->items, $depth + 1)
+                : $this->value($item, $depth + 1));
+        }
+
+        return $out.' >>';
+    }
+
+    /**
+     * A resource dictionary, as ResourceUse narrowed it.
+     *
+     * @param  array<string, array<array-key, mixed>>  $categories
+     */
+    public function resources(array $categories): string
+    {
+        $out = '<<';
+        foreach ($categories as $category => $entries) {
+            $out .= ' '.self::name($category).' '.$this->named($entries, 1);
+        }
+
+        return $out.' >>';
+    }
+
+    /** @param array<array-key, mixed> $items */
+    private function named(array $items, int $depth): string
+    {
+        $out = '<<';
         foreach ($items as $key => $item) {
             $out .= ' '.self::name((string) $key).' '.$this->value($item, $depth + 1);
         }
 
         return $out.' >>';
+    }
+
+    /** @return array<array-key, true>|null */
+    private function glyphNames(PdfDict $font): ?array
+    {
+        $names = [];
+        foreach ($this->source->use->glyphs($font) as $glyph) {
+            $more = $this->source->use->namesIn($glyph);
+            if ($more === null) {
+                return null;
+            }
+            $names += $more;
+        }
+
+        return $names;
     }
 
     public static function name(string $name): string
@@ -166,14 +230,26 @@ final class Copier
         }
         $this->check($stream);
         $items = array_diff_key($dict->items, array_flip(self::DROPPED));
+        // A form or a tiling pattern: its resources are narrowed to what it draws with.
+        $resources = $dict->has('Resources')
+            ? ' /Resources '.$this->resources($this->source->use->prune($dict->get('Resources'), $this->source->use->namesIn($stream)))
+            : '';
         $raw = $stream->raw();
+        Budget::need(2 * strlen($raw));
         $items['Length'] = strlen($raw);
 
-        return $this->dictionary($items)."\nstream\n".$raw."\nendstream";
+        return substr($this->dictionary($items), 0, -3).$resources.' >>'."\nstream\n".$raw."\nendstream";
+    }
+
+    private function pixels(int $width, int $height): void
+    {
+        if ($width < 1 || $height < 1 || $height > intdiv($this->source->reader->meter->limits->maxImagePixels, $width)) {
+            throw new PapyrusException('An image of the imported PDF has too many pixels (Limits::$maxImagePixels).');
+        }
     }
 
     /** Refuses a stream that would unpack to more than the limits, so that no bomb is passed on. */
-    public function check(PdfStream $stream): void
+    private function check(PdfStream $stream): void
     {
         $reader = $this->source->reader;
         [$filters, $parameters] = $reader->filtersOf($stream->dict);
@@ -181,12 +257,24 @@ final class Copier
         if (array_diff($filters, $known) !== []) {
             throw new PapyrusException('The imported PDF uses a stream filter that is not supported.');
         }
-        if (PdfReader::isName($reader->resolve($stream->dict->get('Subtype')), 'Image')) {
+        $image = PdfReader::isName($reader->resolve($stream->dict->get('Subtype')), 'Image');
+        if ($image) {
             $width = $reader->resolve($stream->dict->get('Width'));
             $height = $reader->resolve($stream->dict->get('Height'));
-            if (! is_int($width) || ! is_int($height) || $width < 1 || $height < 1
-                || $height > intdiv($reader->meter->limits->maxImagePixels, $width)) {
-                throw new PapyrusException('An image of the imported PDF has too many pixels (Limits::$maxImagePixels).');
+            if (! is_int($width) || ! is_int($height)) {
+                throw new PapyrusException('The imported PDF has an image without a size.');
+            }
+            $this->pixels($width, $height);
+            foreach ($filters as $i => $filter) {
+                if ($filter === 'DCTDecode' || $filter === 'JPXDecode') {
+                    Budget::need($stream->length);
+                    $data = $i === 0 ? $stream->raw() : $reader->filters->decode($stream->raw(), array_slice($filters, 0, $i), array_slice($parameters, 0, $i));
+                    $size = ImageHeader::size($data, $filter)
+                        ?? throw new PapyrusException('The imported PDF has a JPEG or JPEG 2000 image whose size cannot be read.');
+                    $this->pixels($size[0], $size[1]);
+
+                    break;
+                }
             }
         }
         if ($filters !== [] && ! in_array($filters[0], Filters::IMAGE, true)) {

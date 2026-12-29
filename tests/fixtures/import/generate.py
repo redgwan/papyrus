@@ -73,10 +73,13 @@ def classic():
     pdf.Root.Outlines = pdf.make_indirect(Dictionary(Type=Name.Outlines, First=outline, Last=outline, Count=1))
     outline.Parent = pdf.Root.Outlines
     # Active content hidden among the resources of a page.
-    hidden = pdf.make_stream(b"q Q", Type=Name.XObject, Subtype=Name.Form, BBox=[0, 0, 1, 1])
+    # Names in a comment count as used, which keeps the entries in play.
+    used = b"q Q % /A /B /C"
+    hidden = pdf.make_stream(used, Type=Name.XObject, Subtype=Name.Form, BBox=[0, 0, 1, 1])
     hidden.AA = Dictionary(O=script)
     hidden.Resources = Dictionary(Properties=Dictionary(A=script, B=spec, C=p3))
     p2.Resources.XObject = Dictionary(Hidden=hidden)
+    p2.Contents = pdf.make_stream(p2.Contents.read_bytes() + b"/Hidden Do\n")
     save(pdf, "classic.pdf", compress_streams=False)
 
 

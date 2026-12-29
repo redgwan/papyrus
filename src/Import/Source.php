@@ -17,6 +17,8 @@ final class Source
 {
     public readonly PdfReader $reader;
 
+    public readonly ResourceUse $use;
+
     /** @var array<int, PageForm> */
     private array $forms = [];
 
@@ -26,6 +28,7 @@ final class Source
     public function __construct(public readonly string $name, string $data, Meter $meter, public readonly Warnings $warnings)
     {
         $this->copiers = new \WeakMap();
+        $this->use = new ResourceUse($this);
         $this->reader = $this->guard(static fn (): PdfReader => new PdfReader($data, $meter));
     }
 

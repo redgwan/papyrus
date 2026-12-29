@@ -93,7 +93,7 @@ final class Composer
             'attached files' => $catalog->has('AF') || $names->has('EmbeddedFiles'),
             'bookmarks' => $outlines instanceof PdfDict && $outlines->has('First'),
             'accessibility tags' => $catalog->has('StructTreeRoot'),
-            'layers (all their content is shown)' => $catalog->has('OCProperties'),
+            'layers (what is visible becomes ordinary content)' => $catalog->has('OCProperties'),
         ]));
         if ($dropped !== []) {
             $this->warnings->add($source->name.': not copied: '.implode(', ', $dropped));
@@ -105,6 +105,7 @@ final class Composer
         $source = $this->source($pdf);
 
         return $source->guard(function () use ($source, $page): PageForm {
+            $this->reportDropped($source);
             $form = $source->form($page);
             $annotations = $source->reader->resolve($form->page->dict->get('Annots'));
             if (is_array($annotations) && $annotations !== []) {

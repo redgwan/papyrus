@@ -59,11 +59,18 @@ final class Filters
         return $data;
     }
 
-    private function counted(int $size): void
+    private const string TOO_LARGE = 'A stream of the imported PDF is too large when unpacked (Limits::$maxImportStreamBytes).';
+
+    private function buffer(): Buffer
     {
-        if ($size > $this->meter->limits->maxImportStreamBytes) {
-            throw new PapyrusException('A stream of the imported PDF is too large when unpacked (Limits::$maxImportStreamBytes).');
-        }
+        return new Buffer($this->meter->limits->maxImportStreamBytes, self::TOO_LARGE);
+    }
+
+    private function finish(Buffer $out): string
+    {
+        $this->meter->decoded($out->size());
+
+        return $out->take();
     }
 
     private function flate(string $data, bool $keep): string
@@ -77,7 +84,7 @@ final class Filters
         if ($context === false) {
             throw new PapyrusException('zlib cannot be started.');
         }
-        $out = '';
+        $out = $this->buffer();
         $size = 0;
         set_error_handler(static fn (): bool => true);
         try {
@@ -88,11 +95,12 @@ final class Filters
                     throw new PapyrusException('The imported PDF has a damaged compressed stream.');
                 }
                 $size += strlen($piece);
-                $this->counted($size);
+                if ($size > $this->meter->limits->maxImportStreamBytes) {
+                    throw new PapyrusException(self::TOO_LARGE);
+                }
                 $this->meter->decoded(strlen($piece));
                 if ($keep) {
-                    Budget::need(2 * strlen($piece));
-                    $out .= $piece;
+                    $out->add($piece);
                 }
                 Budget::check();
                 if (inflate_get_status($context) === ZLIB_STREAM_END) {
@@ -103,39 +111,45 @@ final class Filters
             restore_error_handler();
         }
 
-        return $out;
+        return $out->take();
     }
 
     private function asciiHex(string $data): string
     {
-        $data = substr($data, 0, strcspn($data, '>'));
-        $data = str_replace(["\x00", "\t", "\n", "\f", "\r", ' '], '', $data);
-        if ($data !== '' && ! ctype_xdigit($data)) {
-            throw new PapyrusException('The imported PDF has a damaged ASCIIHex stream.');
+        $out = $this->buffer();
+        $odd = '';
+        // A block at a time, so that the digits are never copied whole.
+        for ($at = 0, $end = strcspn($data, '>'); $at < $end; $at += 65536) {
+            Budget::check();
+            $digits = $odd.str_replace(["\x00", "\t", "\n", "\f", "\r", ' '], '', substr($data, $at, min(65536, $end - $at)));
+            if ($digits !== '' && ! ctype_xdigit($digits)) {
+                throw new PapyrusException('The imported PDF has a damaged ASCIIHex stream.');
+            }
+            $odd = strlen($digits) % 2 === 1 ? substr($digits, -1) : '';
+            $out->add((string) hex2bin(substr($digits, 0, strlen($digits) - strlen($odd))));
         }
-        $out = (string) hex2bin(strlen($data) % 2 === 1 ? $data.'0' : $data);
-        $this->counted(strlen($out));
-        $this->meter->decoded(strlen($out));
+        if ($odd !== '') {
+            $out->add((string) hex2bin($odd.'0'));
+        }
 
-        return $out;
+        return $this->finish($out);
     }
 
     private function ascii85(string $data): string
     {
-        $out = '';
+        $out = $this->buffer();
         $tuple = 0;
         $count = 0;
         for ($i = 0, $length = strlen($data); $i < $length; $i++) {
             if (($i & 16383) === 0) {
                 Budget::check();
-                $this->counted(strlen($out));
             }
             $c = $data[$i];
             if ($c === '~') {
                 break;
             }
             if ($c === 'z' && $count === 0) {
-                $out .= "\0\0\0\0";
+                $out->add("\0\0\0\0");
 
                 continue;
             }
@@ -145,7 +159,7 @@ final class Filters
             }
             $tuple = $tuple * 85 + $digit;
             if (++$count === 5) {
-                $out .= pack('N', $tuple & 0xFFFFFFFF);
+                $out->add(pack('N', $tuple & 0xFFFFFFFF));
                 $tuple = $count = 0;
             }
         }
@@ -153,17 +167,15 @@ final class Filters
             for ($i = $count; $i < 5; $i++) {
                 $tuple = $tuple * 85 + 84;
             }
-            $out .= substr(pack('N', $tuple & 0xFFFFFFFF), 0, $count - 1);
+            $out->add(substr(pack('N', $tuple & 0xFFFFFFFF), 0, $count - 1));
         }
-        $this->counted(strlen($out));
-        $this->meter->decoded(strlen($out));
 
-        return $out;
+        return $this->finish($out);
     }
 
     private function runLength(string $data): string
     {
-        $out = '';
+        $out = $this->buffer();
         for ($i = 0, $steps = 0, $length = strlen($data); $i < $length; $steps++) {
             if (($steps & 4095) === 0) {
                 Budget::check();
@@ -173,21 +185,19 @@ final class Filters
                 break;
             }
             if ($run < 128) {
-                $out .= substr($data, $i, $run + 1);
+                $out->add(substr($data, $i, $run + 1));
                 $i += $run + 1;
             } elseif ($i < $length) {
-                $out .= str_repeat($data[$i++], 257 - $run);
+                $out->add(str_repeat($data[$i++], 257 - $run));
             }
-            $this->counted(strlen($out));
         }
-        $this->meter->decoded(strlen($out));
 
-        return $out;
+        return $this->finish($out);
     }
 
     private function lzw(string $data, int $early): string
     {
-        $out = '';
+        $out = $this->buffer();
         $bits = 0;
         $count = 0;
         $width = 9;
@@ -221,7 +231,7 @@ final class Filters
             } else {
                 throw new PapyrusException('The imported PDF has a damaged LZW stream.');
             }
-            $out .= $entry;
+            $out->add($entry);
             // The table is full at 4096 codes; a stream that never clears it adds no more.
             if ($previous !== null && $next < 4096) {
                 $table[$next++] = $previous.$entry[0];
@@ -236,13 +246,10 @@ final class Filters
             }
             if (($steps & 1023) === 0) {
                 Budget::check();
-                $this->counted(strlen($out));
             }
         }
-        $this->counted(strlen($out));
-        $this->meter->decoded(strlen($out));
 
-        return $out;
+        return $this->finish($out);
     }
 
     /** Undoes the PNG and TIFF predictors (7.4.4.4). */
@@ -274,7 +281,7 @@ final class Filters
             return $data;
         }
         $step = max(1, intdiv($colors * $depth + 7, 8));
-        $out = '';
+        $out = $this->buffer();
         $above = str_repeat("\0", min($row, $length));
         for ($at = 0; $at + 1 < $length; $at += $row + 1) {
             Budget::check();
@@ -294,11 +301,11 @@ final class Filters
                 };
                 $line[$i] = chr((ord($line[$i]) + $add) & 0xFF);
             }
-            $out .= $line;
+            $out->add($line);
             $above = $line;
         }
 
-        return $out;
+        return $out->take();
     }
 
     private static function paeth(int $a, int $b, int $c): int

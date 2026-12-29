@@ -22,6 +22,9 @@ final class PdfReader
 
     private const int MAX_TREE_DEPTH = 64;
 
+    /** A stream may need its /Length, and that an object stream; real files go no further. */
+    private const int MAX_RESOLVE_DEPTH = 16;
+
     public readonly Filters $filters;
 
     public readonly PdfDict $catalog;
@@ -162,7 +165,7 @@ final class PdfReader
     private function entry(int $number): void
     {
         // Sections of an updated file repeat numbers, so there is room beyond the objects.
-        if (++$this->entries > 4 * $this->meter->limits->maxImportObjects || $number > 8 * $this->meter->limits->maxImportObjects) {
+        if (++$this->entries > 2 * $this->meter->limits->maxImportObjects || $number > 8 * $this->meter->limits->maxImportObjects) {
             throw new PapyrusException('The imported PDF has too many objects (Limits::$maxImportObjects).');
         }
         if (($this->entries & 1023) === 0) {
@@ -266,6 +269,9 @@ final class PdfReader
         }
         if (isset($this->resolving[$number])) {
             throw self::damaged('an object needs itself to be read');
+        }
+        if (count($this->resolving) >= self::MAX_RESOLVE_DEPTH) {
+            throw self::damaged('its objects need too many others to be read');
         }
         Budget::check();
         $this->resolving[$number] = true;
@@ -480,6 +486,7 @@ final class PdfReader
         // A stack, the next node last.
         $stack = [[$this->catalog->get('Pages'), [], 0]];
         while ($stack !== []) {
+            Budget::check();
             [$node, $inherited, $depth] = array_pop($stack);
             $number = $node instanceof PdfRef ? $node->number : null;
             if ($number !== null) {

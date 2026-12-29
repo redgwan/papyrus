@@ -330,7 +330,7 @@ final class Document
         bool $behind = false,
         string|array|null $pages = null,
     ): self {
-        if (preg_match('~^[a-z][a-z0-9+.-]+:~i', $path) === 1 || str_contains($path, "\0") || ! is_file($path) || ! is_readable($path)) {
+        if (preg_match('~^(?:[a-z][a-z0-9+.-]+:|[\\\\/]{2})~i', $path) === 1 || str_contains($path, "\0") || ! is_file($path) || ! is_readable($path)) {
             throw new PapyrusException('The watermark image "'.basename($path).'" cannot be read.');
         }
 

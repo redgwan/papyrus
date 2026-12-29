@@ -69,16 +69,17 @@ BT /F1 14 Tf 20 170 Td (Fixture page 1) Tj ET
 endstream
 endobj
 20 0 obj
-<< /Length 46 >>
+<< /Length 57 >>
 stream
 BT /F1 14 Tf 20 170 Td (Fixture page 2) Tj ET
+/Hidden Do
 
 endstream
 endobj
 21 0 obj
-<< /AA << /O << /JS (app.alert\('evil'\)) /S /JavaScript >> >> /BBox [ 0 0 1 1 ] /Resources << /Properties << /A << /JS (app.alert\('evil'\)) /S /JavaScript >> /B 4 0 R /C 3 0 R >> >> /Subtype /Form /Type /XObject /Length 3 >>
+<< /AA << /O << /JS (app.alert\('evil'\)) /S /JavaScript >> >> /BBox [ 0 0 1 1 ] /Resources << /Properties << /A << /JS (app.alert\('evil'\)) /S /JavaScript >> /B 4 0 R /C 3 0 R >> >> /Subtype /Form /Type /XObject /Length 14 >>
 stream
-q Q
+q Q % /A /B /C
 endstream
 endobj
 xref
@@ -104,8 +105,8 @@ xref
 0000002178 00000 n 
 0000002315 00000 n 
 0000002412 00000 n 
-0000002509 00000 n 
+0000002520 00000 n 
 trailer << /Root 1 0 R /Size 22 /ID [<31415926535897932384626433832795><31415926535897932384626433832795>] >>
 startxref
-2773
+2796
 %%EOF

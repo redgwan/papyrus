@@ -17,8 +17,8 @@ final readonly class PdfSource
     public static function file(string $path): self
     {
         $name = self::printable(basename($path));
-        // No "phar://", "http://" and the like.
-        if (preg_match('~^[a-z][a-z0-9+.-]+:~i', $path) === 1 || str_contains($path, "\0") || ! is_file($path) || ! is_readable($path)) {
+        // No "phar://", "http://" and the like, and no UNC path, which would reach another machine.
+        if (preg_match('~^(?:[a-z][a-z0-9+.-]+:|[\\\\/]{2})~i', $path) === 1 || str_contains($path, "\0") || ! is_file($path) || ! is_readable($path)) {
             throw new PapyrusException("The PDF file \"$name\" cannot be read.");
         }
 
@@ -36,6 +36,7 @@ final readonly class PdfSource
     {
         $bytes = $this->bytes;
         if ($this->path !== null) {
+            Budget::need(min($limit, (int) @filesize($this->path)));
             // One byte more than allowed, so that a larger file is noticed.
             $bytes = @file_get_contents($this->path, length: max(1, $limit + 1));
             if ($bytes === false) {

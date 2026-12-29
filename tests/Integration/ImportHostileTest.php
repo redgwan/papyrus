@@ -49,11 +49,12 @@ final class ImportHostileTest extends TestCase
         return "<< $entries /Length ".($length ?? strlen($data))." >>\nstream\n$data\nendstream";
     }
 
-    /** A page that uses one resource, object 5. */
+    /** A page that draws with one resource, object 5. */
     private static function using(string $object, string $category = 'XObject'): string
     {
         return self::pdf([
             3 => str_replace('>>', "/Resources << /$category << /R 5 0 R >> >> >>", self::PAGE),
+            4 => self::stream('', 'q /R Do Q'),
             5 => $object,
         ]);
     }
@@ -99,6 +100,23 @@ final class ImportHostileTest extends TestCase
             self::using(self::stream('/Subtype /Image /Width 100000 /Height 100000 /Filter /DCTDecode', 'x')),
             'maxImagePixels',
         ];
+        yield 'very long string' => [self::pdf([1 => '('.str_repeat('A', 3 << 20).')']), 'cannot be read'];
+        yield 'very long hexadecimal string' => [self::pdf([1 => '<'.str_repeat('41', 3 << 20).'>']), 'cannot be read'];
+        yield 'lengths that need each other in a long row' => [self::lengthChain(1000), 'too many others'];
+        yield 'JPEG larger than its dictionary says' => [self::using(self::image('DCTDecode', self::jpeg(60000, 60000))), 'maxImagePixels'];
+        yield 'compressed JPEG larger than its dictionary says' => [
+            self::using(self::image('FlateDecode /DCTDecode', (string) gzcompress(self::jpeg(60000, 60000)))),
+            'maxImagePixels',
+        ];
+        yield 'JPEG without a size' => [self::using(self::image('DCTDecode', "\xFF\xD8\xFF\xD9")), 'size cannot be read'];
+        yield 'JPEG 2000 larger than its dictionary says' => [self::using(self::image('JPXDecode', self::codestream(60000, 60000))), 'maxImagePixels'];
+        yield 'JP2 file larger than its dictionary says' => [
+            self::using(self::image('JPXDecode', "\x00\x00\x00\x0CjP  \r\n\x87\n\x00\x00\x00\x00jp2c".self::codestream(60000, 60000))),
+            'maxImagePixels',
+        ];
+        yield 'content on a layer that is off' => [self::layered('/OC /L BDC 0 0 9 9 re f EMC', '<< /Properties << /L 6 0 R >> >>'), 'switched off'];
+        yield 'form on a layer that is off' => [self::layered('/F Do', '<< /XObject << /F 7 0 R >> >>'), 'switched off'];
+        yield 'layer set that hides while its layers are on' => [self::layered('/OC /M BDC 0 0 9 9 re f EMC', '<< /Properties << /M 8 0 R >> >>'), 'switched off'];
         yield 'predictor with a huge row' => [
             self::pdf([4 => self::stream('/Filter [/FlateDecode /FlateDecode] /DecodeParms [null << /Predictor 12 /Columns 2000000000 >>]', (string) gzcompress((string) gzcompress('q Q'))), 3 => str_replace('4 0 R', '[4 0 R 4 0 R]', self::PAGE)]),
             'predictor',
@@ -117,9 +135,53 @@ final class ImportHostileTest extends TestCase
         self::import($file);
     }
 
+    private static function lengthChain(int $links): string
+    {
+        $objects = [3 => str_replace('>>', '/Resources << /XObject << /R 10 0 R >> >> >>', self::PAGE), 4 => self::stream('', '/R Do')];
+        for ($i = 10; $i < 10 + $links; $i++) {
+            $objects[$i] = self::stream('', 'x', ($i + 1).' 0 R');
+        }
+        $objects[10 + $links] = '1';
+
+        return self::pdf($objects);
+    }
+
+    /** An image that its dictionary calls one pixel large. */
+    private static function image(string $filters, string $data): string
+    {
+        return self::stream("/Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter [/$filters]", $data);
+    }
+
+    private static function jpeg(int $width, int $height): string
+    {
+        return "\xFF\xD8\xFF\xE0\x00\x04ab\xFF\xC0\x00\x0B\x08".pack('nn', $height, $width)."\x01\x01\x11\x00\xFF\xD9";
+    }
+
+    private static function codestream(int $width, int $height): string
+    {
+        return "\xFF\x4F\xFF\x51".pack('nnNNNN', 41, 0, $width, $height, 0, 0).str_repeat("\0", 20);
+    }
+
+    /** Layer 6 is off and layer 9 on; form 7 is on layer 6 and set 8 shows only without layer 9. */
+    private static function layered(string $content, string $resources): string
+    {
+        return self::pdf([
+            1 => '<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [6 0 R 9 0 R] /D << /OFF [6 0 R] >> >> >>',
+            3 => str_replace('>>', "/Resources $resources >>", self::PAGE),
+            4 => self::stream('', $content),
+            6 => '<< /Type /OCG /Name (Off) >>',
+            7 => self::stream('/Subtype /Form /BBox [0 0 9 9] /OC 6 0 R', '0 0 9 9 re f'),
+            8 => '<< /Type /OCMD /OCGs [9 0 R] /P /AllOff >>',
+            9 => '<< /Type /OCG /Name (On) >>',
+        ]);
+    }
+
     /** @return iterable<string, array{string}> */
     public static function harmless(): iterable
     {
+        yield 'layer that is off and not drawn' => [self::layered('q Q', '<< /Properties << /L 6 0 R >> >>')];
+        yield 'layer that is on' => [self::layered('/OC /N BDC 0 0 9 9 re f EMC', '<< /Properties << /N 9 0 R >> >>')];
+        yield 'JPEG within the limit' => [self::using(self::image('DCTDecode', self::jpeg(20, 20)))];
         yield 'plain' => [self::pdf()];
         yield 'length too long' => [self::pdf([4 => self::stream('', 'q Q', 999_999)])];
         yield 'negative length' => [self::pdf([4 => self::stream('', 'q Q', -5)])];
@@ -169,6 +231,51 @@ final class ImportHostileTest extends TestCase
         }
     }
 
+    public function testALayerThatIsOffIsRefusedForALetterheadToo(): void
+    {
+        $this->expectException(PapyrusException::class);
+        $this->expectExceptionMessage('switched off');
+
+        Papyrus::html('x')
+            ->letterhead(PdfSource::bytes(self::layered('/OC /L BDC 0 0 9 9 re f EMC', '<< /Properties << /L 6 0 R >> >>')))
+            ->render();
+    }
+
+    public function testWhatALetterheadLosesIsReported(): void
+    {
+        $file = self::pdf([1 => '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [] >> /OCProperties << /OCGs [] /D << >> >> >>']);
+        $warnings = implode("\n", Papyrus::html('x')->letterhead(PdfSource::bytes($file))->render()->warnings());
+
+        self::assertStringContainsString('form fields', $warnings);
+        self::assertStringContainsString('layers', $warnings);
+    }
+
+    public function testPrivateEntriesAreLeftOutHoweverDeepTheyAre(): void
+    {
+        $private = '/Metadata 6 0 R /PieceInfo << /App << /Private (secret-path) >> >> /LastModified (secret-date)';
+        $file = self::pdf([
+            3 => str_replace('>>', '/Resources << /ExtGState << /G 5 0 R >> >> >>', self::PAGE),
+            4 => self::stream('', '/G gs'),
+            5 => "<< /Type /ExtGState $private /Deep [<< $private >>] >>",
+            6 => self::stream('/Subtype /XML', 'secret-author'),
+        ]);
+        $out = self::import($file);
+
+        foreach (['secret', 'PieceInfo', 'LastModified', '/Metadata 6'] as $word) {
+            self::assertStringNotContainsString($word, $out);
+        }
+        self::assertStringNotContainsString(bin2hex('secret'), $out);
+    }
+
+    public function testTheTimeLimitHoldsWhileAFileIsRead(): void
+    {
+        $file = self::pdf([1 => '<< /Type /Catalog /Pages 2 0 R '.str_repeat("%\n", 4 << 20).'>>']);
+
+        $this->expectException(PapyrusException::class);
+        $this->expectExceptionMessage('maxSeconds');
+        Papyrus::html('x')->limits(new Limits(maxSeconds: 0.05))->append(PdfSource::bytes($file))->render();
+    }
+
     /** @return iterable<string, array{string}> */
     public static function fixtures(): iterable
     {
@@ -208,26 +315,68 @@ final class ImportHostileTest extends TestCase
         }
     }
 
-    public function testAHugeFileFailsCleanlyWithin128MB(): void
+    /** @return iterable<string, array{string}> code that sets $pdf to a file too big to take in */
+    public static function tooBig(): iterable
     {
-        $script = <<<'PHP'
-            require $argv[1];
-            $pdf = "%PDF-1.7\n";
-            $at = [];
-            $data = str_repeat("\x01\x02\x03\x04", 7_500_000);
-            foreach (['<< /Type /Catalog /Pages 2 0 R >>', '<< /Kids [3 0 R] >>', '<< /Type /Page /Resources << /XObject << /I 4 0 R >> >> >>',
-                "<< /Length ".strlen($data)." >>\nstream\n$data\nendstream"] as $i => $body) {
-                $at[] = strlen($pdf);
-                $pdf .= ($i + 1)." 0 obj\n$body\nendobj\n";
+        $write = <<<'PHP'
+            $write = static function (array $objects): string {
+                $objects += [1 => '<< /Type /Catalog /Pages 2 0 R >>', 2 => '<< /Kids [3 0 R] >>', 3 => '<< /Type /Page /Contents 4 0 R >>'];
+                ksort($objects);
+                $pdf = "%PDF-1.7\n";
+                $table = '';
+                foreach ($objects as $number => $body) {
+                    $table .= sprintf("%d 1\n%010d 00000 n \n", $number, strlen($pdf));
+                    $pdf .= "$number 0 obj\n$body\nendobj\n";
+                }
+                $x = strlen($pdf);
+
+                return $pdf."xref\n".$table."trailer\n<< /Root 1 0 R >>\nstartxref\n$x\n%%EOF";
+            };
+            $stream = static fn (string $entries, string $data): string => "<< $entries /Length ".strlen($data)." >>\nstream\n$data\nendstream";
+
+            PHP;
+        yield 'a large file' => [$write.<<<'PHP'
+            $pdf = $write([3 => '<< /Type /Page /Contents 5 0 R /Resources << /XObject << /I 4 0 R >> >> >>',
+                4 => $stream('', str_repeat("\x01\x02\x03\x04", 7_500_000)), 5 => $stream('', '/I Do')]);
+            PHP];
+        yield 'a compressed long string' => [$write.<<<'PHP'
+            $object = '<< /X ('.str_repeat('A', 20 << 20).') >>';
+            $pdf = $write([3 => '<< /Type /Page /Contents 4 0 R /Resources << /Properties << /P 6 0 R >> >> >>', 4 => $stream('', '/P'),
+                5 => $stream('/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode', gzcompress('6 0 '.$object)),
+                6 => $stream('/Type /XRef /Size 7 /Index [6 1] /W [1 1 1] /Root 1 0 R /Length 3', "\x02\x05\x00")]);
+            $x = strrpos($pdf, "\nxref\n") + 1;
+            $at = strpos($pdf, "\n6 0 obj") + 1;
+            $pdf = preg_replace('/\d+ 1\n\d{10} 00000 n \n(?=trailer)/', '', $pdf);
+            $pdf = str_replace('<< /Root 1 0 R >>', "<< /Root 1 0 R /XRefStm $at >>", $pdf);
+            PHP];
+        yield 'a long row of lengths' => [$write.<<<'PHP'
+            $objects = [3 => '<< /Type /Page /Contents 4 0 R /Resources << /XObject << /R 10 0 R >> >> >>', 4 => $stream('', '/R Do')];
+            for ($i = 10; $i < 40010; $i++) {
+                $objects[$i] = "<< /Length ".($i + 1)." 0 R >>\nstream\nx\nendstream";
             }
-            unset($data, $body);
-            $x = strlen($pdf);
-            $pdf .= "xref\n1 4\n".implode('', array_map(fn ($o) => sprintf("%010d 00000 n \n", $o), $at))."trailer\n<< /Root 1 0 R >>\nstartxref\n$x\n%%EOF";
+            $objects[40010] = '1';
+            $pdf = $write($objects);
+            PHP];
+        yield 'a predicted stream drawn twice' => [$write.<<<'PHP'
+            $data = gzcompress(str_repeat("\x02".str_repeat("\x01", 1000), 32000), 9);
+            $pdf = $write([3 => '<< /Type /Page /Contents [4 0 R 4 0 R] >>',
+                4 => $stream('/Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 1000 >>', $data)]);
+            PHP];
+        yield 'run lengths drawn twice' => [$write.<<<'PHP'
+            $pdf = $write([3 => '<< /Type /Page /Contents [4 0 R 4 0 R] >>', 4 => $stream('/Filter /RunLengthDecode', str_repeat("\x81 ", 245_000))]);
+            PHP];
+    }
+
+    #[DataProvider('tooBig')]
+    public function testAHugeInputFailsCleanlyWithin128MB(string $make): void
+    {
+        $script = 'require $argv[1];'.$make.<<<'PHP'
+
             try {
                 Papyrus\Papyrus::html('x')->append(Papyrus\PdfSource::bytes($pdf))->render();
                 echo 'rendered';
             } catch (Papyrus\PapyrusException $error) {
-                echo $error->getMessage();
+                echo 'refused: ', $error->getMessage();
             }
             PHP;
         $process = proc_open(
@@ -239,7 +388,7 @@ final class ImportHostileTest extends TestCase
         $output = stream_get_contents($pipes[1]).stream_get_contents($pipes[2]);
 
         self::assertSame(0, proc_close($process), $output);
-        self::assertStringContainsString('memory', $output);
+        self::assertStringStartsWith('refused: ', $output);
     }
 
     private static function survives(string $file, string $what): void

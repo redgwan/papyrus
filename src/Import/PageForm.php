@@ -17,8 +17,6 @@ use Papyrus\Pdf\Engine\Writer;
  */
 final class PageForm implements FormXObject
 {
-    private const array RESOURCES = ['Font', 'XObject', 'ExtGState', 'ColorSpace', 'Pattern', 'Shading', 'Properties', 'ProcSet'];
-
     public function __construct(private readonly Source $source, public readonly ImportedPage $page)
     {
     }
@@ -33,13 +31,12 @@ final class PageForm implements FormXObject
         return $this->source->guard(function () use ($writer): int {
             $reader = $this->source->reader;
             $copier = $this->source->copier($writer);
-            [$content, $filter] = $this->content($copier);
-            $own = $reader->resolve($this->page->resources);
-            $kept = $own instanceof PdfDict ? array_intersect_key($own->items, array_flip(self::RESOURCES)) : [];
+            [$content, $filter, $names] = $this->content($copier);
+            $kept = $this->source->use->prune($this->page->resources, $names);
             $group = $reader->resolve($this->page->dict->get('Group'));
             $body = '<< /Type /XObject /Subtype /Form /BBox ['.implode(' ', array_map(Copier::number(...), $this->page->box)).']'
                 .' /Matrix ['.implode(' ', array_map(Copier::number(...), $this->page->matrix)).']'
-                .' /Resources '.$copier->dictionary($kept)
+                .' /Resources '.$copier->resources($kept)
                 .($group instanceof PdfDict ? ' /Group '.$copier->value($group) : '')
                 .$filter.' /Length '.strlen($content)." >>\nstream\n".$content."\nendstream";
             Budget::need(2 * strlen($body));
@@ -51,10 +48,10 @@ final class PageForm implements FormXObject
     }
 
     /**
-     * The content and the filter entries for it. A single stream is copied as it is; several
-     * are unpacked and joined.
+     * The content, the filter entries for it and the names it uses. A single stream is
+     * copied as it is; several are unpacked and joined.
      *
-     * @return array{string, string}
+     * @return array{string, string, array<array-key, true>}
      */
     private function content(Copier $copier): array
     {
@@ -73,10 +70,11 @@ final class PageForm implements FormXObject
                 throw new PapyrusException('The imported PDF has a page with too many content streams.');
             }
         }
+        $names = [];
         if (count($streams) === 1) {
             [$filters, $parameters] = $reader->filtersOf($streams[0]->dict);
             if (! $streams[0]->dict->has('F') && array_diff($filters, Filters::DECODABLE) === []) {
-                $copier->check($streams[0]);
+                ResourceUse::collect($reader->streamData($streams[0]), $names);
                 $filter = $filters === [] ? '' : ' /Filter ['.implode(' ', array_map(Copier::name(...), $filters)).']';
                 if (array_filter($parameters) !== []) {
                     $filter .= ' /DecodeParms ['.implode(' ', array_map(
@@ -85,19 +83,20 @@ final class PageForm implements FormXObject
                     )).']';
                 }
 
-                return [$streams[0]->raw(), $filter];
+                return [$streams[0]->raw(), $filter, $names];
             }
         }
-        $joined = '';
+        $buffer = new Buffer($reader->meter->limits->maxImportStreamBytes, 'A page of the imported PDF is too large when unpacked (Limits::$maxImportStreamBytes).');
         foreach ($streams as $stream) {
             $data = $reader->streamData($stream);
-            if (strlen($joined) + strlen($data) > $reader->meter->limits->maxImportStreamBytes) {
-                throw new PapyrusException('A page of the imported PDF is too large when unpacked (Limits::$maxImportStreamBytes).');
-            }
-            Budget::need(2 * strlen($data));
-            $joined .= $data."\n";
+            ResourceUse::collect($data, $names);
+            $buffer->add($data);
+            $buffer->add("\n");
+            unset($data);
         }
+        $joined = $buffer->take();
+        Budget::need(strlen($joined));
 
-        return [(string) gzcompress($joined, 6), ' /Filter /FlateDecode'];
+        return [(string) gzcompress($joined, 6), ' /Filter /FlateDecode', $names];
     }
 }

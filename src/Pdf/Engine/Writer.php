@@ -223,7 +223,9 @@ final class Writer
             foreach ($direct as $id => $body) {
                 $offsets[$id] = $written;
                 $written += self::writeAll($stream, $id . ' 0 obj' . self::LINE_ENDING);
-                $written += self::writeAll($stream, $body . self::LINE_ENDING);
+                // Apart, so that a large body is not copied.
+                $written += self::writeAll($stream, $body);
+                $written += self::writeAll($stream, self::LINE_ENDING);
                 $written += self::writeAll($stream, 'endobj' . self::LINE_ENDING);
             }
 
@@ -245,7 +247,9 @@ final class Writer
                 Budget::check();
                 $offsets[$id] = $written;
                 $written += self::writeAll($stream, $id . ' 0 obj' . self::LINE_ENDING);
-                $written += self::writeAll($stream, $body . self::LINE_ENDING);
+                // Apart, so that a large body is not copied.
+                $written += self::writeAll($stream, $body);
+                $written += self::writeAll($stream, self::LINE_ENDING);
                 $written += self::writeAll($stream, 'endobj' . self::LINE_ENDING);
             }
         }
