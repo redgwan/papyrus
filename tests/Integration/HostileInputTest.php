@@ -9,6 +9,7 @@ use Papyrus\Papyrus;
 use Papyrus\PapyrusException;
 use Papyrus\PdfResult;
 use Papyrus\Text\Clusters;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /** Input that once ran out of memory or time ends in a render or a PapyrusException. */
@@ -146,5 +147,34 @@ final class HostileInputTest extends TestCase
         } finally {
             set_time_limit((int) $before);
         }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function growingPercentages(): iterable
+    {
+        yield 'heights' => ['height:900000%'];
+        yield 'widths' => ['width:900000%'];
+        yield 'margins and padding' => ['width:900000%;margin-left:-900000%;padding:900000%'];
+    }
+
+    /** Each level is thousands of times as large as the one around it. PHP 8.5 warns when INF or NAN is written. */
+    #[DataProvider('growingPercentages')]
+    public function testNestedPercentagesStayFinite(string $style): void
+    {
+        $image = '<img style="width:50%;height:50%" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=">';
+        $html = '<div style="height:900000px">'.str_repeat("<div style='$style'>", 90).$image.'<barcode type="qr" value="x" style="height:50%"></barcode>'.str_repeat('</div>', 90).'</div>';
+        $errors = [];
+        set_error_handler(static function (int $level, string $message) use (&$errors): bool {
+            $errors[$message] = true;
+
+            return true;
+        });
+        try {
+            Papyrus::html($html)->render();
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertSame([], array_keys($errors));
     }
 }
