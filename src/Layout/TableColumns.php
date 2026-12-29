@@ -156,22 +156,24 @@ final class TableColumns
     /**
      * Widths for table-layout: fixed. Content does not count.
      *
-     * @param  list<array{float, float}|null>  $set  pixels and percentage of each column; null is auto
+     * @param  list<array{float, float, float}|null>  $set  pixels, percentage and the padding and border a percentage adds, per column; null is auto
      * @return array<int, float>
      */
     public static function fixed(array $set, float $width): array
     {
         $widths = [];
-        $pixels = $percent = 0.0;
+        $pixels = $percent = $edges = 0.0;
         foreach ($set as $value) {
             $widths[] = $value[0] ?? 0.0;
             $pixels += $value[0] ?? 0.0;
             $percent += $value[1] ?? 0.0;
+            $edges += $value[2] ?? 0.0;
         }
         if ($percent > 0) {
-            $base = min($width / 100, max(0.0, $width - $pixels) / $percent);
+            // Chromium takes a percentage of the content width and adds the cell's padding and border on top; over 100%, those come out of the room.
+            $base = min($width / 100, max(0.0, $width - $pixels - $edges) / $percent);
             foreach ($set as $c => $value) {
-                $widths[$c] += $base * ($value[1] ?? 0.0);
+                $widths[$c] += $base * ($value[1] ?? 0.0) + ($value[2] ?? 0.0);
             }
         }
         $excess = $width - array_sum($widths);

@@ -284,7 +284,7 @@ final class TableModels
 
         if ($style->tableFixed && $wanted !== null) {
             $set = $this->firstRow($table);
-            $pixels = array_sum(array_map(static fn (?array $value): float => $value[0] ?? 0.0, $set));
+            $pixels = array_sum(array_map(static fn (?array $value): float => ($value[0] ?? 0.0) + ($value[2] ?? 0.0), $set));
             $width = max($this->withinLimits($table, $wanted, $container), $extra + $pixels);
             $widths = TableColumns::fixed($set, $width - $extra);
         } else {
@@ -324,7 +324,7 @@ final class TableModels
     /**
      * The columns' widths as set by <col> or the first row, for fixed layout.
      *
-     * @return list<array{float, float}|null> pixels and percentage
+     * @return list<array{float, float, float}|null> pixels, percentage, and the padding and border that a percentage cell adds to it
      */
     private function firstRow(Box $table): array
     {
@@ -335,7 +335,7 @@ final class TableModels
         foreach ($grid->columnBoxes as $c => $boxes) {
             $width = $boxes[0]?->style->width ?? $boxes[1]?->style->width;
             if ($width !== null) {
-                $set[$c] = [$width->percent === 0.0 ? $width->px : 0.0, $width->percent];
+                $set[$c] = [$width->percent === 0.0 ? $width->px : 0.0, $width->percent, 0.0];
             }
         }
         foreach ($grid->cells[0] ?? [] as $cell) {
@@ -346,9 +346,10 @@ final class TableModels
             $edges = $borders === null
                 ? self::edges($style)
                 : $borders->around($cell)[1] + $borders->around($cell)[3] + $style->paddingLeft->px + $style->paddingRight->px;
+            // Chromium adds the padding and border of a single-column cell to its percentage, but not those of a span.
             $width = $style->width->percent === 0.0
-                ? [max(0.0, self::content($style, $style->width, $edges) + $edges - $gap * ($cell->colSpan - 1)) / $cell->colSpan, 0.0]
-                : [0.0, $style->width->percent / $cell->colSpan];
+                ? [max(0.0, self::content($style, $style->width, $edges) + $edges - $gap * ($cell->colSpan - 1)) / $cell->colSpan, 0.0, 0.0]
+                : [0.0, $style->width->percent / $cell->colSpan, $cell->colSpan === 1 && ! $style->borderBox ? $edges : 0.0];
             for ($c = $cell->column; $c < $cell->column + $cell->colSpan; $c++) {
                 $set[$c] ??= $width;
             }
