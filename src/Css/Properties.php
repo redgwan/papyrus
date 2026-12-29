@@ -81,6 +81,7 @@ final class Properties
     private const array LIST_TYPES = [
         'none', 'disc', 'circle', 'square', 'decimal', 'decimal-leading-zero', 'lower-alpha', 'upper-alpha',
         'lower-latin', 'upper-latin', 'lower-roman', 'upper-roman', 'lower-greek', 'bengali',
+        'devanagari', 'gurmukhi', 'gujarati', 'oriya', 'tamil', 'telugu', 'kannada', 'malayalam',
     ];
 
     /** @return list<string> every longhand that "all" resets */
