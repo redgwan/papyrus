@@ -191,8 +191,13 @@ final class Painter
 
             return;
         }
-        // From right to left, the full stop comes out on the left of the number.
-        $parts = $rtl && str_ends_with($text, '.') ? ['.', substr($text, 0, -1)] : [$text];
+        // From right to left, the full stop comes out on the left of the number. Hebrew letters
+        // are written from the right in either case, so the full stop is kept apart from them.
+        $parts = str_ends_with($text, '.') && ($rtl || preg_match('/[\x{05D0}-\x{05EA}]/u', $text) === 1)
+            ? [substr($text, 0, -1), '.'] : [$text];
+        if ($rtl) {
+            $parts = array_reverse($parts);
+        }
         $runs = [];
         $total = 0.0;
         foreach ($parts as $part) {

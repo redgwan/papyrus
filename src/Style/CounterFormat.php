@@ -12,6 +12,14 @@ final class CounterFormat
         'l' => 50, 'xl' => 40, 'x' => 10, 'ix' => 9, 'v' => 5, 'iv' => 4, 'i' => 1,
     ];
 
+    /** The additive symbols of "hebrew" in CSS Counter Styles 3; 15 and 16 are written as 9+6 and 9+7. */
+    private const array HEBREW = [
+        10000 => 'י׳', 9000 => 'ט׳', 8000 => 'ח׳', 7000 => 'ז׳', 6000 => 'ו׳', 5000 => 'ה׳', 4000 => 'ד׳', 3000 => 'ג׳',
+        2000 => 'ב׳', 1000 => 'א׳', 400 => 'ת', 300 => 'ש', 200 => 'ר', 100 => 'ק', 90 => 'צ', 80 => 'פ', 70 => 'ע',
+        60 => 'ס', 50 => 'נ', 40 => 'מ', 30 => 'ל', 20 => 'כ', 19 => 'יט', 18 => 'יח', 17 => 'יז', 16 => 'טז', 15 => 'טו',
+        10 => 'י', 9 => 'ט', 8 => 'ח', 7 => 'ז', 6 => 'ו', 5 => 'ה', 4 => 'ד', 3 => 'ג', 2 => 'ב', 1 => 'א',
+    ];
+
     /** Values a style cannot express, and unknown styles, are written as decimals. */
     public static function format(int $value, string $style): string
     {
@@ -26,9 +34,33 @@ final class CounterFormat
             'lower-greek' => self::alphabetic($value, mb_str_split('αβγδεζηθικλμνξοπρστυφχψω')),
             'lower-roman' => self::roman($value),
             'upper-roman' => strtoupper(self::roman($value)),
-            'bengali' => strtr((string) $value, array_combine(range(0, 9), mb_str_split('০১২৩৪৫৬৭৮৯'))),
+            'bengali' => self::digits($value, '০১২৩৪৫৬৭৮৯'),
+            'arabic-indic' => self::digits($value, '٠١٢٣٤٥٦٧٨٩'),
+            'persian' => self::digits($value, '۰۱۲۳۴۵۶۷۸۹'),
+            'hebrew' => self::hebrew($value),
             default => (string) $value,
         };
+    }
+
+    private static function digits(int $value, string $digits): string
+    {
+        return strtr((string) $value, array_combine(range(0, 9), mb_str_split($digits)));
+    }
+
+    private static function hebrew(int $value): string
+    {
+        if ($value < 1 || $value > 10999) {
+            return (string) $value;
+        }
+        $result = '';
+        foreach (self::HEBREW as $size => $symbol) {
+            while ($value >= $size) {
+                $result .= $symbol;
+                $value -= $size;
+            }
+        }
+
+        return $result;
     }
 
     /** @param non-empty-list<string> $letters */

@@ -89,7 +89,7 @@ final class CssSupportTest extends TestCase
 
         // Lists
         foreach (['none', 'circle', 'square', 'decimal', 'decimal-leading-zero', 'lower-alpha', 'upper-alpha', 'lower-latin',
-            'upper-latin', 'lower-roman', 'upper-roman', 'lower-greek'] as $type) {
+            'upper-latin', 'lower-roman', 'upper-roman', 'lower-greek', 'arabic-indic', 'persian', 'hebrew'] as $type) {
             yield "list-style-type: $type" => ['', "li { list-style-type: $type }", '<ul><li>a</li><li>b</li></ul>'];
         }
         yield 'list-style' => ['', 'ul { list-style: square outside }', '<ul><li>a</li></ul>'];
