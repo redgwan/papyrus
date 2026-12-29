@@ -21,7 +21,7 @@ What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php`
 | `font-size` | lengths, percentages, `xx-small` to `xxx-large`, `smaller`, `larger` |
 | `font-weight` | numbers, `normal`, `bold`, `bolder`, `lighter` |
 | `font-style` | `normal`, `italic` |
-| `line-height` | number, length, percentage |
+| `line-height` | `normal` (ascent + descent + line gap of the fonts on the line; percentage `vertical-align` takes it as 1.2 × font size), number, length, percentage |
 | `vertical-align` | `baseline`, `sub`, `super`, lengths |
 | `text-align` | `left`, `right`, `start`, `end`, `center`, `justify` |
 | `text-indent`, `letter-spacing` | lengths |

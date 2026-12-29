@@ -7,6 +7,7 @@ namespace Papyrus\Paged;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\InlineLayout;
 use Papyrus\Layout\Line;
+use Papyrus\Style\ComputedStyle;
 
 /**
  * Keeps the lines of the blocks used on the current and the previous page, so that a block
@@ -30,6 +31,11 @@ final class LineCache implements InlineLayout
     {
         $this->previous = $this->current;
         $this->current = new \WeakMap;
+    }
+
+    public function strutHeight(ComputedStyle $style): float
+    {
+        return $this->inline->strutHeight($style);
     }
 
     public function lines(Box $block, float $width): array
