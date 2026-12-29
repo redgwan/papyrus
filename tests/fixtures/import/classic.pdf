@@ -1,0 +1,112 @@
+%PDF-1.3
+%¿÷¢þ
+1 0 obj
+<< /AcroForm << /Fields [ 2 0 R ] >> /Names << /Dests << /Names [ (third) [ 3 0 R /Fit ] ] >> /EmbeddedFiles << /Names [ (a.txt) 4 0 R ] >> /JavaScript << /Names [ (s) << /JS (app.alert\('evil'\)) /S /JavaScript >> ] >> >> /OpenAction << /JS (app.alert\('evil'\)) /S /JavaScript >> /Outlines 5 0 R /Pages 6 0 R /Type /Catalog >>
+endobj
+2 0 obj
+<< /FT /Tx /Rect [ 200 20 280 40 ] /Subtype /Widget /T (field) /Type /Annot >>
+endobj
+3 0 obj
+<< /Contents 7 0 R /MediaBox [ 0 0 300 200 ] /Parent 6 0 R /Resources << /Font << /F1 8 0 R >> >> /Type /Page >>
+endobj
+4 0 obj
+<< /EF << /F 9 0 R >> /F (a.txt) /Type /Filespec >>
+endobj
+5 0 obj
+<< /Count 1 /First 10 0 R /Last 10 0 R /Type /Outlines >>
+endobj
+6 0 obj
+<< /Count 3 /Kids [ 11 0 R 12 0 R 3 0 R ] /Type /Pages >>
+endobj
+7 0 obj
+<< /Length 46 >>
+stream
+BT /F1 14 Tf 20 170 Td (Fixture page 3) Tj ET
+
+endstream
+endobj
+8 0 obj
+<< /BaseFont /Helvetica /Subtype /Type1 /Type /Font >>
+endobj
+9 0 obj
+<< /Type /EmbeddedFile /Length 17 >>
+stream
+secret attachment
+endstream
+endobj
+10 0 obj
+<< /Dest [ 11 0 R /Fit ] /Parent 5 0 R /Title (One) >>
+endobj
+11 0 obj
+<< /AA << /O << /JS (app.alert\('evil'\)) /S /JavaScript >> >> /Annots [ 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R 18 0 R 2 0 R ] /Contents 19 0 R /MediaBox [ 0 0 300 200 ] /Parent 6 0 R /Resources << /Font << /F1 8 0 R >> >> /Type /Page >>
+endobj
+12 0 obj
+<< /Contents 20 0 R /MediaBox [ 0 0 300 200 ] /Parent 6 0 R /Resources << /Font << /F1 8 0 R >> /XObject << /Hidden 21 0 R >> >> /Type /Page >>
+endobj
+13 0 obj
+<< /A << /S /URI /URI (https://example.org/a b) >> /Border [ 0 0 0 ] /Rect [ 20 120 200 135 ] /Subtype /Link /Type /Annot >>
+endobj
+14 0 obj
+<< /Border [ 0 0 0 ] /Dest [ 12 0 R /XYZ 0 200 0 ] /Rect [ 20 100 200 115 ] /Subtype /Link /Type /Annot >>
+endobj
+15 0 obj
+<< /A << /D (third) /S /GoTo >> /Border [ 0 0 0 ] /Rect [ 20 80 200 95 ] /Subtype /Link /Type /Annot >>
+endobj
+16 0 obj
+<< /A << /F (evil.exe) /S /Launch >> /Border [ 0 0 0 ] /Rect [ 20 60 200 75 ] /Subtype /Link /Type /Annot >>
+endobj
+17 0 obj
+<< /A << /JS (app.alert\('evil'\)) /S /JavaScript >> /Border [ 0 0 0 ] /Rect [ 20 40 200 55 ] /Subtype /Link /Type /Annot >>
+endobj
+18 0 obj
+<< /A << /S /URI /URI (javascript:alert\(1\)) >> /Border [ 0 0 0 ] /Rect [ 20 20 200 35 ] /Subtype /Link /Type /Annot >>
+endobj
+19 0 obj
+<< /Length 46 >>
+stream
+BT /F1 14 Tf 20 170 Td (Fixture page 1) Tj ET
+
+endstream
+endobj
+20 0 obj
+<< /Length 57 >>
+stream
+BT /F1 14 Tf 20 170 Td (Fixture page 2) Tj ET
+/Hidden Do
+
+endstream
+endobj
+21 0 obj
+<< /AA << /O << /JS (app.alert\('evil'\)) /S /JavaScript >> >> /BBox [ 0 0 1 1 ] /Resources << /Properties << /A << /JS (app.alert\('evil'\)) /S /JavaScript >> /B 4 0 R /C 3 0 R >> >> /Subtype /Form /Type /XObject /Length 14 >>
+stream
+q Q % /A /B /C
+endstream
+endobj
+xref
+0 22
+0000000000 65535 f 
+0000000015 00000 n 
+0000000359 00000 n 
+0000000453 00000 n 
+0000000581 00000 n 
+0000000648 00000 n 
+0000000721 00000 n 
+0000000794 00000 n 
+0000000890 00000 n 
+0000000960 00000 n 
+0000001047 00000 n 
+0000001118 00000 n 
+0000001368 00000 n 
+0000001528 00000 n 
+0000001669 00000 n 
+0000001792 00000 n 
+0000001912 00000 n 
+0000002037 00000 n 
+0000002178 00000 n 
+0000002315 00000 n 
+0000002412 00000 n 
+0000002520 00000 n 
+trailer << /Root 1 0 R /Size 22 /ID [<31415926535897932384626433832795><31415926535897932384626433832795>] >>
+startxref
+2796
+%%EOF

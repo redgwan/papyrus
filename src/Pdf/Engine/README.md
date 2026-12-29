@@ -11,8 +11,9 @@ shapers that drawing strings still uses.
 
 Left out: layout, HTML, CSS, SVG, maths, charts, barcodes, forms, markup annotations,
 signatures, encryption, PDF/X, layers, page transitions, scripts and launch links, the
-14 standard fonts, and reading or merging existing PDFs. PDF import can be copied later.
+14 standard fonts, and reading or merging existing PDFs. Reading PDFs is in `src/Import`.
 
 Changed since the copy: glyph runs (`Page::showGlyphs()`), the default producer name, limits in
-bytes on the font caches that outlive a document and a limit on remembered kerning pairs, and a
-subset that keeps only the tables a reader of the PDF needs.
+bytes on the font caches that outlive a document and a limit on remembered kerning pairs, a
+subset that keeps only the tables a reader of the PDF needs, forms that pages share
+(`FormXObject`, `Page::placeForm()`), and a memory check before the file is put together.
