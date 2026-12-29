@@ -4,8 +4,10 @@ Copyright 2015-2020 Google LLC.
 
 Noto Naskh Arabic, from https://github.com/notofonts/arabic
 Noto Nastaliq Urdu, from https://github.com/notofonts/nastaliq
-Noto Sans Hebrew, from https://github.com/notofonts/hebrew
 Copyright 2022 The Noto Project Authors
+
+Noto Sans Hebrew, from https://github.com/notofonts/hebrew
+Copyright 2024 The Noto Project Authors
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 

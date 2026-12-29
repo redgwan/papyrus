@@ -212,9 +212,12 @@ final class Properties
     }
 
     /** A string holding a language tag, or nothing where the language is not known. */
+    /** A language tag, or nothing. A stylesheet can write this too, and the tag is kept in cache keys. */
     private static function language(Token $token): string
     {
-        return $token->type === 'string' ? $token->value : throw new InvalidValue();
+        return $token->type === 'string' && preg_match('/^(?:[a-z0-9]{1,8}(?:-[a-z0-9]{1,8}){0,4})?$/iD', $token->value) === 1
+            ? strtolower($token->value)
+            : throw new InvalidValue();
     }
 
     /** @param list<string> $allowed */

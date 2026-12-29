@@ -303,6 +303,15 @@ final class RightToLeftTest extends TestCase
     }
 
     #[Test]
+    public function aLanguageThatIsNoTagIsRefusedWhereverItIsWritten(): void
+    {
+        $result = self::render('<p>a</p>', 'p{-x-lang:"'.str_repeat('a', 100).'"}');
+
+        self::assertStringContainsString('-x-lang', implode("\n", $result->warnings()));
+        self::assertSame([], self::render('<p>a</p>', 'p{-x-lang:"ur-PK"}')->warnings());
+    }
+
+    #[Test]
     public function marginBoxesTakeTheDirectionOfTheDocument(): void
     {
         $result = self::render('<html dir="rtl"><p>x</p></html>', '@page{@bottom-center{content:"עמוד 7"}}');
