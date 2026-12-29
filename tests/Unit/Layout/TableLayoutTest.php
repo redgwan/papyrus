@@ -121,6 +121,29 @@ final class TableLayoutTest extends TableTestCase
     }
 
     #[Test]
+    public function a_table_without_rows_has_the_size_it_asks_for(): void
+    {
+        $sizes = function (string $html, float $height = 1000): array {
+            $sizes = [];
+            foreach ($this->pages($html, 400, $height) as $number => $page) {
+                self::visit($page, 0, 0, static function (Fragment $fragment, float $x, float $y) use (&$sizes, $number): void {
+                    if ($fragment->box->style->display === 'table') {
+                        $sizes[] = [$number + 1, $y, $fragment->width, $fragment->height];
+                    }
+                });
+            }
+
+            return $sizes;
+        };
+        $table = '<table style="width:100px;height:50px;border:3px solid;border-spacing:4px"></table>';
+        $collapsed = '<table style="width:100px;min-height:50px;border:6px solid;border-collapse:collapse"><tbody></tbody></table>';
+
+        self::assertSame([[1, 0.0, 100.0, 50.0], [1, 50.0, 100.0, 50.0]], $sizes($table.$collapsed));
+        self::assertSame([[1, 0.0, 100.0, 50.0], [2, 0.0, 100.0, 50.0]], $sizes($table.$collapsed, 80));
+        self::assertSame([[1, 0.0, 100.0, 30.0]], $sizes($table, 30));
+    }
+
+    #[Test]
     public function content_is_aligned_in_its_row(): void
     {
         $pages = $this->pages('<table><tr><td style="vertical-align:top">t<td style="vertical-align:middle">m<td style="vertical-align:bottom">b'

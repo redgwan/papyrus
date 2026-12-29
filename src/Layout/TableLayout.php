@@ -79,6 +79,9 @@ final class TableLayout
         $last = array_key_last($body->rows);
         $footGap = $borders === null || $foot === null || $last === null ? 0.0 : self::jointGap($borders, $grid, $end, $last + 1, $body->endsInRow);
         $height = $top + $body->height + $footGap + ($foot->height ?? 0.0) + $shape->edges[2];
+        if ($count === 0 && $token === null) {
+            $height = max($height, min($this->wantedHeight($table->style, $shape), $constraints->atPageTop ? $constraints->available - $constraints->reserve : $this->page[1]));
+        }
         if ($next === null || ($start === $end && ! $constraints->atPageTop && $height + $constraints->reserve > $constraints->available + self::EPSILON)) {
             $fragment->moveToNextPage = true;
 
