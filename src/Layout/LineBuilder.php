@@ -67,7 +67,10 @@ final class LineBuilder implements InlineLayout
         foreach ($splitter->words(BidiParagraphs::apply(InlineCollector::collect($block, $width), $block), $block) as $word) {
             Budget::check();
             $fit = $word->fit();
-            $kerning = $words === [] ? 0.0 : self::kerning($measurer, $words[count($words) - 1], $word);
+            // Only the fonts of right-to-left scripts do this, and their text is never at level 0.
+            $kerning = $words === [] || ($word->pieces[0]->level ?? 0) === 0
+                ? 0.0
+                : self::kerning($measurer, $words[count($words) - 1], $word);
             if ($hasContent && $fit > 0 && $used + $kerning + $fit > $width + self::EPSILON) {
                 $finish(true, true);
                 $kerning = 0.0;
@@ -100,8 +103,10 @@ final class LineBuilder implements InlineLayout
      */
     private static function kerning(TextMeasurer $measurer, InlineWord $before, InlineWord $after): float
     {
+        // Asked of the new word alone first.
         $next = $after->pieces[0] ?? null;
-        if ($next === null || $next->kind !== InlinePieceKind::Text || ! $next->font instanceof KernsAcrossSpaces) {
+        if ($next === null || $next->kind !== InlinePieceKind::Text || ! $next->font instanceof KernsAcrossSpaces
+            || ! $next->font->kernsAcrossSpaces($next->text, $next->box->style->language)) {
             return 0.0;
         }
         $text = $space = '';
@@ -122,7 +127,7 @@ final class LineBuilder implements InlineLayout
             $spaceWidth += $piece->width;
         }
         $style = $next->box->style;
-        if ($text === '' || $space === '' || ! $next->font->kernsAcrossSpaces($text.$space.$next->text, $style->language)) {
+        if ($text === '' || $space === '') {
             return 0.0;
         }
 
