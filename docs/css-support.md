@@ -97,6 +97,8 @@ The limits on fonts from collections, with `memory_limit` at 128 MB:
 - Through `@font-face`, `Limits::$maxFontBytes` (50 MiB) applies as well, as with `url(cjk.ttc#2)`: it counts the faces named in a collection file, but all of a `data:` URL, and every other font file whole.
 - Noto Sans CJK regular and bold are 33 MB, and Noto Serif CJK regular and bold 50 MB: both pairs load. A third face of Noto CJK does not fit beside the serif pair; beside the sans pair, one face of up to 18 MB would.
 
+A justified line of Chinese or Japanese costs more memory than other text: one paragraph of 300,000 characters needs more than 128 MB and ends in a `PapyrusException`, while 100,000 take 64 MB, and 300,000 in ordinary paragraphs 52 MB.
+
 Korean text breaks between any two syllables, also without styles; `word-break: keep-all` breaks at spaces only, as before.
 
 ## HTML
