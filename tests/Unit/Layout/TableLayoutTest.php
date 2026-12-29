@@ -76,6 +76,17 @@ final class TableLayoutTest extends TableTestCase
             '<table style="height:120px"><thead><tr><td>h</thead><tr><td>a</tr><tfoot><tr><td>f</tfoot></table>',
             ['h 0,0 10×10', 'a 0,10 10×100', 'f 0,110 10×10'],
         ];
+        yield 'table height leaves out rows without cells' => ['<table style="height:100px"><tr></tr><tr><td>a</table>', ['a 0,0 10×100']];
+        yield 'a row group shares its height, spacing included, among rows without a set height' => [
+            '<table style="border-spacing:0 10px"><tbody style="height:100px"><tr><td>a<tr style="height:30px"><td>b<tbody><tr><td>c</table>',
+            ['a 0,10 10×60', 'b 0,80 10×30', 'c 0,120 10×10'],
+        ];
+        yield 'table height goes to row groups without a set height' => [
+            '<table style="height:200px"><tbody style="height:120px"><tr><td>a<tbody><tr><td>b</table>', ['a 0,0 10×120', 'b 0,120 10×80'],
+        ];
+        yield 'a header group has a height too' => [
+            '<table><thead style="height:40px"><tr><td>h</thead><tr><td>a</table>', ['h 0,0 10×40', 'a 0,40 10×10'],
+        ];
         yield 'rowspan=0 reaches the end of the group' => [
             '<table><tr><td rowspan=0>a<td>b</tr><tr><td>c</tr><tr><td>d</tr><tbody><tr><td>e<td>f</table>',
             ['b 10,0 10×10', 'c 10,10 10×10', 'a 0,0 10×30', 'd 10,20 10×10', 'e 0,30 10×10', 'f 10,30 10×10'],
@@ -227,6 +238,16 @@ final class TableLayoutTest extends TableTestCase
             [['a 0', 'b 10'], ['c 0']],
             self::lines($this->pages('<table><tr><td>a<tr style="break-inside:avoid"><td><p>b</p><p style="break-before:page">c</p></table>', 400, 30)),
         );
+    }
+
+    #[Test]
+    public function a_row_groups_height_ends_with_the_page(): void
+    {
+        $table = '<table><tbody style="height:80px"><tr><td>a<tr><td>b</tbody></table>';
+
+        self::assertSame([['a 0,0 10×25', 'b 0,25 10×25']], array_map(self::cells(...), $this->pages($table, 400, 50)));
+        // Cut by the page, it does not count.
+        self::assertSame([['a 0,0 10×10'], ['b 0,0 10×10']], array_map(self::cells(...), $this->pages($table, 400, 15)));
     }
 
     #[Test]

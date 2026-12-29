@@ -236,6 +236,7 @@ final class TableLayout
         $y = 0.0;
         for ($r = $start; $r < $end; $r++) {
             Budget::check();
+            $y = $this->fillGroup($part, $grid, $r, $start, $y, $limit, 0.0);
             if ($r > $start && $this->forcedBefore($grid, $r)) {
                 return $this->breakBefore($part, $shape, $r, $open, true);
             }
@@ -393,8 +394,34 @@ final class TableLayout
 
             return new TableBreakToken($r, $states, true, $consumed + $height, 0.0, $isForced);
         }
+        $this->fillGroup($part, $grid, $end, $start, $y, $limit, $extra);
 
         return true;
+    }
+
+    /**
+     * If a row group with a set height ends above row $r, its rows share what it lacks, as far as
+     * the page has room. Like a table's height it counts only when the whole group is on one page.
+     *
+     * @return float The y at which row $r begins
+     */
+    private function fillGroup(TablePart $part, TableGrid $grid, int $r, int $start, float $y, float $limit, float $extra): float
+    {
+        if ($r === $start) {
+            return $y;
+        }
+        [$group, $first, $end] = $grid->groups[$grid->groupOf[$r - 1]];
+        $wanted = self::pixels($group->style->height);
+        if ($end !== $r || $wanted <= 0 || $first < $start || ($first === $start && $part->startsInRow)) {
+            return $y;
+        }
+        [$top, $height] = $part->rows[$r - 1];
+        $bottom = $part->spread($first, $r - 1, min($wanted, $top + $height - $part->rows[$first][0] + max(0.0, $limit - $extra - $y)));
+        for ($i = $first; $i < $r; $i++) {
+            $part->isSet[$i] = true;
+        }
+
+        return $part->height = $y + $bottom - $top - $height;
     }
 
     /**
@@ -510,7 +537,7 @@ final class TableLayout
 
     /**
      * The rows that take a table's extra height: those between header and footer, if there are any,
-     * and of these the ones without a set height, if there are any.
+     * of these the ones with cells, and of these the ones without a set height, if there are any.
      *
      * @return non-empty-array<int, true>
      */
@@ -519,6 +546,7 @@ final class TableLayout
         $all = array_fill_keys(array_keys($part->rows), true);
         $end = count($grid->rows) - $grid->footRows;
         $between = array_filter($all, static fn (int $r): bool => $r >= $grid->headRows && $r < $end, ARRAY_FILTER_USE_KEY) ?: $all;
+        $between = array_filter($between, static fn (int $r): bool => $grid->cells[$r] !== [], ARRAY_FILTER_USE_KEY) ?: $between;
         $rows = array_filter($between, static fn (int $r): bool => ! $part->isSet[$r], ARRAY_FILTER_USE_KEY) ?: $between;
 
         return $rows === [] ? throw new \LogicException('A table without rows cannot be stretched.') : $rows;
