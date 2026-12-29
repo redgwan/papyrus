@@ -10,10 +10,17 @@ More than one lead session works on Papyrus. Read this table on the working bran
 |---|---|---|
 | 4.3, 4.4 | merged | Done |
 | 2.8, 2.9 | merged | Done |
-| 5.1 | `task/toc`, not pushed yet | Being built |
+| 5.1 | `task/toc`, not pushed yet | Being built. **Built twice:** `task/counters` below covers it too; compare before continuing |
+| 5.1, 5.3 | `task/counters`, not pushed yet | Built and reviewed, findings being fixed |
 | Hardening against hostile HTML | not pushed yet | Being built |
-| 4.1, 4.6 | `claude/task-cjk` | Built, not merged |
-| 7.1, 7.2 | `claude/task-mpdf-adapter` | Built, not merged |
+| 4.1, 4.6 | `claude/task-cjk` | Built, review findings being fixed |
+| 7.1, 7.2 | merged | Done |
+| 8.1 | `task/effects`, not pushed yet | Built, in review |
+| 2.5, 2.6 | `task/wpt`, not pushed yet | Built, in review |
+| Layout bugs found by the browser tests | `claude/task-layout-fixes` | Being built |
+| 2.7 | `claude/task-templates` | Being built |
+| 2.10 | `claude/task-fixed-tables` | Being built |
+| 5.2, design only | `claude/task-footnotes-adr` | ADR 0025 being written |
 | 2.3 Floats | none | No code before the review of ADR 0019 on 3 January |
 
 ## How each task runs

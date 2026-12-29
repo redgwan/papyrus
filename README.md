@@ -142,7 +142,7 @@ You supply the invoice XML, and Papyrus embeds it in a PDF/A-3 file. More in [do
 | <img src="docs/images/icons/scroll-text.svg" alt="" width="20" height="20"> | Table of contents, footnotes | Planned |
 | <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Barcodes: QR, Code 128, EAN-13 | Done |
 | <img src="docs/images/icons/badge-check.svg" alt="" width="20" height="20"> | PDF/A and e-invoices | Done |
-| <img src="docs/images/icons/puzzle.svg" alt="" width="20" height="20"> | Adapter for moving existing projects over | Planned |
+| <img src="docs/images/icons/puzzle.svg" alt="" width="20" height="20"> | [Adapter](docs/migrating-from-mpdf.md) for moving existing projects over | Done |
 
 ## Documentation
 
