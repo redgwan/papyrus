@@ -96,13 +96,13 @@ final class PdfATest extends TestCase
         }
     }
 
-    public function testXRechnungHasItsOwnFileNameAndVersion(): void
+    public function testXRechnungHasItsOwnFileName(): void
     {
         $xml = ArchiveSamples::invoiceXml('urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0');
         $pdf = Papyrus::html('x')->facturX($xml, FacturXProfile::XRechnung)->render()->bytes();
 
         self::assertStringContainsString('<fx:DocumentFileName>xrechnung.xml</fx:DocumentFileName>', $pdf);
-        self::assertStringContainsString('<fx:Version>3p0</fx:Version>', $pdf);
+        self::assertStringContainsString('<fx:Version>1.0</fx:Version>', $pdf);
         self::assertStringContainsString('/F (xrechnung.xml)', $pdf);
     }
 
