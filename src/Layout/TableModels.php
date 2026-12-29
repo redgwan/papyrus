@@ -20,6 +20,9 @@ final class TableModels
 {
     private const float EPSILON = 0.01;
 
+    /** Rows times columns of all grids so far */
+    private int $slots = 0;
+
     /** @var \WeakMap<Box, TableGrid> */
     private \WeakMap $grids;
 
@@ -44,6 +47,12 @@ final class TableModels
     /** @var \WeakMap<Box, array{TableShape, int, float}> By table: the least height of the row last asked for */
     public \WeakMap $least;
 
+    /** @var \WeakMap<Box, array{TableShape, float}> By row group: the width and page height at which it is too high to repeat */
+    public \WeakMap $unrepeatable;
+
+    /** @var \WeakMap<Box, array{float, float}> By the block around a table: its width and the least width of its captions */
+    private \WeakMap $captions;
+
     public function __construct(
         private readonly InlineLayout $inline,
         private readonly Limits $limits = new Limits,
@@ -57,11 +66,20 @@ final class TableModels
         $this->layers = new \WeakMap;
         $this->tall = new \WeakMap;
         $this->least = new \WeakMap;
+        $this->unrepeatable = new \WeakMap;
+        $this->captions = new \WeakMap;
     }
 
     public function grid(Box $table): TableGrid
     {
-        return $this->grids[$table] ??= new TableGrid($table, $this->limits);
+        $grid = $this->grids[$table] ?? null;
+        if ($grid === null) {
+            $grid = new TableGrid($table, $this->limits, $this->slots);
+            $this->slots += $grid->slots;
+            $this->grids[$table] = $grid;
+        }
+
+        return $grid;
     }
 
     /** Null unless the table's borders collapse. */
@@ -105,6 +123,26 @@ final class TableModels
         if ($cached === null || $cached[0] !== $container) {
             $cached = [$container, $this->findShape($table, $container)];
             $this->shapes[$table] = $cached;
+        }
+
+        return $cached[1];
+    }
+
+    /** The width that the captions around a table need at least, if the block around them has this width. */
+    public function captionWidth(Box $wrapper, float $width): float
+    {
+        $cached = $this->captions[$wrapper] ?? null;
+        if ($cached === null || $cached[0] !== $width) {
+            $least = 0.0;
+            foreach ($wrapper->children as $child) {
+                if ($child->style->display === 'table-caption') {
+                    $style = $child->style;
+                    $edges = $style->borderLeftWidth + $style->borderRightWidth + $style->paddingLeft->resolve($width) + $style->paddingRight->resolve($width);
+                    $least = max($least, $edges + $this->contentWidths($child, true)[0]);
+                }
+            }
+            $cached = [$width, $least];
+            $this->captions[$wrapper] = $cached;
         }
 
         return $cached[1];

@@ -91,6 +91,13 @@ final class BlockLayout
         $bottom = $style->borderBottomWidth + $style->paddingBottom->resolve($constraints->width);
         $reserve = $bottom + $constraints->reserve;
         $inner = new Constraints($contentWidth, $constraints->available, $constraints->atPageTop, $reserve);
+        if ($top > 0 && $constraints->atPageTop && $box->children !== [] && $constraints->available > self::EPSILON) {
+            $least = $this->leastHeight($box, $constraints->width, $contentWidth);
+            if ($least > $constraints->available && $least - $top <= $constraints->available) {
+                // The top edge leaves no room for the first line, which would run off the page.
+                return $this->split($fragment, new BreakToken(0), $constraints->available, 0.0, 0.0);
+            }
+        }
         if ($box->hasInlineChildren()) {
             $end = $this->placeLines($fragment, $inner, $top, $token);
         } else {
@@ -525,13 +532,7 @@ final class BlockLayout
     {
         $table = array_find($wrapper->children, self::isTable(...));
         $tableWidth = $table === null ? $width : $this->models->shape($table, $width)->width;
-        $least = 0.0;
-        foreach ($wrapper->children as $child) {
-            if (self::isCaption($child)) {
-                $edges = $this->horizontalEdges($child->style, $width);
-                $least = max($least, $edges + $this->models->contentWidths($child, true)[0]);
-            }
-        }
+        $least = $this->models->captionWidth($wrapper, $width);
         $left = $table === null ? 0.0 : $this->offsetX($table->style, $width, $tableWidth, $wrapper->style->textAlign === '-webkit-center');
 
         return [$left, max($tableWidth, min($width, $least))];

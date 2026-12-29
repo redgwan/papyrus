@@ -42,7 +42,23 @@ final class TableLayout
         $topEdge = $token === null || $head !== null || $isCollapsed ? $shape->edges[0] : 0.0;
         $start = $token->row ?? ($head === null ? 0 : $grid->headRows);
         $end = $foot === null ? $count : $count - $grid->footRows;
-        $top = $topEdge + ($count > 0 ? $gap : 0.0) + ($head->height ?? 0.0);
+        $topGap = $count > 0 ? $gap : 0.0;
+        if ($constraints->atPageTop && $head === null && $start < $count && $constraints->available < self::ENDLESS / 2) {
+            $least = $token !== null && $token->isRowSplit ? 0.0 : $this->leastOf($table, $shape, $start);
+            if ($topEdge + $topGap + $least > $constraints->available) {
+                if ($token === null && $topEdge > 0 && $least <= $constraints->available && $constraints->available > self::EPSILON) {
+                    // The rows would begin below the page: only the table's top edge stands on this one.
+                    $fragment->height = $constraints->available;
+                    $fragment->isLast = false;
+                    $fragment->breakToken = new TableBreakToken(0, [], false, 0.0, $constraints->available, false);
+
+                    return $fragment;
+                }
+                $topGap = max(0.0, min($topGap, $constraints->available - $topEdge - $least));
+            }
+        }
+        $bodyTop = $topEdge + $topGap;
+        $top = $bodyTop + ($head->height ?? 0.0);
         $below = $foot->height ?? 0.0;
         $borders = $this->models->borders($table);
         if ($borders !== null) {
@@ -73,8 +89,14 @@ final class TableLayout
         if ($isLast && $token === null && $body->rows !== []) {
             $wanted = min($this->wantedHeight($table->style, $shape), $constraints->available - $constraints->reserve);
             if ($wanted > $height) {
-                $body->stretch($wanted - $height);
+                $parts = array_filter([$head, $body, $foot]);
+                $rows = array_merge(...array_map(static fn (TablePart $part): array => array_values(array_intersect_key($part->isSet, $part->rows)), $parts));
+                $free = count(array_filter($rows, static fn (bool $isSet): bool => ! $isSet));
+                foreach ($parts as $part) {
+                    $part->stretch(($wanted - $height) / ($free ?: count($rows)), $free > 0);
+                }
                 $height = $wanted;
+                $top = $bodyTop + ($head->height ?? 0.0);
             }
         }
         if (! $isLast) {
@@ -87,7 +109,7 @@ final class TableLayout
         $fragment->topEdge = $head !== null;
         $fragment->bottomEdge = $foot !== null;
 
-        $parts = [[$topEdge + ($count > 0 ? $gap : 0.0), $head, $token !== null], [$top, $body, false], [$top + $body->height + $footGap, $foot, ! $isLast]];
+        $parts = [[$bodyTop, $head, $token !== null], [$top, $body, false], [$top + $body->height + $footGap, $foot, ! $isLast]];
         $shown = [];
         foreach ($parts as [$y, $part, $isRepeat]) {
             if ($part !== null && $part->rows !== []) {
@@ -113,8 +135,9 @@ final class TableLayout
         $height = $shape->edges[0] + $shape->edges[2] + 2 * $shape->spacing[1];
         $row = 0;
         if ($grid->headRows > 0 && $grid->headRows < count($grid->rows)) {
-            $height += $this->part($table, $shape, 0, $grid->headRows)->height ?? 0.0;
-            $row = $grid->headRows;
+            $head = $this->repeatable($table, $shape, 0, $grid->headRows);
+            $height += $head->height ?? 0.0;
+            $row = $head === null ? 0 : $grid->headRows;
         }
 
         return $height + $this->leastOf($table, $shape, $row);
@@ -179,17 +202,19 @@ final class TableLayout
         if ($grid->groups[$grid->groupOf[$from]][0]->style->breakInside !== 'avoid') {
             return null;
         }
-        $part = $this->part($table, $shape, $from, $to);
-
-        return $part !== null && $part->height <= $this->page[1] / 4 ? $part : null;
-    }
-
-    /** These rows as a whole, or null when something in them asks for a page break. */
-    private function part(Box $table, TableShape $shape, int $from, int $to): ?TablePart
-    {
+        $group = $grid->groups[$grid->groupOf[$from]][0];
+        $limit = $this->page[1] / 4;
+        // A group that is too high stays so on every page.
+        if (($this->models->unrepeatable[$group] ?? null) === [$shape, $limit]) {
+            return null;
+        }
         $part = new TablePart;
+        if ($this->fill($part, $table, $shape, $from, $to, null, $limit, 0.0, true) === true && $part->height <= $limit) {
+            return $part;
+        }
+        $this->models->unrepeatable[$group] = [$shape, $limit];
 
-        return $this->fill($part, $table, $shape, $from, $to, null, self::ENDLESS, 0.0, true) === true ? $part : null;
+        return null;
     }
 
     /**
@@ -266,14 +291,34 @@ final class TableLayout
             }
             [$shifts, $aligned] = $isWhole ? $this->baselines($placed, $ending) : [[], 0.0];
             $height = max($height, $natural, $aligned);
+            $part->isSet[$r] = $this->hasSetHeight($grid, $r);
             if ($isWhole && $height + $reserve <= $room + self::EPSILON) {
                 foreach ($ending as $id => $cell) {
                     $part->cells[] = [$cell, $placed[$id], $r, $shifts[$id] ?? 0.0];
                     unset($open[$id]);
                 }
                 $open += array_diff_key($own, $ending);
+                // Cells that began on an earlier page or in this row can only make this row higher.
+                $spanning = array_filter($ending, static fn (OpenCell $cell): bool => $cell->isFresh() && $cell->cell->row < $r);
+                if ($spanning === []) {
+                    $part->rows[$r] = [$y, $height];
+                    $y += $height + $gap;
+                    $part->height = $y;
+
+                    continue;
+                }
+                $others = array_diff_key($ending, $spanning);
+                $height = max(0.0, $aligned, $this->leastRowHeight($grid->rows[$r], $others, $y) - $consumed);
+                foreach ($others as $id => $cell) {
+                    $height = max($height, $placed[$id]->height - $y + $cell->top);
+                }
                 $part->rows[$r] = [$y, $height];
-                $y += $height + $gap;
+                uasort($spanning, static fn (OpenCell $a, OpenCell $b): int => $a->cell->rowSpan <=> $b->cell->rowSpan);
+                foreach ($spanning as $id => $cell) {
+                    $y = $part->spread($cell->cell->row, $r, max($placed[$id]->height, self::setHeight($cell->box->style)));
+                }
+                $open = array_map(static fn (OpenCell $cell): OpenCell => $part->placed($cell), $open);
+                $y += $gap;
                 $part->height = $y;
 
                 continue;
@@ -382,7 +427,7 @@ final class TableLayout
     {
         foreach ($part->cells as [$cell, , $last]) {
             if ($cell->cell->row < $r && $last >= $r) {
-                $open[spl_object_id($cell->cell)] = $cell;
+                $open[spl_object_id($cell->cell)] = $part->placed($cell);
             }
         }
         $part->cut($r);
@@ -438,15 +483,28 @@ final class TableLayout
         $least = self::pixels($row->style->height);
         foreach ($cells as $cell) {
             // A cell of several rows gives its own height to the last one, as far as it is missing.
-            $style = $cell->box->style;
-            $height = self::pixels($style->height);
+            $height = self::setHeight($cell->box->style);
             if ($height > 0 && $cell->isFresh()) {
-                $edges = $style->borderTopWidth + $style->borderBottomWidth + $style->paddingTop->px + $style->paddingBottom->px;
-                $least = max($least, ($style->borderBox ? $height : $height + $edges) - $y + $cell->top);
+                $least = max($least, $height - $y + $cell->top);
             }
         }
 
         return $least;
+    }
+
+    /** The border-box height set for a cell, or 0 */
+    private static function setHeight(ComputedStyle $style): float
+    {
+        $height = self::pixels($style->height);
+        $edges = $style->borderTopWidth + $style->borderBottomWidth + $style->paddingTop->px + $style->paddingBottom->px;
+
+        return $height <= 0 || $style->borderBox ? $height : $height + $edges;
+    }
+
+    private function hasSetHeight(TableGrid $grid, int $r): bool
+    {
+        return self::pixels($grid->rows[$r]->style->height) > 0
+            || array_any($grid->cells[$r], static fn (TableCell $cell): bool => $cell->rowSpan === 1 && self::pixels($cell->box->style->height) > 0);
     }
 
     private function wantedHeight(ComputedStyle $style, TableShape $shape): float
@@ -576,10 +634,7 @@ final class TableLayout
             $style = $fragment->box->style;
             $natural = $fragment->height;
             [$lastTop, $lastHeight] = $part->rows[$last];
-            $top = $open->top;
-            if (isset($part->rows[$cell->row]) && $open->isFresh()) {
-                $top = $part->rows[$cell->row][0];
-            }
+            $top = $part->placed($open)->top;
             $fragment->x = $cell->colSpan < 1 ? 0.0 : $shape->x[$cell->column];
             $fragment->y = $y + $top;
             $fragment->height = $lastTop + $lastHeight - $top;

@@ -39,8 +39,14 @@ final class TableGrid
 
     public int $footRows = 0;
 
-    /** @param Box $table As Html\TableFixup leaves it */
-    public function __construct(Box $table, Limits $limits)
+    /** What the table counts against Limits::$maxTableSlots */
+    public int $slots = 0;
+
+    /**
+     * @param  Box  $table  As Html\TableFixup leaves it
+     * @param  int  $used  Slots of the document's other tables
+     */
+    public function __construct(Box $table, Limits $limits, private readonly int $used = 0)
     {
         /** @var list<array{Box, int, int, int, int}> $places box, row, column, row span, column span */
         $places = [];
@@ -100,6 +106,9 @@ final class TableGrid
         $kept = 0;
         $isFixed = $table->style->tableFixed && $table->style->width !== null;
         for ($c = 0; $c <= $this->columns; $c++) {
+            if ($c % 1000 === 0) {
+                Budget::check();
+            }
             $isReal = $c === 0 || $c === $this->columns || $isFixed || $c < count($this->columnBoxes) || isset($begins[$c]) || isset($ends[$c]);
             $merged[$c] = $isReal ? $kept++ : $kept - 1;
         }
@@ -118,8 +127,9 @@ final class TableGrid
     private function check(int $rows, Limits $limits): void
     {
         // Each column costs memory of its own, even in a table of one row.
-        if ($this->columns * max(10, $rows) > $limits->maxTableSlots) {
-            throw new PapyrusException("A table has more than {$limits->maxTableSlots} rows times columns (Limits::\$maxTableSlots).");
+        $this->slots = $this->columns * max(10, $rows);
+        if ($this->used + $this->slots > $limits->maxTableSlots) {
+            throw new PapyrusException("The tables have more than {$limits->maxTableSlots} rows times columns (Limits::\$maxTableSlots).");
         }
     }
 
@@ -128,6 +138,7 @@ final class TableGrid
         $isGroup = $box->style->display === 'table-column-group';
         if ($isGroup && $box->children !== []) {
             foreach ($box->children as $column) {
+                Budget::check();
                 for ($i = 0; $i < $column->colSpan; $i++) {
                     $this->columnBoxes[] = [$column, $box];
                 }
@@ -137,6 +148,7 @@ final class TableGrid
 
             return;
         }
+        Budget::check();
         for ($i = 0; $i < $box->colSpan; $i++) {
             $this->columnBoxes[] = $isGroup ? [null, $box] : [$box, null];
         }

@@ -8,6 +8,7 @@ use Papyrus\Layout\BlockLayout;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\Constraints;
 use Papyrus\Layout\Fragment;
+use Papyrus\Layout\InlineLayout;
 use Papyrus\Layout\LineBuilder;
 use Papyrus\Layout\LineItem;
 use Papyrus\Layout\TableModels;
@@ -22,16 +23,17 @@ abstract class TableTestCase extends HtmlTestCase
         table { border-spacing: 0 } td, th { padding: 0; vertical-align: top; text-align: left; font-weight: normal } p { margin: 0 }</style>';
 
     /** @return list<Fragment> */
-    protected function pages(string $html, float $width = 400, float $height = 1000): array
+    protected function pages(string $html, float $width = 400, float $height = 1000, ?InlineLayout $text = null): array
     {
         $root = $this->build(self::STYLE.$html);
-        $lines = new LineCache(new LineBuilder(new FakeFonts));
+        $cache = new LineCache(new LineBuilder(new FakeFonts));
+        $lines = $text ?? $cache;
         $models = new TableModels($lines, new Limits, $this->warnings);
         $pages = [];
         $token = null;
         do {
             self::assertLessThan(200, count($pages), 'no end');
-            $lines->nextPage();
+            $cache->nextPage();
             $pages[] = $page = (new BlockLayout($lines, models: $models))->layoutRoot($root, new Constraints($width, $height, true), $token);
             $token = $page->breakToken;
         } while ($token !== null);

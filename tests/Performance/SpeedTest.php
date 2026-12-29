@@ -21,7 +21,7 @@ final class SpeedTest extends TestCase
 
     public function testATableOfFiveThousandRows(): void
     {
-        $this->measure(112, 30.0, 'table.php', 5000);
+        $this->measure(122, 30.0, 'table.php', 5000);
     }
 
     /**

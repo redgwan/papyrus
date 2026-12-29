@@ -100,6 +100,18 @@ final class TableWidthTest extends TableTestCase
         $this->widths("<table>$rows</table>");
     }
 
+    /** Each table alone is allowed, but their grids are in memory together. */
+    #[Test]
+    public function the_columns_of_all_tables_count_together(): void
+    {
+        $table = '<table>'.str_repeat('<col span=1000>', 40).'<tr><td>x</table>';
+        self::assertCount(1, $this->pages($table));
+
+        $this->expectException(PapyrusException::class);
+        $this->expectExceptionMessage('Limits::$maxTableSlots');
+        $this->pages(str_repeat($table, 3));
+    }
+
     #[Test]
     public function too_many_columns_are_refused(): void
     {

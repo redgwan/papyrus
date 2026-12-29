@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus\Tests\Unit\Layout;
 
+use Papyrus\Layout\Fragment;
+use Papyrus\Layout\TableBreakToken;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -14,9 +16,38 @@ final class TableLayoutTest extends TableTestCase
     public static function tables(): iterable
     {
         yield 'spacing and padding' => ['<table style="border-spacing:2px"><tr><td style="padding:3px">a<td style="padding:3px">b<br>c</table>', ['a 2,2 16×26', 'bc 20,2 16×26']];
-        yield 'rowspan: the missing height goes to the last row' => [
+        yield 'rowspan: rows share the missing height' => [
             '<table><tr><td rowspan=2>a<br>a<br>a<br>a<br>a<td>b</tr><tr><td>c</table>',
-            ['b 10,0 10×10', 'aaaaa 0,0 10×50', 'c 10,10 10×40'],
+            ['b 10,0 10×25', 'aaaaa 0,0 10×50', 'c 10,25 10×25'],
+        ];
+        yield 'rowspan: higher rows get more' => [
+            '<table><tr><td rowspan=2 style="height:60px">s<td>a<tr><td>b<br>b</table>',
+            ['s 0,0 10×60', 'a 10,0 10×20', 'bb 10,20 10×40'],
+        ];
+        yield 'rowspan: rows with a set height keep it' => [
+            '<table><tr><td rowspan=3 style="height:80px">s<td>a<tr style="height:20px"><td>b<tr><td>c</table>',
+            ['s 0,0 10×80', 'a 10,0 10×30', 'b 10,30 10×20', 'c 10,50 10×30'],
+        ];
+        yield 'rowspan: empty rows leave it to the last one' => [
+            '<table><tr><td rowspan=2 style="height:30px">s<td><tr><td></table>',
+            ['s 0,0 10×30', ' 10,0 0×0', ' 10,0 0×30'],
+        ];
+        // First 30 and 30 for t, then the 30 that s lacks, shared 30 to 30 to 10
+        yield 'rowspan: shorter spans first' => [
+            '<table><tr><td rowspan=3 style="height:100px">s<td rowspan=2 style="height:60px">t<td>a<tr><td>b<tr><td>c<td>d</table>',
+            ['s 0,0 10×100', 't 10,0 10×85.71', 'a 20,0 10×42.86', 'b 20,42.86 10×42.86', 'c 10,85.71 10×14.29', 'd 20,85.71 10×14.29'],
+        ];
+        yield 'table height goes to rows without a set height' => [
+            '<table style="height:200px"><tr><td>a<tr style="height:40px"><td>b</table>',
+            ['a 0,0 10×160', 'b 0,160 10×40'],
+        ];
+        yield 'table height goes to all rows when each has a set height' => [
+            '<table style="height:200px"><tr style="height:20px"><td>a<tr style="height:60px"><td>b</table>',
+            ['a 0,0 10×80', 'b 0,80 10×120'],
+        ];
+        yield 'table height counts the header and footer in' => [
+            '<table style="height:120px"><thead><tr><td>h</thead><tr><td>a</tr><tfoot><tr><td>f</tfoot></table>',
+            ['h 0,0 10×40', 'a 0,40 10×40', 'f 0,80 10×40'],
         ];
         yield 'rowspan=0 reaches the end of the group' => [
             '<table><tr><td rowspan=0>a<td>b</tr><tr><td>c</tr><tr><td>d</tr><tbody><tr><td>e<td>f</table>',
@@ -169,6 +200,82 @@ final class TableLayoutTest extends TableTestCase
             [['h 0', '1 10', '2 20', '3 30', 'z 0'], ['h 0', '4 10', '5 20', '6 30']],
             self::lines($this->pages("<table><tr><td>$inner<td>z</table>", 400, 40)),
         );
+    }
+
+    /** A header that is too high to repeat must not be laid out again to find that out on every page. */
+    #[Test]
+    public function a_high_header_is_tried_once(): void
+    {
+        $counter = new CountingLines;
+        $pages = $this->pages('<table><thead>'.str_repeat('<tr><td>h', 500).'</thead>'.str_repeat('<tr><td>b', 500).'</table>', 400, 100, $counter);
+
+        self::assertCount(100, $pages);
+        self::assertLessThan(3000, $counter->laidOut);
+    }
+
+    #[Test]
+    public function captions_are_measured_once(): void
+    {
+        $counter = new CountingLines;
+        $pages = $this->pages('<table>'.str_repeat('<caption>c</caption>', 500).'<tr><td>a</table>', 400, 100, $counter);
+
+        self::assertGreaterThan(50, count($pages));
+        self::assertLessThan(600, $counter->measured);
+    }
+
+    /** @return iterable<string, array{string, list<list<string>>}> */
+    public static function hugeEdges(): iterable
+    {
+        yield 'block' => ['<div style="padding-top:250px">a</div>b', [[], ['a 0'], ['b 50']]];
+        yield 'nested block' => ['<div style="padding-top:20px"><div style="border-top:90px solid">a</div></div>b', [[], ['a 90'], ['b 0']]];
+        yield 'cell' => ['<table><tr><td style="padding-top:250px">a<td>b</table>', [['b 0'], ['a 0']]];
+        yield 'table' => ['<table style="padding-top:250px"><tr><td>a</table>', [[], ['a 0']]];
+        yield 'spacing' => ['<table style="border-spacing:0 250px"><tr><td>a<tr><td>b</table>', [['a 90'], ['b 90']]];
+    }
+
+    /** @param  list<list<string>>  $expected */
+    #[Test]
+    #[DataProvider('hugeEdges')]
+    public function an_edge_higher_than_the_page_does_not_hide_the_text(string $html, array $expected): void
+    {
+        self::assertSame($expected, self::lines($this->pages($html, 400, 100)));
+    }
+
+    /** Blocks make tokens of their own around the table's, which must reach the table again as it was. */
+    #[Test]
+    public function blocks_around_a_table_pass_its_token_on_unchanged(): void
+    {
+        $pages = $this->pages(
+            '<div><div><table><tr><td>a<td rowspan=2>r1<br>r2<br>r3<br>r4<br>r5<br>r6<br>r7'
+            .'<tr><td>b1<br>b2<br>b3<br>b4<br>b5<br>b6<br>b7<td>c1<br>c2</table></div></div>',
+            400,
+            30,
+        );
+
+        self::assertSame([
+            ['a 0', 'r1 0', 'r2 10', 'r3 20', 'b1 10', 'b2 20', 'c1 10', 'c2 20'],
+            ['r4 0', 'r5 10', 'r6 20', 'b3 0', 'b4 10', 'b5 20'],
+            ['r7 0', 'b6 0', 'b7 10'],
+        ], self::lines($pages));
+        foreach (array_slice($pages, 0, 2) as $page) {
+            $tables = [];
+            self::visit($page, 0, 0, static function (Fragment $fragment) use (&$tables): void {
+                if ($fragment->box->style->display === 'table') {
+                    $tables[] = $fragment;
+                }
+            });
+            self::assertCount(1, $tables);
+            self::assertInstanceOf(TableBreakToken::class, $tables[0]->breakToken);
+            $token = $page->breakToken;
+            for ($depth = 0; $token !== null && ! $token instanceof TableBreakToken; $depth++) {
+                $token = $token->inner;
+            }
+            self::assertGreaterThanOrEqual(3, $depth);
+            self::assertSame($tables[0]->breakToken, $token);
+            self::assertSame(1, $token->row);
+            self::assertTrue($token->isRowSplit);
+            self::assertCount(3, $token->open);
+        }
     }
 
     /** Laying out each level twice would take 2 to the power of 40 steps. */

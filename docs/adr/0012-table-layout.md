@@ -34,17 +34,19 @@ Three rules go beyond the draft. A percentage makes an automatic table wide enou
 - `break-inside: avoid` keeps any row whole that fits on an empty page.
 - Header and footer groups repeat when each is at most a quarter of the page height and has `break-inside: avoid`. Our default stylesheet sets that, so they repeat unless the document says otherwise. The repeated footer sits directly under the last row on the page.
 - On a page where header, footer and edges would take more than half of the space, or leave too little for the next row to begin, neither repeats. The draft compares with the page only, but a nested table may have much less than a page, and would then never get past its header.
-- Specified heights are minimums for a row. A table's own `height` is shared among its rows only when the whole table is on one page.
+- Specified heights are minimums for a row. A table's own `height` counts only when the whole table is on one page.
 
 **Contract change.** `BreakToken` stays as it is. A `TableBreakToken` extends it with the row to resume at, and one entry per cell that is still open, rowspans included: its own token, or that it is done. Only `TableLayout` reads it. Block layout passes it through unchanged.
 
-**Rowspans.** Height missing for a spanning cell goes to the last row it covers. A break may fall inside a rowspan: the cell is then split like a tall row's cell.
+**Row heights.** Height missing for a spanning cell is shared among the rows it covers, shorter spans first, in proportion to the heights they have. Rows with a set height take part only if there are no others, as in Chromium; the draft names no such preference, but calls its text on spans wrong. Empty rows leave the height to the last one. Rows on earlier pages are already printed, so content that a cell still has after a break goes to its last row, and a height set for a spanning cell is not carried over the break. A table's own `height` is shared as the draft says: equally among the rows without a set height, header and footer included, or among all rows if each has one. Chromium shares it in proportion and leaves out header and footer.
+
+**Rowspans.** A break may fall inside a rowspan: the cell is then split like a tall row's cell.
 
 **`border-collapse`.** Conflicts are settled once per grid edge, by the rules of CSS 2.2. The table paints collapsed borders once, not each cell. At a page break between rows, the edge gets the border it has anyway; where a row itself is cut, no line is drawn. Between a repeated header or footer and a row that is not its neighbour, the stronger of the two borders is drawn, with room for it.
 
 **Where it lives.** A new `TableLayout` beside `BlockLayout`, behind the same interface: constraints in, fragment out. Cells use `BlockLayout` for their content, so nested tables need nothing special.
 
-**Limits.** `Limits::$maxTableSlots` caps rows times columns, counting at least ten rows, because a column costs memory of its own. Widths of nested tables are cached per box, and a resumed cell is laid out once per page, so nesting does not multiply the work.
+**Limits.** `Limits::$maxTableSlots` caps rows times columns, summed over all tables, whose grids stay in memory. A table counts as at least ten rows, because a column costs memory of its own. A header that is too high to repeat is laid out once, not on every page. Widths of nested tables are cached per box, and a resumed cell is laid out once per page, so nesting does not multiply the work.
 
 ## Alternatives
 
@@ -57,8 +59,9 @@ Three rules go beyond the draft. A percentage makes an automatic table wide enou
 
 ## Consequences
 
-- All cells of an automatic table are measured before the first page appears. The goal was 5,000 rows of 6 cells within 128 MB and 30 seconds; `composer bench` checks it. Measured on a shared four-core machine: 112 pages, 10 seconds, 88 MB.
+- All cells of an automatic table are measured before the first page appears. The goal was 5,000 rows of 6 cells within 128 MB and 30 seconds; `composer bench` checks it. Measured on a shared four-core machine: 122 pages, 92 MB, and 10 to 25 seconds depending on what else runs.
 - Text is laid out twice, once to measure and once to place.
+- A top border, padding or spacing that leaves no room for the first line fills the page, and the text begins on the next one.
 - On pages with room for only a few lines, content that cannot be split may run past the page, for example the borders of a nested table. Text is never lost.
 - Block layout gains one new kind of child, and must reject a table token it did not create.
 - Differences from browsers are possible where the draft leaves the choice open. `css-support.md` will list them.
