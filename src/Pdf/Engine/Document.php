@@ -1277,13 +1277,15 @@ final class Document
         if ($this->embeddedFiles !== []) {
             $efEntries = [];
             $associated = [];
-            // A name tree is sorted by the bytes of its keys as strings.
-            $keys = array_map(fn (EmbeddedFile $file): string => $this->textStringBytes($file->name), $this->embeddedFiles);
+            // A name tree is sorted by its keys. Some readers compare their bytes, others their
+            // text. Both agree when all keys have the same encoding: ASCII, or else UTF-16.
+            $keys = array_map(static fn (EmbeddedFile $file): string => $file->name, $this->embeddedFiles);
+            $isAscii = preg_match('/[^\x20-\x7E]/', implode('', $keys)) !== 1;
             asort($keys, SORT_STRING);
-            foreach (array_keys($keys) as $index) {
+            foreach ($keys as $index => $key) {
                 $file = $this->embeddedFiles[$index];
                 $filespecId = $file->write($writer, $this->pdfTextString($file->name), $this->pdfTextString(...));
-                $efEntries[] = $this->pdfTextString($file->name)." $filespecId 0 R";
+                $efEntries[] = ($isAscii ? $this->pdfString($key) : '<FEFF'.strtoupper(bin2hex(mb_convert_encoding($key, 'UTF-16BE', 'UTF-8'))).'>')." $filespecId 0 R";
                 $associated[] = "$filespecId 0 R";
             }
             $efNamesId = $writer->addObject('<< /Names ['.implode(' ', $efEntries).'] >>');
@@ -1862,14 +1864,6 @@ final class Document
         $utf16 = mb_convert_encoding($s, 'UTF-16BE', 'UTF-8');
 
         return '<'.strtoupper(bin2hex("\xFE\xFF".$utf16)).'>';
-    }
-
-    /** The bytes that pdfTextString() stands for */
-    private function textStringBytes(string $s): string
-    {
-        return preg_match('/[^\x20-\x7E\x09\x0A\x0D]/', $s) === 1
-            ? "\xFE\xFF".mb_convert_encoding($s, 'UTF-16BE', 'UTF-8')
-            : $s;
     }
 
     /**

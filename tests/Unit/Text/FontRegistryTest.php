@@ -183,4 +183,23 @@ final class FontRegistryTest extends TestCase
         $this->registry->primary(['sans-serif'], 700, false);
         self::assertSame(['bytes'], $this->opened);
     }
+
+    public function testADandaIsDrawnInTheFontOfTheLettersBeforeIt(): void
+    {
+        $font = function (string $text, string $before = ''): Font {
+            $runs = $this->registry->runs($text, ['sans-serif'], 400, false, $before);
+
+            return $runs[count($runs) - 1]['font'];
+        };
+        $devanagari = $font('हिन्दी।');
+        $bangla = $font('বাংলা');
+
+        self::assertSame(['NotoSans-Regular.ttf', 'NotoSansBengali-Regular.ttf', 'NotoSansDevanagari-Regular.ttf'], $this->opened);
+        self::assertNotSame($devanagari, $bangla);
+        self::assertSame($devanagari, $font('हिन्दी'));
+        self::assertSame($bangla, $font('বাংলা কি हि বাংলা। ॥'));
+        self::assertSame($devanagari, $font(' ॥', 'ह'));
+        // Earlier calls change nothing.
+        self::assertSame($bangla, $font('।'));
+    }
 }

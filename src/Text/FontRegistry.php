@@ -37,10 +37,15 @@ final class FontRegistry implements FontProvider
         'noto sans mono' => ['NotoSansMono', ['Regular' => [400, false], 'Bold' => [700, false]]],
         'noto sans bengali' => ['NotoSansBengali', ['Regular' => [400, false], 'Bold' => [700, false]]],
         'noto serif bengali' => ['NotoSerifBengali', ['Regular' => [400, false], 'Bold' => [700, false]]],
+        'noto sans devanagari' => ['NotoSansDevanagari', ['Regular' => [400, false], 'Bold' => [700, false]]],
+        'noto serif devanagari' => ['NotoSerifDevanagari', ['Regular' => [400, false], 'Bold' => [700, false]]],
     ];
 
     /** Bundled families that look alike and complete each other's scripts */
-    private const COMPANIONS = ['noto sans' => 'noto sans bengali', 'noto serif' => 'noto serif bengali'];
+    private const COMPANIONS = [
+        'noto sans' => ['noto sans bengali', 'noto sans devanagari'],
+        'noto serif' => ['noto serif bengali', 'noto serif devanagari'],
+    ];
 
     /** @var array<string, list<array{source: string, isBytes: bool, key: string, weight: int, italic: bool, bundled: bool}>> */
     private array $families = [];
@@ -76,7 +81,7 @@ final class FontRegistry implements FontProvider
         $this->add($family, $bytes, true, $weight, $italic);
     }
 
-    public function runs(string $text, array $families, int $weight, bool $italic): array
+    public function runs(string $text, array $families, int $weight, bool $italic, string $indicLetter = ''): array
     {
         $text = mb_scrub($text, 'UTF-8');
         if ($text === '') {
@@ -98,7 +103,10 @@ final class FontRegistry implements FontProvider
 
                 continue;
             }
-            $font = $this->find($names, $weight, $italic, $cluster)
+            $isDanda = str_starts_with($cluster, '।') || str_starts_with($cluster, '॥');
+            $indicLetter = $isDanda ? $indicLetter : self::indicLetter($cluster, $indicLetter);
+            $font = ($isDanda && $indicLetter !== '' ? $this->find($names, $weight, $italic, $indicLetter.$cluster) : null)
+                ?? $this->find($names, $weight, $italic, $cluster)
                 ?? $this->find($names, $weight, $italic, mb_substr($cluster, 0, 1, 'UTF-8'));
             foreach (mb_str_split($cluster, 1, 'UTF-8') as $char) {
                 // A missing space is simply drawn as a space.
@@ -175,12 +183,26 @@ final class FontRegistry implements FontProvider
         $names = [];
         foreach ($families as $family) {
             $name = $this->resolve($family);
-            array_push($names, $name, self::COMPANIONS[$name ?? ''] ?? null);
+            array_push($names, $name, ...self::COMPANIONS[$name ?? ''] ?? []);
         }
-        array_push($names, self::DEFAULT_FAMILY, self::COMPANIONS[self::DEFAULT_FAMILY]);
+        array_push($names, self::DEFAULT_FAMILY, ...self::COMPANIONS[self::DEFAULT_FAMILY]);
         array_push($names, ...array_map(strval(...), array_keys($this->families)));
 
         return array_values(array_unique(array_filter($names, static fn (?string $name): bool => $name !== null)));
+    }
+
+    /**
+     * The last letter or sign of an Indic script in the text, or the one before it. Several scripts
+     * share the danda, so it does not count: it is drawn in the font of the letters it follows.
+     */
+    public static function indicLetter(string $text, string $before = ''): string
+    {
+        if (!str_contains($text, "\xE0")) {
+            return $before;
+        }
+
+        // U+0900 to U+0DFF without U+0964 and U+0965, the single and the double danda
+        return preg_match('/.*(\xE0(?!\xA5[\xA4\xA5])[\xA4-\xB7][\x80-\xBF])/s', $text, $match) === 1 ? $match[1] : $before;
     }
 
     /** @param list<string> $names */

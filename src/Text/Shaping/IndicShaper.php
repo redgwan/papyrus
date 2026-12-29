@@ -4,37 +4,31 @@ declare(strict_types=1);
 
 namespace Papyrus\Text\Shaping;
 
-use Papyrus\Text\Shaping\BengaliSyllables as Syllables;
+use Papyrus\Text\Shaping\IndicSyllables as Syllables;
 
 /**
- * Prepares Bengali text for a font's substitutions and puts the parts of each syllable in the
- * order they are drawn. A port of the parts of HarfBuzz's hb-ot-shaper-indic.cc and
- * hb-ot-shape-normalize.cc that Bengali uses; the numbered steps are those of the OpenType
+ * Prepares text in an Indic script for a font's substitutions and puts the parts of each syllable in the
+ * order they are drawn. A port of HarfBuzz's hb-ot-shaper-indic.cc and the parts of
+ * hb-ot-shape-normalize.cc that these scripts use; the numbered steps are those of the OpenType
  * specification for Indic scripts.
  *
  * @internal
  */
 final class IndicShaper
 {
-    private const VIRAMA = 0x09CD;
-
-    /** Characters written as two; the first part of a vowel sign goes before the consonant */
-    private const DECOMPOSED = [0x09CB => [0x09C7, 0x09BE], 0x09CC => [0x09C7, 0x09D7], 0x09DF => [0x09AF, 0x09BC]];
-
-    /** Vowel letters followed by a sign that makes them look like another letter */
-    private const CONFUSABLE = [0x0985 => 0x09BE, 0x098B => 0x09C3, 0x098C => 0x09E2];
-
-    /** Canonical combining classes, by which marks in a row are sorted */
-    private const COMBINING = [0x09BC => 7, 0x09CD => 9, 0x0952 => 220, 0x0951 => 230, 0x09FE => 230];
-
     private const MAX_MARKS = 32;
 
     private const CACHE_MAX = 5000;
 
     private const CONSONANTS = [
         Syllables::CONSONANT => true, Syllables::RA => true, Syllables::VOWEL => true, Syllables::PREFIXED => true,
-        Syllables::PLACEHOLDER => true, Syllables::DOTTED_CIRCLE => true,
+        Syllables::PLACEHOLDER => true, Syllables::DOTTED_CIRCLE => true, Syllables::MEDIAL => true,
     ];
+
+    private const MATRAS = [Syllables::MATRA, Syllables::LATE_MATRA];
+
+    /** What stays with the character before it */
+    private const ATTACHED = [Syllables::NUKTA, Syllables::HALANT, Syllables::ZWJ, Syllables::ZWNJ, Syllables::MEDIAL];
 
     private readonly int $virama;
 
@@ -50,25 +44,15 @@ final class IndicShaper
         private readonly FontData $font,
         private readonly Substitution $substitution,
         private readonly ShapePlan $plan,
+        private readonly IndicScript $script,
     ) {
-        $this->virama = $font->glyph(self::VIRAMA);
+        $this->virama = $font->glyph($script->virama());
     }
 
     /** Makes equivalent spellings the same, while the glyphs are still characters. */
     public function normalize(Buffer $buffer): void
     {
-        $glyphs = $this->sortMarks($this->decompose($this->separateVowels($buffer->glyphs)));
-
-        // ya + nukta is one letter in most fonts; the other nukta letters are left to them.
-        $composed = [];
-        foreach ($glyphs as $glyph) {
-            $last = $composed[count($composed) - 1] ?? null;
-            if ($glyph->character === 0x09BC && $last?->character === 0x09AF && $this->font->glyph(0x09DF) !== 0) {
-                $last->character = 0x09DF;
-            } else {
-                $composed[] = $glyph;
-            }
-        }
+        $composed = $this->compose($this->sortMarks($this->decompose($this->separateVowels($buffer->glyphs))));
         foreach ($composed as $glyph) {
             [$glyph->category, $glyph->position] = Syllables::classify($glyph->character);
         }
@@ -121,14 +105,21 @@ final class IndicShaper
     private function separateVowels(array $glyphs): array
     {
         $separated = [];
-        $vowel = 0;
+        $before = $vowel = 0;
         foreach ($glyphs as $glyph) {
-            if (isset(self::CONFUSABLE[$vowel]) && $glyph->character === self::CONFUSABLE[$vowel]) {
+            $character = $glyph->character;
+            // Ra, virama and i look like the letter ii.
+            if (
+                IndicScript::areConfusable($vowel, $character)
+                || ($character === 0x0907 && $vowel === 0x094D && $before === 0x0930)
+            ) {
                 $separated[] = new Glyph(Characters::DOTTED_CIRCLE, 0, $glyph->cluster);
+                $character = 0;
             }
             $separated[] = $glyph;
-            if (($glyph->flags & Characters::IGNORABLE) === 0) {
-                $vowel = $glyph->character;
+            // Marathi has a joiner between a letter and its sign on purpose, to write a letter it once lacked.
+            if (($glyph->flags & Characters::IGNORABLE) === 0 || $this->script !== IndicScript::Bengali) {
+                [$before, $vowel] = [$vowel, $character];
             }
         }
 
@@ -145,15 +136,63 @@ final class IndicShaper
         $decomposed = [];
         foreach ($glyphs as $glyph) {
             $decomposed[] = $glyph;
-            [$first, $second] = self::DECOMPOSED[$glyph->character] ?? [0, 0];
-            if ($first !== 0 && $this->font->glyph($first) !== 0 && $this->font->glyph($second) !== 0) {
-                $glyph->character = $first;
-                $glyph->flags = Characters::flags($first);
-                $decomposed[] = new Glyph($second, Characters::flags($second), $glyph->cluster);
+            foreach ($this->parts($glyph->character) as $i => $part) {
+                if ($i === 0) {
+                    $glyph->character = $part;
+                    $glyph->flags = Characters::flags($part);
+                } else {
+                    $decomposed[] = new Glyph($part, Characters::flags($part), $glyph->cluster);
+                }
             }
         }
 
         return $decomposed;
+    }
+
+    /** @return list<int> The characters one consists of, if the font has them */
+    private function parts(int $character): array
+    {
+        [$first, $second] = IndicTable::PARTS[$character] ?? [0, 0];
+        if ($first === 0 || $this->font->glyph($second) === 0) {
+            return [];
+        }
+        $start = $this->parts($first);
+        if ($start === [] && $this->font->glyph($first) !== 0) {
+            $start = [$first];
+        }
+
+        return $start === [] ? [] : [...$start, $second];
+    }
+
+    /**
+     * Puts letters with a nukta back together where the font has them as one.
+     *
+     * @param list<Glyph> $glyphs
+     *
+     * @return list<Glyph>
+     */
+    private function compose(array $glyphs): array
+    {
+        $composed = [];
+        $letter = null;
+        $last = 0;
+        foreach ($glyphs as $glyph) {
+            $class = IndicTable::COMBINING[$glyph->character] ?? 0;
+            $whole = $letter === null ? 0 : IndicTable::COMPOSED[$glyph->character][$letter->character] ?? 0;
+            // Marks of a lower class may stand between the two.
+            if ($whole !== 0 && ($last < $class || $letter === $composed[count($composed) - 1]) && $this->font->glyph($whole) !== 0) {
+                $letter->character = $whole;
+
+                continue;
+            }
+            $composed[] = $glyph;
+            $last = $class;
+            if ($class === 0) {
+                $letter = $glyph;
+            }
+        }
+
+        return $composed;
     }
 
     /**
@@ -163,7 +202,7 @@ final class IndicShaper
      */
     private function sortMarks(array $glyphs): array
     {
-        $class = static fn (Glyph $glyph): int => self::COMBINING[$glyph->character] ?? 0;
+        $class = static fn (Glyph $glyph): int => IndicTable::COMBINING[$glyph->character] ?? 0;
         $count = count($glyphs);
         for ($start = 0; $start < $count; $start = $end + 1) {
             for ($end = $start; $end < $count && $class($glyphs[$end]) !== 0; $end++);
@@ -190,20 +229,22 @@ final class IndicShaper
 
         return match (true) {
             $has('blwf'), $has('vatu') => Syllables::BELOW_BASE,
-            $has('pstf') => Syllables::POST_BASE,
+            $has('pstf'), $has('pref') => Syllables::POST_BASE,
             default => Syllables::BASE,
         };
     }
 
-    private function ligates(string $feature, int $first, int $second): bool
+    private function ligates(string $feature, int ...$glyphs): bool
     {
-        $key = "$feature $first $second";
+        $key = $feature.' '.implode(' ', $glyphs);
         if (count($this->ligates) > self::CACHE_MAX) {
             $this->ligates = [];
         }
 
-        return $this->ligates[$key]
-            ??= $this->substitution->wouldLigate($this->plan->stage($feature), $first, $second, !$this->plan->isOldIndic);
+        // Malayalam fonts may look at the surroundings whichever specification they follow.
+        $alone = !$this->plan->isOldIndic && $this->script !== IndicScript::Malayalam;
+
+        return $this->ligates[$key] ??= $this->substitution->wouldLigate($this->plan->stage($feature), array_values($glyphs), $alone);
     }
 
     private function insertDottedCircles(Buffer $buffer): void
@@ -213,19 +254,25 @@ final class IndicShaper
             return;
         }
         $glyphs = [];
-        $syllable = 0;
-        foreach ($buffer->glyphs as $glyph) {
-            if ($glyph->syllable !== $syllable && $glyph->syllableType === Syllables::BROKEN) {
-                $added = new Glyph(Characters::DOTTED_CIRCLE, 0, $glyph->cluster);
+        foreach ($this->syllables($buffer) as [$start, $end]) {
+            $first = $buffer->glyphs[$start];
+            // A reph that is a character stays in front.
+            $at = $first->syllableType !== Syllables::BROKEN ? $end : ($first->category === Syllables::REPHA ? $start + 1 : $start);
+            for ($i = $start; $i < $at; $i++) {
+                $glyphs[] = $buffer->glyphs[$i];
+            }
+            if ($first->syllableType === Syllables::BROKEN) {
+                $added = new Glyph(Characters::DOTTED_CIRCLE, 0, $first->cluster);
                 $added->gid = $circle;
-                $added->syllable = $glyph->syllable;
-                $added->syllableType = $glyph->syllableType;
+                $added->syllable = $first->syllable;
+                $added->syllableType = $first->syllableType;
                 $added->category = Syllables::DOTTED_CIRCLE;
                 $added->position = Syllables::LAST;
                 $glyphs[] = $added;
             }
-            $syllable = $glyph->syllable;
-            $glyphs[] = $glyph;
+            for (; $i < $end; $i++) {
+                $glyphs[] = $buffer->glyphs[$i];
+            }
         }
         $buffer->glyphs = $glyphs;
     }
@@ -251,6 +298,16 @@ final class IndicShaper
         return !$glyph->ligated && isset(self::CONSONANTS[$glyph->category]);
     }
 
+    private function isLigature(Glyph $glyph): bool
+    {
+        return $glyph->ligated && !$glyph->multiplied;
+    }
+
+    private function isMatra(Glyph $glyph): bool
+    {
+        return $this->is($glyph, Syllables::MATRA, Syllables::LATE_MATRA);
+    }
+
     private function isJoiner(Glyph $glyph): bool
     {
         return $this->is($glyph, Syllables::ZWJ, Syllables::ZWNJ);
@@ -258,6 +315,11 @@ final class IndicShaper
 
     private function arrange(Buffer $buffer, int $start, int $end): void
     {
+        if ($this->script === IndicScript::Kannada && $end - $start > 2 && $this->startsWithExplicitReph($buffer->glyphs, $start)) {
+            // In older texts this order asks for a ra that does not become a reph.
+            $buffer->mergeClusters($start + 1, $start + 3);
+            $buffer->move($start + 2, $start + 1);
+        }
         $glyphs = array_slice($buffer->glyphs, $start, $end - $start);
         $count = count($glyphs);
         [$base, $hasReph] = $this->findBase($glyphs);
@@ -284,7 +346,7 @@ final class IndicShaper
                     }
                 }
                 $last = $i;
-            } elseif ($glyphs[$i]->category === Syllables::MATRA) {
+            } elseif (in_array($glyphs[$i]->category, self::MATRAS, true)) {
                 $last = $i;
             }
         }
@@ -316,15 +378,10 @@ final class IndicShaper
     {
         $count = count($glyphs);
         $base = $count;
-        $limit = 0;
-        $hasReph = false;
-        if (
-            isset($this->plan->masks['rphf']) && $count >= 3 && !$this->isJoiner($glyphs[2])
-            && $this->ligates('rphf', $glyphs[0]->gid, $glyphs[1]->gid)
-        ) {
-            $limit = 2;
+        $limit = $this->lengthOfReph($glyphs);
+        $hasReph = $limit > 0;
+        if ($hasReph) {
             $base = 0;
-            $hasReph = true;
         }
         $seenBelow = false;
         for ($i = $count - 1; ; $i--) {
@@ -345,7 +402,38 @@ final class IndicShaper
             }
         }
 
-        return $hasReph && $base === 0 ? [$base, false] : [$base, $hasReph];
+        // Without another consonant there is no reph, unless a joiner asks for it.
+        return [$base, $hasReph && ($base !== 0 || $limit > 2)];
+    }
+
+    /**
+     * The number of glyphs at the start that become a reph, if a base follows.
+     *
+     * @param list<Glyph> $glyphs
+     */
+    private function lengthOfReph(array $glyphs): int
+    {
+        $length = $glyphs[0]->category === Syllables::REPHA ? 1 : 0;
+        if ($length === 0 && isset($this->plan->masks['rphf']) && count($glyphs) >= 3) {
+            [$ra, $halant, $next] = $glyphs;
+            $isReph = $this->script->hasExplicitReph()
+                ? $next->category === Syllables::ZWJ
+                    && ($this->ligates('rphf', $ra->gid, $halant->gid) || $this->ligates('rphf', $ra->gid, $halant->gid, $next->gid))
+                : !$this->isJoiner($next) && $this->ligates('rphf', $ra->gid, $halant->gid);
+            $length = $isReph ? 2 : 0;
+        }
+        while ($length > 0 && isset($glyphs[$length]) && $this->isJoiner($glyphs[$length])) {
+            $length++;
+        }
+
+        return $length;
+    }
+
+    /** @param list<Glyph> $glyphs */
+    private function startsWithExplicitReph(array $glyphs, int $start): bool
+    {
+        return $this->is($glyphs[$start], Syllables::RA) && $this->is($glyphs[$start + 1], Syllables::HALANT)
+            && $this->is($glyphs[$start + 2], Syllables::ZWJ);
     }
 
     /**
@@ -358,12 +446,15 @@ final class IndicShaper
     private function moveHalantLast(array $glyphs, int $base): array
     {
         $count = count($glyphs);
+        // Kannada fonts want no second halant at the end.
+        $stopsAtHalant = $this->script === IndicScript::Kannada;
         for ($i = $base + 1; $i < $count; $i++) {
             if ($glyphs[$i]->category !== Syllables::HALANT) {
                 continue;
             }
-            for ($j = $count - 1; $j > $i && !$this->isConsonant($glyphs[$j]); $j--);
-            if ($j > $i) {
+            $stops = fn (Glyph $glyph): bool => $this->isConsonant($glyph) || ($stopsAtHalant && $glyph->category === Syllables::HALANT);
+            for ($j = $count - 1; $j > $i && !$stops($glyphs[$j]); $j--);
+            if ($j > $i && $glyphs[$j]->category !== Syllables::HALANT) {
                 $halant = array_splice($glyphs, $i, 1);
                 array_splice($glyphs, $j, 0, $halant);
             }
@@ -382,7 +473,7 @@ final class IndicShaper
     {
         $position = 0;
         foreach ($glyphs as $i => $glyph) {
-            if (in_array($glyph->category, [Syllables::NUKTA, Syllables::HALANT, Syllables::ZWJ, Syllables::ZWNJ], true)) {
+            if (in_array($glyph->category, self::ATTACHED, true)) {
                 $glyph->position = $position;
                 if ($glyph->category === Syllables::HALANT && $position === Syllables::BEFORE_BASE_MATRA) {
                     // The halant does not move along with a matra that goes to the left.
@@ -394,6 +485,9 @@ final class IndicShaper
                     }
                 }
             } elseif ($glyph->position !== Syllables::MARKS) {
+                if ($glyph->category === Syllables::LATE_MATRA && $i > 0 && $glyphs[$i - 1]->category === Syllables::MODIFIER) {
+                    $glyphs[$i - 1]->position = $glyph->position;
+                }
                 $position = $glyph->position;
             }
         }
@@ -420,7 +514,7 @@ final class IndicShaper
             if ($glyphs[$from]->position === Syllables::BEFORE_BASE_MATRA) {
                 $first ??= $i;
                 $length++;
-                if ($glyphs[$from]->category === Syllables::MATRA && $group !== []) {
+                if (in_array($glyphs[$from]->category, self::MATRAS, true) && $group !== []) {
                     array_unshift($groups, $group);
                     $group = [];
                 }
@@ -467,7 +561,7 @@ final class IndicShaper
     {
         $masks = $this->plan->masks;
         $half = $masks['half'] ?? 0;
-        $before = $half | ($this->plan->isOldIndic ? 0 : $masks['blwf'] ?? 0);
+        $before = $half | ($this->plan->isOldIndic || !$this->script->hasFormsBelowBeforeBase() ? 0 : $masks['blwf'] ?? 0);
         $after = ($masks['blwf'] ?? 0) | ($masks['abvf'] ?? 0) | ($masks['pstf'] ?? 0);
         $inReph = true;
         for ($i = $start; $i < $end; $i++) {
@@ -480,6 +574,12 @@ final class IndicShaper
                 $glyph->mask |= $i < $base ? $before : $after;
             }
         }
+        if ($this->plan->isOldIndic && $this->script === IndicScript::Devanagari) {
+            $this->askForEyelashRa($buffer->glyphs, $start, $base);
+        }
+        if (isset($masks['pref'])) {
+            $this->askForLeftForm($buffer->glyphs, $base, $end);
+        }
         for ($i = $start + 1; $i < $end; $i++) {
             if ($this->is($buffer->glyphs[$i], Syllables::ZWNJ)) {
                 $j = $i;
@@ -487,6 +587,41 @@ final class IndicShaper
                     $j--;
                     $buffer->glyphs[$j]->mask &= ~$half;
                 } while ($j > $start && !$this->isConsonant($buffer->glyphs[$j]));
+            }
+        }
+    }
+
+    /**
+     * In fonts for the older specification a ra below a half letter takes the form it has below the base.
+     *
+     * @param list<Glyph> $glyphs
+     */
+    private function askForEyelashRa(array $glyphs, int $start, int $base): void
+    {
+        for ($i = $start; $i + 1 < $base; $i++) {
+            if (
+                $glyphs[$i]->category === Syllables::RA && $glyphs[$i + 1]->category === Syllables::HALANT
+                && ($i + 2 === $base || $glyphs[$i + 2]->category !== Syllables::ZWJ)
+            ) {
+                $glyphs[$i]->mask |= $this->plan->masks['blwf'] ?? 0;
+                $glyphs[$i + 1]->mask |= $this->plan->masks['blwf'] ?? 0;
+            }
+        }
+    }
+
+    /**
+     * Some scripts write a ra after the base to the left of it.
+     *
+     * @param list<Glyph> $glyphs
+     */
+    private function askForLeftForm(array $glyphs, int $base, int $end): void
+    {
+        for ($i = $base + 1; $base + 2 < $end && $i + 1 < $end; $i++) {
+            if ($this->ligates('pref', $glyphs[$i]->gid, $glyphs[$i + 1]->gid)) {
+                $glyphs[$i]->mask |= $this->plan->masks['pref'];
+                $glyphs[$i + 1]->mask |= $this->plan->masks['pref'];
+
+                return;
             }
         }
     }
@@ -501,14 +636,7 @@ final class IndicShaper
                 $glyphs[$i]->ligated = $glyphs[$i]->multiplied = false;
             }
         }
-        for ($base = $start; $base < $end; $base++) {
-            if ($glyphs[$base]->position >= Syllables::BASE) {
-                if ($start < $base && $glyphs[$base]->position > Syllables::BASE) {
-                    $base--;
-                }
-                break;
-            }
-        }
+        [$base, $hasLeftForm] = $this->findBaseAgain($glyphs, $start, $end);
         if ($base === $end && $start < $base && $this->is($glyphs[$base - 1], Syllables::ZWJ)) {
             $base--;
         }
@@ -519,11 +647,86 @@ final class IndicShaper
         }
         $base = $this->placeLeftMatras($buffer, $start, $base, $end);
         $first = $glyphs[$start];
-        if ($start + 1 < $end && $first->position === Syllables::REPH && $first->ligated && !$first->multiplied) {
+        // A reph that is a character must move unless the font has joined it to something.
+        $isReph = $this->isLigature($first) !== ($first->category === Syllables::REPHA);
+        if ($start + 1 < $end && $first->position === Syllables::REPH && $isReph) {
             $to = $this->placeOfReph($glyphs, $start, $base, $end);
             $buffer->mergeClusters($start, $to + 1);
             $buffer->move($start, $to);
+            if ($start < $base && $base <= $to) {
+                $base--;
+            }
         }
+        if ($hasLeftForm) {
+            $this->placeLeftForm($buffer, $start, $base, $end);
+        }
+    }
+
+    /**
+     * @param list<Glyph> $glyphs
+     *
+     * @return array{int, bool} Index of the base, and whether a form left of it may have been made
+     */
+    private function findBaseAgain(array $glyphs, int $start, int $end): array
+    {
+        $hasLeftForm = isset($this->plan->masks['pref']);
+        for ($base = $start; $base < $end && $glyphs[$base]->position < Syllables::BASE; $base++);
+        if ($base === $end) {
+            return [$base, $hasLeftForm];
+        }
+        $left = $hasLeftForm ? $this->findLeftForm($glyphs, $base, $end) : null;
+        if ($left !== null && !($glyphs[$left]->substituted && $this->isLigature($glyphs[$left]))) {
+            // The font has no such form here, so that is where the base is.
+            $hasLeftForm = false;
+            for ($base = $left; $base < $end && $this->is($glyphs[$base], Syllables::HALANT); $base++);
+            if ($base === $end) {
+                return [$base, false];
+            }
+            $glyphs[$base]->position = Syllables::BASE;
+        }
+        if ($this->script === IndicScript::Malayalam) {
+            $base = $this->skipUnformedBelow($glyphs, $base, $end);
+        }
+
+        return [$start < $base && $glyphs[$base]->position > Syllables::BASE ? $base - 1 : $base, $hasLeftForm];
+    }
+
+    /**
+     * The first glyph after the base that was to become a form left of it.
+     *
+     * @param list<Glyph> $glyphs
+     */
+    private function findLeftForm(array $glyphs, int $base, int $end): ?int
+    {
+        for ($i = $base + 1; $i < $end; $i++) {
+            if (($glyphs[$i]->mask & $this->plan->masks['pref']) !== 0) {
+                return $i;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Consonants that did not take their form below the base are bases themselves.
+     *
+     * @param list<Glyph> $glyphs
+     */
+    private function skipUnformedBelow(array $glyphs, int $base, int $end): int
+    {
+        for ($i = $base + 1; $i < $end; $i++) {
+            for (; $i < $end && $this->isJoiner($glyphs[$i]); $i++);
+            if ($i === $end || !$this->is($glyphs[$i], Syllables::HALANT)) {
+                break;
+            }
+            for ($i++; $i < $end && $this->isJoiner($glyphs[$i]); $i++);
+            if ($i < $end && $this->isConsonant($glyphs[$i]) && $glyphs[$i]->position === Syllables::BELOW_BASE) {
+                $base = $i;
+                $glyphs[$base]->position = Syllables::BASE;
+            }
+        }
+
+        return $base;
     }
 
     /** Moves matras on the left closer to the base, after the last halant that is still visible. */
@@ -534,8 +737,8 @@ final class IndicShaper
         }
         $glyphs = &$buffer->glyphs;
         $to = $base === $end ? $base - 2 : $base - 1;
-        while (true) {
-            while ($to > $start && !$this->is($glyphs[$to], Syllables::MATRA, Syllables::HALANT)) {
+        while ($this->script->hasHalfForms()) {
+            while ($to > $start && !$this->isMatra($glyphs[$to]) && !$this->is($glyphs[$to], Syllables::HALANT)) {
                 $to--;
             }
             if (!$this->is($glyphs[$to], Syllables::HALANT) || $glyphs[$to]->position === Syllables::BEFORE_BASE_MATRA) {
@@ -574,8 +777,7 @@ final class IndicShaper
     }
 
     /**
-     * In Bengali the reph goes after a visible halant before the base, or else after the
-     * consonants below the base.
+     * The reph goes after a visible halant before the base, or else to the place it has in the script.
      *
      * @param list<Glyph> $glyphs
      */
@@ -586,17 +788,42 @@ final class IndicShaper
                 return $to + 1 < $base && $this->isJoiner($glyphs[$to + 1]) ? $to + 1 : $to;
             }
         }
-        if ($base < $end) {
-            $to = $base;
-            $after = [Syllables::POST_BASE, Syllables::AFTER_POST, Syllables::MARKS];
-            while ($to + 1 < $end && !in_array($glyphs[$to + 1]->position, $after, true)) {
-                $to++;
-            }
+        $place = $this->script->rephPlace();
+        if ($place !== Syllables::LAST && $base < $end) {
+            $passes = $place === Syllables::AFTER_BASE
+                ? static fn (int $position): bool => $position <= Syllables::AFTER_BASE
+                : static fn (int $position): bool => !in_array($position, [Syllables::POST_BASE, Syllables::AFTER_POST, Syllables::MARKS], true);
+            for ($to = $base; $to + 1 < $end && $passes($glyphs[$to + 1]->position); $to++);
 
             return $to;
         }
         for ($to = $end - 1; $to > $start && $glyphs[$to]->position === Syllables::MARKS; $to--);
+        if ($this->is($glyphs[$to], Syllables::HALANT)) {
+            // Before a halant on a matra, so that the reph and the matra can be joined.
+            for ($i = $base + 1; $i < $to; $i++) {
+                if (in_array($glyphs[$i]->category, self::MATRAS, true)) {
+                    $to--;
+                }
+            }
+        }
 
         return $to;
+    }
+
+    /** Moves a consonant's form left of the base there. */
+    private function placeLeftForm(Buffer $buffer, int $start, int $base, int $end): void
+    {
+        $from = $this->findLeftForm($buffer->glyphs, $base, $end);
+        if ($from === null || !$this->isLigature($buffer->glyphs[$from])) {
+            return;
+        }
+        $to = $base;
+        $isStop = fn (Glyph $glyph): bool => $this->isMatra($glyph) || $this->is($glyph, Syllables::HALANT);
+        for (; $this->script->hasHalfForms() && $to > $start && !$isStop($buffer->glyphs[$to - 1]); $to--);
+        if ($to > $start && $this->is($buffer->glyphs[$to - 1], Syllables::HALANT) && $this->isJoiner($buffer->glyphs[$to])) {
+            $to++;
+        }
+        $buffer->mergeClusters($to, $from + 1);
+        $buffer->move($from, $to);
     }
 }

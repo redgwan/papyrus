@@ -22,7 +22,7 @@ final class FakeFonts implements FontProvider
     }
 
     // sc: keeps out marks that newer PCRE2 also lists as Greek, such as U+0301.
-    public function runs(string $text, array $families, int $weight, bool $italic): array
+    public function runs(string $text, array $families, int $weight, bool $italic, string $indicLetter = ''): array
     {
         preg_match_all('/\p{sc:Greek}+|\P{sc:Greek}+/u', $text, $matches);
 

@@ -18,6 +18,14 @@ final class CounterFormatTest extends TestCase
         yield [7, 'decimal-leading-zero', '07'];
         yield [2026, 'bengali', '২০২৬'];
         yield [-3, 'bengali', '-৩'];
+        yield [1234567890, 'devanagari', '१२३४५६७८९०'];
+        yield [-20, 'gurmukhi', '-੨੦'];
+        yield [39, 'gujarati', '૩૯'];
+        yield [48, 'oriya', '୪୮'];
+        yield [57, 'tamil', '௫௭'];
+        yield [66, 'telugu', '౬౬'];
+        yield [75, 'kannada', '೭೫'];
+        yield [84, 'malayalam', '൮൪'];
         yield [28, 'lower-alpha', 'ab'];
         yield [3, 'upper-latin', 'C'];
         yield [1984, 'upper-roman', 'MCMLXXXIV'];

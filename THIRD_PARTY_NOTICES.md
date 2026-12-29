@@ -35,9 +35,13 @@ SOFTWARE.
 The fonts in `resources/fonts/` are under the SIL Open Font License 1.1; see
 `resources/fonts/OFL.txt`.
 
+`tests/fixtures/shaping/` has reduced copies of the regular Noto Serif Gujarati, Gurmukhi,
+Kannada, Malayalam, Oriya, Tamil and Telugu fonts, under the same licence. Copyright 2022 The
+Noto Project Authors (<https://github.com/notofonts>).
+
 ## Unicode data
 
-`src/Text/Clusters.php` holds tables generated from the Unicode Character Database 18.0.0, and `tests/fixtures/GraphemeBreakTest.txt` is a copy of one of its files. They are used under the license below. The bundled fonts have their own license in `resources/fonts/OFL.txt`.
+`src/Text/Clusters.php` and `src/Text/Shaping/IndicTable.php` hold tables generated from the Unicode Character Database 18.0.0, and `tests/fixtures/GraphemeBreakTest.txt` is a copy of one of its files. Most words in `tests/fixtures/shaping/*.txt.gz` come from the Unicode Common Locale Data Repository 48. They are used under the license below. The bundled fonts have their own license in `resources/fonts/OFL.txt`.
 
 ```
 UNICODE LICENSE V3
@@ -87,7 +91,8 @@ Parts of the text shaping code in `src/Text/Shaping/` are ported from [HarfBuzz]
 
 | File | Ported from |
 | --- | --- |
-| `BengaliSyllables.php` | `hb-ot-shaper-indic-machine.rl`, `hb-ot-shaper-indic-table.cc` |
+| `IndicSyllables.php`, `IndicScript.php` | `hb-ot-shaper-indic-machine.rl`, `hb-ot-shaper-indic.cc`, `hb-ot-shaper-vowel-constraints.cc` |
+| `IndicTable.php` (through `tools/indic-table.php`) | `gen-indic-table.py`, `hb-ot-shaper-indic.cc` |
 | `IndicShaper.php` | `hb-ot-shaper-indic.cc`, `hb-ot-shaper-syllabic.cc`, `hb-ot-shaper-vowel-constraints.cc`, `hb-ot-shape-normalize.cc` |
 | `ShapePlan.php` | `hb-ot-shape.cc`, `hb-ot-map.cc`, the feature list of `hb-ot-shaper-indic.cc` |
 | `LookupApplier.php` | `hb-ot-layout-gsubgpos.hh` |
