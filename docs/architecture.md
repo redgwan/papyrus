@@ -15,6 +15,7 @@ All sizes are CSS pixels (1px = 0.75pt), with y growing downwards. Only `src/Pdf
 | `Layout` | Box tree, fragments, page breaking | `Style`, `Text`, `Paint\Image` |
 | `Paint` | Commands and the painter that produces them | `Layout`, `Style`, `Text` |
 | `Paged` | `@page`, margin boxes, the page loop | `Layout`, `Paint`, `Css` |
+| `Import` | Reading existing PDFs and placing their pages ([ADR 0015](adr/0015-pdf-import.md)) | `Pdf`, `Asset`, `Text`, `Paint` |
 | `Pdf` | Backend over the PDF engine, font checks | `Paint`, `Text` |
 
 ## Page breaking

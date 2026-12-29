@@ -19,6 +19,7 @@ final class Fixtures
         'report' => [5, 18, 18],
         'multilingual' => [2, 20, 20],
         'features' => [2, 16, 16],
+        'barcodes' => [1, 20, 20],
     ];
 
     public static function document(string $name): Document

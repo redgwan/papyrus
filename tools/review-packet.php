@@ -3,17 +3,21 @@
 declare(strict_types=1);
 
 /*
- * Writes the complete prompt for an external review: docs/review/request.md with the focus of
- * docs/review/focus.md, all earlier findings, and the evidence from running the checks.
+ * Writes the two files for an external review, which work without access to the repository:
+ * the prompt (docs/review/request.md with the focus of docs/review/focus.md, the design documents,
+ * all earlier findings and the evidence from running the checks), and the source to review.
  *
  *   composer review -- [--base=origin/main]
  *
  * Without --base it compares with the commit of the newest report. Writes
- * build/review/papyrus-review-prompt-<date>.md. See docs/review/README.md.
+ * papyrus-review-prompt-<date>.md and papyrus-source-<date>.md to build/review/.
+ * See docs/review/README.md.
  */
 
 $root = dirname(__DIR__);
 $options = getopt('', ['base:']);
+/** What a chat can still read as one attachment, in bytes */
+const SOURCE_LIMIT = 450_000;
 $date = gmdate('Y-m-d');
 $reports = glob("$root/docs/review/reports/*.md") ?: [];
 $newest = $reports === [] ? '' : (string) file_get_contents($reports[count($reports) - 1]);
@@ -24,6 +28,12 @@ $base = match (true) {
 };
 $focus = (string) file_get_contents("$root/docs/review/focus.md");
 [$topic, $focus] = [trim(ltrim((string) strtok($focus, "\n"), '# ')), trim(substr($focus, (int) strpos($focus, "\n")))];
+if (preg_match('/^Files:\n\n((?:- `[^`]+`\n?)+)/m', $focus, $match) !== 1) {
+    fwrite(STDERR, "docs/review/focus.md needs a list \"Files:\" with the source to review.\n");
+    exit(2);
+}
+preg_match_all('/`([^`]+)`/', $match[1], $match);
+$wanted = $match[1];
 
 /** @return array{int, string} */
 $run = static function (string $command) use ($root): array {
@@ -46,7 +56,7 @@ if ($status !== 0) {
 }
 $range = escapeshellarg("$base...HEAD");
 if ($run('git branch -r --contains HEAD')[1] === '') {
-    echo "Warning: this commit is not pushed, so the reviewer cannot read it.\n";
+    echo "Warning: this commit is not pushed, so its links do not work yet.\n";
 }
 $packet = "# Evidence\n\n";
 $packet .= "- Collected: $date\n"."- Commit: `$commit`\n- Compared with: `$base`\n- PHP: ".PHP_VERSION."\n";
@@ -82,7 +92,7 @@ foreach ($running as $name => [$process, $output, $lines]) {
 // On its own, so that nothing else slows it down
 [$status, $output] = $run('vendor/bin/phpunit --no-progress --testsuite performance');
 $packet .= $row('Benchmark', $status, $output, 6);
-$packet .= "\nCI runs the tests on every supported PHP version.\n";
+$packet .= "\nThe memory in the test rows is that of the whole run with all its tests, not of one PDF. The benchmark renders each document in a fresh process with `memory_limit=128M`.\n\nCI runs the tests on every supported PHP version.\n";
 
 [$status, $output] = $run('php tools/check-dependencies.php');
 $packet .= "\n## Licences and dependencies\n\nOverall: ".($status === 0 ? 'passed' : '**failed**')."\n\n$output\n";
@@ -123,16 +133,44 @@ $packet = str_replace([$root.'/', $root], '', $packet);
 $earlier = '';
 foreach ($reports as $report) {
     $earlier .= "\n### ".basename($report, '.md')."\n\n";
-    // Only the tables, which hold the findings and their verdicts
-    $earlier .= implode("\n", preg_grep('/^\|/', explode("\n", (string) file_get_contents($report))) ?: [])."\n";
+    // Only the tables, which hold the findings and their verdicts, each under its heading
+    foreach (preg_split('/^## /m', (string) file_get_contents($report)) ?: [] as $section) {
+        $table = implode("\n", preg_grep('/^\|/', explode("\n", $section)) ?: []);
+        $earlier .= $table === '' ? '' : '#### '.strtok($section, "\n")."\n\n$table\n\n";
+    }
 }
+$changed = array_filter(
+    explode("\n", $run("git diff --name-only --diff-filter=d $range -- src")[1]),
+    // The PDF layer comes from php-pdf; list the files of it that matter in focus.md.
+    static fn (string $path): bool => str_ends_with($path, '.php') && ! str_starts_with($path, 'src/Pdf/Engine/'),
+);
+[$source, $included, $left] = (require __DIR__.'/review-source.php')($root, $commit, [...$wanted, ...$changed], SOURCE_LIMIT);
+$sourceName = "papyrus-source-$date.md";
+$source = "# Papyrus: source to review\n\nCommit `$commit`. ".count($included).' files, each with its line numbers. It belongs to the prompt `papyrus-review-prompt-'
+    .$date."`.\n".($left === [] ? '' : "\nChanged as well, but left out for size: `".implode('`, `', $left)."`.\n").$source;
+
+$design = '';
+$documents = ['docs/architecture.md', 'docs/css-support.md'];
+foreach (glob("$root/docs/adr/[0-9]*.md") ?: [] as $file) {
+    if (preg_match('/^- Status: Proposed/m', (string) file_get_contents($file)) === 1) {
+        $documents[] = 'docs/adr/'.basename($file);
+    }
+}
+foreach ($documents as $path) {
+    $design .= "\n## $path\n\n````markdown\n".trim($run('git show '.escapeshellarg("$commit:$path"))[1])."\n````\n";
+}
+
 $prompt = strtr((string) file_get_contents("$root/docs/review/request.md"), [
     '{{commit}}' => $commit, '{{base}}' => $baseCommit, '{{date}}' => $date, '{{topic}}' => $topic, '{{focus}}' => $focus,
+    '{{source}}' => $sourceName, '{{files}}' => '`'.implode('`, `', $included).'`',
 ]);
-$prompt .= "\n---\n\n# Earlier findings\n".($earlier === '' ? "\nNone: this is the first external review.\n" : $earlier)."\n---\n\n$packet";
+$prompt .= "\n---\n\n# Design documents\n\nIn full, as in the commit.\n$design\n---\n\n# Earlier findings\n".($earlier === '' ? "\nNone: this is the first external review.\n" : $earlier)."\n---\n\n$packet";
 
 $folder = "$root/build/review";
 is_dir($folder) || mkdir($folder, 0777, true);
 $target = "$folder/papyrus-review-prompt-$date.md";
 file_put_contents($target, $prompt);
-echo "Wrote $target\n";
+file_put_contents("$folder/$sourceName", $source);
+foreach ([$target, "$folder/$sourceName"] as $file) {
+    printf("Wrote %s (%d KB)\n", $file, filesize($file) / 1024);
+}

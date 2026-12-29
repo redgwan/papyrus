@@ -268,7 +268,7 @@ final class Document
     /**
      * Embedded files (attachments).
      *
-     * @var list<array{name: string, bytes: string, mimeType: ?string, description: ?string}>
+     * @var list<EmbeddedFile>
      */
     private array $embeddedFiles = [];
 
@@ -276,14 +276,22 @@ final class Document
      * Attach a file to the PDF. The file does not appear in page content;
      * it is shown in the reader's attachments panel (Acrobat, Foxit, etc.).
      */
-    public function attachFile(string $name, string $bytes, ?string $mimeType = null, ?string $description = null): self
-    {
-        $this->embeddedFiles[] = [
-            'name' => $name,
-            'bytes' => $bytes,
-            'mimeType' => $mimeType,
-            'description' => $description,
-        ];
+    public function attachFile(
+        string $name,
+        string $bytes,
+        ?string $mimeType = null,
+        ?string $description = null,
+        string $relationship = 'Unspecified',
+        ?\DateTimeInterface $modified = null,
+    ): self {
+        $this->embeddedFiles[] = new EmbeddedFile(
+            $name,
+            $bytes,
+            $mimeType,
+            $description,
+            $relationship,
+            $modified === null ? null : $this->formatPdfDate($modified),
+        );
 
         return $this;
     }
@@ -591,7 +599,7 @@ final class Document
     public function enablePdfA(PdfAConfig $config): self
     {
         $this->pdfA = $config;
-        $this->pdfVersion = '1.4';
+        $this->pdfVersion = $config->part === PdfAConfig::PART_1 ? '1.4' : '1.7';
         if ($config->conformance === PdfAConfig::CONFORMANCE_A && ! $this->tagged) {
             $this->enableTagged();
         }
@@ -899,12 +907,28 @@ final class Document
         //    Embedded fonts: one object graph per PdfFont instance.
         //    Images: one XObject per PdfImage instance.
 
+        // Forms may draw with fonts and images of their own canvas.
+        $canvases = [];
+        foreach ($this->pages as $page) {
+            foreach ($page->forms() as [$form]) {
+                $canvas = $form->canvas();
+                if ($canvas !== null) {
+                    $canvases[spl_object_id($canvas)] = $canvas;
+                }
+            }
+        }
+        $drawn = [...$this->pages, ...array_values($canvases)];
+        /** @var \SplObjectStorage<FormXObject, int> */
+        $formIds = new \SplObjectStorage;
+        /** @var array<string, int> opacity → ExtGState object */
+        $opacityIds = [];
+
         // Embedded PdfFonts — each PdfFont dispatches its own registration
         // and is idempotent (double registerWith returns the same id).
         // Map PdfFont instance → object ID.
         /** @var \SplObjectStorage<PdfFont, int> */
         $embeddedFontObjectIds = new \SplObjectStorage;
-        foreach ($this->pages as $page) {
+        foreach ($drawn as $page) {
             foreach ($page->embeddedFonts() as $f) {
                 if (! isset($embeddedFontObjectIds[$f])) {
                     $embeddedFontObjectIds[$f] = $f->registerWith($writer, $this->compressStreams);
@@ -918,7 +942,7 @@ final class Document
         $imageObjectIds = new \SplObjectStorage;
         /** @var array<string, int> hash → existing object ID */
         $imageHashMap = [];
-        foreach ($this->pages as $page) {
+        foreach ($drawn as $page) {
             foreach ($page->images() as $img) {
                 if (isset($imageObjectIds[$img])) {
                     continue;
@@ -960,6 +984,34 @@ final class Document
         foreach ($this->pages as $i => $page) {
             Budget::check();
             $contentStreamBody = $page->buildContentStream();
+            $resourcesForm = '';
+            $resourcesOpacity = '';
+            $behind = '';
+            $above = '';
+            foreach ($page->forms() as $n => [$form, $matrix, $opacity, $isBehind]) {
+                if (! isset($formIds[$form])) {
+                    $canvas = $form->canvas();
+                    $formIds[$form] = $form->register($writer, $canvas === null ? '<< >>' : $this->canvasResources($writer, $canvas, $embeddedFontObjectIds, $imageObjectIds));
+                }
+                $draw = "q\n";
+                if ($opacity < 1) {
+                    $key = $this->fmt($opacity);
+                    $opacityIds[$key] ??= $writer->addObject("<< /Type /ExtGState /ca $key /CA $key >>");
+                    $resourcesOpacity .= sprintf(' /FmA%d %d 0 R', $n, $opacityIds[$key]);
+                    $draw .= "/FmA$n gs\n";
+                }
+                $draw .= implode(' ', array_map($this->fmt(...), $matrix))." cm\n/Fm$n Do\nQ\n";
+                $resourcesForm .= sprintf(' /Fm%d %d 0 R', $n, $formIds[$form]);
+                if ($isBehind) {
+                    $behind .= $draw;
+                } else {
+                    $above .= $draw;
+                }
+            }
+            if ($behind.$above !== '') {
+                // The page's own commands must not leak their state into what comes after.
+                $contentStreamBody = $behind.($above === '' ? $contentStreamBody : "q\n".$contentStreamBody."\nQ\n".$above);
+            }
             if ($this->compressStreams && $contentStreamBody !== '') {
                 $compressed = (string) gzcompress($contentStreamBody, 6);
                 $contentId = $writer->addObject(sprintf(
@@ -980,13 +1032,13 @@ final class Document
             foreach ($page->embeddedFonts() as $name => $f) {
                 $resourcesFont .= sprintf(' /%s %d 0 R', $name, $embeddedFontObjectIds[$f]);
             }
-            $resourcesXObj = '';
+            $resourcesXObj = $resourcesForm;
             foreach ($page->images() as $name => $img) {
                 $resourcesXObj .= sprintf(' /%s %d 0 R', $name, $imageObjectIds[$img]);
             }
             // ExtGState objects (opacity, etc.). Each ExtGState is a
             // separate PDF object, referenced from page /Resources.
-            $resourcesExtGState = '';
+            $resourcesExtGState = $resourcesOpacity;
             foreach ($page->extGStates() as $name => $gs) {
                 $gsId = $writer->addObject($gs->toDictBody());
                 $resourcesExtGState .= sprintf(' /%s %d 0 R', $name, $gsId);
@@ -1219,42 +1271,24 @@ final class Document
             $namesEntries[] = "/Dests $destsId 0 R";
         }
 
-        // Embedded files (attachments) — /EmbeddedFiles in Names tree.
+        // Embedded files (attachments): the /EmbeddedFiles name tree, and /AF in the Catalog
+        // to make each one an associated file of the whole document (PDF/A-3, PDF 2.0).
+        $associatedRef = '';
         if ($this->embeddedFiles !== []) {
             $efEntries = [];
-            // Sort by name for deterministic output.
-            $sortedFiles = $this->embeddedFiles;
-            usort($sortedFiles, fn ($a, $b) => strcmp($a['name'], $b['name']));
-            foreach ($sortedFiles as $file) {
-                // Embedded file stream — bytes + Subtype + Params /Size.
-                $fileSize = strlen($file['bytes']);
-                $efStreamBody = sprintf(
-                    '<< /Type /EmbeddedFile%s /Length %d /Params << /Size %d >> >>',
-                    $file['mimeType'] !== null ? ' /Subtype /'.$this->sanitizeMimeName($file['mimeType']) : '',
-                    $fileSize,
-                    $fileSize,
-                );
-                $efStreamId = $writer->addObject(sprintf(
-                    "%s\nstream\n%s\nendstream",
-                    $efStreamBody, $file['bytes'],
-                ));
-                // Filespec dict.
-                $descPart = $file['description'] !== null
-                    ? ' /Desc '.$this->pdfString($file['description'])
-                    : '';
-                $filespecId = $writer->addObject(sprintf(
-                    '<< /Type /Filespec /F %s /UF %s%s '
-                    .'/EF << /F %d 0 R /UF %d 0 R >> >>',
-                    $this->pdfString($file['name']),
-                    $this->pdfString($file['name']),
-                    $descPart,
-                    $efStreamId,
-                    $efStreamId,
-                ));
-                $efEntries[] = $this->pdfString($file['name'])." $filespecId 0 R";
+            $associated = [];
+            // A name tree is sorted by the bytes of its keys as strings.
+            $keys = array_map(fn (EmbeddedFile $file): string => $this->textStringBytes($file->name), $this->embeddedFiles);
+            asort($keys, SORT_STRING);
+            foreach (array_keys($keys) as $index) {
+                $file = $this->embeddedFiles[$index];
+                $filespecId = $file->write($writer, $this->pdfTextString($file->name), $this->pdfTextString(...));
+                $efEntries[] = $this->pdfTextString($file->name)." $filespecId 0 R";
+                $associated[] = "$filespecId 0 R";
             }
             $efNamesId = $writer->addObject('<< /Names ['.implode(' ', $efEntries).'] >>');
             $namesEntries[] = "/EmbeddedFiles $efNamesId 0 R";
+            $associatedRef = ' /AF ['.implode(' ', $associated).']';
         }
 
         if ($namesEntries !== []) {
@@ -1429,10 +1463,10 @@ final class Document
             );
             $outputIntentId = $writer->addObject($outputIntentBody);
             $pdfARef = sprintf(
-                ' /Metadata %d 0 R /OutputIntents [%d 0 R] /Lang %s',
+                ' /Metadata %d 0 R /OutputIntents [%d 0 R]%s',
                 $metadataId,
                 $outputIntentId,
-                $this->pdfString($this->pdfA->lang),
+                $this->pdfA->lang === '' ? '' : ' /Lang '.$this->pdfString($this->pdfA->lang),
             );
         }
 
@@ -1564,7 +1598,7 @@ final class Document
             }
         }
 
-        $writer->setObject($catalogId, "<< /Type /Catalog /Pages $pagesId 0 R$namesRef$outlinesRef$pdfARef$taggedRef$openActionRef$pageModeRef$pageLayoutRef$pageLabelsRef$viewerPrefsRef$langRef >>");
+        $writer->setObject($catalogId, "<< /Type /Catalog /Pages $pagesId 0 R$namesRef$associatedRef$outlinesRef$pdfARef$taggedRef$openActionRef$pageModeRef$pageLayoutRef$pageLabelsRef$viewerPrefsRef$langRef >>");
 
         $writer->setRoot($catalogId);
 
@@ -1577,6 +1611,30 @@ final class Document
         $writer->setInfo($infoId);
 
         return $writer;
+    }
+
+    /**
+     * The resources of a form drawn on a canvas page: fonts, images and graphics states.
+     *
+     * @param  \SplObjectStorage<PdfFont, int>  $fonts
+     * @param  \SplObjectStorage<\Papyrus\Pdf\Engine\Image\PdfImage, int>  $images
+     */
+    private function canvasResources(Writer $writer, Page $canvas, \SplObjectStorage $fonts, \SplObjectStorage $images): string
+    {
+        $font = '';
+        foreach ($canvas->embeddedFonts() as $name => $f) {
+            $font .= sprintf(' /%s %d 0 R', $name, $fonts[$f]);
+        }
+        $image = '';
+        foreach ($canvas->images() as $name => $img) {
+            $image .= sprintf(' /%s %d 0 R', $name, $images[$img]);
+        }
+        $state = '';
+        foreach ($canvas->extGStates() as $name => $gs) {
+            $state .= sprintf(' /%s %d 0 R', $name, $writer->addObject($gs->toDictBody()));
+        }
+
+        return '<< /Font <<'.$font.' >> /XObject <<'.$image.' >> /ExtGState <<'.$state.' >> >>';
     }
 
     /**
@@ -1773,25 +1831,6 @@ final class Document
     }
 
     /**
-     * PDF name objects only allow specific chars. Mime types containing
-     * '/' must be converted into hash-escaped form (#2F).
-     */
-    private function sanitizeMimeName(string $mime): string
-    {
-        $out = '';
-        for ($i = 0; $i < strlen($mime); $i++) {
-            $c = $mime[$i];
-            if (preg_match('@[A-Za-z0-9]@', $c)) {
-                $out .= $c;
-            } else {
-                $out .= '#'.sprintf('%02X', ord($c));
-            }
-        }
-
-        return $out;
-    }
-
-    /**
      * Escape a string for a PDF literal: wrap in `()`, escape `(`, `)`, `\`.
      * Used for URIs and name values in the Names tree.
      */
@@ -1820,12 +1859,17 @@ final class Document
             return $this->pdfString($s);
         }
 
-        $utf16 = @iconv('UTF-8', 'UTF-16BE', $s);
-        if ($utf16 === false) {
-            return $this->pdfString($s);
-        }
+        $utf16 = mb_convert_encoding($s, 'UTF-16BE', 'UTF-8');
 
         return '<'.strtoupper(bin2hex("\xFE\xFF".$utf16)).'>';
+    }
+
+    /** The bytes that pdfTextString() stands for */
+    private function textStringBytes(string $s): string
+    {
+        return preg_match('/[^\x20-\x7E\x09\x0A\x0D]/', $s) === 1
+            ? "\xFE\xFF".mb_convert_encoding($s, 'UTF-16BE', 'UTF-8')
+            : $s;
     }
 
     /**
