@@ -1,18 +1,22 @@
 """Writes what HarfBuzz makes of text in Indic scripts, for ShaperFixtureTest to compare with.
 
-Needs uharfbuzz (pip install uharfbuzz). Run from anywhere:
+Needs uharfbuzz and fonttools (pip install uharfbuzz fonttools). Run from anywhere:
 
-    python3 tests/fixtures/shaping/generate.py --cldr DIR            the fixtures in the repository
-    python3 tests/fixtures/shaping/generate.py --cldr DIR --full OUT many more texts, for tools/compare-shaping.php
+    python3 tests/fixtures/shaping/generate.py --data DIR            the fixtures in the repository
+    python3 tests/fixtures/shaping/generate.py --data DIR --full OUT many more texts, for tools/compare-shaping.php
 
 Each NAME.txt.gz has a line per text: the text, a tab, and "glyph,cluster,advance,x,y" per
 glyph, where cluster is a byte offset. The texts are words, combinations of letters and signs,
 and random characters. The Bangla words are those of words.txt and sentences.txt. Those in other
 scripts come from the names, units and emoji keywords in the Unicode Common Locale Data
 Repository (Unicode License v3), which are downloaded to DIR if they are not there.
+So are the Noto fonts for scripts that no bundled font has; the repository only holds the tables
+that shaping needs, in NAME.font.gz, and a font with the letters of the sentences below, in
+NAME-sample.ttf.
 """
 
 import argparse
+import io
 import gzip
 import itertools
 import random
@@ -22,6 +26,8 @@ import urllib.request
 from pathlib import Path
 
 import uharfbuzz as hb
+from fontTools.subset import Options, Subsetter
+from fontTools.ttLib import TTFont
 
 HERE = Path(__file__).resolve().parent
 FONTS = HERE.parents[2] / "resources" / "fonts"
@@ -58,12 +64,22 @@ CLDR = "https://raw.githubusercontent.com/unicode-org/cldr-json/48.0.0/cldr-json
 CLDR_FILES = ["cldr-annotations-full/annotations/{}/annotations.json", "cldr-localenames-full/main/{}/languages.json",
               "cldr-localenames-full/main/{}/territories.json", "cldr-units-full/main/{}/units.json"]
 
+NOTO = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/main/fonts/{}/hinted/ttf/{}.ttf"
+
 # First character of the block, languages, letters outside the usual range, fonts, and older sentences.
 SCRIPTS = {
     "Deva": (0x900, ["hi", "mr", "ne", "sa"], range(0x958, 0x960),
              ["NotoSansDevanagari-Regular", "NotoSansDevanagari-Bold", "NotoSerifDevanagari-Regular", "NotoSerifDevanagari-Bold"],
              ["अ॒ग्निमी॑ळे पु॒रोहि॑तं य॒ज्ञस्य॑ दे॒वमृ॒त्विज॑म् ।", "धर्मक्षेत्रे कुरुक्षेत्रे समवेता युयुत्सवः । मामकाः पाण्डवाश्चैव किमकुर्वत सञ्जय ॥ १ ॥",
               "दर्‍या गोऱ्हा तऱ्हा वाऱ्यावर", "सर्वे मानवाः स्वतन्त्राः समुत्पन्नाः", "मूल्य: ₹ 1,250.00 (२०% छूट), VAT", "a हिन्दी b कि c"]),
+    "Guru": (0xa00, ["pa"], [0xa59, 0xa5a, 0xa5b, 0xa5c, 0xa5e], ["NotoSerifGurmukhi-Regular", "NotoSansGurmukhi-Regular"],
+             ["ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ। ਪੰਜਾਬੀ ੧੨੩", "ਪੰਜਾਬੀ हिन्दी ਗੁਰਮੁਖੀ"]),
+    "Gujr": (0xa80, ["gu"], [0xaf9], ["NotoSerifGujarati-Regular", "NotoSansGujarati-Regular"], ["શ્રી ગુજરાતી: ₹ ૧,૨૫૦", "ક્ષત્રિય (જ્ઞાન)"]),
+    "Orya": (0xb00, ["or"], [0xb5c, 0xb5d, 0xb5f, 0xb71], ["NotoSerifOriya-Regular", "NotoSansOriya-Regular"], ["ଓଡ଼ିଶା ରାଜ୍ୟ। ୧୨୩", "ସ୍ତ୍ରୀ (ଶକ୍ତି)"]),
+    "Taml": (0xb80, ["ta"], [], ["NotoSerifTamil-Regular", "NotoSansTamil-Regular"], ["தமிழ் மொழி: ௧௨௩", "ஸ்ரீ ஶ்ரீ க்ஷ கொ கோ கௌ"]),
+    "Telu": (0xc00, ["te"], [0xc58, 0xc59, 0xc5a], ["NotoSerifTelugu-Regular", "NotoSansTelugu-Regular"], ["తెలుగు రాష్ట్రం: ౧౨౩", "స్త్రీ (శక్తి)"]),
+    "Knda": (0xc80, ["kn"], [0xcdd, 0xcde], ["NotoSerifKannada-Regular", "NotoSansKannada-Regular"], ["ಕನ್ನಡ ರಾಷ್ಟ್ರ: ೧೨೩", "ಸ್ತ್ರೀ (ಶಕ್ತಿ)"]),
+    "Mlym": (0xd00, ["ml"], range(0xd7a, 0xd80), ["NotoSerifMalayalam-Regular", "NotoSansMalayalam-Regular"], ["മലയാളം കേരളം: ൧൨൩", "എന്റെ സ്ത്രീ (ശക്തി)"]),
 }
 
 
@@ -104,7 +120,7 @@ def indic_texts(tag, cldr, full):
     for language, found in words(languages, block, cldr).items():
         yield from found if full else spread(found, 1100 if language == "hi" else 300)
     yield from sentences
-    endings = ["", *signs, *bindus, signs[0] + bindus[0], signs[1] + bindus[1]]
+    endings = ["", *signs, *bindus, signs[0] + bindus[0], signs[1] + bindus[:2][-1]]
     turn = itertools.cycle(endings)
     for consonant in consonants:
         for form in forms:
@@ -168,6 +184,34 @@ def shape(font, text):
     return " ".join(glyphs)
 
 
+def load(name, data):
+    path = FONTS / f"{name}.ttf"
+    if not path.exists():
+        path = Path(data) / f"{name}.ttf"
+    if not path.exists():
+        urllib.request.urlretrieve(NOTO.format(name.split("-")[0], name), path)
+    return path.read_bytes()
+
+
+def without_outlines(font):
+    small = TTFont(io.BytesIO(font), recalcTimestamp=False)
+    for table in set(small.keys()) - {"GlyphOrder", "head", "hhea", "hmtx", "maxp", "cmap", "GDEF", "GSUB", "GPOS", "name"}:
+        del small[table]
+    out = io.BytesIO()
+    small.save(out)
+    return out.getvalue()
+
+
+def sample(font, text):
+    small = TTFont(io.BytesIO(font), recalcTimestamp=False)
+    subsetter = Subsetter(Options(layout_features=["*"], hinting=False, notdef_outline=True))
+    subsetter.populate(text=text)
+    subsetter.subset(small)
+    out = io.BytesIO()
+    small.save(out)
+    return out.getvalue()
+
+
 def write(directory, name, font, texts):
     font = hb.Font(hb.Face(hb.Blob(font)))
     lines = "".join(f"{text}\t{shape(font, text)}\n" for text in dict.fromkeys(texts))
@@ -177,23 +221,31 @@ def write(directory, name, font, texts):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--cldr", required=True)
+    parser.add_argument("--only", help="a script, such as Deva")
+    parser.add_argument("--data", required=True)
     parser.add_argument("--full")
     options = parser.parse_args()
     directory = Path(options.full or HERE)
-    if not options.full:
+    if not options.full and not options.only:
         texts = [line for name in ["words.txt", "sentences.txt"] for line in (HERE / name).read_text("utf-8").splitlines()]
         texts += [*combinations(), *nonsense()]
         for name in NAMES:
             write(directory, name, (FONTS / f"{name}.ttf").read_bytes(), texts)
-    for tag, (*_, names, _) in SCRIPTS.items():
-        texts = list(indic_texts(tag, options.cldr, options.full))
-        for i, name in enumerate(names):
-            font = (FONTS / f"{name}.ttf").read_bytes()
+    for tag, (*_, names, sentences) in SCRIPTS.items():
+        if options.only not in (None, tag):
+            continue
+        texts = list(indic_texts(tag, options.data, options.full))
+        bundled = (FONTS / f"{names[0]}.ttf").exists()
+        for i, name in enumerate(names if options.full or bundled else names[:1]):
+            font = load(name, options.data)
+            if not options.full and not bundled:
+                (directory / f"{name}.font.gz").write_bytes(gzip.compress(without_outlines(font), 9, mtime=0))
+                (directory / f"{name}-sample.ttf").write_bytes(sample(font, "".join(sentences)))
             write(directory, name, font, texts)
-            if i == 0:
+            if i == 0 and tag.lower() in hb.Face(font).get_table_script_tags("GSUB"):
                 # Without the newer script tag, the font is used by the older specification.
-                write(directory, f"{name}-old", font.replace(b"dev2", b"dev!"), texts if options.full else texts[::3])
+                old = re.sub(b"(dev|gur|gjr|ory|tml|tel|knd|mlm)2", rb"\1!", font)
+                write(directory, f"{name}-old", old, texts if options.full else texts[::3])
 
 
 if __name__ == "__main__":

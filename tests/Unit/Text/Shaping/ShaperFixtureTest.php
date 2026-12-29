@@ -22,6 +22,7 @@ final class ShaperFixtureTest extends TestCase
     public function it_shapes_as_harfbuzz_does(string $font, string $expected, int $atLeast, string $hidden = ''): void
     {
         $bytes = (string) file_get_contents($font);
+        $bytes = str_ends_with($font, '.gz') ? (string) gzdecode($bytes) : $bytes;
         $shaper = new Shaper($hidden === '' ? $bytes : str_replace($hidden.'2', $hidden.'!', $bytes));
         $different = [];
         $lines = explode("\n", rtrim((string) gzdecode((string) file_get_contents($expected)), "\n"));
@@ -57,6 +58,14 @@ final class ShaperFixtureTest extends TestCase
         }
         $name = 'NotoSansDevanagari-Regular';
         yield 'Devanagari of the older specification' => [self::FONTS."$name.ttf", self::FIXTURES."$name-old.txt.gz", 3000, 'dev'];
+        $others = ['Gurmukhi' => 'gur', 'Gujarati' => 'gjr', 'Oriya' => 'ory', 'Tamil' => 'tml', 'Telugu' => '', 'Kannada' => 'knd', 'Malayalam' => 'mlm'];
+        foreach ($others as $script => $tag) {
+            $name = self::FIXTURES."NotoSerif$script-Regular";
+            yield $script => ["$name.font.gz", "$name.txt.gz", 3500];
+            if ($tag !== '') {
+                yield "$script of the older specification" => ["$name.font.gz", "$name-old.txt.gz", 1200, $tag];
+            }
+        }
         yield 'all lookup types' => [self::FIXTURES.'LookupTypes.ttf', self::FIXTURES.'LookupTypes.txt.gz', 3000];
     }
 }

@@ -51,10 +51,12 @@ final class Characters
         }
         $text = mb_chr($character, 'UTF-8');
         $flags = 0;
-        if (preg_match('/^\p{M}/u', $text) === 1) {
+        // Two signs of Oriya are too new for some versions of PCRE.
+        $isNew = $character === 0x0B53 || $character === 0x0B54;
+        if ($isNew || preg_match('/^\p{M}/u', $text) === 1) {
             $flags |= self::MARK;
         }
-        if (preg_match('/^\p{Mn}/u', $text) === 1) {
+        if ($isNew || preg_match('/^\p{Mn}/u', $text) === 1) {
             $flags |= self::NON_SPACING;
         }
         if (preg_match('/^[^\p{N}\p{P}\p{S}\p{Z}\p{Cc}]/u', $text) === 1) {

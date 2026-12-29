@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Papyrus\Tests\Unit\Text;
 
 use Papyrus\Text\Clusters;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -40,6 +41,27 @@ final class ClustersTest extends TestCase
     {
         self::assertSame(['ক্ষ্ম'], Clusters::split('ক্ষ্ম'));
         self::assertSame(['কি', 'কো', 'র্ম'], Clusters::split('কিকোর্ম'));
+    }
+
+    /** @return iterable<string, array{list<string>}> */
+    public static function syllables(): iterable
+    {
+        yield 'Devanagari' => [['रा', 'ष्ट्री', 'य', 'र्कि', "क्\u{200D}ष", "क्\u{200C}", 'ष']];
+        yield 'Gurmukhi' => [['ਪ੍ਰੀ', 'ਤ', 'ਸਿੰ', 'ਘ']];
+        yield 'Gujarati' => [['ગુ', 'જ', 'રા', 'ત', 'ક્ષ']];
+        yield 'Oriya' => [['ଓ', 'ଡ଼ି', 'ଶା', 'ସ୍ତ୍ରୀ']];
+        yield 'Tamil' => [['த', 'மி', 'ழ்', 'நா', 'ட்', 'டு', 'க்ஷ', 'ஸ்ரீ', 'கொ', 'ஸ்', 'ர']];
+        yield 'Telugu' => [['తె', 'లు', 'గు', 'రా', 'ష్ట్రం']];
+        yield 'Kannada' => [['ಕ', 'ನ್ನ', 'ಡ', 'ರಾ', 'ಷ್ಟ್ರ', 'ಕೋ']];
+        yield 'Malayalam' => [['മ', 'ല', 'യാ', 'ളം', 'ക്ഷ', 'ന്റെ']];
+    }
+
+    /** @param list<string> $expected */
+    #[Test]
+    #[DataProvider('syllables')]
+    public function it_keeps_syllables_whole(array $expected): void
+    {
+        self::assertSame($expected, Clusters::split(implode('', $expected)));
     }
 
     #[Test]

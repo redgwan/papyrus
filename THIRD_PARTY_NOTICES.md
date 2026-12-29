@@ -33,6 +33,10 @@ SOFTWARE.
 The fonts in `resources/fonts/` are under the SIL Open Font License 1.1; see
 `resources/fonts/OFL.txt`.
 
+`tests/fixtures/shaping/` has reduced copies of the regular Noto Serif Gujarati, Gurmukhi,
+Kannada, Malayalam, Oriya, Tamil and Telugu fonts, under the same licence. Copyright 2022 The
+Noto Project Authors (<https://github.com/notofonts>).
+
 ## Unicode data
 
 `src/Text/Clusters.php` and `src/Text/Shaping/IndicTable.php` hold tables generated from the Unicode Character Database 18.0.0, and `tests/fixtures/GraphemeBreakTest.txt` is a copy of one of its files. Most words in `tests/fixtures/shaping/*.txt.gz` come from the Unicode Common Locale Data Repository 48. They are used under the license below. The bundled fonts have their own license in `resources/fonts/OFL.txt`.

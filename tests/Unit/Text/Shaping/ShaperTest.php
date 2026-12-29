@@ -31,7 +31,8 @@ final class ShaperTest extends TestCase
         yield 'Latin' => [false, 'Hello, Ünïcode €'];
         yield 'Devanagari' => [true, 'हिन्दी'];
         yield 'a full stop shared by several scripts' => [false, 'A।'];
-        yield 'Gurmukhi' => [false, "\u{0A05}"];
+        yield 'the last Malayalam code point' => [true, "\u{0D7F}"];
+        yield 'Sinhala' => [false, "\u{0D9A}"];
         yield 'nothing' => [false, ''];
         yield 'a cut character' => [false, "\xE0\xA6"];
     }

@@ -19,12 +19,19 @@ final class Shaper
     private const NEUTRAL = '(?>[^\p{L}'.self::INDIC.']|[\x{1CE9}-\x{1CF6}\x{1CFA}])';
 
     /** Characters of Indic scripts, without the marks and full stops they share */
-    private const INDIC = '\x{0900}-\x{0950}\x{0955}-\x{0963}\x{0966}-\x{09FF}\x{A8E0}-\x{A8FF}';
+    private const INDIC = '\x{0900}-\x{0950}\x{0955}-\x{0963}\x{0966}-\x{0D7F}\x{A8E0}-\x{A8FF}';
 
     /** Characters of each script told apart, in ranges because what \p{Latin} means depends on the PCRE version */
     private const SCRIPTS = [
         'deva' => '\x{0900}-\x{0950}\x{0955}-\x{0963}\x{0966}-\x{097F}\x{A8E0}-\x{A8FF}',
         'beng' => '\x{0980}-\x{09FF}',
+        'guru' => '\x{0A00}-\x{0A7F}',
+        'gujr' => '\x{0A80}-\x{0AFF}',
+        'orya' => '\x{0B00}-\x{0B7F}',
+        'taml' => '\x{0B80}-\x{0BFF}',
+        'telu' => '\x{0C00}-\x{0C7F}',
+        'knda' => '\x{0C80}-\x{0CFF}',
+        'mlym' => '\x{0D00}-\x{0D7F}',
         'latn' => 'A-Za-z\x{AA}\x{BA}\x{C0}-\x{02B8}\x{1D00}-\x{1D25}\x{1D2C}-\x{1D5C}\x{1D62}-\x{1D65}\x{1D6B}-\x{1D77}\x{1D79}-\x{1DBE}'
             .'\x{1E00}-\x{1EFF}\x{2C60}-\x{2C7F}\x{A722}-\x{A7FF}\x{FB00}-\x{FB06}\x{FF21}-\x{FF3A}\x{FF41}-\x{FF5A}',
         'grek' => '\x{0370}-\x{03FF}\x{1F00}-\x{1FFF}',
@@ -90,8 +97,8 @@ final class Shaper
     /** Whether the text has letters or signs that need this shaper. */
     public static function handles(string $text): bool
     {
-        // U+0900 to U+0963, U+0966 to U+09FF and U+A8E0 to U+A8FF
-        return preg_match('/\xE0(?>[\xA4\xA6\xA7][\x80-\xBF]|\xA5[\x80-\xA3\xA6-\xBF])|\xEA\xA3[\xA0-\xBF]/', $text) === 1;
+        // U+0900 to U+0963, U+0966 to U+0D7F and U+A8E0 to U+A8FF
+        return preg_match('/\xE0(?>[\xA4\xA6-\xB5][\x80-\xBF]|\xA5[\x80-\xA3\xA6-\xBF])|\xEA\xA3[\xA0-\xBF]/', $text) === 1;
     }
 
     /**
@@ -160,7 +167,7 @@ final class Shaper
         if (!str_contains($text, ' ')) {
             return $this->pieces($text);
         }
-        $words = preg_split('/(?<! )(?= )|(?<= )(?![ \p{M}\p{Cf}])/u', $text, -1, PREG_SPLIT_NO_EMPTY);
+        $words = preg_split('/(?<! )(?= )|(?<= )(?![ \p{M}\p{Cf}\x{0B53}\x{0B54}])/u', $text, -1, PREG_SPLIT_NO_EMPTY);
 
         return $words === false ? [$text] : array_merge(...array_map($this->pieces(...), $words));
     }

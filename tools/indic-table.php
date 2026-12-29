@@ -139,9 +139,10 @@ foreach (file("$directory/UnicodeData.txt") ?: [] as $line) {
     if (!$covered($c) || $c < 0x0900 || $between($c, 0x2000, 0x209F)) {
         continue;
     }
-    // Two Telugu length marks have classes of their own, which HarfBuzz ignores.
-    if ($fields[3] !== '0' && $c !== 0x0C55 && $c !== 0x0C56) {
-        $classes .= "0x$fields[0] => $fields[3], ";
+    // As in HarfBuzz, two Telugu length marks go before the nukta and the virama.
+    $class = [0x0C55 => 4, 0x0C56 => 5][$c] ?? (int) $fields[3];
+    if ($class !== 0) {
+        $classes .= "0x$fields[0] => $class, ";
     }
     if (preg_match('/^([0-9A-F]+) ([0-9A-F]+)$/', $fields[5], $m) === 1) {
         if (!in_array($c, $whole, true)) {
@@ -189,7 +190,7 @@ $code = <<<PHP
     %s
         ];
 
-        /** Canonical combining classes other than 0, by which marks in a row are sorted */
+        /** Combining classes other than 0, by which marks in a row are sorted */
         public const COMBINING = [
     %s
         ];
