@@ -6,7 +6,7 @@ What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php`
 
 | Property | Values |
 |---|---|
-| `display` | `block`, `inline`, `list-item`, `none` |
+| `display` | `block`, `inline`, `list-item`, `none`, `table`, `table-row`, `table-cell`, `table-caption` and the other `table-*` values; missing table boxes are added |
 | `margin`, `padding` and their sides | lengths, percentages; `auto` margins centre a box with a width |
 | `border` and its sides, `border-width`, `border-style`, `border-color` | widths (`thin`, `medium`, `thick`); `none`, `solid`, `dashed`, `dotted`, `double`; colours |
 | `width`, `height`, `min-*`, `max-*` | lengths, percentages |
@@ -22,7 +22,12 @@ What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php`
 | `font-weight` | numbers, `normal`, `bold`, `bolder`, `lighter` |
 | `font-style` | `normal`, `italic` |
 | `line-height` | number, length, percentage |
-| `vertical-align` | `baseline`, `sub`, `super`, lengths |
+| `vertical-align` | `baseline`, `sub`, `super`, lengths; in table cells `baseline`, `top`, `middle`, `bottom` |
+| `table-layout` | `auto`, `fixed` (needs a `width`) |
+| `border-collapse` | `separate`, `collapse`, with the conflict rules of CSS 2.2 |
+| `border-spacing` | one or two lengths |
+| `caption-side` | `top`, `bottom` |
+| `empty-cells` | `show`, `hide` |
 | `text-align` | `left`, `right`, `start`, `end`, `center`, `justify` |
 | `text-indent`, `letter-spacing` | lengths |
 | `text-decoration`, `text-decoration-line` | `underline`, `overline`, `line-through` |
@@ -77,18 +82,30 @@ Every page has the same content width, so left and right margins must have the s
 | Blocks | `address`, `article`, `aside`, `blockquote`, `center`, `dd`, `details`, `dialog` (when open), `div`, `dl`, `dt`, `fieldset`, `figcaption`, `figure`, `footer`, `form`, `h1`–`h6` (bookmarks), `header`, `hgroup`, `hr`, `main`, `menu`, `nav`, `p`, `pre`, `search`, `section`, `summary` |
 | Lists | `ul`, `ol` (`start`, `reversed`, `type`), `li` (`value`) |
 | Text | `a` (web, `mailto`, `tel`, `#id` links), `b`, `strong`, `i`, `em`, `cite`, `var`, `dfn`, `u`, `ins`, `s`, `del`, `strike`, `small`, `big`, `sub`, `sup`, `mark`, `code`, `kbd`, `samp`, `br`, `wbr`, `font` |
+| Tables | `table` (`border`, `cellpadding`, `cellspacing`, `width`, `height`, `align`, `bgcolor`), `caption`, `colgroup`, `col` (`span`, `width`), `thead`, `tbody`, `tfoot`, `tr`, `td`, `th` (`colspan`, `rowspan`, `width`, `height`, `align`, `valign`, `bgcolor`, `nowrap`) |
 | Images | `img` with PNG or JPEG from a `data:` URL or a file under the base directory; `width`, `height` |
 | Other | `style`, `link rel="stylesheet"` (a `data:` URL or a file named `.css`), `style=""`, `hidden`, `align`, `bgcolor` |
+
+## Tables across pages
+
+- `thead` and `tfoot` repeat on every page if each is at most a quarter of the page high. `break-inside: auto` on them turns this off. The footer stands right under the last row of the page.
+- A row up to half a page high moves to the next page as a whole. Higher rows, and rows inside a `rowspan`, are split when they do not fit. `break-inside: avoid` keeps every row whole that fits on a page.
+- `break-before`, `break-after` and `break-inside` work on rows and row groups.
+- Links and bookmarks lead to the first copy of a repeated header.
+
+Differences from browsers: percentage heights of rows and cells count as `auto`. The background image of a row is placed in each cell separately if the cells are not adjacent or one spans several rows. If a table is too wide, words are broken only as far as `overflow-wrap` allows, and then only as much as needed. The attributes `rules` and `frame` have no effect. A table may have a million rows times columns (`Limits::$maxTableSlots`).
 
 ## Ignored with a warning
 
 | Input | What happens |
 |---|---|
-| `float`, `clear`, `position`, `top`, `z-index`, `overflow`, `opacity`, `transform`, `box-shadow`, `text-shadow`, `border-radius`, `word-spacing`, `font-variant`, `direction`, `hyphens`, `tab-size`, `column-count`, `flex-direction`, `gap`, `border-collapse`, `quotes`, `counter-reset`, `text-overflow` | the declaration is dropped |
+| `float`, `clear`, `position`, `top`, `z-index`, `overflow`, `opacity`, `transform`, `box-shadow`, `text-shadow`, `border-radius`, `word-spacing`, `font-variant`, `direction`, `hyphens`, `tab-size`, `column-count`, `flex-direction`, `gap`, `quotes`, `counter-reset`, `text-overflow` | the declaration is dropped |
 | `display: flex`, `grid`, `flow-root` | laid out as a block |
 | `display: inline-block`, `inline-flex`, `inline-grid`, `contents` | laid out inline |
-| Tables | laid out as blocks |
-| `vertical-align: top`, `middle`, `bottom`, `text-top`, `text-bottom` | treated as `baseline` |
+| `display: inline-table` | laid out as a table on a line of its own |
+| Tables wider than the page | laid out as narrow as possible; the rest is cut off |
+| `visibility: collapse` | treated as `hidden` |
+| `vertical-align: top`, `middle`, `bottom`, `text-top`, `text-bottom` outside table cells | treated as `baseline` |
 | `revert-layer` | treated as `revert` |
 | `min()`, `max()`, `clamp()` mixing lengths and percentages; `color-mix()`; `counter()` in `::before` | the value is dropped |
 | `::first-line`, `::first-letter`, `::marker` | the rule is dropped |

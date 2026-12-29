@@ -22,7 +22,7 @@ All sizes are CSS pixels (1px = 0.75pt), with y growing downwards. Only `src/Pdf
 Layout runs one page at a time. A parent passes `Constraints`: the width, the height left on the page, and whether anything precedes the child. The child returns a `Fragment` holding what fitted, in one of three states:
 
 - **Complete:** `breakToken` is null.
-- **Split:** `breakToken` says where to resume. Passing it back continues on the next page. A split fragment fills the height it was offered.
+- **Split:** `breakToken` says where to resume. Passing it back continues on the next page. A split fragment fills the height it was offered, except a table, which ends under its last row. Tables use their own `TableBreakToken`, see [0012](adr/0012-table-layout.md).
 - **Did not fit:** `moveToNextPage` is true. The parent discards the fragment and breaks before the box.
 
 Rules every layout mode must keep:

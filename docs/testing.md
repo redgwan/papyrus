@@ -12,7 +12,7 @@
 
 ## Visual tests
 
-The sample documents of the end-to-end suite and the files in `examples/` are drawn with `pdftoppm` and compared with the pictures in `tests/Visual/reference/`. They need `pdftoppm` (poppler-utils) and the PHP `gd` extension. Without them the tests are skipped, except when the `CI` environment variable is set: then they fail.
+The sample documents of the end-to-end suite and the files in `examples/` and `tests/Visual/documents/` are drawn with `pdftoppm` and compared with the pictures in `tests/Visual/reference/`. They need `pdftoppm` (poppler-utils) and the PHP `gd` extension. Without them the tests are skipped, except when the `CI` environment variable is set: then they fail.
 
 A failed test writes the new page, the reference and a difference picture to `build/visual/`. In the difference picture, red pixels differ strongly and orange ones weakly. CI keeps the folder as an artifact.
 

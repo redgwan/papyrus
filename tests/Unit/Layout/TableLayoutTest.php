@@ -171,6 +171,18 @@ final class TableLayoutTest extends TableTestCase
         );
     }
 
+    /** Laying out each level twice would take 2 to the power of 40 steps. */
+    #[Test]
+    public function deep_nesting_does_not_multiply_the_work(): void
+    {
+        $words = implode(' ', array_map(static fn (int $i): string => "w$i", range(1, 100)));
+        $started = microtime(true);
+        $pages = $this->pages(str_repeat('<table><thead><tr><th>h</thead><tr><td>', 40).$words.str_repeat('</table>', 40), 60, 700);
+
+        self::assertStringContainsString('w100 ', implode(' ', self::lines($pages)[count($pages) - 1]));
+        self::assertLessThan(20, microtime(true) - $started);
+    }
+
     #[Test]
     public function a_row_background_is_one_area(): void
     {
