@@ -185,4 +185,41 @@ final class PdfATest extends TestCase
             }
         }
     }
+
+    public function testPagesOfAnExistingPdfAreRefused(): void
+    {
+        $file = __DIR__.'/../fixtures/import/letterhead.pdf';
+        foreach ([
+            Papyrus::html('x')->pdfA()->letterhead($file),
+            Papyrus::html('x')->pdfA()->prepend($file),
+            Papyrus::html('x')->pdfA()->append($file),
+            Papyrus::html('x')->pdfA()->append(Papyrus::html('y')->letterhead($file)),
+            Papyrus::html('x')->pdfA()->prepend(Papyrus::html('y')->append($file)),
+            ArchiveSamples::invoice()->letterhead($file),
+        ] as $document) {
+            try {
+                $document->render();
+                self::fail('An imported page went into a PDF/A file');
+            } catch (PapyrusException $error) {
+                self::assertStringContainsString('cannot take pages of an existing PDF', $error->getMessage());
+            }
+        }
+    }
+
+    public function testWhatAnAppendedDocumentAsksForIsNotDroppedSilently(): void
+    {
+        foreach ([
+            'attachments or an invoice' => Papyrus::html('x')->pdfA(PdfA::A3b)->append(Papyrus::html('y')->attach(new Attachment('a', 'b'))),
+            'attachments or an invoice ' => Papyrus::html('x')->append(ArchiveSamples::invoice()),
+            'call pdfA()' => Papyrus::html('x')->prepend(Papyrus::html('y')->pdfA()),
+        ] as $message => $document) {
+            try {
+                $document->render();
+                self::fail($message);
+            } catch (PapyrusException $error) {
+                self::assertStringContainsString(trim($message), $error->getMessage());
+            }
+        }
+    }
+
 }

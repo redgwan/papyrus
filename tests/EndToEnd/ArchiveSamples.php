@@ -52,6 +52,9 @@ final class ArchiveSamples
             ->attach(new Attachment('numbers.csv', "a,b\n1,2\n", 'text/csv', 'Numbers ü', AfRelationship::Data))
             ->attach(new Attachment('Zusatz ü (1).bin', "\0\1\2"));
         $documents['invoice'] = self::invoice();
+        $documents['watermarked'] = Papyrus::html('<p>body</p>')->pdfA(PdfA::A3b)
+            ->watermark('DRAFT')->watermarkImage(self::EXAMPLES.'/images/certificate.jpg', behind: true)
+            ->prepend(Papyrus::html('<h1>Cover</h1>'))->append(Papyrus::html('<p>End</p>')->watermark('END'));
 
         return array_map(static fn (Document $d): Document => $d->created($when), $documents);
     }

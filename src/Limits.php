@@ -50,6 +50,19 @@ final readonly class Limits
         public int $maxMarginContent = 4096,
         /** Bytes of all bookmark titles; one title has at most 1000 */
         public int $maxBookmarkBytes = 1_000_000,
+        /** Bytes of all imported PDF files of one document */
+        public int $maxImportBytes = 32 * 1024 * 1024,
+        /** Objects in one imported PDF file */
+        public int $maxImportObjects = 100_000,
+        /**
+         * Numbers, names, arrays and other values parsed in all imported files. Above 524,288
+         * one array could outgrow the memory margin of a 128 MB host in one step.
+         */
+        public int $maxImportValues = 500_000,
+        /** Bytes that one stream of an imported PDF may unpack to */
+        public int $maxImportStreamBytes = 32 * 1024 * 1024,
+        /** The same, summed over everything unpacked for one document */
+        public int $maxImportDecodedBytes = 256 * 1024 * 1024,
         /** <barcode> elements in one document */
         public int $maxBarcodes = 10_000,
         /** Bytes of the value of one barcode; a QR code holds no more */

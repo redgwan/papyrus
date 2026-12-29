@@ -907,12 +907,28 @@ final class Document
         //    Embedded fonts: one object graph per PdfFont instance.
         //    Images: one XObject per PdfImage instance.
 
+        // Forms may draw with fonts and images of their own canvas.
+        $canvases = [];
+        foreach ($this->pages as $page) {
+            foreach ($page->forms() as [$form]) {
+                $canvas = $form->canvas();
+                if ($canvas !== null) {
+                    $canvases[spl_object_id($canvas)] = $canvas;
+                }
+            }
+        }
+        $drawn = [...$this->pages, ...array_values($canvases)];
+        /** @var \SplObjectStorage<FormXObject, int> */
+        $formIds = new \SplObjectStorage;
+        /** @var array<string, int> opacity → ExtGState object */
+        $opacityIds = [];
+
         // Embedded PdfFonts — each PdfFont dispatches its own registration
         // and is idempotent (double registerWith returns the same id).
         // Map PdfFont instance → object ID.
         /** @var \SplObjectStorage<PdfFont, int> */
         $embeddedFontObjectIds = new \SplObjectStorage;
-        foreach ($this->pages as $page) {
+        foreach ($drawn as $page) {
             foreach ($page->embeddedFonts() as $f) {
                 if (! isset($embeddedFontObjectIds[$f])) {
                     $embeddedFontObjectIds[$f] = $f->registerWith($writer, $this->compressStreams);
@@ -926,7 +942,7 @@ final class Document
         $imageObjectIds = new \SplObjectStorage;
         /** @var array<string, int> hash → existing object ID */
         $imageHashMap = [];
-        foreach ($this->pages as $page) {
+        foreach ($drawn as $page) {
             foreach ($page->images() as $img) {
                 if (isset($imageObjectIds[$img])) {
                     continue;
@@ -968,6 +984,34 @@ final class Document
         foreach ($this->pages as $i => $page) {
             Budget::check();
             $contentStreamBody = $page->buildContentStream();
+            $resourcesForm = '';
+            $resourcesOpacity = '';
+            $behind = '';
+            $above = '';
+            foreach ($page->forms() as $n => [$form, $matrix, $opacity, $isBehind]) {
+                if (! isset($formIds[$form])) {
+                    $canvas = $form->canvas();
+                    $formIds[$form] = $form->register($writer, $canvas === null ? '<< >>' : $this->canvasResources($writer, $canvas, $embeddedFontObjectIds, $imageObjectIds));
+                }
+                $draw = "q\n";
+                if ($opacity < 1) {
+                    $key = $this->fmt($opacity);
+                    $opacityIds[$key] ??= $writer->addObject("<< /Type /ExtGState /ca $key /CA $key >>");
+                    $resourcesOpacity .= sprintf(' /FmA%d %d 0 R', $n, $opacityIds[$key]);
+                    $draw .= "/FmA$n gs\n";
+                }
+                $draw .= implode(' ', array_map($this->fmt(...), $matrix))." cm\n/Fm$n Do\nQ\n";
+                $resourcesForm .= sprintf(' /Fm%d %d 0 R', $n, $formIds[$form]);
+                if ($isBehind) {
+                    $behind .= $draw;
+                } else {
+                    $above .= $draw;
+                }
+            }
+            if ($behind.$above !== '') {
+                // The page's own commands must not leak their state into what comes after.
+                $contentStreamBody = $behind.($above === '' ? $contentStreamBody : "q\n".$contentStreamBody."\nQ\n".$above);
+            }
             if ($this->compressStreams && $contentStreamBody !== '') {
                 $compressed = (string) gzcompress($contentStreamBody, 6);
                 $contentId = $writer->addObject(sprintf(
@@ -988,13 +1032,13 @@ final class Document
             foreach ($page->embeddedFonts() as $name => $f) {
                 $resourcesFont .= sprintf(' /%s %d 0 R', $name, $embeddedFontObjectIds[$f]);
             }
-            $resourcesXObj = '';
+            $resourcesXObj = $resourcesForm;
             foreach ($page->images() as $name => $img) {
                 $resourcesXObj .= sprintf(' /%s %d 0 R', $name, $imageObjectIds[$img]);
             }
             // ExtGState objects (opacity, etc.). Each ExtGState is a
             // separate PDF object, referenced from page /Resources.
-            $resourcesExtGState = '';
+            $resourcesExtGState = $resourcesOpacity;
             foreach ($page->extGStates() as $name => $gs) {
                 $gsId = $writer->addObject($gs->toDictBody());
                 $resourcesExtGState .= sprintf(' /%s %d 0 R', $name, $gsId);
@@ -1567,6 +1611,30 @@ final class Document
         $writer->setInfo($infoId);
 
         return $writer;
+    }
+
+    /**
+     * The resources of a form drawn on a canvas page: fonts, images and graphics states.
+     *
+     * @param  \SplObjectStorage<PdfFont, int>  $fonts
+     * @param  \SplObjectStorage<\Papyrus\Pdf\Engine\Image\PdfImage, int>  $images
+     */
+    private function canvasResources(Writer $writer, Page $canvas, \SplObjectStorage $fonts, \SplObjectStorage $images): string
+    {
+        $font = '';
+        foreach ($canvas->embeddedFonts() as $name => $f) {
+            $font .= sprintf(' /%s %d 0 R', $name, $fonts[$f]);
+        }
+        $image = '';
+        foreach ($canvas->images() as $name => $img) {
+            $image .= sprintf(' /%s %d 0 R', $name, $images[$img]);
+        }
+        $state = '';
+        foreach ($canvas->extGStates() as $name => $gs) {
+            $state .= sprintf(' /%s %d 0 R', $name, $writer->addObject($gs->toDictBody()));
+        }
+
+        return '<< /Font <<'.$font.' >> /XObject <<'.$image.' >> /ExtGState <<'.$state.' >> >>';
     }
 
     /**

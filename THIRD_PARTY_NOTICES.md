@@ -2,7 +2,9 @@
 
 ## php-pdf 1.30.2
 
-Parts of it are in `src/Pdf/Engine/` and the QR, Code 128 and EAN-13 encoders in `src/Barcode/` started from it, both changed. <https://github.com/dskripchenko/php-pdf>
+Parts of it are in `src/Pdf/Engine/`, the QR, Code 128 and EAN-13 encoders in `src/Barcode/` started
+from it, and the parser, filters and cross-reference reading in `src/Import/` are adapted from its PDF
+reader, all changed. <https://github.com/dskripchenko/php-pdf>
 
 ```
 MIT License

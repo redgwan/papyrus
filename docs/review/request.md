@@ -1,6 +1,6 @@
 # Your task: review Papyrus and answer with a prompt
 
-This file is everything you need. You have no memory of earlier reviews, and this conversation will not continue: your answer goes to another agent, which cannot ask you anything.
+There are **two attached files**: this prompt, and `{{source}}` with the source code. Together they are everything you need; you do not have to open the repository. If the source file is missing, answer only: "Please attach `{{source}}`." You have no memory of earlier reviews, and this conversation will not continue: your answer goes to another agent, which cannot ask you anything.
 
 **Your answer must be one Markdown document that is itself a prompt** for Claude, the agent that owns the implementation. Its exact form is given under "Your answer".
 
@@ -18,7 +18,9 @@ Papyrus is an MIT-licensed library that turns HTML and CSS into PDF in pure PHP 
 - Commit to review: https://github.com/redgwan/papyrus/tree/{{commit}}
 - Changes since the last review: https://github.com/redgwan/papyrus/compare/{{base}}...{{commit}}
 
-Read these first, at that commit: `docs/architecture.md`, `docs/adr/`, `docs/css-support.md`, `docs/tasks.md`. The evidence at the end of this file comes from running the project's own checks.
+Read the design documents further down first, then the source file. The evidence at the end of this file comes from running the project's own checks.
+
+The source file holds these files in full, with line numbers: {{files}}. For any other file use the links, if you can open them.
 
 **Fixed points.** Question them only with new evidence: pure PHP without binaries or FFI; PHP 8.4+ with `dom`, `mbstring` and `zlib`; 128 MB of memory; page breaking during layout; a published CSS subset, not all of CSS; no code from GPL, LGPL or AGPL projects.
 
@@ -28,7 +30,7 @@ Read these first, at that commit: `docs/architecture.md`, `docs/adr/`, `docs/css
 
 ## Rules
 
-1. Read the code at that commit. If you cannot open a file or the repository, say so in your answer and do not guess what it contains.
+1. Read the attached source, and cite its line numbers. If you need a file that is neither attached nor open to you, say so in your answer and do not guess what it contains.
 2. Report only what you can point to: file and line, the input that shows it, what happens, and what should happen.
 3. Mark each finding *verified* (you ran it, or it is plain from the source you read) or *suspected*.
 4. State the cost and side effects of each recommendation.
