@@ -159,6 +159,12 @@ final class Writer
         if ($mem === false) {
             throw new \RuntimeException('Failed to open php://memory stream');
         }
+        // The stream in memory grows by copying itself.
+        $size = 0;
+        foreach ($this->objects as $body) {
+            $size += strlen($body ?? '');
+        }
+        Budget::need(2 * $size);
         try {
             $written = $this->toStream($mem);
             // The result is a second copy of the whole file.

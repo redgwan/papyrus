@@ -22,6 +22,8 @@ final class Parser
 
     private const int MAX_DEPTH = 64;
 
+    private const int MAX_KEYS = 65_536;
+
     private int $length;
 
     public function __construct(private readonly string $data, private int $position, private readonly Meter $meter)
@@ -37,12 +39,17 @@ final class Parser
 
     public function skip(): void
     {
+        $from = $this->position;
         while (true) {
             $this->position += strspn($this->data, self::SPACE, $this->position);
             if (($this->data[$this->position] ?? '') !== '%') {
-                return;
+                break;
             }
             $this->position += strcspn($this->data, "\r\n", $this->position);
+        }
+        // Long runs of nothing, read again and again, cost time too.
+        if ($this->position - $from > 64) {
+            $this->meter->lexed($this->position - $from);
         }
     }
 
@@ -263,6 +270,10 @@ final class Parser
                 throw self::broken();
             }
             $key = $this->name();
+            // A larger hash table could grow past the memory margin in one step.
+            if (count($items) >= self::MAX_KEYS) {
+                throw self::broken();
+            }
             $this->meter->lexed(strlen($key) + 1);
             $value = $this->value($depth);
             // A null entry is the same as none.

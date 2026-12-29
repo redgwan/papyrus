@@ -470,7 +470,7 @@ final class Document
         if ($root) {
             $composer->backend->stampAll($stamps);
         }
-        $this->include($composer, $chain, $this->before);
+        $this->addParts($composer, $chain, $this->before);
 
         // The content width is needed before the tree can be built: its viewport is the page.
         $styles = new PageStyles($this->setup($doc->styles->pages, new ComputedStyle()), new Warnings());
@@ -497,7 +497,7 @@ final class Document
         }
         $composer->backend->section($letterhead, $root ? [] : $stamps);
         (new PageRenderer($fonts, $warnings, $assets))->render($box, $setup, $composer->backend);
-        $this->include($composer, $chain, $this->after);
+        $this->addParts($composer, $chain, $this->after);
 
         return $doc;
     }
@@ -506,12 +506,12 @@ final class Document
      * @param  non-empty-list<Document>  $chain
      * @param  list<array{PdfSource|Document, PageRanges|null}>  $parts
      */
-    private function include(Composer $composer, array $chain, array $parts): void
+    private function addParts(Composer $composer, array $chain, array $parts): void
     {
         foreach ($parts as [$content, $pages]) {
             Budget::check();
             if ($content instanceof PdfSource) {
-                $composer->include($content, $pages);
+                $composer->addPages($content, $pages);
 
                 continue;
             }

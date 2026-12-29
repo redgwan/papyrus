@@ -2,7 +2,8 @@
 
 ## php-pdf 1.30.2
 
-Parts of it are in `src/Pdf/Engine/`, changed. <https://github.com/dskripchenko/php-pdf>
+Parts of it are in `src/Pdf/Engine/`, changed, and the parser, filters and cross-reference reading
+in `src/Import/` are adapted from its PDF reader. <https://github.com/dskripchenko/php-pdf>
 
 ```
 MIT License

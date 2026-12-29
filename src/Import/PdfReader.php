@@ -299,9 +299,9 @@ final class PdfReader
     private function parseAt(int $offset, ?int $number): mixed
     {
         $parser = new Parser($this->data, $offset, $this->meter);
-        $found = $parser->integer();
-        $parser->integer();
-        if ($parser->word() !== 'obj' || ($number !== null && $found !== $number)) {
+        $found = $parser->word();
+        $generation = $parser->word();
+        if (! ctype_digit($found) || ! ctype_digit($generation) || $parser->word() !== 'obj' || ($number !== null && (int) $found !== $number)) {
             throw self::damaged('an object is not where the cross-reference says (is it cut off?)');
         }
         $value = $parser->value();

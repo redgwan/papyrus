@@ -100,7 +100,7 @@ final class PageLinks
     /** The same schemes as for links in HTML. */
     private static function uri(string $uri): ?string
     {
-        if (strlen($uri) > self::MAX_URI || preg_match('/^(https?|mailto|tel):[^\x00-\x20\x7F]*$/iD', $uri) !== 1) {
+        if (strlen($uri) > self::MAX_URI || preg_match('/^(https?|mailto|tel):[^\x00-\x1F\x7F]*$/iD', $uri) !== 1) {
             return null;
         }
 

@@ -28,8 +28,11 @@ final class Composer
 
     private readonly Meter $meter;
 
-    /** @var array<string, Source> */
+    /** @var array<string, Source> by the hash of the file, so that a file given twice is stored once */
     private array $sources = [];
+
+    /** @var \WeakMap<PdfSource, Source> */
+    private \WeakMap $read;
 
     private int $copies = 0;
 
@@ -39,22 +42,26 @@ final class Composer
         private readonly Limits $limits,
     ) {
         $this->meter = new Meter($limits);
+        $this->read = new \WeakMap();
     }
 
     private function source(PdfSource $pdf): Source
     {
-        $key = spl_object_id($pdf).':'.$pdf->name;
-        if (! isset($this->sources[$key])) {
-            $bytes = $pdf->read($this->limits->maxImportBytes);
+        if (isset($this->read[$pdf])) {
+            return $this->read[$pdf];
+        }
+        $bytes = $pdf->read($this->limits->maxImportBytes);
+        $hash = hash('sha256', $bytes);
+        if (! isset($this->sources[$hash])) {
             $this->meter->file(strlen($bytes));
-            $this->sources[$key] = new Source($pdf->name, $bytes, $this->meter, $this->warnings);
+            $this->sources[$hash] = new Source($pdf->name, $bytes, $this->meter, $this->warnings);
         }
 
-        return $this->sources[$key];
+        return $this->read[$pdf] = $this->sources[$hash];
     }
 
     /** Adds pages of an existing PDF. */
-    public function include(PdfSource $pdf, ?PageRanges $pages): void
+    public function addPages(PdfSource $pdf, ?PageRanges $pages): void
     {
         $source = $this->source($pdf);
         $copy = ++$this->copies;

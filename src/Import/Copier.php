@@ -25,7 +25,7 @@ final class Copier
     ];
 
     /** Entries of a stream that name other files, hold private data or point back into the old document */
-    private const array DROPPED = ['FFilter', 'FDecodeParms', 'Ref', 'OPI', 'Metadata', 'PieceInfo', 'StructParent', 'StructParents', 'AF', 'DL', 'Length'];
+    private const array DROPPED = ['FFilter', 'FDecodeParms', 'Ref', 'OPI', 'Metadata', 'PieceInfo', 'StructParent', 'StructParents', 'AF', 'AA', 'PS', 'Subtype2', 'DL', 'Length'];
 
     /** @var array<int, int> number in the source => id in the new file */
     private array $ids = [];
@@ -191,6 +191,11 @@ final class Copier
         }
         if ($filters !== [] && ! in_array($filters[0], Filters::IMAGE, true)) {
             Budget::need($stream->length);
+            // A predictor never makes data longer and is slow in PHP, so it is left out here.
+            $parameters = array_map(
+                static fn (?PdfDict $p): ?PdfDict => $p === null ? null : new PdfDict(array_diff_key($p->items, ['Predictor' => true])),
+                $parameters,
+            );
             $reader->filters->decode($stream->raw(), $filters, $parameters, keep: false);
         }
     }

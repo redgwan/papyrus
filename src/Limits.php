@@ -54,8 +54,11 @@ final readonly class Limits
         public int $maxImportBytes = 32 * 1024 * 1024,
         /** Objects in one imported PDF file */
         public int $maxImportObjects = 100_000,
-        /** Numbers, names, arrays and other values parsed in all imported files */
-        public int $maxImportValues = 600_000,
+        /**
+         * Numbers, names, arrays and other values parsed in all imported files. Above 524,288
+         * one array could outgrow the memory margin of a 128 MB host in one step.
+         */
+        public int $maxImportValues = 500_000,
         /** Bytes that one stream of an imported PDF may unpack to */
         public int $maxImportStreamBytes = 32 * 1024 * 1024,
         /** The same, summed over everything unpacked for one document */
