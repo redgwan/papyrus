@@ -39,7 +39,7 @@ if (($args[0] ?? '') === '--one') {
  * @param  list<string>  $command
  * @return array{int, string}
  */
-function run(array $command): array
+function runShape(array $command): array
 {
     // One file for both streams, so that neither pipe can fill up and stall the process.
     $log = tmpfile();
@@ -62,7 +62,7 @@ foreach ($names as $name) {
     $dir = sys_get_temp_dir().'/papyrus-shapes-'.bin2hex(random_bytes(6));
     mkdir($dir);
     $shape->prepare($dir);
-    [$status, $output] = run([PHP_BINARY, '-d', 'memory_limit=128M', '-d', 'display_errors=stderr', __FILE__, '--one', $name, $dir]);
+    [$status, $output] = runShape([PHP_BINARY, '-d', 'memory_limit=128M', '-d', 'display_errors=stderr', __FILE__, '--one', $name, $dir]);
     $report = json_decode($output, true);
     $pages = $time = $memory = '–';
     if ($status !== 0 || ! is_array($report)) {
@@ -75,7 +75,7 @@ foreach ($names as $name) {
             $outcome = 'exception: '.$report['message'];
         } else {
             $pages = (string) $report['pages'];
-            [$problem] = [$shape->check($dir, run(...))];
+            [$problem] = [$shape->check($dir, runShape(...))];
             $outcome = $problem === null ? 'complete PDF' : "**$problem**";
             $failed += $problem === null ? 0 : 1;
             if ($report['warnings'] !== []) {
