@@ -1,0 +1,217 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Papyrus\Tests\Integration;
+
+use Papyrus\Document;
+use Papyrus\PapyrusException;
+use Papyrus\PdfResult;
+use Papyrus\Tests\EndToEnd\PdfInspector;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+
+/** Right-to-left text from HTML to PDF: where things end up, and what can be copied. */
+final class RightToLeftTest extends TestCase
+{
+    /** A4 less the margins, in points */
+    private const float LEFT = 56.69;
+
+    private const float RIGHT = 538.58;
+
+    private static function render(string $body, string $css = ''): PdfResult
+    {
+        return (new Document("<style>@page{size:A4;margin:20mm} body{margin:0} p,ul,ol{margin-top:0} $css</style>$body"))
+            ->created(new \DateTimeImmutable('2026-01-01T00:00:00Z'))->render();
+    }
+
+    /** @return array<string, array{float, float}> Word => left and right edge */
+    private static function words(PdfResult $result): array
+    {
+        if (! PdfInspector::has('pdftotext')) {
+            self::markTestSkipped('pdftotext is not installed');
+        }
+        $words = [];
+        foreach (PdfInspector::pages($result->bytes())[0]['words'] as $word) {
+            // With positions, poppler gives a word's characters from left to right.
+            $text = $word['text'];
+            if (preg_match('/[\x{0590}-\x{06FF}]/u', $text) === 1) {
+                $text = implode('', array_reverse(mb_str_split($text)));
+            }
+            $words[$text] = [$word['x0'], $word['x1']];
+        }
+
+        return $words;
+    }
+
+    /** @param list<string> $expected Words from left to right */
+    private static function assertLeftToRight(array $expected, PdfResult $result): void
+    {
+        $words = self::words($result);
+        $found = [];
+        foreach ($expected as $word) {
+            self::assertArrayHasKey($word, $words);
+            $found[$word] = $words[$word][0];
+        }
+        asort($found);
+
+        self::assertSame($expected, array_map(strval(...), array_keys($found)));
+        self::assertSame([], $result->warnings());
+    }
+
+    #[Test]
+    public function wordsOfARightToLeftParagraphStartAtTheRight(): void
+    {
+        $result = self::render('<p dir="rtl">אחד two שלוש 45 ארבע</p>');
+
+        self::assertLeftToRight(['ארבע', '45', 'שלוש', 'two', 'אחד'], $result);
+        self::assertEqualsWithDelta(self::RIGHT, self::words($result)['אחד'][1], 0.5);
+    }
+
+    #[Test]
+    public function rightToLeftWordsInLeftToRightTextAreReordered(): void
+    {
+        $result = self::render('<p>start مرحبا بكم עולם end</p>');
+
+        self::assertLeftToRight(['start', 'עולם', 'بكم', 'مرحبا', 'end'], $result);
+        self::assertEqualsWithDelta(self::LEFT, self::words($result)['start'][0], 0.5);
+    }
+
+    #[Test]
+    public function eachLineIsReorderedOnItsOwn(): void
+    {
+        $result = self::render('<p>one אבג דהו זחט two</p>', 'p{width:90px}');
+        $words = self::words($result);
+        $tops = array_column(PdfInspector::pages($result->bytes())[0]['words'], 'y0', 'text');
+
+        self::assertGreaterThan(1, count(array_unique(array_map(round(...), $tops))));
+        // אבג is on the first line, right of what follows it there.
+        self::assertGreaterThan($words['one'][1], $words['אבג'][0]);
+    }
+
+    #[Test]
+    public function alignmentFollowsTheDirection(): void
+    {
+        $result = self::render('<div dir="rtl"><p>start</p><p style="text-align:end">end</p><p style="text-align:left">left</p></div>'
+            .'<p style="text-align:end">other</p>');
+        $words = self::words($result);
+
+        self::assertEqualsWithDelta(self::RIGHT, $words['start'][1], 0.5);
+        self::assertEqualsWithDelta(self::LEFT, $words['end'][0], 0.5);
+        self::assertEqualsWithDelta(self::LEFT, $words['left'][0], 0.5);
+        self::assertEqualsWithDelta(self::RIGHT, $words['other'][1], 0.5);
+    }
+
+    #[Test]
+    public function listsAreIndentedAndNumberedOnTheRight(): void
+    {
+        $words = self::words(self::render('<ol dir="rtl"><li>אחד</li></ol>'));
+
+        // 40px of padding, in points
+        self::assertEqualsWithDelta(self::RIGHT - 30, $words['אחד'][1], 0.5);
+        self::assertGreaterThan($words['אחד'][1], $words['.1'][0] ?? $words['1.'][0]);
+    }
+
+    #[Test]
+    public function anAuthorsPaddingBeatsTheDefaultOneOnEitherSide(): void
+    {
+        $words = self::words(self::render('<ul dir="rtl"><li>אחד</li></ul><ul><li>two</li></ul>', 'ul{padding:0}'));
+
+        self::assertEqualsWithDelta(self::RIGHT, $words['אחד'][1], 0.5);
+        self::assertEqualsWithDelta(self::LEFT, $words['two'][0], 0.5);
+    }
+
+    #[Test]
+    public function aNarrowBlockStandsAtTheStartOfItsContainer(): void
+    {
+        $words = self::words(self::render('<div dir="rtl"><div style="width:100px">אבג</div></div>'));
+
+        self::assertEqualsWithDelta(self::RIGHT, $words['אבג'][1], 0.5);
+    }
+
+    #[Test]
+    public function dirAutoFollowsTheFirstLetter(): void
+    {
+        $words = self::words(self::render(
+            '<p dir="auto">12 (אבג) x</p><p dir="auto">lead <b>אבג</b></p><p dir="auto"><span dir="ltr">abc</span> דהו</p>',
+        ));
+
+        self::assertEqualsWithDelta(self::RIGHT, $words['12'][1], 0.5);
+        self::assertEqualsWithDelta(self::LEFT, $words['lead'][0], 0.5);
+        // The span has a direction of its own, so the Hebrew word decides.
+        self::assertEqualsWithDelta(self::RIGHT, $words['abc'][1], 0.5);
+    }
+
+    #[Test]
+    public function bdiKeepsTheTextAroundItInPlaceAndBdoOverridesIt(): void
+    {
+        self::assertLeftToRight(['אבג', '3:', 'x'], self::render('<p><bdi>אבג</bdi> 3: x</p>'));
+        self::assertLeftToRight(['fed', 'cba'], self::render('<p><bdo dir="rtl">abc def</bdo></p>'));
+    }
+
+    #[Test]
+    public function aLinkThatReorderingSplitsCoversEachPartOnce(): void
+    {
+        $whole = self::render('<p>one <a href="https://example.com/">אבג דהו</a> two</p>');
+        $split = self::render('<p>one <a href="https://example.com/">two אבג</a> דהו three</p>');
+
+        self::assertSame(1, substr_count($whole->bytes(), '/Subtype /Link'));
+        self::assertSame(2, substr_count($split->bytes(), '/Subtype /Link'));
+    }
+
+    #[Test]
+    public function arabicTextIsCopiedAsItWasWritten(): void
+    {
+        if (! PdfInspector::has('pdftotext')) {
+            self::markTestSkipped('pdftotext is not installed');
+        }
+        $text = 'السلام عليكم ورحمة الله لا إله';
+        $file = (string) tempnam(sys_get_temp_dir(), 'rtl');
+        file_put_contents($file, self::render("<p dir=\"rtl\">$text</p>")->bytes());
+        exec('pdftotext '.escapeshellarg($file).' -', $lines);
+        unlink($file);
+
+        self::assertSame($text, trim(preg_replace('/[\x{202A}-\x{202E}\f]/u', '', implode("\n", $lines)) ?? ''));
+    }
+
+    #[Test]
+    public function arabicGetsNoLetterSpacing(): void
+    {
+        $plain = self::words(self::render('<p>متصلة</p>'));
+        $spaced = self::words(self::render('<p style="letter-spacing:5px">متصلة</p>'));
+
+        self::assertSame($plain, $spaced);
+    }
+
+    #[Test]
+    public function marginBoxesTakeTheDirectionOfTheDocument(): void
+    {
+        $result = self::render('<html dir="rtl"><p>x</p></html>', '@page{@bottom-center{content:"עמוד 7"}}');
+
+        self::assertLeftToRight(['7', 'עמוד'], $result);
+    }
+
+    #[Test]
+    public function aParagraphThatWouldTakeTooLongToResolveIsRefused(): void
+    {
+        $this->expectException(PapyrusException::class);
+
+        self::render('<p>'.str_repeat('א ', 120_000).'</p>');
+    }
+
+    #[Test]
+    public function textThatChangesDirectionTooOftenIsRefused(): void
+    {
+        $this->expectException(PapyrusException::class);
+
+        self::render('<p>'.str_repeat('אa', 30_000).'</p>');
+    }
+
+    #[Test]
+    public function deeplyNestedDirectionsRender(): void
+    {
+        $result = self::render(str_repeat('<span dir="rtl"><bdo dir="ltr">', 90).'אבג abc'.str_repeat('</bdo></span>', 90));
+
+        self::assertSame(1, $result->pageCount());
+    }
+}

@@ -24,13 +24,16 @@ final class VisualTest extends TestCase
 
     private const string EXAMPLES = __DIR__.'/../../examples';
 
+    /** Documents that are only looked at, as their text cannot be compared in reading order */
+    private const string DOCUMENTS = __DIR__.'/documents';
+
     /** @return iterable<string, array{string}> */
     public static function documents(): iterable
     {
         foreach (array_keys(Fixtures::ALL) as $name) {
             yield $name => [$name];
         }
-        foreach (glob(self::EXAMPLES.'/*.html') ?: [] as $file) {
+        foreach ([...glob(self::EXAMPLES.'/*.html') ?: [], ...glob(self::DOCUMENTS.'/*.html') ?: []] as $file) {
             yield basename($file, '.html') => [basename($file, '.html')];
         }
     }
@@ -88,7 +91,9 @@ final class VisualTest extends TestCase
             return Fixtures::document($name);
         }
 
-        return Papyrus::file(self::EXAMPLES."/$name.html")->created(new \DateTimeImmutable('2025-01-01T00:00:00Z'));
+        $directory = is_file(self::DOCUMENTS."/$name.html") ? self::DOCUMENTS : self::EXAMPLES;
+
+        return Papyrus::file("$directory/$name.html")->created(new \DateTimeImmutable('2025-01-01T00:00:00Z'));
     }
 
     /** @param  list<Page>  $pages */
