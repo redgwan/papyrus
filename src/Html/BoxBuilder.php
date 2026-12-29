@@ -57,6 +57,9 @@ final class BoxBuilder
     /** @var \WeakMap<ComputedStyle, ComputedStyle> parent style => style of its anonymous blocks */
     private \WeakMap $anonymous;
 
+    /** @var \WeakMap<ComputedStyle, ComputedStyle> style of an anonymous block => the same without text-indent */
+    private \WeakMap $unindented;
+
     /** @var list<Declaration> */
     private readonly array $blockDeclarations;
 
@@ -115,6 +118,7 @@ final class BoxBuilder
         $this->document = $document;
         $this->cascade = $cascade;
         $this->anonymous = new \WeakMap();
+        $this->unindented = new \WeakMap();
         $this->heights = new \WeakMap();
         $this->containerHeight = null;
         $this->ids = [];
@@ -369,7 +373,7 @@ final class BoxBuilder
         $run = [];
         $wrap = function () use ($style, &$result, &$run): void {
             if ($this->matters($run)) {
-                $wrapper = new Box(BoxKind::Block, $this->anonymous($style));
+                $wrapper = new Box(BoxKind::Block, $result === [] ? $this->anonymous($style) : $this->laterAnonymous($style));
                 $wrapper->children = $run;
                 $result[] = $wrapper;
             }
@@ -495,6 +499,17 @@ final class BoxBuilder
     private function anonymous(ComputedStyle $parent): ComputedStyle
     {
         return $this->anonymous[$parent] ??= $this->cascade->compute($this->blockDeclarations, $parent);
+    }
+
+    /** For runs after a block: only the first line of the whole element is indented (CSS Text 3, 8.1). */
+    private function laterAnonymous(ComputedStyle $parent): ComputedStyle
+    {
+        $style = $this->anonymous($parent);
+        if ($style->textIndent->px === 0.0 && $style->textIndent->percent === 0.0) {
+            return $style;
+        }
+
+        return $this->unindented[$style] ??= $this->restyle($style, ['textIndent' => new Length(0)]);
     }
 
     /**

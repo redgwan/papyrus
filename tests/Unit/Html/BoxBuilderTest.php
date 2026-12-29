@@ -98,6 +98,22 @@ final class BoxBuilderTest extends HtmlTestCase
     }
 
     #[Test]
+    public function text_after_a_child_block_is_not_indented(): void
+    {
+        $body = $this->body('<div style="text-indent:30px"> a<p>b</p>c<p>d</p>e</div><div style="text-indent:10%"> <p>f</p>g</div>'
+            .'<div style="text-indent:30px">h<b>i<p>j</p>k</b></div>');
+        $indents = [];
+        foreach ($body->children as $div) {
+            foreach ($div->children as $block) {
+                $indents[] = [$block->style->textIndent->px, $block->style->textIndent->percent];
+            }
+        }
+
+        $none = [0.0, 0.0];
+        self::assertSame([[30.0, 0.0], [30.0, 0.0], $none, [30.0, 0.0], $none, [0.0, 10.0], $none, [30.0, 0.0], [30.0, 0.0], $none], $indents);
+    }
+
+    #[Test]
     public function preserved_white_space_between_blocks_stays(): void
     {
         $body = $this->body('<div style="white-space:pre"><p>a</p>  <p>b</p></div>');
