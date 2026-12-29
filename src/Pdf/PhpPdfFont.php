@@ -56,6 +56,9 @@ final class PhpPdfFont implements Font
 
     private const MAX_CHECKED = 256;
 
+    /** Reading a font takes the file and, for a moment, a copy of its outlines. */
+    private const COPIES = 2;
+
     /** @var array<string, int> Files that passed FontGuard, with what it estimated */
     private static array $checked = [];
 
@@ -70,22 +73,28 @@ final class PhpPdfFont implements Font
     {
         return self::guarded(static function () use ($source, $isBytes, $budget, $face): self {
             if (self::isCollection($source, $isBytes)) {
-                $bytes = FontCollection::extract($isBytes ? $source : (string) file_get_contents($source), $face);
-                if ($budget !== null) {
-                    if (strlen($bytes) > $budget->faceBytes) {
-                        throw new \RuntimeException('the fonts of this document would take too much memory');
+                // Before the face is read, as the file may hold far more than memory can.
+                $admit = static function (int $size) use ($budget): void {
+                    if ($budget !== null) {
+                        if ($size > $budget->faceBytes) {
+                            throw new \RuntimeException('the fonts of this document would take too much memory');
+                        }
+                        $budget->faceBytes -= $size;
                     }
-                    $budget->faceBytes -= strlen($bytes);
-                }
+                    Budget::need(self::COPIES * $size);
+                };
+                $bytes = $isBytes ? FontCollection::extract($source, $face, $admit) : FontCollection::extractFile($source, $face, $admit);
                 self::charge($budget, FontGuard::check($bytes));
                 $ttf = new TtfFile($bytes);
             } elseif ($face !== 0) {
                 throw new \RuntimeException('a face was asked for, but the file is not a font collection');
             } elseif ($isBytes) {
+                Budget::need(self::COPIES * strlen($source));
                 self::charge($budget, FontGuard::check($source));
                 $ttf = new TtfFile($source);
             } else {
                 $key = $source.'@'.filemtime($source).':'.filesize($source);
+                Budget::need(self::COPIES * (int) filesize($source));
                 if (!isset(self::$checked[$key])) {
                     if (count(self::$checked) >= self::MAX_CHECKED) {
                         self::$checked = [];

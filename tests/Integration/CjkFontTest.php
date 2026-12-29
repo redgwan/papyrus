@@ -154,4 +154,17 @@ final class CjkFontTest extends TestCase
             $result->warnings(),
         );
     }
+
+    public function testSourceLineEndBetweenWideCharactersIsNoSpace(): void
+    {
+        $text = static function (string $html): string {
+            $pdf = (new Document($html))->render()->bytes();
+
+            return (string) preg_replace('/\/(CreationDate|ID)[^\n]*/', '', $pdf);
+        };
+
+        self::assertSame($text('<p>中文</p>'), $text("<p>中  \n  文</p>"));
+        self::assertSame($text('<p>中 a</p>'), $text("<p>中\na</p>"));
+        self::assertSame($text('<p>한 글</p>'), $text("<p>한\n글</p>"));
+    }
 }

@@ -25,13 +25,24 @@ final class CffSubsetter
 
     private const MAX_DEPTH = 10;
 
+    /** How much memory putting a table into the PDF takes, in tables */
+    private const COPIES = 4;
+
     /** Predefined strings; SIDs below this need no entry */
     private const STANDARD_STRINGS = 391;
 
     /** Top DICT operators whose operands are strings */
     private const STRING_OPERATORS = [0 => 1, 1 => 1, 2 => 1, 3 => 1, 4 => 1, 1200 => 1, 1221 => 1, 1222 => 1, 1238 => 1];
 
+    /** Tokens between two looks at the time and memory */
+    private const CHECK_STEPS = 100_000;
+
     private int $steps = 0;
+
+    private int $nextCheck = self::CHECK_STEPS;
+
+    /** @var array<int, true> Subroutines being walked, local ones as negative numbers */
+    private array $calls = [];
 
     /** @var array<int, true> Global subroutines in use */
     private array $global = [];
@@ -69,6 +80,7 @@ final class CffSubsetter
             $fd = $cff->fontDictOf($gid);
             $this->stack = [];
             $this->stems = 0;
+            $this->calls = [];
             $result = $this->walk($cff, $fd, $cff->charStrings->item($gid), 0);
             // "seac" builds a glyph of two others, which a CID-keyed font cannot.
             if ($result === 'seac') {
@@ -77,7 +89,41 @@ final class CffSubsetter
             $keepAll = $keepAll || $result === null;
         }
 
+        // The table is put together from copies, then compressed and written into the file.
+        Budget::need(self::COPIES * $this->size($cff, $glyphs, $keepAll));
+
         return $this->write($cff, $glyphs, $keepAll);
+    }
+
+    /**
+     * Roughly how long the new table will be.
+     *
+     * @param array<int, int> $glyphs
+     */
+    private function size(CffFont $cff, array $glyphs, bool $keepAll): int
+    {
+        $size = 65_536 + $cff->strings->size();
+        foreach ($glyphs as $gid) {
+            $size += $cff->charStrings->length($gid);
+        }
+        if ($keepAll) {
+            $size += $cff->globalSubrs->size();
+            foreach ($cff->localSubrs as $subrs) {
+                $size += $subrs?->size() ?? 0;
+            }
+
+            return $size;
+        }
+        foreach (array_keys($this->global) as $number) {
+            $size += $cff->globalSubrs->length($number);
+        }
+        foreach ($this->local as $fd => $numbers) {
+            foreach (array_keys($numbers) as $number) {
+                $size += $cff->localSubrs[$fd]?->length($number) ?? 0;
+            }
+        }
+
+        return $size;
     }
 
     /**
@@ -88,8 +134,12 @@ final class CffSubsetter
     private function walk(CffFont $cff, int $fd, string $code, int $depth): ?string
     {
         for ($i = 0, $length = strlen($code); $i < $length;) {
-            if (++$this->steps > self::MAX_STEPS) {
-                return null;
+            if (++$this->steps >= $this->nextCheck) {
+                if ($this->steps > self::MAX_STEPS) {
+                    return null;
+                }
+                Budget::check();
+                $this->nextCheck = min($this->steps + self::CHECK_STEPS, self::MAX_STEPS + 1);
             }
             $b = ord($code[$i++]);
             if ($b >= 32 || $b === 28) {
@@ -134,9 +184,16 @@ final class CffSubsetter
                     } else {
                         $this->local[$fd][$number] = true;
                     }
+                    // A subroutine that calls itself never ends.
+                    $call = $b === 29 ? $number : -1 - $number;
+                    if (isset($this->calls[$call])) {
+                        return null;
+                    }
                     // A long subroutine costs its copy, however soon it returns.
                     $this->steps += $subrs->length($number) >> 8;
+                    $this->calls[$call] = true;
                     $result = $this->walk($cff, $fd, $subrs->item($number), $depth + 1);
+                    unset($this->calls[$call]);
                     if ($result !== 'ok') {
                         return $result;
                     }

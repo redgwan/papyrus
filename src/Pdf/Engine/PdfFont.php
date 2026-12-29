@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Pdf\Engine;
 
+use Papyrus\Budget;
 use Papyrus\Pdf\Engine\Font\Ttf\TtfFile;
 
 /**
@@ -264,7 +265,10 @@ final class PdfFont
             if ($fontBytes !== null) {
                 $fontName = self::subsetTag($fontBytes).'+'.$fontName;
             }
-            $fontBytes ??= $this->ttf->cffTableBytes();
+            if ($fontBytes === null) {
+                Budget::need(4 * ($this->ttf->tableInfo('CFF ')['length'] ?? 0));
+                $fontBytes = $this->ttf->cffTableBytes();
+            }
             $streamKeys = '/Subtype /CIDFontType0C';
         } else {
             $fontBytes = $this->subset

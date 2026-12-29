@@ -23,7 +23,12 @@ final class FontFaces
 {
     private const array FORMATS = ['truetype', 'opentype', 'collection'];
 
+    private const string TOO_MUCH = 'Skipped a font file: @font-face loads too much (Limits::$maxFontBytes)';
+
     private int $faces = 0;
+
+    /** @var array<string, string|null> What each file gave */
+    private array $paths = [];
 
     /** @var array<string, string|null> What each URL gave, so that a file is read once */
     private array $read = [];
@@ -97,6 +102,7 @@ final class FontFaces
     private function source(array $value, string $directory, string $family): ?array
     {
         foreach (self::entries($value) as $entry) {
+            Budget::check();
             $parts = array_values(array_filter($entry, static fn (Token $token): bool => $token->type !== 'ws'));
             $url = self::url($parts);
             if ($url === null) {
@@ -134,18 +140,31 @@ final class FontFaces
         if (array_key_exists($key, $this->read)) {
             return $this->read[$key];
         }
-        $bytes = $this->assets->read($url, $directory);
+        // By the file, not the URL, which can be spelled in any number of ways.
+        $path = $this->assets->path($url, $directory);
+        if ($path !== null && array_key_exists($path, $this->paths)) {
+            return $this->read[$key] = $this->paths[$path];
+        }
+        $bytes = null;
+        if ($path !== null && @filesize($path) > $this->limits->maxFontBytes - $this->bytes) {
+            $this->warnings->add(self::TOO_MUCH);
+        } else {
+            $bytes = $this->assets->read($url, $directory);
+        }
         if ($bytes !== null) {
             $hash = hash('xxh128', $bytes);
             if (isset($this->files[$hash])) {
                 $bytes = $this->files[$hash];
             } elseif ($this->bytes + strlen($bytes) > $this->limits->maxFontBytes) {
-                $this->warnings->add('Skipped a font file: @font-face loads too much (Limits::$maxFontBytes)');
+                $this->warnings->add(self::TOO_MUCH);
                 $bytes = null;
             } else {
                 $this->bytes += strlen($bytes);
                 $this->files[$hash] = $bytes;
             }
+        }
+        if ($path !== null) {
+            $this->paths[$path] = $bytes;
         }
 
         return $this->read[$key] = $bytes;

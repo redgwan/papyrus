@@ -106,14 +106,13 @@ final class CffFont
         $this->strings = $this->index($tops->end);
         self::require($this->strings->size() <= 2_000_000, 'CFF strings too large');
         $this->globalSubrs = $this->index($this->strings->end);
+        self::shortItems($this->globalSubrs, 'subroutine');
         self::require(!isset($this->top[self::SYNTHETIC_BASE]), 'synthetic CFF fonts are not supported');
         self::require(($this->top[self::CHARSTRING_TYPE][1][0] ?? 2) === 2, 'unsupported CFF charstring type');
 
         $this->charStrings = $this->index($this->start + $this->operand($this->top, self::CHARSTRINGS));
         self::require($this->charStrings->count === $glyphs, 'CFF glyph count differs from the font\'s');
-        for ($gid = 0; $gid < $glyphs; $gid++) {
-            self::require($this->charStrings->length($gid) <= self::MAX_CHARSTRING, 'CFF glyph too long');
-        }
+        self::shortItems($this->charStrings, 'glyph');
 
         $this->cidKeyed = isset($this->top[self::ROS]);
         if (!$this->cidKeyed) {
@@ -156,10 +155,19 @@ final class CffFont
             }
             // Dictionaries that share subroutines would have each of them copied.
             self::require($total <= self::MAX_LOCAL_SUBRS && $size <= $this->end - $this->start, 'CFF subroutines too large');
+            self::shortItems($subrs, 'subroutine');
             unset($dict[self::SUBRS]);
         }
         $this->privateDicts[] = $dict;
         $this->localSubrs[] = $subrs;
+    }
+
+    /** A charstring, and each subroutine it calls, is copied as a string of its own to be read. */
+    private static function shortItems(CffIndex $index, string $what): void
+    {
+        for ($i = 0; $i < $index->count; $i++) {
+            self::require($index->length($i) <= self::MAX_CHARSTRING, "CFF $what too long");
+        }
     }
 
     /** Only that the charset lies within the table; TtfFile reads it into CIDs. */

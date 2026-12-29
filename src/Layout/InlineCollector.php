@@ -21,6 +21,9 @@ final class InlineCollector
     /** Characters looked at on either side of an element's edge */
     private const int CLUSTER_MAX = 16;
 
+    /** East Asian wide characters that are not Hangul, between which a source line end is no space */
+    private const string WIDE = '[\x{2E80}-\x{312F}\x{3190}-\x{A4CF}\x{F900}-\x{FAFF}\x{FE10}-\x{FE6F}\x{FF00}-\x{FF9F}\x{FFE0}-\x{FFE6}\x{20000}-\x{3FFFD}]';
+
     /** @var list<InlinePiece> */
     private array $pieces = [];
 
@@ -138,6 +141,10 @@ final class InlineCollector
                 $line = $this->expandTabs(str_replace("\f", ' ', $line));
                 $this->collapsed = $this->collapsed && $line === '';
             } else {
+                // CSS Text 3, 4.1.2: Chinese and Japanese are written without spaces.
+                if ($mode !== 'pre-line' && str_contains($line, "\n")) {
+                    $line = (string) preg_replace('/(?<='.self::WIDE.')[ \t\f]*\n[ \t\n\f]*(?='.self::WIDE.')/u', '', $line);
+                }
                 $line = (string) preg_replace('/[ \t\n\f]+/', ' ', $line);
                 if ($this->collapsed && str_starts_with($line, ' ')) {
                     $line = substr($line, 1);

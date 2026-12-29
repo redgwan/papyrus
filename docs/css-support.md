@@ -81,7 +81,7 @@ Every page has the same content width, so left and right margins must have the s
 
 No font for these scripts is bundled, as one is larger than the package may be. Supply one with `@font-face` or `Document::font()`, whose last argument chooses the face of a collection; without one, each character that cannot be drawn is reported (`No font has a glyph for U+4E2D`). Only the glyphs used are written to the PDF. Variable fonts with CFF outlines (CFF2) cannot be used.
 
-Lines break by [UAX #14](https://www.unicode.org/reports/tr14/), so punctuation does not start or end a line where it may not (kinsoku). Not supported: justification does not add space between these characters, a line end in the HTML source still becomes a space between them, variation sequences do not choose another glyph, punctuation does not hang, and there is no vertical writing.
+Lines break by [UAX #14](https://www.unicode.org/reports/tr14/), so punctuation does not start or end a line where it may not (kinsoku). Not supported: justification does not add space between these characters, a line end in the HTML source between two of these characters (Hangul excepted) is removed only within one text, not where an element starts or ends there, which leaves a space, variation sequences do not choose another glyph, punctuation does not hang, and there is no vertical writing.
 
 ## HTML
 

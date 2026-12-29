@@ -14,7 +14,9 @@ A CFF-based OpenType font was embedded whole, which for a CJK font is about 13 M
 
 **One parser** (`CffFont`, `CffIndex`) reads the table for both `FontGuard` and the subsetter, so the subsetter sees only what the guard accepted. It bounds the size of dictionaries, the number of font dictionaries and subroutines, and every offset. The walk has a limit on its steps and depth.
 
-**Collections** (`FontCollection`). The face asked for is copied out as a font of its own before `FontGuard` sees it, so nothing after that knows about collections. Faces may share tables, so a small file can give many large copies: the faces of one document may have 52 MB together (`FontBudget::$faceBytes`), which holds the regular and bold of the largest Noto CJK font and keeps the worst case under 128 MB.
+**Collections** (`FontCollection`). The face asked for is copied out as a font of its own before `FontGuard` sees it, so nothing after that knows about collections. Its size is worked out from the table directory first, and only its ranges are read from a file, so a collection may be larger than memory. Faces may share tables, so a small file can give many large copies: the faces of one document may have 52 MB together (`FontBudget::$faceBytes`). The regular and bold of Noto Serif CJK are 50 MB and peak at 91 MB in a 40-page document.
+
+**Memory.** The size of a font says little about what it costs: reading takes a second copy, and writing a table that does not compress takes four. `Budget::need()` is asked before each, so a font too large for `memory_limit` ends in a warning or an exception. Subroutines, like glyphs, may have 65,535 bytes.
 
 **Line breaking.** `UnicodeLineBreaker` implements UAX #14 and passes Unicode's `LineBreakTest.txt` 18.0.0 untailored. The tailoring is that of CSS Text 3:
 
@@ -46,4 +48,4 @@ No CJK font is bundled: one is larger than the package may be ([0008](0008-fonts
 
 ## Consequences
 
-Two A4 pages of Chinese with 480 different characters in Noto Sans CJK are 104 KB instead of about 13 MB, with the text copied exactly. Other OpenType CFF fonts get smaller too, so their PDFs differ from before though they look the same. Faces over the byte budget are reported and replaced. CFF2, variation selectors and justification between CJK characters are left open.
+Two A4 pages of Chinese with 480 different characters in Noto Sans CJK are 104 KB instead of about 13 MB, with the text copied exactly. Other OpenType CFF fonts get smaller too, so their PDFs differ from before though they look the same. Faces over the byte budget are reported and replaced. A source line end between two East Asian wide characters is removed within one text, not across an element's edge. CFF2, variation selectors and justification between CJK characters are left open.
