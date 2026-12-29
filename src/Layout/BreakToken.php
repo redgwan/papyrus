@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus\Layout;
 
-/** Where a box stopped on one page, so layout can resume it on the next. */
-final readonly class BreakToken
+/** Where a box stopped on one page, so layout can resume it on the next. Tables have their own kind. */
+readonly class BreakToken
 {
     /**
      * @param  int  $child  Index of the child box, or of the line, to resume at

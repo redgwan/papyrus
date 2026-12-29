@@ -32,14 +32,15 @@ final class InlineCollector
     /** The end of the previous text, for capitalize */
     private string $previous = '';
 
-    private function __construct(private readonly float $width)
+    /** @param bool $measuring  The block's width is not known yet: percentages count as auto */
+    private function __construct(private readonly float $width, private readonly bool $measuring = false)
     {
     }
 
     /** @return list<InlinePiece> */
-    public static function collect(Box $block, float $width): array
+    public static function collect(Box $block, ?float $width): array
     {
-        $collector = new self($width);
+        $collector = new self($width ?? 0.0, $width === null);
         foreach ($block->children as $child) {
             $collector->add($child);
         }
@@ -202,7 +203,7 @@ final class InlineCollector
         [$width, $height] = $this->imageSize($box, $edgesX, $edgesY);
         $left = $style->marginLeft?->resolve($base) ?? 0.0;
         $right = $style->marginRight?->resolve($base) ?? 0.0;
-        $this->pieces[] = new InlinePiece(
+        $piece = new InlinePiece(
             InlinePieceKind::Image,
             $box,
             width: $left + $width + $edgesX + $right,
@@ -212,6 +213,8 @@ final class InlineCollector
             marginTop: $style->marginTop?->resolve($base) ?? 0.0,
             marginBottom: $style->marginBottom?->resolve($base) ?? 0.0,
         );
+        $piece->flexible = $this->measuring && (($style->width->percent ?? 0.0) !== 0.0 || ($style->maxWidth->percent ?? 0.0) !== 0.0);
+        $this->pieces[] = $piece;
         $this->collapsed = false;
         $this->previous = '';
     }
@@ -229,7 +232,7 @@ final class InlineCollector
         $ratio = $naturalWidth > 0 && $naturalHeight > 0 ? $naturalHeight / $naturalWidth : null;
 
         $content = fn (float $size, float $edges): float => max(0.0, $style->borderBox ? $size - $edges : $size);
-        $width = fn (?Length $length): ?float => $length === null ? null : $content($length->resolve($this->width), $edgesX);
+        $width = fn (?Length $length): ?float => $length === null || ($this->measuring && $length->percent !== 0.0) ? null : $content($length->resolve($this->width), $edgesX);
         $height = fn (?Length $length): ?float => $length === null || $length->percent !== 0.0 ? null : $content($length->px, $edgesY);
 
         $setWidth = $width($style->width);

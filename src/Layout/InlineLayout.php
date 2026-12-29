@@ -13,4 +13,13 @@ interface InlineLayout
      * @return list<Line> Empty when the block has no visible inline content
      */
     public function lines(Box $block, float $width): array;
+
+    /**
+     * The narrowest and the widest the block's inline content can be: broken wherever it may
+     * break, and only where it must.
+     *
+     * @param  bool  $breakWords  Count words that overflow-wrap or word-break lets lines break
+     * @return array{float, float}
+     */
+    public function widths(Box $block, bool $breakWords): array;
 }

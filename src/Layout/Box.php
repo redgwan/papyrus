@@ -34,8 +34,27 @@ final class Box
 
     public string $bookmarkTitle = '';
 
+    /** Columns that a table cell, column or column group covers */
+    public int $colSpan = 1;
+
+    /** Rows that a table cell covers; 0 is all to the end of the row group */
+    public int $rowSpan = 1;
+
     public function __construct(public readonly BoxKind $kind, public readonly ComputedStyle $style)
     {
+    }
+
+    /** A copy with another style and the same children. */
+    public function withStyle(ComputedStyle $style): self
+    {
+        $copy = new self($this->kind, $style);
+        foreach (get_object_vars($this) as $name => $value) {
+            if ($name !== 'kind' && $name !== 'style') {
+                $copy->$name = $value;
+            }
+        }
+
+        return $copy;
     }
 
     public function hasInlineChildren(): bool

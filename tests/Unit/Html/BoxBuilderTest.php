@@ -265,7 +265,7 @@ final class BoxBuilderTest extends HtmlTestCase
     }
 
     #[Test]
-    public function tables_render_as_blocks(): void
+    public function tables_keep_their_structure(): void
     {
         $body = $this->body('<table><tr><td>a</td><td>b</td></tr></table>');
 
@@ -342,7 +342,7 @@ final class BoxBuilderTest extends HtmlTestCase
     {
         $body = $this->body('<p align=right>a</p><p align=center>b</p><p>c</p>');
 
-        self::assertSame(['right', '-webkit-center', 'left'], array_map(static fn (Box $p): string => $p->style->textAlign, $body->children));
+        self::assertSame(['right', '-webkit-center', 'start'], array_map(static fn (Box $p): string => $p->style->textAlign, $body->children));
     }
 
     #[Test]

@@ -57,6 +57,8 @@ final class BoxBuilder
     /** @var list<Declaration> */
     private readonly array $blockDeclarations;
 
+    private readonly TableFixup $tables;
+
     /** @var array<string, true> ids already given to a box */
     private array $ids = [];
 
@@ -83,6 +85,12 @@ final class BoxBuilder
             throw new PapyrusException('The base URL must be an absolute http or https URL.');
         }
         $this->blockDeclarations = (new Parser($warnings))->parseInline('display: block');
+        $this->tables = new TableFixup(
+            fn (string $css, ComputedStyle $parent): ComputedStyle => $this->cascade->compute((new Parser($this->warnings))->parseInline($css), $parent),
+            $this->restyle(...),
+            $this->matters(...),
+            $this->normalize(...),
+        );
     }
 
     /** The box of the root element. */
@@ -190,6 +198,7 @@ final class BoxBuilder
             }
         }
         $this->pseudo($element, 'after', $style, $children);
+        $children = $this->tables->children($style, $children);
 
         if ($list) {
             [$this->number, $this->step] = $outer;
@@ -209,8 +218,14 @@ final class BoxBuilder
             $box->link = $link;
             $box->marker = $marker;
             $box->isBody = $name === 'body' && $isBlock;
-            $box->children = $isBlock ? $this->normalize($style, $children) : $children;
-            $boxes = [$box];
+            if ($style->display === 'table-cell' || $style->display === 'table-column' || $style->display === 'table-column-group') {
+                $this->spans($element, $box);
+            }
+            $box->children = match (true) {
+                ! $isBlock, $this->tables->holdsParts($style) => $children,
+                default => $this->normalize($style, $children),
+            };
+            $boxes = [$style->display === 'table' ? $this->tables->wrap($box) : $box];
         } else {
             $boxes = $this->split($style, $link, $children);
             if ($id !== null && $boxes !== []) {
@@ -227,6 +242,22 @@ final class BoxBuilder
             $boxes[0]->bookmarkTitle = $title;
         }
         array_push($out, ...$boxes);
+    }
+
+    private function spans(Element $element, Box $box): void
+    {
+        $name = $element->localName;
+        $isCell = ($name === 'td' || $name === 'th') && $box->style->display === 'table-cell';
+        $isColumn = ($name === 'col' || $name === 'colgroup') && $box->style->display !== 'table-cell';
+        if ($isCell || $isColumn) {
+            // The limits are those of HTML.
+            $span = $this->integer($element, $isCell ? 'colspan' : 'span') ?? 1;
+            $box->colSpan = $span < 1 ? 1 : min(1000, $span);
+        }
+        if ($isCell) {
+            $span = $this->integer($element, 'rowspan') ?? 1;
+            $box->rowSpan = $span < 0 ? 1 : min(65534, $span);
+        }
     }
 
     private function style(Element $element, ?ComputedStyle $parent): ComputedStyle
@@ -288,7 +319,10 @@ final class BoxBuilder
         ['style' => $style, 'content' => $content] = $pseudo;
         $box = new Box($style->display === 'inline' ? BoxKind::Inline : BoxKind::Block, $style);
         $box->children = $content === '' ? [] : [$this->text($content, $style)];
-        $out[] = $box;
+        if ($this->tables->holdsParts($style)) {
+            $box->children = $this->tables->children($style, $box->children);
+        }
+        $out[] = $style->display === 'table' ? $this->tables->wrap($box) : $box;
     }
 
     /**
@@ -446,7 +480,8 @@ final class BoxBuilder
         $src = $element->getAttribute('src') ?? '';
         $image = trim($src) === '' ? null : $this->assets->image($src);
         $id = $this->id($element);
-        $isBlock = $style->display !== 'inline';
+        // An image cannot be a part of a table, only stand in a cell.
+        $isBlock = $style->display !== 'inline' && ! str_starts_with($style->display, 'table-');
         if ($image === null) {
             $alt = $element->getAttribute('alt') ?? '';
             if ($alt === '' && $id === null) {

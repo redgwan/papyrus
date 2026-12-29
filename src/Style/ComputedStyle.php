@@ -11,13 +11,15 @@ namespace Papyrus\Style;
 final readonly class ComputedStyle
 {
     /**
-     * @param  string  $display  block, inline, list-item or none; others fall back with a warning
+     * @param  string  $display  block, inline, list-item, none, table or one of the table-* values; others fall back with a warning
      * @param  Length|null  $marginTop  null is auto, likewise the other margins
      * @param  Length|null  $width  null is auto, likewise $height
      * @param  Length|null  $maxWidth  null is none, likewise $maxHeight
      * @param  list<string>  $fontFamily  Lowercase names in order of preference
      * @param  float  $lineHeight  Used line height in px, already multiplied out
      * @param  float  $baselineShift  From vertical-align, relative to the parent, positive is up
+     * @param  string  $verticalAlign  For table cells: baseline, top, middle or bottom
+     * @param  string  $textAlign  start (the initial value, laid out as left), left, right, center, justify or -webkit-center
      * @param  list<Decoration>  $textDecoration  Lines in effect here, outermost element's first
      * @param  string  $breakBefore  auto, avoid or page
      * @param  string  $breakAfter  auto, avoid or page
@@ -30,6 +32,8 @@ final readonly class ComputedStyle
      * @param  list<array{bool, bool}>  $backgroundRepeat  Across and down
      * @param  list<string>  $backgroundOrigin  border-box, padding-box or content-box
      * @param  list<string>  $backgroundClip  As for the origin
+     * @param  array{float, float}  $borderSpacing  Across and down
+     * @param  string  $captionSide  top or bottom
      */
     public function __construct(
         public string $display = 'inline',
@@ -68,7 +72,8 @@ final readonly class ComputedStyle
         public bool $italic = false,
         public float $lineHeight = 19.2,
         public float $baselineShift = 0.0,
-        public string $textAlign = 'left',
+        public string $verticalAlign = 'baseline',
+        public string $textAlign = 'start',
         public Length $textIndent = new Length(0),
         public array $textDecoration = [],
         public string $textTransform = 'none',
@@ -90,6 +95,11 @@ final readonly class ComputedStyle
         public string $backgroundAttachment = 'scroll',
         public array $backgroundOrigin = ['padding-box'],
         public array $backgroundClip = ['border-box'],
+        public bool $tableFixed = false,
+        public bool $borderCollapse = false,
+        public array $borderSpacing = [0.0, 0.0],
+        public string $captionSide = 'top',
+        public bool $emptyCells = true,
     ) {
     }
 

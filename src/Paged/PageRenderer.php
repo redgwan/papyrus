@@ -12,6 +12,7 @@ use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\Constraints;
 use Papyrus\Layout\Fragment;
 use Papyrus\Layout\LineBuilder;
+use Papyrus\Layout\TableModels;
 use Papyrus\Paint\BackgroundPainter;
 use Papyrus\Paint\ImageSource;
 use Papyrus\Paint\Page;
@@ -50,6 +51,7 @@ final class PageRenderer
         $styles = new PageStyles($setup, $this->warnings);
         $width = $styles->contentWidth();
         $lines = new LineCache(new LineBuilder($this->fonts));
+        $tables = new TableModels($lines, $setup->limits, $this->warnings);
         $backgrounds = new BackgroundPainter($this->images, $this->warnings, $setup->limits);
         $painter = new Painter($this->fonts, $backgrounds);
         $stamp = new Stamp($lines, $painter);
@@ -83,9 +85,9 @@ final class PageRenderer
 
             return [$top, $style->height - $top - max($style->marginBottom, $footerHeight)];
         };
-        $counted = function () use ($root, $styles, $area, $lines, $setup): int {
+        $counted = function () use ($root, $styles, $area, $lines, $tables, $setup): int {
             $total = 0;
-            foreach ($this->pages($root, $styles, $area, $lines, $setup) as $number => $fragment) {
+            foreach ($this->pages($root, $styles, $area, $lines, $tables, $setup) as $number => $fragment) {
                 $total = $number;
             }
 
@@ -105,7 +107,7 @@ final class PageRenderer
         }
 
         $count = 0;
-        foreach ($this->pages($root, $styles, $area, $lines, $setup) as $number => $fragment) {
+        foreach ($this->pages($root, $styles, $area, $lines, $tables, $setup) as $number => $fragment) {
             $style = $styles->page($number);
             $page = new Page($style->width, $style->height);
             $backgrounds->canvas($page, $style->style);
@@ -134,7 +136,7 @@ final class PageRenderer
      * @param  \Closure(PageStyle): array{float, float}  $area  top and height of the content area
      * @return \Generator<int, Fragment> by page number
      */
-    private function pages(Box $root, PageStyles $styles, \Closure $area, LineCache $lines, PageSetup $setup): \Generator
+    private function pages(Box $root, PageStyles $styles, \Closure $area, LineCache $lines, TableModels $tables, PageSetup $setup): \Generator
     {
         $limits = $setup->limits;
         $token = null;
@@ -150,7 +152,7 @@ final class PageRenderer
             $lines->nextPage();
             $constraints = new Constraints($styles->contentWidth(), $area($styles->page($number))[1], true);
             // A new layout for each page, so that only the line cache outlives it.
-            $fragment = (new BlockLayout($lines, $solid))->layoutRoot($root, $constraints, $token);
+            $fragment = (new BlockLayout($lines, $solid, $tables))->layoutRoot($root, $constraints, $token);
             $token = $fragment->breakToken;
 
             yield $number => $fragment;

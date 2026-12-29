@@ -19,6 +19,14 @@ final class Fragment
     /** Nothing fitted: the whole box must move to the next page and this fragment is discarded */
     public bool $moveToNextPage = false;
 
+    /** Draws the top or bottom edge although the box began earlier or goes on: a repeated header or footer closes it */
+    public bool $topEdge = false;
+
+    public bool $bottomEdge = false;
+
+    /** Shown before on another page, so links and bookmarks do not lead here */
+    public bool $repeated = false;
+
     public function __construct(
         public readonly Box $box,
         public float $x = 0.0,
