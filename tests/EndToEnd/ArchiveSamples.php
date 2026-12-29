@@ -54,6 +54,8 @@ final class ArchiveSamples
         $documents['attachments'] = Papyrus::html('<p>Files</p>')->pdfA(PdfA::A3b)
             ->attach(new Attachment('numbers.csv', "a,b\n1,2\n", 'text/csv', 'Numbers ü', AfRelationship::Data))
             ->attach(new Attachment('Zusatz ü (1).bin', "\0\1\2"));
+        // Transparency groups, soft masks, blend modes and shadings.
+        $documents['effects'] = Papyrus::file(__DIR__.'/../Visual/documents/effects.html')->pdfA(PdfA::A2b);
         $documents['invoice'] = self::invoice();
         $documents['watermarked'] = Papyrus::html('<p>body</p>')->pdfA(PdfA::A3b)
             ->watermark('DRAFT')->watermarkImage(self::EXAMPLES.'/images/certificate.jpg', behind: true)
