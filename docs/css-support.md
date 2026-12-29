@@ -11,7 +11,7 @@ The results of a sample of web-platform-tests are in [wpt-results.md](wpt-result
 | `display` | `block`, `inline`, `list-item`, `none`, `table`, `table-row`, `table-cell`, `table-caption` and the other `table-*` values; missing table boxes are added |
 | `margin`, `padding` and their sides | lengths, percentages; `auto` margins centre a box with a width; a top margin on `html` moves the content of the first page down |
 | `border` and its sides, `border-width`, `border-style`, `border-color` | widths (`thin`, `medium`, `thick`); `none`, `solid`, `dashed`, `dotted`, `double`; colours |
-| `width`, `height`, `min-*`, `max-*` | lengths, percentages; a percentage height counts only inside a block with a set height, not against the page (`html, body { height: 100% }`) or a table cell, nor with `border-box` and percentage padding |
+| `width`, `height`, `min-*`, `max-*` | lengths, percentages; a percentage height counts only inside a block with a set height, not against the page (`html, body { height: 100% }`) or a table cell, nor with `border-box` and percentage padding. Unlike in CSS, a percentage height of 100 % or more counts as `auto` if content follows the box in the same block; for images, barcodes and boxes with `break-inside: avoid` also if content stands before it. A forced break or a negative margin between the two lifts this. For a header and footer around a box that fills the page, write `height: calc(100% - 100px)` |
 | `box-sizing` | `content-box`, `border-box` |
 | `color`, `background-color` | colours |
 | `background-image` | `none`, `url()` to PNG or JPEG; up to 8 layers. On `body`, `html` and `@page` it covers the whole page, margins included, on every page |
