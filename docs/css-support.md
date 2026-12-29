@@ -78,6 +78,7 @@ Every page has the same content width, so left and right margins must have the s
 | Lists | `ul`, `ol` (`start`, `reversed`, `type`), `li` (`value`) |
 | Text | `a` (web, `mailto`, `tel`, `#id` links), `b`, `strong`, `i`, `em`, `cite`, `var`, `dfn`, `u`, `ins`, `s`, `del`, `strike`, `small`, `big`, `sub`, `sup`, `mark`, `code`, `kbd`, `samp`, `br`, `wbr`, `font` |
 | Images | `img` with PNG or JPEG from a `data:` URL or a file under the base directory; `width`, `height` |
+| Barcodes | `barcode` with `type` (`qr`, `code128`, `ean13`), `value`, and `error` for QR (`L`, `M`, `Q`, `H`, default `M`); `width`, `height`, `color`; drawn as vectors, a QR code stays square |
 | Other | `style`, `link rel="stylesheet"` (a `data:` URL or a file named `.css`), `style=""`, `hidden`, `align`, `bgcolor` |
 
 ## Ignored with a warning

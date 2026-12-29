@@ -50,6 +50,14 @@ final readonly class Limits
         public int $maxMarginContent = 4096,
         /** Bytes of all bookmark titles; one title has at most 1000 */
         public int $maxBookmarkBytes = 1_000_000,
+        /** Barcodes in one document */
+        public int $maxBarcodes = 1000,
+        /** Bytes of the value of one barcode */
+        public int $maxBarcodeBytes = 2048,
+        /** Modules of one barcode, quiet zone excluded: about 370 characters of Code 128 */
+        public int $maxBarcodeModules = 4096,
+        /** The same, summed over all barcodes of one document */
+        public int $maxTotalBarcodeModules = 100_000,
     ) {
     }
 }

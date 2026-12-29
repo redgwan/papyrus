@@ -224,8 +224,12 @@ final class InlineCollector
     private function imageSize(Box $box, float $edgesX, float $edgesY): array
     {
         $style = $box->style;
-        $naturalWidth = (float) ($box->image->width ?? 0);
-        $naturalHeight = (float) ($box->image->height ?? 0);
+        if ($box->barcode !== null) {
+            [$naturalWidth, $naturalHeight] = [$box->barcode->naturalWidth, $box->barcode->naturalHeight];
+        } else {
+            $naturalWidth = (float) ($box->image->width ?? 0);
+            $naturalHeight = (float) ($box->image->height ?? 0);
+        }
         $ratio = $naturalWidth > 0 && $naturalHeight > 0 ? $naturalHeight / $naturalWidth : null;
 
         $content = fn (float $size, float $edges): float => max(0.0, $style->borderBox ? $size - $edges : $size);

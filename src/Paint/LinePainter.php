@@ -207,7 +207,9 @@ final class LinePainter
         $edgeTop = $style->borderTopWidth + $style->paddingTop->resolve($container);
         $width = $item->width - $edgeLeft - $style->borderRightWidth - $style->paddingRight->resolve($container);
         $height = $item->height - $edgeTop - $style->borderBottomWidth - $style->paddingBottom->resolve($container);
-        if ($box->image !== null && $width > 0 && $height > 0) {
+        if ($box->barcode !== null && $width > 0 && $height > 0) {
+            BarcodePainter::paint($page, $box->barcode, $style->color, $left + $edgeLeft, $top + $edgeTop, $width, $height);
+        } elseif ($box->image !== null && $width > 0 && $height > 0) {
             $page->add(new DrawImage($left + $edgeLeft, $top + $edgeTop, $width, $height, $box->image));
         }
     }

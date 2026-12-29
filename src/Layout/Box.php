@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Layout;
 
+use Papyrus\Barcode\Symbol;
 use Papyrus\Paint\Image;
 use Papyrus\Style\ComputedStyle;
 
@@ -16,6 +17,9 @@ final class Box
     public string $text = '';
 
     public ?Image $image = null;
+
+    /** A barcode, drawn where an image would be */
+    public ?Symbol $barcode = null;
 
     /** List marker text, such as "•" or "3." */
     public ?string $marker = null;
