@@ -1,0 +1,423 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Papyrus\Tests\Integration;
+
+use Papyrus\Compat\Destination;
+use Papyrus\Compat\HTMLParserMode;
+use Papyrus\Compat\Mpdf;
+use Papyrus\PapyrusException;
+use Papyrus\Tests\EndToEnd\PdfInspector;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+final class MpdfAdapterTest extends TestCase
+{
+    private string $dir;
+
+    protected function setUp(): void
+    {
+        $this->dir = sys_get_temp_dir().'/papyrus-mpdf-'.bin2hex(random_bytes(6));
+        mkdir($this->dir);
+    }
+
+    protected function tearDown(): void
+    {
+        array_map(unlink(...), glob($this->dir.'/*') ?: []);
+        rmdir($this->dir);
+    }
+
+    public function testDefaultsAreA4Portrait(): void
+    {
+        $pdf = $this->written(new Mpdf(), '<p>x</p>');
+
+        self::assertStringContainsString('/MediaBox [0 0 595.2756 841.8898]', $pdf);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function landscapes(): iterable
+    {
+        yield 'suffix' => [['format' => 'A4-L']];
+        yield 'array' => [['format' => [210, 297], 'orientation' => 'L']];
+    }
+
+    /** @param array<string, mixed> $config */
+    #[DataProvider('landscapes')]
+    public function testLandscape(array $config): void
+    {
+        self::assertStringContainsString('/MediaBox [0 0 841.8898 595.2756]', $this->written(new Mpdf($config), 'x'));
+    }
+
+    /** @return iterable<string, array{mixed, string}> */
+    public static function badConfigs(): iterable
+    {
+        yield 'positional' => ['utf-8', 'as an array'];
+        yield 'unknown key' => [['fontDir' => []], '"fontDir" is not supported'];
+        yield 'known setting' => [['autoScriptToLang' => true], 'recognises scripts'];
+        yield 'mode' => [['mode' => 'c'], 'utf-8'];
+        yield 'orientation beside a name' => [['orientation' => 'L'], 'A4-L'];
+        yield 'negative margin' => [['margin_top' => -1], 'margin_top'];
+        yield 'margin text' => [['margin_left' => '1cm'], 'margin_left'];
+        yield 'format' => [['format' => 'A0'], 'Unknown page size'];
+        yield 'font with quotes' => [['default_font' => 'a"}body{color:red'], 'default_font'];
+    }
+
+    #[DataProvider('badConfigs')]
+    public function testBadConfigurationIsRefused(mixed $config, string $message): void
+    {
+        $this->expectException(PapyrusException::class);
+        $this->expectExceptionMessage($message);
+
+        new Mpdf($config);
+    }
+
+    public function testSeveralWritesPageBreaksAndStyles(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('.gone { display: none }', HTMLParserMode::HEADER_CSS);
+        $mpdf->WriteHTML('<p>One</p>');
+        $mpdf->WriteHTML('<p class="gone">Hidden</p>', HTMLParserMode::HTML_BODY);
+        $mpdf->AddPage();
+        $mpdf->WriteHTML('<p>Two</p><pagebreak /><p>Three</p>');
+
+        self::assertSame(3, $mpdf->pageCount());
+        self::assertSame([['One'], ['Two'], ['Three']], $this->words((string) $mpdf->Output(dest: Destination::STRING_RETURN)));
+        self::assertSame([], $mpdf->warnings());
+    }
+
+    public function testAddPageCountsBlankPagesAsMpdfDoes(): void
+    {
+        $count = static function (int $before, int $after): int {
+            $mpdf = new Mpdf();
+            for ($i = 0; $i < $before; $i++) {
+                $mpdf->AddPage();
+            }
+            $mpdf->WriteHTML('x');
+            for ($i = 0; $i < $after; $i++) {
+                $mpdf->AddPage();
+            }
+
+            return $mpdf->pageCount();
+        };
+
+        self::assertSame(1, $count(1, 0));
+        self::assertSame(2, $count(2, 0));
+        self::assertSame(3, $count(0, 2));
+    }
+
+    public function testCssCannotLeaveItsStyleElement(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('p::before { content: "</style><p>leak</p>" }', HTMLParserMode::HEADER_CSS);
+        $mpdf->WriteHTML('<p>body</p>');
+
+        self::assertSame([['</style><p>leak</p>body']], [[implode('', $this->words((string) $mpdf->Output('', 'S'))[0])]]);
+    }
+
+    public function testTextHeaderAndFooterWithPlaceholders(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->SetHeader('A<b>|B|C');
+        $mpdf->SetFooter('Page {PAGENO} of {nb} ({nbpg}) {DATE Y}');
+        $mpdf->WriteHTML('x<pagebreak>y');
+
+        $pages = $this->words((string) $mpdf->Output('', 'S'));
+
+        foreach ([1, 2] as $page) {
+            $words = implode(' ', $pages[$page - 1]);
+            self::assertStringContainsString('A<b> B C', $words);
+            self::assertStringContainsString("Page $page of 2 (2) ".date('Y'), $words);
+        }
+    }
+
+    public function testHtmlHeaderAndFooterStandAtTheirMargins(): void
+    {
+        $mpdf = new Mpdf(['margin_header' => 10, 'margin_footer' => 5, 'margin_top' => 30, 'margin_bottom' => 25]);
+        $mpdf->WriteHTML('.h { color: red } td { border: 3px solid; padding: 9px }', HTMLParserMode::HEADER_CSS);
+        $mpdf->SetHTMLHeader('<div class="h">TOP {PAGENO}</div>');
+        $mpdf->SetHTMLFooter('<div>END</div>');
+        $mpdf->WriteHTML('<div>BODY</div>');
+        $pdf = (string) $mpdf->Output('', 'S');
+
+        $at = [];
+        foreach (PdfInspector::pages($pdf)[0]['words'] as $word) {
+            $at[$word['text']] = $word;
+        }
+        $mm = 72 / 25.4;
+        self::assertEqualsWithDelta(10 * $mm, $at['TOP']['y0'], 3.0);
+        self::assertEqualsWithDelta(30 * $mm, $at['BODY']['y0'], 3.0);
+        self::assertEqualsWithDelta(841.89 - 5 * $mm, $at['END']['y1'], 3.0);
+    }
+
+    /** @return iterable<string, array{\Closure(Mpdf): mixed, string}> */
+    public static function refused(): iterable
+    {
+        yield 'method' => [static fn (Mpdf $m) => self::call($m, 'SetProtection'), 'method SetProtection() is not supported. Passwords'];
+        yield 'method, unknown' => [static fn (Mpdf $m) => self::call($m, 'Frobnicate'), 'method Frobnicate()'];
+        yield 'property set' => [static fn (Mpdf $m) => self::assign($m, 'autoLangToFont'), 'property $autoLangToFont'];
+        yield 'property read' => [static fn (Mpdf $m) => self::read($m, 'page'), 'property $page'];
+        yield 'private property' => [static fn (Mpdf $m) => self::assign($m, 'chunks'), 'property $chunks'];
+        yield 'other orientation' => [static fn (Mpdf $m) => $m->AddPage('L'), 'one size'];
+        yield 'page margins' => [static fn (Mpdf $m) => $m->AddPage('', '', '', '', '', 10), '@page'];
+        yield 'write mode' => [static fn (Mpdf $m) => $m->WriteHTML('x', 4), 'mode 4'];
+        yield 'mPDF tag' => [static fn (Mpdf $m) => $m->WriteHTML('<htmlpageheader name="a">x</htmlpageheader>'), '<htmlpageheader>'];
+        yield 'pagebreak attribute' => [static fn (Mpdf $m) => $m->WriteHTML('<pagebreak orientation="L" />'), 'attributes'];
+        yield 'mPDF barcode' => [static fn (Mpdf $m) => $m->WriteHTML('<barcode code="1" type="QR" />'), 'value='];
+        yield 'placeholder in body' => [static fn (Mpdf $m) => $m->WriteHTML('<p>{PAGENO}</p>'), '{PAGENO}'];
+        yield 'header array' => [static fn (Mpdf $m) => $m->SetHeader(['odd' => []]), 'only a string'];
+        yield 'even header' => [static fn (Mpdf $m) => $m->SetHTMLHeader('x', 'E'), 'even pages'];
+        yield 'one bar' => [static fn (Mpdf $m) => $m->SetFooter('a|b'), 'left|center|right'];
+        yield 'colsum' => [static fn (Mpdf $m) => $m->SetFooter('{colsum2}'), 'colsum'];
+        yield 'destination' => [static fn (Mpdf $m) => $m->Output('a.pdf', 'E'), 'destination'];
+        yield 'watermark size' => [static fn (Mpdf $m) => $m->SetWatermarkImage('a.png', -1, 'F'), 'size'];
+        yield 'watermark opacity' => [static fn (Mpdf $m) => $m->SetWatermarkText('x', 2), 'opacity'];
+        yield 'watermark URL' => [static fn (Mpdf $m) => $m->SetWatermarkImage('http://example.com/a.png'), 'cannot be read'];
+    }
+
+    /** @param \Closure(Mpdf): mixed $call */
+    #[DataProvider('refused')]
+    public function testUnsupportedCallsThrow(\Closure $call, string $message): void
+    {
+        $this->expectException(PapyrusException::class);
+        $this->expectExceptionMessage($message);
+
+        $call(new Mpdf());
+    }
+
+    public function testMarkupInCommentsAndStylesIsNotTakenForTags(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('<!-- <toc> {nb} --><style>/* <pagebreak> {nb} */</style><p title="<toc>">ok</p>');
+
+        self::assertSame(1, $mpdf->pageCount());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function unterminated(): iterable
+    {
+        yield 'tags' => ['<a '];
+        yield 'quotes' => ['<a x="'];
+        yield 'styles' => ['<style '];
+        yield 'style elements' => ['<style>'];
+        yield 'links' => ['<link '];
+        yield 'comments' => ['<!--'];
+        yield 'placeholders' => ['{DATE '];
+    }
+
+    #[DataProvider('unterminated')]
+    public function testUnterminatedMarkupIsReadInLinearTime(string $unit): void
+    {
+        $html = str_repeat($unit, intdiv(400_000, strlen($unit)));
+        $start = hrtime(true);
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML($html);
+        $mpdf->WriteHTML($html, HTMLParserMode::HEADER_CSS);
+
+        self::assertLessThan(2.0, (hrtime(true) - $start) / 1e9);
+    }
+
+    public function testMarkupAfterAQuoteInAnUnquotedValueIsStillSeen(): void
+    {
+        $this->expectExceptionMessage('<toc');
+
+        (new Mpdf())->WriteHTML("<p title=it's>x</p><tocpagebreak>");
+    }
+
+    public function testHeaderAndFooterCannotChangeOnceWritten(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->SetHeader('a');
+        $mpdf->AddPage();
+        $mpdf->SetFooter('b');
+        $mpdf->WriteHTML('x');
+        $mpdf->SetHeader('a');
+        $mpdf->SetFooter('b');
+
+        $this->expectExceptionMessage('before the first');
+        $mpdf->SetFooter('c');
+    }
+
+    public function testHeaderAfterAddPageWouldMissThePage(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->AddPage();
+        $mpdf->SetHTMLHeader('a', '', true);
+
+        $this->expectExceptionMessage('before the first');
+        $mpdf->SetHTMLHeader('b');
+    }
+
+    public function testMetadata(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('<title>From HTML</title><p>x</p>');
+        $mpdf->SetTitle('Title1');
+        $mpdf->SetAuthor('Author1');
+        $mpdf->SetSubject('Subject1');
+        $mpdf->SetKeywords('Keywords1');
+        $pdf = (string) $mpdf->Output('', 'S');
+
+        if (! PdfInspector::has('pdfinfo')) {
+            self::markTestSkipped('pdfinfo is not installed');
+        }
+        file_put_contents($this->dir.'/m.pdf', $pdf);
+        $info = (string) shell_exec('pdfinfo '.escapeshellarg($this->dir.'/m.pdf'));
+        foreach (['Title' => 'Title1', 'Author' => 'Author1', 'Subject' => 'Subject1', 'Keywords' => 'Keywords1'] as $label => $value) {
+            self::assertMatchesRegularExpression("/^$label:\s+$value$/m", $info);
+        }
+    }
+
+    public function testWatermarksNeedTheirSwitch(): void
+    {
+        file_put_contents($this->dir.'/w.png', self::png());
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('<p>x</p>');
+        $mpdf->SetWatermarkText('DRAFT');
+        $mpdf->SetWatermarkImage($this->dir.'/w.png');
+        $plain = (string) $mpdf->Output('', 'S');
+
+        $mpdf->showWatermarkText = true;
+        $text = (string) $mpdf->Output('', 'S');
+        $mpdf->showWatermarkImage = true;
+        $both = (string) $mpdf->Output('', 'S');
+
+        self::assertStringNotContainsString('DRAFT', implode('', $this->words($plain)[0]));
+        self::assertStringContainsString('DRAFT', implode('', $this->words($text)[0]));
+        self::assertStringNotContainsString('/Subtype /Image', $text);
+        self::assertStringContainsString('/Subtype /Image', $both);
+    }
+
+    public function testImagesAreReadOnlyFromTheBaseDirectory(): void
+    {
+        file_put_contents($this->dir.'/w.png', self::png());
+        $closed = new Mpdf();
+        $closed->WriteHTML('<img src="w.png">');
+        $open = new Mpdf([], $this->dir);
+        $open->WriteHTML('<img src="w.png">');
+
+        self::assertStringContainsString('file access is disabled', implode("\n", $closed->warnings()));
+        self::assertSame([], $open->warnings());
+    }
+
+    public function testSavesToAFile(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('x');
+
+        self::assertNull($mpdf->Output($this->dir.'/out.pdf', Destination::FILE));
+        self::assertStringStartsWith('%PDF-', (string) file_get_contents($this->dir.'/out.pdf'));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function badPaths(): iterable
+    {
+        yield 'phar' => ['phar:///tmp/a.phar/x.pdf'];
+        yield 'php' => ['php://output'];
+        yield 'filter' => ['compress.zlib://x.pdf'];
+        yield 'data' => ['data:text/plain,x'];
+        yield 'UNC' => ['\\\\host\\share\\a.pdf'];
+        yield 'network' => ['//host/share/a.pdf'];
+        yield 'NUL' => ["a\0.pdf"];
+        yield 'newline' => ["a\r\nX-Header: 1.pdf"];
+    }
+
+    #[DataProvider('badPaths')]
+    public function testFilesAreWrittenOnlyToLocalPaths(string $path): void
+    {
+        $this->expectException(PapyrusException::class);
+
+        (new Mpdf())->Output($path, 'F');
+    }
+
+    public function testInlineOnTheCommandLinePrintsThePdf(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('x');
+        ob_start();
+        $mpdf->Output();
+
+        self::assertStringStartsWith('%PDF-', (string) ob_get_clean());
+    }
+
+    /** @return iterable<string, array{string, string, string}> destination, name, expected disposition */
+    public static function responses(): iterable
+    {
+        yield 'inline' => ['I', '', "inline; filename=\"doc.pdf\"; filename*=UTF-8''doc.pdf"];
+        yield 'download' => ['D', 'Invoice 7.pdf', "attachment; filename=\"Invoice 7.pdf\"; filename*=UTF-8''Invoice%207.pdf"];
+        yield 'quotes and folders' => ['D', '../a/b\\x"; filename="evil.exe', "attachment; filename=\"x_; filename=_evil.exe\"; filename*=UTF-8''x%22%3B%20filename%3D%22evil.exe"];
+        yield 'not ASCII' => ['D', 'Réçu.pdf', "attachment; filename=\"R____u.pdf\"; filename*=UTF-8''R%C3%A9%C3%A7u.pdf"];
+    }
+
+    #[DataProvider('responses')]
+    public function testResponseHeaders(string $dest, string $name, string $disposition): void
+    {
+        $script = '<?php require '.var_export(dirname(__DIR__, 2).'/vendor/autoload.php', true).';'
+            .'$m = new Papyrus\Compat\Mpdf(); $m->WriteHTML("x"); $m->Output(base64_decode($_GET["n"]), $_GET["d"]);';
+        file_put_contents($this->dir.'/index.php', $script);
+        $socket = stream_socket_server('tcp://127.0.0.1:0');
+        self::assertNotFalse($socket);
+        $address = (string) stream_socket_get_name($socket, false);
+        fclose($socket);
+        $log = ['file', $this->dir.'/server.log', 'w'];
+        $server = proc_open([PHP_BINARY, '-S', $address, '-t', $this->dir], [1 => $log, 2 => $log], $pipes);
+        self::assertNotFalse($server);
+        try {
+            $body = false;
+            for ($i = 0; $i < 100 && $body === false; $i++) {
+                usleep(50_000);
+                $body = @file_get_contents("http://$address/index.php?d=$dest&n=".rawurlencode(base64_encode($name)));
+            }
+            $headers = http_get_last_response_headers() ?? [];
+        } finally {
+            proc_terminate($server);
+            proc_close($server);
+        }
+
+        self::assertStringStartsWith('%PDF-', (string) $body);
+        self::assertContains('Content-Type: application/pdf', $headers);
+        self::assertContains("Content-Disposition: $disposition", $headers);
+        self::assertContains('Content-Length: '.strlen((string) $body), $headers);
+    }
+
+    /** A red pixel. */
+    private static function png(): string
+    {
+        $chunk = static fn (string $type, string $data): string => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
+
+        return "\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NNC5', 1, 1, 8, 2, 0, 0, 0))
+            .$chunk('IDAT', (string) gzcompress("\x00\xFF\x00\x00")).$chunk('IEND', '');
+    }
+
+    private static function call(Mpdf $mpdf, string $method): mixed
+    {
+        return $mpdf->$method();
+    }
+
+    private static function assign(Mpdf $mpdf, string $property): void
+    {
+        $mpdf->$property = true;
+    }
+
+    private static function read(Mpdf $mpdf, string $property): mixed
+    {
+        return $mpdf->$property;
+    }
+
+    private function written(Mpdf $mpdf, string $html): string
+    {
+        $mpdf->WriteHTML($html);
+
+        return (string) $mpdf->Output('', 'S');
+    }
+
+    /** @return list<list<string>> */
+    private function words(string $pdf): array
+    {
+        if (! PdfInspector::has('pdftotext')) {
+            self::markTestSkipped('pdftotext is not installed');
+        }
+
+        return array_map(static fn (array $page): array => array_column($page['words'], 'text'), PdfInspector::pages($pdf));
+    }
+}
