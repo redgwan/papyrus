@@ -287,7 +287,7 @@ final class BlockLayout
         $y = $top;
         $pending = new MarginStrut;
         // While true, only margins that already belong to an ancestor have been seen.
-        $adjoinsTop = $token === null && ! $isRoot && $this->collapsesThroughTop($box->style);
+        $adjoinsTop = $token === null && ! $isRoot && $this->collapsesThroughTop($box);
         // Margins next to an unforced break are dropped.
         $dropMargins = $token !== null && ! $token->forced && $token->inner === null;
         $hasContent = false;
@@ -347,7 +347,7 @@ final class BlockLayout
         }
 
         // A margin that adjoins the bottom edge moves outside, unless it still adjoins the top.
-        if ($adjoinsTop || (! $isRoot && $this->collapsesThroughBottom($box->style))) {
+        if ($adjoinsTop || (! $isRoot && $this->collapsesThroughBottom($box))) {
             return $y;
         }
 
@@ -464,7 +464,7 @@ final class BlockLayout
     {
         $style = $box->style;
         $strut = MarginStrut::of(($top ? $style->marginTop : $style->marginBottom)?->resolve($width) ?? 0.0);
-        if (self::isTable($box) || $box->hasInlineChildren() || ! ($top ? $this->collapsesThroughTop($style) : $this->collapsesThroughBottom($style))) {
+        if (self::isTable($box) || $box->hasInlineChildren() || ! ($top ? $this->collapsesThroughTop($box) : $this->collapsesThroughBottom($box))) {
             return $strut;
         }
         $inner = $this->contentWidthFor($style, $width);
@@ -479,14 +479,16 @@ final class BlockLayout
         return $strut;
     }
 
-    private function collapsesThroughTop(ComputedStyle $style): bool
+    private function collapsesThroughTop(Box $box): bool
     {
-        return ! $style->hasSpacingAbove();
+        return ! $box->style->hasSpacingAbove() && ! self::keepsMargins($box);
     }
 
-    private function collapsesThroughBottom(ComputedStyle $style): bool
+    private function collapsesThroughBottom(Box $box): bool
     {
-        return ! $style->hasSpacingBelow() && ($style->height === null || $style->height->percent !== 0.0)
+        $style = $box->style;
+
+        return ! $style->hasSpacingBelow() && ! self::keepsMargins($box) && ($style->height === null || $style->height->percent !== 0.0)
             && self::isZeroOrIndefinite($style->minHeight);
     }
 
@@ -506,7 +508,7 @@ final class BlockLayout
     {
         Budget::check();
         $style = $box->style;
-        if (self::isTable($box)) {
+        if (self::isTable($box) || self::keepsMargins($box)) {
             return null;
         }
         if ($style->hasSpacingAbove() || $style->hasSpacingBelow() || $box->marker !== null
@@ -562,6 +564,13 @@ final class BlockLayout
     private static function isCaption(Box $box): bool
     {
         return $box->style->display === 'table-caption';
+    }
+
+    /** Captions, and the block around a table and its captions, start a formatting context of their own. */
+    private static function keepsMargins(Box $box): bool
+    {
+        return self::isCaption($box) || ($box->children !== []
+            && (self::isCaption($box->children[0]) || self::isCaption($box->children[count($box->children) - 1])));
     }
 
     /**

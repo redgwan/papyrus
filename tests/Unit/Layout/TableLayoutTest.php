@@ -241,6 +241,33 @@ final class TableLayoutTest extends TableTestCase
         );
     }
 
+    /** @return iterable<string, array{string, list<string>}> */
+    public static function captionMargins(): iterable
+    {
+        $row = '<tr><td>a</table>x';
+        yield 'its content keeps its margins inside' => [
+            "<table><caption style='margin:7px 0'><p style='margin:10px 0'>t</p></caption>$row", ['t 17', 'a 44', 'x 54'],
+        ];
+        yield 'also margins of an empty box' => ["<table><caption><div style='margin:8px 0'></div></caption>$row", ['a 8', 'x 18']];
+        yield 'below the table' => [
+            "<table><caption align=bottom><p style='margin:10px 0'>t</p></caption>$row", ['a 0', 't 20', 'x 40'],
+        ];
+        yield 'its own margins stay apart from the table\'s' => [
+            "<p>y</p><table style='margin:9px 0'><caption style='margin:7px 0 6px'>t</caption>$row", ['y 0', 't 26', 'a 42', 'x 61'],
+        ];
+        yield 'and from each other' => [
+            "<p>y</p><table style='margin:9px 0'><caption style='margin:7px 0 6px'></caption>$row", ['y 0', 'a 32', 'x 51'],
+        ];
+    }
+
+    /** @param  list<string>  $expected */
+    #[Test]
+    #[DataProvider('captionMargins')]
+    public function margins_stay_inside_captions(string $html, array $expected): void
+    {
+        self::assertSame([$expected], self::lines($this->pages($html)));
+    }
+
     #[Test]
     public function nested_tables_go_on_where_they_stopped(): void
     {
