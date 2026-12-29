@@ -9,7 +9,7 @@
          failOnDeprecation="true"
          displayDetailsOnTestsThatTriggerDeprecations="true"
          colors="true"
-         defaultTestSuite="unit,integration,end-to-end,visual">
+         defaultTestSuite="unit,integration,end-to-end,visual,wpt">
     <php>
         <!-- Room for the whole suite in one process; tests of memory limits set their own. -->
         <ini name="memory_limit" value="512M"/>
@@ -26,6 +26,10 @@
         </testsuite>
         <testsuite name="visual">
             <directory>tests/Visual</directory>
+        </testsuite>
+        <!-- Chosen web-platform-tests, docs/adr/0020 -->
+        <testsuite name="wpt">
+            <directory>tests/Wpt</directory>
         </testsuite>
         <!-- Not part of the default run: composer bench -->
         <testsuite name="performance">

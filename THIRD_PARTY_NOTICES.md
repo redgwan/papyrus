@@ -30,6 +30,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## web-platform-tests
+
+`tests/Wpt/web-platform-tests/` holds unchanged copies of some tests of
+[web-platform-tests](https://github.com/web-platform-tests/wpt) and the files they use, at the commit
+in its `COMMIT` file. They are used under the 3-Clause BSD License; the full text is in
+`tests/Wpt/web-platform-tests/LICENSE.md`. Copyright © web-platform-tests contributors.
+`fonts/Ahem.ttf` there states that it is in the public domain, or else under CC0 1.0.
+
 ## Noto fonts
 
 The fonts in `resources/fonts/` are under the SIL Open Font License 1.1; see
