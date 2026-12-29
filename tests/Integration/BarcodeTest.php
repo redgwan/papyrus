@@ -108,9 +108,12 @@ final class BarcodeTest extends TestCase
                 .'<barcode type="code128" value="PKG-'.$i.'" text></barcode></div>';
         }
 
+        // Only what this document adds: the other tests of the run hold memory too.
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
         $result = Papyrus::html($html)->render();
 
         self::assertSame([], $result->warnings());
-        self::assertLessThan(128 * 1024 * 1024, memory_get_peak_usage(true));
+        self::assertLessThan(64 << 20, memory_get_peak_usage() - $before);
     }
 }
