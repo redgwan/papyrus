@@ -17,7 +17,7 @@ final class ShaperTest extends TestCase
 
     #[Test]
     #[DataProvider('texts')]
-    public function it_handles_text_with_bangla(bool $expected, string $text): void
+    public function it_handles_text_in_indic_scripts(bool $expected, string $text): void
     {
         self::assertSame($expected, Shaper::handles($text));
     }
@@ -29,7 +29,8 @@ final class ShaperTest extends TestCase
         yield 'a digit among Latin' => [true, 'No. ১'];
         yield 'the last code point' => [true, "\u{09FF}"];
         yield 'Latin' => [false, 'Hello, Ünïcode €'];
-        yield 'Devanagari' => [false, 'हिन्दी।'];
+        yield 'Devanagari' => [true, 'हिन्दी'];
+        yield 'a full stop shared by several scripts' => [false, 'A।'];
         yield 'Gurmukhi' => [false, "\u{0A05}"];
         yield 'nothing' => [false, ''];
         yield 'a cut character' => [false, "\xE0\xA6"];

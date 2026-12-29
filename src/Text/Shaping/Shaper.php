@@ -8,7 +8,7 @@ use Papyrus\Text\FontBudget;
 
 /**
  * Turns text into positioned glyphs with the OpenType features of one font. It is for text with
- * Bangla in it, which other scripts, digits and punctuation may surround.
+ * an Indic script in it, which other scripts, digits and punctuation may surround.
  *
  * The font is not trusted: a damaged table is ignored, and what its lookups may cost and how many
  * glyphs they may make is limited for all fonts that share a budget.
@@ -16,10 +16,14 @@ use Papyrus\Text\FontBudget;
 final class Shaper
 {
     /** What belongs to no script in particular */
-    private const NEUTRAL = '[^\p{L}\x{0980}-\x{09FF}]';
+    private const NEUTRAL = '(?>[^\p{L}'.self::INDIC.']|[\x{1CE9}-\x{1CF6}\x{1CFA}])';
+
+    /** Characters of Indic scripts, without the marks and full stops they share */
+    private const INDIC = '\x{0900}-\x{0950}\x{0955}-\x{0963}\x{0966}-\x{09FF}\x{A8E0}-\x{A8FF}';
 
     /** Characters of each script told apart, in ranges because what \p{Latin} means depends on the PCRE version */
     private const SCRIPTS = [
+        'deva' => '\x{0900}-\x{0950}\x{0955}-\x{0963}\x{0966}-\x{097F}\x{A8E0}-\x{A8FF}',
         'beng' => '\x{0980}-\x{09FF}',
         'latn' => 'A-Za-z\x{AA}\x{BA}\x{C0}-\x{02B8}\x{1D00}-\x{1D25}\x{1D2C}-\x{1D5C}\x{1D62}-\x{1D65}\x{1D6B}-\x{1D77}\x{1D79}-\x{1DBE}'
             .'\x{1E00}-\x{1EFF}\x{2C60}-\x{2C7F}\x{A722}-\x{A7FF}\x{FB00}-\x{FB06}\x{FF21}-\x{FF3A}\x{FF41}-\x{FF5A}',
@@ -57,7 +61,8 @@ final class Shaper
     /** @var array<string, ShapePlan> */
     private array $plans = [];
 
-    private ?IndicShaper $indic = null;
+    /** @var array<string, IndicShaper> By script */
+    private array $indic = [];
 
     /** @var array<string, list<ShapedGlyph>> Glyphs of words shaped before, by script and word */
     private array $words = [];
@@ -85,8 +90,8 @@ final class Shaper
     /** Whether the text has letters or signs that need this shaper. */
     public static function handles(string $text): bool
     {
-        // U+0980 to U+09FF
-        return preg_match('/\xE0[\xA6\xA7][\x80-\xBF]/', $text) === 1;
+        // U+0900 to U+0963, U+0966 to U+09FF and U+A8E0 to U+A8FF
+        return preg_match('/\xE0(?>[\xA4\xA6\xA7][\x80-\xBF]|\xA5[\x80-\xA3\xA6-\xBF])|\xEA\xA3[\xA0-\xBF]/', $text) === 1;
     }
 
     /**
@@ -128,10 +133,10 @@ final class Shaper
     private function stretches(string $text): array
     {
         if (self::$stretches === '') {
-            $neutral = self::NEUTRAL;
+            [$neutral, $indic] = [self::NEUTRAL, self::INDIC];
             $patterns = [];
             foreach (self::SCRIPTS as $tag => $class) {
-                $patterns[] = "(?=[\\p{L}\\x{0980}-\\x{09FF}])[$class](?>[$class]|$neutral)*+(*MARK:$tag)";
+                $patterns[] = "(?=[\\p{L}$indic])[$class](?>[$class]|$neutral)*+(*MARK:$tag)";
             }
             $other = '(?!['.implode('', self::SCRIPTS).'])\p{L}';
             $patterns[] = "$other(?>$other|$neutral)*+(*MARK:DFLT)";
@@ -175,13 +180,9 @@ final class Shaper
     private function plan(string $script): ShapePlan
     {
         if (!isset($this->plans[$script])) {
-            $isBengali = $script === 'beng';
-            $tags = match ($script) {
-                'beng' => ['bng2', 'beng'],
-                'DFLT' => [],
-                default => [$script],
-            };
-            $plan = ShapePlan::create($this->gsub, $this->gpos, $tags, $isBengali);
+            $indic = IndicScript::tryFrom($script);
+            $tags = $indic?->tags() ?? ($script === 'DFLT' ? [] : [$script]);
+            $plan = ShapePlan::create($this->gsub, $this->gpos, $tags, $indic !== null);
             $plan->wordsAreIndependent = SpaceCheck::wordsAreIndependent($plan, $this->font, $this->sets, $this->classes, $this->budget);
             $this->plans[$script] = $plan;
         }
@@ -203,7 +204,7 @@ final class Shaper
                 return $this->words[$key];
             }
         }
-        $glyphs = $this->shapeAnew($plan, $word);
+        $glyphs = $this->shapeAnew($plan, $script, $word);
         $length = mb_strlen($word, 'UTF-8');
         $surplus = count($glyphs) - $length - ($length >> 2);
         if ($surplus > 0) {
@@ -226,14 +227,14 @@ final class Shaper
     }
 
     /** @return list<ShapedGlyph> */
-    private function shapeAnew(ShapePlan $plan, string $text): array
+    private function shapeAnew(ShapePlan $plan, string $script, string $text): array
     {
         // Once an allowance is used up, a word gets no more than real fonts need of it.
         $buffer = new Buffer($this->characters($text), $this->budget->glyphs >= 0, $this->budget->steps >= 0);
         $length = count($buffer->glyphs);
         $indic = null;
         if ($plan->isIndic) {
-            $indic = $this->indic ??= new IndicShaper($this->font, $this->substitution, $plan);
+            $indic = $this->indic[$script] ??= new IndicShaper($this->font, $this->substitution, $plan, IndicScript::from($script));
             $indic->normalize($buffer);
         }
         foreach ($buffer->glyphs as $glyph) {

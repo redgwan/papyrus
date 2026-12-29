@@ -37,16 +37,24 @@ final class FontRegistry implements FontProvider
         'noto sans mono' => ['NotoSansMono', ['Regular' => [400, false], 'Bold' => [700, false]]],
         'noto sans bengali' => ['NotoSansBengali', ['Regular' => [400, false], 'Bold' => [700, false]]],
         'noto serif bengali' => ['NotoSerifBengali', ['Regular' => [400, false], 'Bold' => [700, false]]],
+        'noto sans devanagari' => ['NotoSansDevanagari', ['Regular' => [400, false], 'Bold' => [700, false]]],
+        'noto serif devanagari' => ['NotoSerifDevanagari', ['Regular' => [400, false], 'Bold' => [700, false]]],
     ];
 
     /** Bundled families that look alike and complete each other's scripts */
-    private const COMPANIONS = ['noto sans' => 'noto sans bengali', 'noto serif' => 'noto serif bengali'];
+    private const COMPANIONS = [
+        'noto sans' => ['noto sans bengali', 'noto sans devanagari'],
+        'noto serif' => ['noto serif bengali', 'noto serif devanagari'],
+    ];
 
     /** @var array<string, list<array{source: string, isBytes: bool, key: string, weight: int, italic: bool, bundled: bool}>> */
     private array $families = [];
 
     /** @var array<string, Font|false> Opened faces; false for one that could not be read */
     private array $fonts = [];
+
+    /** The last Indic letter that needed another font than the first one */
+    private string $indicLetter = '';
 
     /** @param \Closure(string, bool): Font $factory Takes a path, or the file's bytes when the flag is true */
     public function __construct(private readonly Warnings $warnings, private readonly \Closure $factory)
@@ -98,7 +106,8 @@ final class FontRegistry implements FontProvider
 
                 continue;
             }
-            $font = $this->find($names, $weight, $italic, $cluster)
+            $font = $this->findForDanda($names, $weight, $italic, $cluster)
+                ?? $this->find($names, $weight, $italic, $cluster)
                 ?? $this->find($names, $weight, $italic, mb_substr($cluster, 0, 1, 'UTF-8'));
             foreach (mb_str_split($cluster, 1, 'UTF-8') as $char) {
                 // A missing space is simply drawn as a space.
@@ -175,12 +184,34 @@ final class FontRegistry implements FontProvider
         $names = [];
         foreach ($families as $family) {
             $name = $this->resolve($family);
-            array_push($names, $name, self::COMPANIONS[$name ?? ''] ?? null);
+            array_push($names, $name, ...self::COMPANIONS[$name ?? ''] ?? []);
         }
-        array_push($names, self::DEFAULT_FAMILY, self::COMPANIONS[self::DEFAULT_FAMILY]);
+        array_push($names, self::DEFAULT_FAMILY, ...self::COMPANIONS[self::DEFAULT_FAMILY]);
         array_push($names, ...array_map(strval(...), array_keys($this->families)));
 
         return array_values(array_unique(array_filter($names, static fn (?string $name): bool => $name !== null)));
+    }
+
+    /**
+     * Several scripts share the danda, so it is drawn in the font of the letters it follows, which
+     * may stand in an earlier piece of the document.
+     *
+     * @param list<string> $names
+     */
+    private function findForDanda(array $names, int $weight, bool $italic, string $cluster): ?Font
+    {
+        // U+0900 to U+0DFF, of which U+0964 and U+0965 are the single and the double danda.
+        if ($cluster[0] !== "\xE0" || $cluster[1] < "\xA4" || $cluster[1] > "\xB7") {
+            return null;
+        }
+        $letter = substr($cluster, 0, 3);
+        if ($letter !== '।' && $letter !== '॥') {
+            $this->indicLetter = $letter;
+
+            return null;
+        }
+
+        return $this->indicLetter === '' ? null : $this->find($names, $weight, $italic, $this->indicLetter.$cluster);
     }
 
     /** @param list<string> $names */

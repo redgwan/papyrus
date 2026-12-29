@@ -36,6 +36,10 @@ final class VerticalMetricsTest extends TestCase
         yield ['NotoSansBengali-Bold', 9.17, 4.08];
         yield ['NotoSerifBengali-Regular', 10.92, 5.02];
         yield ['NotoSerifBengali-Bold', 10.92, 5.02];
+        yield ['NotoSansDevanagari-Regular', 8.96, 4.08];
+        yield ['NotoSansDevanagari-Bold', 8.96, 4.08];
+        yield ['NotoSerifDevanagari-Regular', 9.3, 6.25];
+        yield ['NotoSerifDevanagari-Bold', 9.3, 6.25];
     }
 
     /**
