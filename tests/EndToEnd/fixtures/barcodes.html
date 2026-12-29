@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Barcodes</title>
+<style>
+  body { font-family: "Noto Sans", sans-serif; font-size: 11pt; line-height: 1.4; color: #1a1a1a; }
+  h1 { font-size: 18pt; margin: 0 0 8pt; }
+  h2 { font-size: 12pt; margin: 14pt 0 4pt; }
+  barcode { margin-right: 12pt; }
+  .qr { width: 40mm; height: 40mm; }
+  .wide { width: 70mm; height: 22mm; color: #0b3d91; }
+  .tag { display: block; margin-top: 4pt; font-size: 9pt; }
+</style>
+</head>
+<body>
+<h1>Shipment labels</h1>
+<p>Each label carries a code that a scanner reads at the dock.</p>
+<h2>Tracking</h2>
+<p>
+  <barcode type="qr" value="https://example.org/track/AB-1042" error="Q" class="qr"></barcode>
+  <barcode type="code128" value="AB-1042-07" class="wide" text data-expect="AB-1042-07"></barcode>
+</p>
+<h2>Product</h2>
+<p>
+  <barcode type="ean13" value="400638133393" text data-expect="4 006381 333931"></barcode>
+  <barcode type="ean13" value="5901234123457" style="width: 30mm"></barcode>
+</p>
+<h2>Customer note</h2>
+<p>
+  <barcode type="qr" value="নমস্কার, আপনার অর্ডার পাঠানো হয়েছে" class="qr"></barcode>
+  The note scans as UTF-8 text, so Bangla reads correctly.
+</p>
+</body>
+</html>

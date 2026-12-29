@@ -63,6 +63,14 @@ final readonly class Limits
         public int $maxImportStreamBytes = 32 * 1024 * 1024,
         /** The same, summed over everything unpacked for one document */
         public int $maxImportDecodedBytes = 256 * 1024 * 1024,
+        /** <barcode> elements in one document */
+        public int $maxBarcodes = 10_000,
+        /** Bytes of the value of one barcode; a QR code holds no more */
+        public int $maxBarcodeBytes = 7089,
+        /** Modules of one barcode, quiet zone excluded: a QR code of version 40 has 31,329 */
+        public int $maxBarcodeModules = 32_768,
+        /** The same, summed over all barcodes of one document, repeated ones included; none is drawn after it */
+        public int $maxTotalBarcodeModules = 4_000_000,
     ) {
     }
 }

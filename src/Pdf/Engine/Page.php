@@ -644,6 +644,14 @@ final class Page
         return $this;
     }
 
+    /** Fills a path of rectangles given in units that the matrix [a 0 0 d e f] maps to pt. */
+    public function fillPath(float $a, float $d, float $e, float $f, string $path, float $r, float $g, float $b): self
+    {
+        $this->stream->fillPath($a, $d, $e, $f, $path, $r, $g, $b);
+
+        return $this;
+    }
+
     /**
      * Filled rounded rectangle. radius=0 falls back to fillRect.
      */

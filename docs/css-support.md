@@ -21,7 +21,7 @@ What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php`
 | `font-size` | lengths, percentages, `xx-small` to `xxx-large`, `smaller`, `larger` |
 | `font-weight` | numbers, `normal`, `bold`, `bolder`, `lighter` |
 | `font-style` | `normal`, `italic` |
-| `line-height` | number, length, percentage |
+| `line-height` | `normal` (ascent + descent + line gap of the fonts on the line; percentage `vertical-align` takes it as 1.2 × font size), number, length, percentage |
 | `vertical-align` | `baseline`, `sub`, `super`, lengths |
 | `text-align` | `left`, `right`, `start`, `end`, `center`, `justify` |
 | `text-indent`, `letter-spacing` | lengths |
@@ -78,6 +78,7 @@ Every page has the same content width, so left and right margins must have the s
 | Lists | `ul`, `ol` (`start`, `reversed`, `type`), `li` (`value`) |
 | Text | `a` (web, `mailto`, `tel`, `#id` links), `b`, `strong`, `i`, `em`, `cite`, `var`, `dfn`, `u`, `ins`, `s`, `del`, `strike`, `small`, `big`, `sub`, `sup`, `mark`, `code`, `kbd`, `samp`, `br`, `wbr`, `font` |
 | Images | `img` with PNG or JPEG from a `data:` URL or a file under the base directory; `width`, `height` |
+| Barcodes | `barcode` with `type` (`qr`, `code128`, `ean13`), `value`, `error` for QR (`L`, `M`, `Q`, `H`, default `M`), `text` to print the value under `code128` and `ean13`, and `alt` for a value that cannot be drawn; sized and coloured with CSS `width`, `height`, `color`; drawn as vectors, a QR code stays square; close it with `</barcode>`, as HTML ignores `/>` |
 | Other | `style`, `link rel="stylesheet"` (a `data:` URL or a file named `.css`), `style=""`, `hidden`, `align`, `bgcolor` |
 
 ## Ignored with a warning
