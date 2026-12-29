@@ -501,12 +501,18 @@ final class LineBuilderTest extends TestCase
     public function it_handles_a_megabyte_quickly(string $unit, array $style): void
     {
         $text = str_repeat($unit, intdiv(1 << 20, strlen($unit)));
-        $start = hrtime(true);
+        // Processor time, which other programs on the machine do not lengthen
+        $seconds = static function (): float {
+            $usage = getrusage() ?: [];
+
+            return $usage['ru_utime.tv_sec'] + $usage['ru_stime.tv_sec'] + ($usage['ru_utime.tv_usec'] + $usage['ru_stime.tv_usec']) / 1e6;
+        };
+        $start = $seconds();
 
         $lines = self::lines($text, 600, $style);
 
         self::assertNotEmpty($lines);
-        self::assertLessThan(8.0, (hrtime(true) - $start) / 1e9);
+        self::assertLessThan(8.0, $seconds() - $start);
     }
 
     /** @return iterable<string, array{string, array<string, mixed>}> */
