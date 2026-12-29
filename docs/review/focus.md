@@ -1,17 +1,22 @@
-# Table layout and the layout contract
+# Tables, and reading untrusted HTML
 
-The implementation of ADR 0012, and how blocks, lines and tables break across pages. The first review could not open the source, so give the overall architecture a first look too.
+The implementation of ADR 0012, and the code that reads HTML, styles and images from outside. Earlier reviews saw the layout before tables existed, and never the loader.
 
 Questions:
 
-1. The three questions at the end of ADR 0012.
-2. Can `Constraints`, `Fragment` and `BreakToken` carry a float beside a wrapping paragraph, a flex line and grid tracks? If not, what is the smallest change that keeps block pagination as it is?
-3. Which input could still use up 128 MB of memory or run for minutes, although `Budget` and `Limits` are checked?
+1. Is `TableLayout` sound where the ADR is most at risk: repeated headers and footers, a `rowspan` over a page break, and a nested table inside a split cell? Name an input that would lose, repeat or endlessly move content.
+2. Can a hostile document make Papyrus read a file, open an address or address an object that the caller did not allow, through `HtmlLoader`, `MarkupGuard` or `AssetLoader`?
+3. Which input could still end in a PHP fatal error at `memory_limit=128M`, although `Budget` and `Limits` are checked? Look for loops that grow an array without a check.
 
 Files:
 
 - `src/Layout/*.php`
+- `src/Html/HtmlLoader.php`
+- `src/Html/LoadedDocument.php`
+- `src/Html/MarkupGuard.php`
+- `src/Asset/*.php`
+- `src/Text/LineBreakOpportunities.php`
+- `src/Paged/PageRenderer.php`
 - `src/Budget.php`
 - `src/Limits.php`
-- `src/Paged/*.php`
 - `src/Document.php`
