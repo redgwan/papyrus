@@ -176,6 +176,28 @@ final class FontRegistryTest extends TestCase
         self::assertCount(1, $this->warnings->all());
     }
 
+    public function testLongFamilyNamesAreNotRemembered(): void
+    {
+        $name = str_repeat('n', 200_000);
+        $this->registry->primary([$name, 'serif'], 1, false);
+        $before = memory_get_usage();
+        for ($weight = 2; $weight <= 200; $weight++) {
+            $this->registry->primary([$name, 'serif'], $weight, false);
+        }
+
+        self::assertLessThan(1_000_000, memory_get_usage() - $before);
+    }
+
+    public function testAFontAddedLaterIsUsedAlthoughTheFamilyWasLookedUpBefore(): void
+    {
+        $sans = $this->registry->primary(['Noto Sans'], 400, false);
+        self::assertSame($sans, $this->registry->primary(['Noto Sans'], 400, false));
+        $this->registry->addFile('Noto Sans', dirname(__DIR__, 3).'/resources/fonts/NotoSerif-Regular.ttf');
+
+        self::assertNotSame($sans, $this->registry->primary(['Noto Sans'], 400, false));
+        self::assertNotSame($sans, $this->registry->runs('Text', ['Noto Sans'], 400, false)[0]['font']);
+    }
+
     public function testAddedBytesReplaceTheBundledFamily(): void
     {
         $bytes = (string) file_get_contents(dirname(__DIR__, 3).'/resources/fonts/NotoSerif-Regular.ttf');
