@@ -50,6 +50,13 @@ final class BackgroundPainter
         $this->layers($page, $style, $area, $area);
     }
 
+    /** The shadows alone, for the box whose background is painted as the page's. */
+    public function shadows(Page $page, ComputedStyle $style, BoxArea $area): void
+    {
+        $this->shadows->outer($page, $style, $area);
+        $this->shadows->inner($page, $style, $area);
+    }
+
     /** @param BoxArea|null $position What positions and sizes the images, when not $area itself */
     public function paint(Page $page, ComputedStyle $style, BoxArea $area, ?BoxArea $position = null): void
     {

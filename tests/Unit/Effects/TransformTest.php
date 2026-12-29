@@ -80,8 +80,8 @@ final class TransformTest extends EffectsTestCase
     /** @return array{float, float, float, float} of the only link */
     private static function rect(string $pdf): array
     {
-        self::assertSame(1, preg_match('/\/Rect \[([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+)\]/', $pdf, $m));
+        self::assertSame(1, preg_match_all('/\/Rect \[([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+)\]/', $pdf, $m));
 
-        return [(float) $m[1], (float) $m[2], (float) $m[3], (float) $m[4]];
+        return [(float) $m[1][0], (float) $m[2][0], (float) $m[3][0], (float) $m[4][0]];
     }
 }

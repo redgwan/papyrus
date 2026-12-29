@@ -33,6 +33,15 @@ Rules every layout mode must keep:
 3. **Lines do not depend on pages.** `InlineLayout::lines()` is a function of the block and its width; tokens store a line index.
 4. **Backgrounds and borders are sliced** at a break: top edges appear on the first fragment only, bottom edges on the last.
 
+## Visual effects
+
+The display list has pairs of commands that nest: `BeginClip`, `BeginTransform` and `BeginGroup` with their ends ([0022](adr/0022-scopes-in-the-display-list.md)). Commands inside keep the coordinates the box has without the effect, so layout never sees a transform.
+
+- **Layers.** A box with `opacity`, `transform` or `mix-blend-mode` is painted on its own with all it contains, after the rest of the layer around it (`Paint\Painter`, `Paint\Layers`).
+- **Split boxes.** Each part is a box of its own: corners and shadows are missing at cut edges, and a transform or group applies to each part.
+- **Tables.** Collapsed borders ignore `border-radius`, and their cells take no layers or shadows.
+- **Shadows** are vectors. A blur is a stack of nested shapes, so that it needs no extension.
+
 ## Background images
 
 `Paint\BackgroundPainter` loads images through `ImageSource` (implemented by `AssetLoader`, so its limits apply) while painting. One `TileImage` command holds a whole grid and its clip rectangle, and the PDF stores each image once. A relative URL starts from the folder of the stylesheet that names it: the parser notes that folder on the URL token, so it survives `var()`.

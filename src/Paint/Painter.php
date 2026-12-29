@@ -189,9 +189,12 @@ final class Painter
         }
         $top = $fragment->isFirst || $fragment->topEdge;
         $bottom = $fragment->isLast || $fragment->bottomEdge;
-        if (! $onCanvas) {
-            // A part of a split box is positioned and sized on its own, without the cut edges.
-            $area = BoxArea::of($style, $x, $y, $fragment->width, $fragment->height, $container, top: $top, bottom: $bottom);
+        // A part of a split box is positioned and sized on its own, without the cut edges.
+        $area = BoxArea::of($style, $x, $y, $fragment->width, $fragment->height, $container, top: $top, bottom: $bottom);
+        if ($onCanvas) {
+            // The box whose background covers the page still has its own shadows.
+            $this->backgrounds->shadows($page, $style, $area);
+        } else {
             $this->backgrounds->paint($page, $style, $area);
         }
         BorderPainter::borders($page, $style, $x, $y, $fragment->width, $fragment->height, top: $top, bottom: $bottom);

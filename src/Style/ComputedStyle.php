@@ -39,6 +39,9 @@ final readonly class ComputedStyle
      *                                                        matrix functions; angles in degrees
      * @param  array{Length, Length}  $transformOrigin  Percentages are of the border box
      * @param  array{Length, Length}|null  $borderTopLeftRadius  Across and down; null is square, likewise the other corners
+     * @param  array{Length, Length}|null  $borderTopRightRadius
+     * @param  array{Length, Length}|null  $borderBottomRightRadius
+     * @param  array{Length, Length}|null  $borderBottomLeftRadius
      * @param  string  $captionSide  top or bottom
      */
     public function __construct(

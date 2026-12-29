@@ -128,6 +128,18 @@ final class GradientTest extends EffectsTestCase
     }
 
     #[Test]
+    public function rulesWithTheSameFunctionKeepTheirOwnStops(): void
+    {
+        $result = self::render(
+            'div { height: 9px; background: linear-gradient(red, red) } p { height: 9px; background: linear-gradient(blue, blue) }',
+            '<div></div><p></p>',
+        );
+
+        self::assertStringContainsString('/C0 [1 0 0]', $result->bytes());
+        self::assertStringContainsString('/C0 [0 0 1]', $result->bytes());
+    }
+
+    #[Test]
     public function stopsBeyondTheMostAreLeftOut(): void
     {
         $result = self::render('div { height: 9px; background: linear-gradient('.str_repeat('red, ', 5000).'blue) }');

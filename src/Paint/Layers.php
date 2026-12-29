@@ -54,7 +54,7 @@ final class Layers
         if (! $this->isLayer($style)) {
             return [];
         }
-        $transform = null;
+        $transform = new Matrix;
         $total = null;
         if ($style->transform !== []) {
             $transform = Matrix::of($style->transform, $style->transformOrigin, $x, $y, $width, $height);
@@ -70,7 +70,7 @@ final class Layers
             }
             if (count($this->matrices) >= $this->limits->maxTransformDepth) {
                 $this->warnings->add('Too many transforms inside one another (Limits::$maxTransformDepth); some boxes are drawn without theirs');
-                $transform = $total = null;
+                $total = null;
             }
         }
         $close = [];
@@ -84,7 +84,7 @@ final class Layers
                 $close[] = new EndGroup;
             }
         }
-        if ($transform !== null && $total !== null) {
+        if ($total !== null) {
             $this->matrices[] = $total;
             $page->transformed++;
             $page->add(new BeginTransform($transform));

@@ -15,18 +15,17 @@ final class BackgroundValues
 
     public const int MAX_LAYERS = 8;
 
+    /** Bytes of a gradient that is remembered */
+    private const int MAX_KEY = 4096;
+
     private const string UNSUPPORTED_IMAGE = '/gradient$|^(?:-[a-z]+-)?(?:image|image-set|cross-fade|element)$/';
 
     private const array X = ['left' => 0.0, 'center' => 50.0, 'right' => 100.0];
 
     private const array Y = ['top' => 0.0, 'center' => 50.0, 'bottom' => 100.0];
 
-    /**
-     * Gradients computed before, as many elements take one rule's value.
-     *
-     * @var \WeakMap<Token, array{string, Gradient}>|null
-     */
-    private static ?\WeakMap $gradients = null;
+    /** @var array<string, Gradient> Computed before, as many elements take one rule's value */
+    private static array $gradients = [];
 
     /**
      * @param  list<Token>  $value
@@ -139,15 +138,22 @@ final class BackgroundValues
         $values = $context->values;
         $color = $context->currentColor;
         $key = "$values->fontSize $values->rootFontSize $values->viewportWidth $values->viewportHeight "
-            ."$color->red $color->green $color->blue $color->alpha";
-        self::$gradients ??= new \WeakMap;
-        $cached = self::$gradients[$part[0]] ?? null;
-        if ($cached === null || $cached[0] !== $key) {
-            $cached = [$key, GradientValues::parse($part, $context)];
-            self::$gradients[$part[0]] = $cached;
+            ."$color->red $color->green $color->blue $color->alpha ";
+        foreach ($part as $token) {
+            $key .= $token->raw;
+        }
+        if (strlen($key) > self::MAX_KEY) {
+            return GradientValues::parse($part, $context);
+        }
+        if (isset(self::$gradients[$key])) {
+            return self::$gradients[$key];
+        }
+        // Forgotten as a whole now and then, which bounds what a long-running process keeps.
+        if (count(self::$gradients) >= 256) {
+            self::$gradients = [];
         }
 
-        return $cached[1];
+        return self::$gradients[$key] = GradientValues::parse($part, $context);
     }
 
     /**
