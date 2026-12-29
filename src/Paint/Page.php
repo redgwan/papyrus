@@ -10,12 +10,17 @@ final class Page
     /** @var list<Command> */
     public array $commands = [];
 
+    /** While set, destinations and bookmarks are left out: what is drawn stands on another page too */
+    public bool $isRepeat = false;
+
     public function __construct(public readonly float $width, public readonly float $height)
     {
     }
 
     public function add(Command $command): void
     {
-        $this->commands[] = $command;
+        if (! $this->isRepeat || (! $command instanceof Destination && ! $command instanceof Bookmark)) {
+            $this->commands[] = $command;
+        }
     }
 }

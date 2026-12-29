@@ -265,7 +265,7 @@ final class BoxBuilderTest extends HtmlTestCase
     }
 
     #[Test]
-    public function tables_render_as_blocks(): void
+    public function tables_keep_their_structure(): void
     {
         $body = $this->body('<table><tr><td>a</td><td>b</td></tr></table>');
 

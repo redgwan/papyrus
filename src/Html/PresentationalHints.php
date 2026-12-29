@@ -21,6 +21,8 @@ final class PresentationalHints
 
     private const array COLOURED = ['body', 'div', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th'];
 
+    private const array TABLE_PARTS = ['table', 'caption', 'colgroup', 'col', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th'];
+
     private const array NUMBERINGS = [
         '1' => 'decimal', 'a' => 'lower-alpha', 'A' => 'upper-alpha', 'i' => 'lower-roman', 'I' => 'upper-roman',
     ];
@@ -34,6 +36,9 @@ final class PresentationalHints
         if ($name === 'noscript' && ! $element->hasAttribute('hidden')) {
             // Scripts never run, so their fallback shows.
             $css[] = 'display:inline';
+        }
+        if ($name === 'td' || $name === 'th') {
+            array_push($css, ...self::cell($element));
         }
         if (! $element->hasAttributes() && $name !== 'bdi') {
             return implode(';', $css);
@@ -51,11 +56,9 @@ final class PresentationalHints
             $css[] = 'direction:'.(self::startsRightToLeft($element) ? 'rtl' : 'ltr');
         }
         if ($name === 'img') {
-            foreach (['width', 'height'] as $side) {
-                if (preg_match('/^\s*(\d{1,7}(?:\.\d+)?)\s*(%?)/', $element->getAttribute($side) ?? '', $match) === 1) {
-                    $css[] = "$side:$match[1]".($match[2] === '%' ? '%' : 'px');
-                }
-            }
+            array_push($css, ...self::size($element, 'width'), ...self::size($element, 'height'));
+        } elseif (in_array($name, self::TABLE_PARTS, true)) {
+            array_push($css, ...self::table($element, $name));
         }
         if ($name === 'ol' || $name === 'ul' || $name === 'li') {
             $type = $element->getAttribute('type') ?? '';
@@ -118,6 +121,91 @@ final class PresentationalHints
         }
 
         return false;
+    }
+
+    /** @return list<string> */
+    private static function table(Element $element, string $name): array
+    {
+        $css = [];
+        if ($name !== 'tr' && $name !== 'thead' && $name !== 'tbody' && $name !== 'tfoot') {
+            // Zero means no width, as in browsers.
+            $css = array_filter(self::size($element, 'width'), static fn (string $size): bool => preg_match('/:0+(\.0+)?(px|%)$/D', $size) !== 1);
+        }
+        if (in_array($name, ['table', 'tr', 'td', 'th'], true)) {
+            array_push($css, ...self::size($element, 'height'));
+        }
+        if ($name === 'table') {
+            $border = self::pixels($element, 'border', 1);
+            if ($border !== null) {
+                $css[] = $border > 0 ? "border:{$border}px outset #808080" : 'border:0';
+            }
+            $spacing = self::pixels($element, 'cellspacing');
+            if ($spacing !== null) {
+                $css[] = "border-spacing:{$spacing}px";
+            }
+            $align = strtolower($element->getAttribute('align') ?? '');
+            if ($align === 'center' || $align === 'right') {
+                $css[] = 'margin-left:auto';
+            }
+            // "left" says something only where the containing block runs from right to left.
+            if ($align === 'center' || $align === 'left') {
+                $css[] = 'margin-right:auto';
+            }
+        }
+        $align = strtolower($element->getAttribute('valign') ?? '');
+        if (in_array($align, ['top', 'middle', 'bottom', 'baseline'], true)) {
+            $css[] = "vertical-align:$align";
+        }
+        if (($name === 'td' || $name === 'th') && $element->hasAttribute('nowrap')) {
+            $css[] = 'white-space:nowrap';
+        }
+        if ($name === 'caption' && strtolower($element->getAttribute('align') ?? '') === 'bottom') {
+            $css[] = 'caption-side:bottom';
+        }
+
+        return array_values($css);
+    }
+
+    /**
+     * What a table's border and cellpadding attributes say about each of its cells.
+     *
+     * @return list<string>
+     */
+    private static function cell(Element $cell): array
+    {
+        $table = $cell->parentElement?->parentElement?->parentElement;
+        if ($table?->localName !== 'table') {
+            return [];
+        }
+        $css = [];
+        if ((self::pixels($table, 'border', 1) ?? 0) > 0) {
+            $css[] = 'border:1px inset #808080';
+        }
+        $padding = self::pixels($table, 'cellpadding');
+        if ($padding !== null) {
+            $css[] = "padding:{$padding}px";
+        }
+
+        return $css;
+    }
+
+    /** A whole number of pixels, or null without the attribute; $default is for one that is not a number. */
+    private static function pixels(Element $element, string $name, ?int $default = null): ?int
+    {
+        $value = $element->getAttribute($name);
+        if ($value === null) {
+            return null;
+        }
+
+        return preg_match('/^\s*(\d{1,5})/', $value, $match) === 1 ? (int) $match[1] : $default;
+    }
+
+    /** @return list<string> */
+    private static function size(Element $element, string $side): array
+    {
+        return preg_match('/^\s*(\d{1,7}(?:\.\d+)?)\s*(%?)/', $element->getAttribute($side) ?? '', $match) === 1
+            ? ["$side:$match[1]".($match[2] === '%' ? '%' : 'px')]
+            : [];
     }
 
     /** @return list<string> */

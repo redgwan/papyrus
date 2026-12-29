@@ -1,0 +1,130 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Papyrus\Tests\Unit\Layout;
+
+use Papyrus\Limits;
+use Papyrus\PapyrusException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+
+/** Column widths worked out by hand. Column "aaaa" is 40 wide; "bb cc" is 20 to 50. */
+final class TableWidthTest extends TableTestCase
+{
+    private const string ROW = '<tr><td>aaaa<td>bb cc</tr>';
+
+    /** @return iterable<string, array{string, list<float>, 2?: float}> */
+    public static function automatic(): iterable
+    {
+        yield 'enough room: what they prefer' => ['<table>'.self::ROW.'</table>', [40, 50]];
+        // 75 is halfway between 40 + 20 and 40 + 50
+        yield 'between' => ['<table>'.self::ROW.'</table>', [40, 35], 75];
+        yield 'too narrow: the narrowest' => ['<table>'.self::ROW.'</table>', [40, 20], 30];
+        // 110 left over, shared 40 to 50
+        yield 'wide table' => ['<table width=200>'.self::ROW.'</table>', [88.89, 111.11]];
+        yield 'percentage of a set width' => ['<table width=200><tr><td width="25%">aaaa<td>bb cc</table>', [50, 150]];
+        // 40 is a quarter of 160
+        yield 'percentage in an automatic table' => ['<table><tr><td width="25%">aaaa<td>bb cc</table>', [40, 120]];
+        yield 'percentages over 100' => ['<table width=200><tr><td width="80%">a<td width="80%">b</table>', [160, 40]];
+        yield 'the free column takes the rest' => ['<table width=300><tr><td width=100>aaaa<td>bb cc</table>', [100, 200]];
+        yield 'set columns share when none is free' => ['<table width=300><tr><td width=50>a<td width=100>b</table>', [100, 200]];
+        yield 'content beats a smaller width' => ['<table><tr><td width=10>aaaa<td>b</table>', [40, 10]];
+        yield 'col' => ['<table><col width=70><col style="width:30px">'.self::ROW.'</table>', [70, 30]];
+        yield 'colgroup' => ['<table><colgroup span=2 width=70></colgroup>'.self::ROW.'</table>', [70, 70]];
+        yield 'col beats colgroup' => ['<table><colgroup width=70><col><col width=60></colgroup>'.self::ROW.'</table>', [70, 60]];
+        yield 'min-width' => ['<table><tr><td style="min-width:90px">a<td>b</table>', [90, 10]];
+        yield 'max-width' => ['<table><tr><td style="max-width:30px">a b c d e<td>b</table>', [30, 10]];
+        yield 'padding and borders count' => ['<table><tr><td style="padding:0 3px;border:2px solid">a<td>b</table>', [20, 10]];
+        yield 'box-sizing' => ['<table><tr><td style="padding:0 3px;width:50px;box-sizing:border-box">a<td style="padding:0 3px;width:50px">b</table>', [50, 56]];
+        // 60 needed, 20 there, 40 missing: shared 10 to 10
+        yield 'span' => ['<table><tr><td>a<td>b</tr><tr><td colspan=2>cccccc</table>', [30, 30]];
+        yield 'span over spacing' => ['<table style="border-spacing:4px"><tr><td>a<td>b</tr><tr><td colspan=2>cccccc</table>', [28, 28]];
+        // Shared by what the columns prefer, 10 to 30
+        yield 'span, unequal' => ['<table><tr><td>a<td>bbb</tr><tr><td colspan=2>cccccccc</table>', [20, 60]];
+        yield 'span leaves set columns alone' => ['<table><tr><td width=20>a<td>b</tr><tr><td colspan=2>cccccccc</table>', [20, 60]];
+        yield 'span with a percentage' => ['<table width=200><tr><td>a<td>b<td>c</tr><tr><td colspan=2 width="60%">d<td>e</table>', [60, 60, 80]];
+        yield 'columns that only one span covers are one' => ['<table><tr><td colspan=5>aaaa<td>b</table>', [40, 10]];
+        yield 'nested' => ['<table><tr><td><table><tr><td>aaaa<td>b</table><td>c</table>', [50, 10]];
+        yield 'a set width holds for the whole column' => ['<table><tr><td width=30>a</tr><tr><td>bb cc</table>', [30]];
+        // From 10 + 10 with broken words to 80 + 20 without: 30 of 80
+        yield 'break-word gives way only when needed' => ['<table style="overflow-wrap:break-word"><tr><td>aaaaaaaa<td>bb</table>', [36.25, 13.75], 50];
+    }
+
+    /** @param  list<float>  $expected */
+    #[Test]
+    #[DataProvider('automatic')]
+    public function automatic_widths(string $html, array $expected, float $width = 400): void
+    {
+        self::assertEquals($expected, $this->widths($html, $width));
+    }
+
+    /** @return iterable<string, array{string, list<float>}> */
+    public static function fixed(): iterable
+    {
+        $table = '<table style="table-layout:fixed;width:300px">';
+        yield 'pixels, percentage, automatic' => ["$table<tr><td width=50>a<td width='20%'>b<td>c</table>", [50, 60, 190]];
+        yield 'content does not count' => ["$table<tr><td>aaaaaaaaaaaaaaaaaaaaaaaaa<td>b<td>c</table>", [100, 100, 100]];
+        yield 'later rows do not count' => ["$table<tr><td>a<td>b</tr><tr><td width=200>c<td>d</table>", [150, 150]];
+        yield 'a span shares its width' => ["$table<tr><td colspan=2 width=100>a<td>b</table>", [50, 50, 200]];
+        yield 'col beats the first row' => ["$table<col width=80><tr><td width=50>a<td>b</table>", [80, 220]];
+        yield 'nothing free' => ["$table<tr><td width=50>a<td width=100>b</table>", [100, 200]];
+        yield 'too wide' => ["$table<tr><td width=250>a<td width=250>b</table>", [250, 250]];
+        yield 'spacing' => ['<table style="border-spacing:10px;table-layout:fixed;width:300px"><tr><td>a<td>b</table>', [135, 135]];
+        yield 'needs a width' => ['<table style="table-layout:fixed"><tr><td>aaaa<td>b</table>', [40, 10]];
+    }
+
+    /** @param  list<float>  $expected */
+    #[Test]
+    #[DataProvider('fixed')]
+    public function fixed_widths(string $html, array $expected): void
+    {
+        self::assertEquals($expected, $this->widths($html));
+    }
+
+    #[Test]
+    public function a_table_that_cannot_fit_is_reported(): void
+    {
+        $this->widths('<table><tr><td>aaaaaaaa</table>', 50);
+
+        self::assertStringContainsString('A table is wider', implode("\n", $this->warnings->all()));
+    }
+
+    #[Test]
+    public function too_many_cells_are_refused(): void
+    {
+        $rows = str_repeat('<tr><td colspan=1000>x', 1100);
+
+        $this->expectException(PapyrusException::class);
+        $this->expectExceptionMessage((string) (new Limits)->maxTableSlots);
+        $this->widths("<table>$rows</table>");
+    }
+
+    /** Each table alone is allowed, but their grids are in memory together. */
+    #[Test]
+    public function the_columns_of_all_tables_count_together(): void
+    {
+        $table = '<table>'.str_repeat('<col span=1000>', 40).'<tr><td>x</table>';
+        self::assertCount(1, $this->pages($table));
+
+        $this->expectException(PapyrusException::class);
+        $this->expectExceptionMessage('Limits::$maxTableSlots');
+        $this->pages(str_repeat($table, 3));
+    }
+
+    /** Columns that one span covers are kept as one, so they do not use up the limit. */
+    #[Test]
+    public function wide_spans_in_many_tables_are_fine(): void
+    {
+        $page = $this->pages(str_repeat('<table><tr><td colspan=1000>x</table>', 150), 400, 5000);
+
+        self::assertCount(150, self::cells($page[0]));
+    }
+
+    #[Test]
+    public function too_many_columns_are_refused(): void
+    {
+        $this->expectException(PapyrusException::class);
+        $this->widths('<table>'.str_repeat('<col span=1000>', 200).'<tr><td>x</table>');
+    }
+}

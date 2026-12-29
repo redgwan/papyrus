@@ -165,6 +165,13 @@ final class StyleBuilder
             $wrapping[$i] = $fields['breakWords'] === true;
         }
         $fields['breakWords'] = $wrapping[0] || $wrapping[1];
+        if ($fields['textAlign'] === '-internal-center') {
+            $fields['textAlign'] = $from['textAlign'] === 'start' ? 'center' : $from['textAlign'];
+        }
+        if ($fields['verticalAlign'] !== 'baseline' && $fields['display'] === 'inline') {
+            $this->warnings->add("Ignored unsupported value \"{$fields['verticalAlign']}\" for \"vertical-align\"");
+            $fields['verticalAlign'] = 'baseline';
+        }
 
         foreach (self::SIDES as $side) {
             if (in_array($fields["border{$side}Style"], [BorderStyle::None, BorderStyle::Hidden], true)) {
@@ -258,6 +265,11 @@ final class StyleBuilder
             foreach ($keyword === 'value' ? array_unique($value) : [] as $line) {
                 $fields[$field][] = new Decoration($line, $fields['color'], $fields['fontSize']);
             }
+        } elseif ($name === 'vertical-align') {
+            // Lengths shift inline boxes and keywords align table cells, so they are kept apart.
+            $source = $keyword === 'inherit' ? $from : $this->initial;
+            $fields['baselineShift'] = $keyword !== 'value' ? $source['baselineShift'] : (is_float($value) ? $value : 0.0);
+            $fields['verticalAlign'] = $keyword !== 'value' ? $source['verticalAlign'] : (is_string($value) ? $value : 'baseline');
         } elseif ($keyword === 'value') {
             $fields[$field] = $value;
         } else {

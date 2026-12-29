@@ -16,6 +16,15 @@ interface InlineLayout
      */
     public function lines(Box $block, float $width): array;
 
+    /**
+     * The narrowest and the widest the block's inline content can be: broken wherever it may
+     * break, and only where it must.
+     *
+     * @param  bool  $breakWords  Count words that overflow-wrap or word-break lets lines break
+     * @return array{float, float}
+     */
+    public function widths(Box $block, bool $breakWords): array;
+
     /** The height of a line that has nothing but the strut of this style. */
     public function strutHeight(ComputedStyle $style): float;
 }

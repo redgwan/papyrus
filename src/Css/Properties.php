@@ -75,6 +75,11 @@ final class Properties
         'unicode-bidi' => ['unicodeBidi', false],
         // Set from the lang attribute, which is what picks a font's forms for a language.
         '-x-lang' => ['language', true],
+        'table-layout' => ['tableFixed', false],
+        'border-collapse' => ['borderCollapse', true],
+        'border-spacing' => ['borderSpacing', true],
+        'caption-side' => ['captionSide', true],
+        'empty-cells' => ['emptyCells', true],
     ];
 
     /** Logical properties => the physical one they stand for, when text runs left to right and right to left */
@@ -105,6 +110,11 @@ final class Properties
     private const array FONT_SIZES = [
         'xx-small' => 9.0, 'x-small' => 10.0, 'small' => 13.0, 'medium' => 16.0,
         'large' => 18.0, 'x-large' => 24.0, 'xx-large' => 32.0, 'xxx-large' => 48.0,
+    ];
+
+    private const array TABLE_PARTS = [
+        'table', 'table-row', 'table-cell', 'table-caption', 'table-row-group', 'table-header-group',
+        'table-footer-group', 'table-column', 'table-column-group',
     ];
 
     private const array LIST_TYPES = [
@@ -148,6 +158,9 @@ final class Properties
             return BackgroundValues::compute($name, $value, $context);
         }
         $parts = Values::components($value);
+        if ($name === 'border-spacing') {
+            return self::spacing($parts, $context->values);
+        }
         if (count($parts) !== 1) {
             throw new InvalidValue();
         }
@@ -185,7 +198,8 @@ final class Properties
             'vertical-align' => self::verticalAlign($part, $keyword, $context),
             'text-align' => match ($keyword) {
                 // -webkit-center also centres child blocks, as <center> and align=center do.
-                'left', 'right', 'start', 'end', 'center', 'justify', '-webkit-center' => $keyword,
+                // -internal-center is for th: centred unless a parent sets an alignment.
+                'left', 'right', 'start', 'end', 'center', 'justify', '-webkit-center', '-internal-center' => $keyword,
                 default => throw new InvalidValue(),
             },
             'text-indent' => Values::length($part, $values),
@@ -195,7 +209,7 @@ final class Properties
             'word-break' => in_array(self::oneOf($keyword, ['normal', 'keep-all', 'break-all', 'break-word']), ['break-all', 'break-word'], true),
             'letter-spacing' => $keyword === 'normal' ? 0.0 : Values::length($part, $values, false)->px,
             'list-style-type' => self::oneOf($keyword, self::LIST_TYPES),
-            'visibility' => self::oneOf($keyword, ['visible', 'hidden', 'collapse']) === 'visible',
+            'visibility' => self::visibility($keyword, $context),
             'break-before', 'break-after' => match ($keyword) {
                 'auto', 'column', 'avoid-column' => 'auto',
                 'avoid', 'avoid-page' => 'avoid',
@@ -207,6 +221,10 @@ final class Properties
                 'avoid', 'avoid-page' => 'avoid',
                 default => throw new InvalidValue(),
             },
+            'table-layout' => self::oneOf($keyword, ['auto', 'fixed']) === 'fixed',
+            'border-collapse' => self::oneOf($keyword, ['separate', 'collapse']) === 'collapse',
+            'caption-side' => self::oneOf($keyword, ['top', 'bottom']),
+            'empty-cells' => self::oneOf($keyword, ['show', 'hide']) === 'show',
             'orphans', 'widows' => self::positiveInteger($part, $values),
             default => throw new InvalidValue(),
         };
@@ -229,18 +247,16 @@ final class Properties
 
     private static function display(?string $keyword, PropertyContext $context): string
     {
-        if (in_array($keyword, ['block', 'inline', 'list-item', 'none'], true)) {
+        if (in_array($keyword, ['block', 'inline', 'list-item', 'none', ...self::TABLE_PARTS], true)) {
             return $keyword;
         }
         $used = match (true) {
-            in_array($keyword, ['inline-block', 'inline-table', 'inline-flex', 'inline-grid', 'contents'], true) => 'inline',
-            in_array($keyword, ['flow-root', 'table', 'flex', 'grid', 'table-row', 'table-cell', 'table-caption', 'table-row-group',
-                'table-header-group', 'table-footer-group', 'table-column', 'table-column-group'], true) => 'block',
+            $keyword === 'inline-table' => 'table',
+            in_array($keyword, ['inline-block', 'inline-flex', 'inline-grid', 'contents'], true) => 'inline',
+            in_array($keyword, ['flow-root', 'flex', 'grid'], true) => 'block',
             default => throw new InvalidValue(),
         };
-        $context->warnings->add(str_contains((string) $keyword, 'table')
-            ? 'Tables are laid out as blocks for now'
-            : "Unsupported display value \"$keyword\"; treated as $used");
+        $context->warnings->add("Unsupported display value \"$keyword\"; treated as $used");
 
         return $used;
     }
@@ -303,16 +319,14 @@ final class Properties
     }
 
     /**
-     * Baseline shift relative to the parent, positive is up.
+     * Baseline shift relative to the parent, positive is up, or a keyword that StyleBuilder deals with.
      *
      * @param  non-empty-list<Token>  $part
      */
-    private static function verticalAlign(array $part, ?string $keyword, PropertyContext $context): float
+    private static function verticalAlign(array $part, ?string $keyword, PropertyContext $context): float|string
     {
         if (in_array($keyword, ['top', 'middle', 'bottom', 'text-top', 'text-bottom'], true)) {
-            $context->warnings->add("Ignored unsupported value \"$keyword\" for \"vertical-align\"");
-
-            return 0.0;
+            return $keyword;
         }
 
         return match ($keyword) {
@@ -321,6 +335,29 @@ final class Properties
             'super' => 0.33 * $context->parentFontSize,
             default => Values::length($part, $context->values)->resolve($context->lineHeight),
         };
+    }
+
+    private static function visibility(?string $keyword, PropertyContext $context): bool
+    {
+        if ($keyword === 'collapse') {
+            $context->warnings->add('Unsupported value "collapse" for "visibility"; treated as hidden');
+        }
+
+        return self::oneOf($keyword, ['visible', 'hidden', 'collapse']) === 'visible';
+    }
+
+    /**
+     * @param  list<non-empty-list<Token>>  $parts
+     * @return array{float, float}
+     */
+    private static function spacing(array $parts, ValueContext $values): array
+    {
+        if ($parts === [] || count($parts) > 2) {
+            throw new InvalidValue();
+        }
+        $across = Values::length($parts[0], $values, false, false)->px;
+
+        return [$across, isset($parts[1]) ? Values::length($parts[1], $values, false, false)->px : $across];
     }
 
     /** @param non-empty-list<Token> $part */

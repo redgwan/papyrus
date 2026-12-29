@@ -4,8 +4,16 @@ fieldset, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hgro
 main, menu, nav, ol, p, pre, search, section, summary, ul { display: block }
 head, link, meta, script, style, template, title, noscript, datalist, param, source, track { display: none }
 [hidden] { display: none }
-table { display: table }
-caption, tbody, td, tfoot, th, thead, tr, colgroup, col { display: block }
+table { display: table; box-sizing: border-box; border-collapse: separate; border-spacing: 2px; text-indent: 0 }
+caption { display: table-caption; text-align: center }
+colgroup { display: table-column-group }
+col { display: table-column }
+thead { display: table-header-group; vertical-align: middle; break-inside: avoid }
+tbody { display: table-row-group; vertical-align: middle }
+tfoot { display: table-footer-group; vertical-align: middle; break-inside: avoid }
+tr { display: table-row; vertical-align: inherit }
+td, th { display: table-cell; vertical-align: inherit; padding: 1px }
+th { text-align: -internal-center }
 li { display: list-item }
 p, dl { margin: 1em 0 }
 ul, ol, menu { margin: 1em 0; padding-inline-start: 40px }

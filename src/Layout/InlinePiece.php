@@ -15,6 +15,9 @@ final class InlinePiece
     /** Level of the paragraph, where $level is set */
     public int $base = 0;
 
+    /** While measuring: the width depends on the block's, so it may shrink to nothing. */
+    public bool $flexible = false;
+
     /**
      * @param  float  $width  Total advance, margins included
      * @param  float  $before  Left margin of an opening edge or image

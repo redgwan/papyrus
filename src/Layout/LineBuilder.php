@@ -15,8 +15,57 @@ final class LineBuilder implements InlineLayout
     /** Absorbs rounding, so content that fits exactly stays on its line. */
     private const float EPSILON = 0.01;
 
+    /** Blocks measured with one TextMeasurer. Cells repeat each other's text, but its caches only grow. */
+    private const int SHARED = 500;
+
+    private ?TextMeasurer $shared = null;
+
+    private int $uses = 0;
+
     public function __construct(private readonly FontProvider $fonts)
     {
+    }
+
+    public function widths(Box $block, bool $breakWords): array
+    {
+        if ($this->shared === null || ++$this->uses % self::SHARED === 0) {
+            $this->shared = new TextMeasurer($this->fonts);
+        }
+        $splitter = new WordSplitter($this->shared);
+        $narrowest = $widest = 0.0;
+        $line = max(0.0, $block->style->textIndent->px);
+        $first = $line;
+        $trailing = 0.0;
+        $before = null;
+        // Directions first, as for the lines themselves: they cut the text, and a line must not
+        // come out wider when it is built than it was measured here.
+        foreach ($splitter->words(BidiParagraphs::apply(InlineCollector::collect($block, null), $block), $block) as $word) {
+            Budget::check();
+            $needed = $word->fit();
+            foreach ($word->pieces as $piece) {
+                $needed -= $piece->flexible ? $piece->width : 0.0;
+            }
+            if ($breakWords && $needed > $narrowest && $this->mayBreak($word)) {
+                $needed = 0.0;
+                foreach ($splitter->breakWord($word, 0.0, 0.0) as $part) {
+                    $needed = max($needed, $part->fit());
+                }
+            }
+            $narrowest = max($narrowest, $needed + $first);
+            $first = 0.0;
+            if ($before !== null && ($word->pieces[0]->level ?? 0) !== 0) {
+                $line += self::kerning($this->shared, $before, $word);
+            }
+            $line += $word->width;
+            $before = $word->forced ? null : $word;
+            $trailing = $word->trailing;
+            if ($word->forced) {
+                $widest = max($widest, $line - $trailing);
+                $line = $trailing = 0.0;
+            }
+        }
+
+        return [$narrowest, max($narrowest, $widest, $line - $trailing)];
     }
 
     public function strutHeight(ComputedStyle $style): float

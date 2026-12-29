@@ -48,4 +48,9 @@ final class LineCache implements InlineLayout
 
         return $cached[1];
     }
+
+    public function widths(Box $block, bool $breakWords): array
+    {
+        return $this->inline->widths($block, $breakWords);
+    }
 }

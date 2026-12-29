@@ -52,25 +52,12 @@ final class Stamp
      */
     public static function withoutPageBackground(Box $root): Box
     {
-        $bare = static fn (Box $box): Box => self::restyled($box, new ComputedStyle(...array_replace(
+        $bare = static fn (Box $box): Box => $box->withStyle(new ComputedStyle(...array_replace(
             get_object_vars($box->style),
             ['backgroundColor' => new Color(0, 0, 0, 0), 'backgroundImage' => [null]],
         )));
         $copy = $bare($root);
         $copy->children = array_map(static fn (Box $child): Box => $child->isBody ? $bare($child) : $child, $root->children);
-
-        return $copy;
-    }
-
-    /** A copy with another style; the style is readonly, so the box is built anew. */
-    private static function restyled(Box $box, ComputedStyle $style): Box
-    {
-        $copy = new Box($box->kind, $style);
-        foreach (get_object_vars($box) as $name => $value) {
-            if ($name !== 'kind' && $name !== 'style') {
-                $copy->$name = $value;
-            }
-        }
 
         return $copy;
     }
@@ -87,7 +74,7 @@ final class Stamp
         if ($forced) {
             $style = new ComputedStyle(...array_replace(get_object_vars($style), ['breakBefore' => 'auto', 'breakAfter' => 'auto']));
         }
-        $copy = self::restyled($box, $style);
+        $copy = $box->withStyle($style);
         $copy->children = $children;
         $copy->isBody = false;
 

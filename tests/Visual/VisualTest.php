@@ -22,10 +22,8 @@ final class VisualTest extends TestCase
 
     private const string FAILURES = __DIR__.'/../../build/visual';
 
-    private const string EXAMPLES = __DIR__.'/../../examples';
-
-    /** Documents that are only looked at, as their text cannot be compared in reading order */
-    private const string DOCUMENTS = __DIR__.'/documents';
+    /** Folders of further documents */
+    private const array FOLDERS = [__DIR__.'/../../examples', __DIR__.'/documents'];
 
     /** @return iterable<string, array{string}> */
     public static function documents(): iterable
@@ -33,8 +31,10 @@ final class VisualTest extends TestCase
         foreach (array_keys(Fixtures::ALL) as $name) {
             yield $name => [$name];
         }
-        foreach ([...glob(self::EXAMPLES.'/*.html') ?: [], ...glob(self::DOCUMENTS.'/*.html') ?: []] as $file) {
-            yield basename($file, '.html') => [basename($file, '.html')];
+        foreach (self::FOLDERS as $folder) {
+            foreach (glob("$folder/*.html") ?: [] as $file) {
+                yield basename($file, '.html') => [basename($file, '.html')];
+            }
         }
     }
 
@@ -91,9 +91,9 @@ final class VisualTest extends TestCase
             return Fixtures::document($name);
         }
 
-        $directory = is_file(self::DOCUMENTS."/$name.html") ? self::DOCUMENTS : self::EXAMPLES;
+        $folder = is_file(self::FOLDERS[0]."/$name.html") ? self::FOLDERS[0] : self::FOLDERS[1];
 
-        return Papyrus::file("$directory/$name.html")->created(new \DateTimeImmutable('2025-01-01T00:00:00Z'));
+        return Papyrus::file("$folder/$name.html")->created(new \DateTimeImmutable('2025-01-01T00:00:00Z'));
     }
 
     /** @param  list<Page>  $pages */

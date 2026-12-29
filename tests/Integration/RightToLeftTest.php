@@ -342,4 +342,28 @@ final class RightToLeftTest extends TestCase
 
         self::assertSame(1, $result->pageCount());
     }
+
+    #[Test]
+    public function an_invoice_table_runs_from_right_to_left(): void
+    {
+        $result = self::render('<div dir="rtl"><table style="width:100%"><tr><th>פריט</th><th>כמות</th><th>INV-7</th></tr>'
+            .'<tr><td>נייר</td><td>12</td><td>1,250.00</td></tr></table></div>');
+
+        self::assertLeftToRight(['INV-7', 'כמות', 'פריט'], $result);
+        self::assertLeftToRight(['1,250.00', '12', 'נייר'], $result);
+    }
+
+    /** Fonts that kern across spaces: a cell is as wide as its text is drawn. */
+    #[Test]
+    public function a_cell_with_nastaliq_is_measured_as_it_is_drawn(): void
+    {
+        $result = self::render('<table dir="rtl" lang="ur" style="border-spacing:0"><tr><td>کتابی نمائش فروری میں</td><td>x</td></tr></table>',
+            'td { padding:0; font:20px/3 "Noto Nastaliq Urdu", "Noto Sans" }');
+        $words = self::words($result);
+        $end = $words['x'][1];
+        unset($words['x']);
+
+        self::assertCount(4, $words);
+        self::assertEqualsWithDelta($end, min(array_column($words, 0)), 0.5);
+    }
 }

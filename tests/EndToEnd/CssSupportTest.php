@@ -93,6 +93,23 @@ final class CssSupportTest extends TestCase
         foreach (['overflow-wrap: break-word', 'overflow-wrap: anywhere', 'word-wrap: break-word', 'word-break: break-all'] as $declaration) {
             yield $declaration => ['', ".t { $declaration }", '<p class="t">'.str_repeat('abcdefgh', 12).'</p>'];
         }
+        // Tables
+        $table = '<table class="t"><caption>c</caption><tr><td>a</td><td>b<br>b<br>b</td><td></td></tr><tr><td colspan="2">cc cc cc</td><td>d</td></tr></table>';
+        $lines = 'td { border: 1px solid }';
+        foreach (['border-collapse: collapse', 'border-spacing: 9px', 'border-spacing: 0 9px', 'empty-cells: hide', 'width: 150px',
+            'table-layout: fixed; width: 150px', 'height: 300px', 'min-width: 150px'] as $declaration) {
+            yield "table { $declaration }" => [$lines, "table { $declaration }", $table];
+        }
+        yield 'caption-side: bottom' => [$lines, 'caption { caption-side: bottom }', $table];
+        foreach (['top', 'bottom'] as $value) {
+            yield "td { vertical-align: $value }" => [$lines, "td { vertical-align: $value }", $table];
+        }
+        yield 'td { width }' => [$lines, 'td { width: 90px }', $table];
+        yield 'tr { height }' => [$lines, 'tr { height: 90px }', $table];
+        yield 'tr { background }' => [$lines, 'tr { background: red }', $table];
+        foreach (['table', 'table-cell'] as $value) {
+            yield "display: $value" => ['.t { border: 1px solid }', ".t { display: $value }", '<div class="t">a</div>'];
+        }
         yield 'vertical-align: sub' => ['', 'span { vertical-align: sub }'];
         yield 'vertical-align: super' => ['', 'span { vertical-align: super }'];
         yield 'vertical-align: length' => ['', 'span { vertical-align: 4px }'];
@@ -234,7 +251,7 @@ final class CssSupportTest extends TestCase
     {
         foreach (['float: left', 'clear: both', 'position: absolute', 'top: 0', 'z-index: 1', 'overflow: hidden', 'opacity: .5',
             'transform: none', 'box-shadow: none', 'text-shadow: none', 'border-radius: 4px', 'word-spacing: 2px', 'font-variant: small-caps', 'hyphens: auto', 'tab-size: 4',
-            'column-count: 2', 'flex-direction: column', 'gap: 4px', 'border-collapse: collapse', 'quotes: none',
+            'column-count: 2', 'flex-direction: column', 'gap: 4px', 'quotes: none',
             'counter-reset: a', 'text-overflow: ellipsis'] as $declaration) {
             $name = strstr($declaration, ':', true);
             yield $declaration => [".t { $declaration }", "Ignored unsupported CSS property \"$name\""];
@@ -242,8 +259,9 @@ final class CssSupportTest extends TestCase
         foreach (['inline-block', 'inline-flex', 'inline-grid', 'contents', 'flex', 'grid', 'flow-root'] as $value) {
             yield "display: $value" => [".t { display: $value }", "Unsupported display value \"$value\""];
         }
-        yield 'display: table' => ['.t { display: table }', 'Tables are laid out as blocks'];
-        yield '<table>' => ['', 'Tables are laid out as blocks', '<table><tr><td>a</td></tr></table>'];
+        yield 'display: inline-table' => ['.t { display: inline-table }', 'Unsupported display value "inline-table"'];
+        yield 'visibility: collapse' => ['.t { visibility: collapse }', 'treated as hidden'];
+        yield 'table wider than the page' => ['', 'A table is wider than the space it has', '<table><tr><td>'.str_repeat('long', 60).'</table>'];
         foreach (['top', 'middle', 'bottom', 'text-top', 'text-bottom'] as $value) {
             yield "vertical-align: $value" => ["span { vertical-align: $value }", 'for "vertical-align"'];
         }

@@ -229,18 +229,4 @@ final class CascadeLimitsTest extends CascadeTestCase
         self::assertSame(2, $this->style('p')->orphans);
         self::assertSame(['Ignored unsupported selector "p:nth-child(1 of p.a)"'], $this->warnings->all());
     }
-
-    #[Test]
-    public function tablesWarnOnlyWhenUsed(): void
-    {
-        $agent = (string) file_get_contents(__DIR__.'/../../../resources/ua.css');
-        $this->load('<p>x</p>', '', $agent);
-        $this->style('p');
-        self::assertSame([], $this->warnings->all());
-
-        $this->load('<table><tbody><tr><td>x</td></tr></tbody></table><p>y</p>', 'p { display: table-cell }', $agent);
-        $this->style('td');
-        $this->style('p');
-        self::assertSame(['Tables are laid out as blocks for now'], $this->warnings->all());
-    }
 }
