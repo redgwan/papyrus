@@ -18,7 +18,7 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 8.1 | `task/effects`, not pushed yet | Built, in review |
 | 2.5, 2.6 | `task/wpt`, not pushed yet | Built, in review |
 | Layout bugs found by the browser tests | `claude/task-layout-fixes` | Being built |
-| 2.7 | `claude/task-templates` | Being built |
+| 2.7 | merged | Done |
 | 2.10 | `claude/task-fixed-tables` | Being built |
 | 5.2, design only | `claude/task-footnotes-adr` | ADR 0025 being written |
 | 2.3 Floats | none | No code before the review of ADR 0019 on 3 January |

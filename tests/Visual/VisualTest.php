@@ -33,7 +33,10 @@ final class VisualTest extends TestCase
         }
         foreach (self::FOLDERS as $folder) {
             foreach (glob("$folder/*.html") ?: [] as $file) {
-                yield basename($file, '.html') => [basename($file, '.html')];
+                // An example named like a fixture gets its own reference, so that neither overwrites the other
+                $name = basename($file, '.html');
+                $key = isset(Fixtures::ALL[$name]) ? "example-$name" : $name;
+                yield $key => [$key];
             }
         }
     }
@@ -91,9 +94,10 @@ final class VisualTest extends TestCase
             return Fixtures::document($name);
         }
 
-        $folder = is_file(self::FOLDERS[0]."/$name.html") ? self::FOLDERS[0] : self::FOLDERS[1];
+        $file = str_starts_with($name, 'example-') && isset(Fixtures::ALL[substr($name, 8)]) ? substr($name, 8) : $name;
+        $folder = is_file(self::FOLDERS[0]."/$file.html") ? self::FOLDERS[0] : self::FOLDERS[1];
 
-        return Papyrus::file("$folder/$name.html")->created(new \DateTimeImmutable('2025-01-01T00:00:00Z'));
+        return Papyrus::file("$folder/$file.html")->created(new \DateTimeImmutable('2025-01-01T00:00:00Z'));
     }
 
     /** @param  list<Page>  $pages */
