@@ -33,7 +33,9 @@ What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php`
 | `text-decoration`, `text-decoration-line` | `underline`, `overline`, `line-through` |
 | `text-transform` | `uppercase`, `lowercase`, `capitalize` |
 | `white-space` | `normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line` |
-| `overflow-wrap`, `word-wrap`, `word-break` | `break-word`, `anywhere`, `break-all` |
+| `overflow-wrap`, `word-wrap` | `break-word`, `anywhere` |
+| `word-break` | `normal`, `break-all` (next to Chinese, Japanese or Korean text it breaks between any letters; in other text only a word too long for its line is broken), `keep-all` (no break between such letters, so Korean breaks at spaces), `break-word` |
+| `line-break` | `auto` (as `strict`, but a line may start with a wave dash), `loose`, `normal`, `strict`, `anywhere` |
 | `visibility` | `visible`, `hidden` |
 | `list-style`, `list-style-type` | `none`, `disc`, `circle`, `square`, `decimal`, `decimal-leading-zero`, `lower-alpha`, `upper-alpha`, `lower-latin`, `upper-latin`, `lower-roman`, `upper-roman`, `lower-greek`, `bengali`, `devanagari`, `gurmukhi`, `gujarati`, `oriya`, `tamil`, `telugu`, `kannada`, `malayalam` |
 | `content` | strings, `attr()`, quote keywords; `counter()` in page margin boxes only |
@@ -69,11 +71,17 @@ All properties accept `inherit`, `initial`, `unset` and `revert`, and `!importan
 |---|---|
 | `@media` | `print`, `screen` (never matches), size features such as `min-width` |
 | `@layer` | yes |
-| `@font-face` | TrueType and OpenType files |
+| `@font-face` | TrueType and OpenType files (`.ttf`, `.otf`), and collections (`.ttc`, `.otc`) with the face as a fragment of the URL, by number from 0 or by PostScript name: `url(cjk.ttc#2)`, `url(cjk.ttc#NotoSansCJKsc-Regular)` |
 | `@page` | `size`, `margin`, `:first`, `:left`, `:right` |
 | Margin boxes | all sixteen, with `counter(page)` and `counter(pages)` in any list style |
 
 Every page has the same content width, so left and right margins must have the same sum.
+
+## Chinese, Japanese and Korean
+
+No font for these scripts is bundled, as one is larger than the package may be. Supply one with `@font-face` or `Document::font()`, whose last argument chooses the face of a collection; without one, each character that cannot be drawn is reported (`No font has a glyph for U+4E2D`). Only the glyphs used are written to the PDF. Variable fonts with CFF outlines (CFF2) cannot be used.
+
+Lines break by [UAX #14](https://www.unicode.org/reports/tr14/), so punctuation does not start or end a line where it may not (kinsoku). Not supported: justification does not add space between these characters, a line end in the HTML source still becomes a space between them, variation sequences do not choose another glyph, punctuation does not hang, and there is no vertical writing.
 
 ## HTML
 

@@ -8,6 +8,9 @@ use Papyrus\Pdf\Engine\Font\Ttf\CffSubsetter;
 use Papyrus\Pdf\Engine\Font\Ttf\TtfFile;
 use Papyrus\Pdf\FontCollection;
 use Papyrus\Pdf\FontGuard;
+use Papyrus\Pdf\PhpPdfFont;
+use Papyrus\PapyrusException;
+use Papyrus\Text\FontBudget;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -50,6 +53,18 @@ final class FontCollectionTest extends TestCase
         $this->expectExceptionMessage($problem);
 
         FontCollection::extract($bytes, $face);
+    }
+
+    public function testFacesOfOneDocumentShareAByteBudget(): void
+    {
+        $file = dirname(__DIR__, 2).'/fixtures/cjk/NotoSansCJK-sample.ttc';
+        $budget = new FontBudget;
+        PhpPdfFont::load($file, false, $budget, 0);
+        self::assertLessThan((new FontBudget)->faceBytes, $budget->faceBytes);
+
+        $budget->faceBytes = 100;
+        $this->expectException(PapyrusException::class);
+        PhpPdfFont::load($file, false, $budget, 1);
     }
 
     /** @return iterable<string, array{string}> */

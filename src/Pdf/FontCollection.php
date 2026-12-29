@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus\Pdf;
 
+use Papyrus\Budget;
+
 /**
  * Takes one face out of a TrueType or OpenType collection (.ttc, .otc) as a font file of its
  * own, which FontGuard then checks as it checks any other. A collection is untrusted: every
@@ -40,6 +42,7 @@ final class FontCollection
             return self::build($bytes, self::u32($bytes, 12 + 4 * $face));
         }
         for ($i = 0; $i < $faces; $i++) {
+            Budget::check();
             $offset = self::u32($bytes, 12 + 4 * $i);
             if (self::postScriptName($bytes, $offset) === $face) {
                 return self::build($bytes, $offset);

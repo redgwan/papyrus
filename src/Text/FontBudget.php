@@ -16,7 +16,7 @@ final class FontBudget
     public int $memory = 48_000_000;
 
     /** Bytes of the faces taken out of font collections, each of which is held on its own */
-    public int $faceBytes = 64_000_000;
+    public int $faceBytes = 52_000_000;
 
     /** Lookup steps that shaping may use beyond what each glyph pays for */
     public int $steps = 500_000;

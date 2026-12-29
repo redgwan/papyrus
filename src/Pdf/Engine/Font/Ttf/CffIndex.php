@@ -23,7 +23,7 @@ final class CffIndex
     /** The byte before the first item's */
     private int $base = 0;
 
-    public function __construct(private readonly string $bytes, int $position, int $limit)
+    public function __construct(private readonly string $bytes, private readonly int $position, int $limit)
     {
         self::require($position >= 0 && $position + 2 <= $limit, 'CFF index out of bounds');
         $this->count = ord($bytes[$position]) << 8 | ord($bytes[$position + 1]);
@@ -59,6 +59,12 @@ final class CffIndex
     public function item(int $i): string
     {
         return substr($this->bytes, $this->base + $this->offsets[$i], $this->length($i));
+    }
+
+    /** The whole index as the font has it */
+    public function raw(): string
+    {
+        return substr($this->bytes, $this->position, $this->end - $this->position);
     }
 
     /** The bytes of all items together */

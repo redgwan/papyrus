@@ -134,6 +134,8 @@ final class CffSubsetter
                     } else {
                         $this->local[$fd][$number] = true;
                     }
+                    // A long subroutine costs its copy, however soon it returns.
+                    $this->steps += $subrs->length($number) >> 8;
                     $result = $this->walk($cff, $fd, $subrs->item($number), $depth + 1);
                     if ($result !== 'ok') {
                         return $result;
@@ -293,9 +295,13 @@ final class CffSubsetter
     /** @param array<int, true> $used */
     private static function subroutines(CffIndex $subrs, array $used, bool $keepAll): string
     {
+        // As it is, so that a hostile font's large subroutines are copied once.
+        if ($keepAll) {
+            return $subrs->raw();
+        }
         $items = [];
         for ($i = 0; $i < $subrs->count; $i++) {
-            $items[] = $keepAll || isset($used[$i]) ? $subrs->item($i) : '';
+            $items[] = isset($used[$i]) ? $subrs->item($i) : '';
         }
         // FreeType refuses an INDEX with entries but no bytes.
         if ($items !== [] && implode('', $items) === '') {
