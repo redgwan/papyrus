@@ -176,6 +176,18 @@ final class FontRegistryTest extends TestCase
         self::assertCount(1, $this->warnings->all());
     }
 
+    public function testLongFamilyNamesAreNotRemembered(): void
+    {
+        $name = str_repeat('n', 200_000);
+        $this->registry->primary([$name, 'serif'], 1, false);
+        $before = memory_get_usage();
+        for ($weight = 2; $weight <= 200; $weight++) {
+            $this->registry->primary([$name, 'serif'], $weight, false);
+        }
+
+        self::assertLessThan(1_000_000, memory_get_usage() - $before);
+    }
+
     public function testAFontAddedLaterIsUsedAlthoughTheFamilyWasLookedUpBefore(): void
     {
         $sans = $this->registry->primary(['Noto Sans'], 400, false);

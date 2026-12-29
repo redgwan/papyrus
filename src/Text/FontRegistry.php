@@ -142,7 +142,8 @@ final class FontRegistry implements FontProvider
 
     public function primary(array $families, int $weight, bool $italic): Font
     {
-        $key = implode("\0", $families)."\0".$weight.($italic ? 'i' : '');
+        // Hashed, because the names may be as long as the document.
+        $key = hash('xxh128', serialize([$families, $weight, $italic]));
         if (isset($this->primaries[$key])) {
             return $this->primaries[$key];
         }

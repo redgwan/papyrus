@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Papyrus\Tests\Unit\Layout;
 
+use Papyrus\Layout\BlockLayout;
+use Papyrus\Layout\Constraints;
 use Papyrus\Layout\Fragment;
+use Papyrus\Layout\LineBuilder;
 use Papyrus\Layout\TableBreakToken;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -12,6 +15,26 @@ use PHPUnit\Framework\Attributes\Test;
 /** Places and heights of cells, worked out by hand. */
 final class TableLayoutTest extends TableTestCase
 {
+    /** The cycle collector is off during layout, so a layout that is part of a cycle would stay until the end. */
+    #[Test]
+    public function aPagesLayoutIsFreedAsSoonAsItIsDone(): void
+    {
+        $root = $this->build(self::STYLE.'<table><tr><td>a<table><tr><td>b</table></table>');
+        $collects = gc_enabled();
+        gc_disable();
+        try {
+            $layout = new BlockLayout(new LineBuilder(new FakeFonts));
+            $layout->layoutRoot($root, new Constraints(400, 1000, true));
+            $reference = \WeakReference::create($layout);
+            unset($layout);
+            self::assertNull($reference->get());
+        } finally {
+            if ($collects) {
+                gc_enable();
+            }
+        }
+    }
+
     /** @return iterable<string, array{string, list<string>}> */
     public static function tables(): iterable
     {
