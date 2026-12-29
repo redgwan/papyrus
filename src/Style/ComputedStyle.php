@@ -111,6 +111,7 @@ final readonly class ComputedStyle
         public ?array $borderBottomRightRadius = null,
         public ?array $borderBottomLeftRadius = null,
         public float $opacity = 1.0,
+        public string $blendMode = 'normal',
         public array $boxShadow = [],
         public array $transform = [],
         public array $transformOrigin = [new Length(0, 50), new Length(0, 50)],

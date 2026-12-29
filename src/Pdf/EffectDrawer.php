@@ -89,7 +89,9 @@ final class EffectDrawer
             case $command instanceof EndGroup:
                 $group = array_pop($this->groups) ?? throw new \LogicException('No group is open.');
                 $alpha = $group->opacity < 1 ? $group->opacity : null;
-                $this->pdf->endGroup(new PdfExtGState(fillOpacity: $alpha, strokeOpacity: $alpha));
+                // "color-dodge" is /ColorDodge in PDF, and so on.
+                $blend = $group->blendMode === 'normal' ? null : str_replace('-', '', ucwords($group->blendMode, '-'));
+                $this->pdf->endGroup(new PdfExtGState(fillOpacity: $alpha, strokeOpacity: $alpha, blendMode: $blend));
 
                 return true;
 

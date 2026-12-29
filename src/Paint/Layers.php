@@ -30,12 +30,12 @@ final class Layers
     /** Whether a box with this style is painted apart from what surrounds it. */
     public function isLayer(ComputedStyle $style): bool
     {
-        if ($style->opacity >= 1 && $style->transform === []) {
+        if (! self::groups($style) && $style->transform === []) {
             return false;
         }
         // Collapsed borders are drawn over all cells together.
         if ($style->borderCollapse && $style->display === 'table-cell') {
-            $this->warnings->add('"opacity" and "transform" on cells of tables with collapsed borders are not supported');
+            $this->warnings->add('"opacity", "transform" and "mix-blend-mode" on cells of tables with collapsed borders are not supported');
 
             return false;
         }
@@ -74,13 +74,13 @@ final class Layers
             }
         }
         $close = [];
-        if ($style->opacity < 1) {
+        if (self::groups($style)) {
             if ($this->depth >= $this->limits->maxGroupDepth || $this->groups >= $this->limits->maxGroups) {
-                $this->warnings->add('Too many groups for "opacity" (Limits::$maxGroupDepth, $maxGroups); some boxes are drawn without it');
+                $this->warnings->add('Too many groups for "opacity" and "mix-blend-mode" (Limits::$maxGroupDepth, $maxGroups); some boxes are drawn without them');
             } else {
                 $this->depth++;
                 $this->groups++;
-                $page->add(new BeginGroup($style->opacity));
+                $page->add(new BeginGroup($style->opacity, $style->blendMode));
                 $close[] = new EndGroup;
             }
         }
@@ -108,11 +108,18 @@ final class Layers
         }
     }
 
+    private static function groups(ComputedStyle $style): bool
+    {
+        return $style->opacity < 1 || $style->blendMode !== 'normal';
+    }
+
     /** Inline boxes are cut into pieces between the lines and texts, so they cannot be grouped. */
     public function checkInline(ComputedStyle $style): void
     {
-        if ($style->opacity < 1) {
-            $this->warnings->add('"opacity" on inline elements is not supported; use it on a block or an image');
+        foreach (['opacity' => $style->opacity < 1, 'mix-blend-mode' => $style->blendMode !== 'normal'] as $property => $set) {
+            if ($set) {
+                $this->warnings->add("\"$property\" on inline elements is not supported; use it on a block or an image");
+            }
         }
     }
 }

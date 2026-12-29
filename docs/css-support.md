@@ -13,6 +13,7 @@ What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php`
 | `opacity` | numbers and percentages, on blocks, tables, cells and images; the box and its content are composited as one, up to 32 deep. Not on inline elements, table rows or cells with collapsed borders (warned) |
 | `box-shadow` | up to 16 shadows, outer and `inset`, with offset, blur, spread and colour; vectors, a blur as nested shapes that fade. Cut edges of split boxes have none; none on cells with collapsed borders, table rows or the page background |
 | `transform`, `transform-origin` | `translate`, `scale`, `rotate`, `skew` (with their `X` and `Y` forms) and `matrix`, on blocks, tables, cells and images; 3D functions are refused. Layout and page breaks stay as they were; links and anchors move along. A box split over pages transforms each part about its own box; a flattened one is not shown |
+| `mix-blend-mode` | the sixteen modes of PDF, from `multiply` to `luminosity`; on the same boxes as `opacity`. Blank paper is no backdrop to blend with |
 | `width`, `height`, `min-*`, `max-*` | lengths, percentages |
 | `box-sizing` | `content-box`, `border-box` |
 | `color`, `background-color` | colours |

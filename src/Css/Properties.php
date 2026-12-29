@@ -46,6 +46,7 @@ final class Properties
         'border-bottom-right-radius' => ['borderBottomRightRadius', false],
         'border-bottom-left-radius' => ['borderBottomLeftRadius', false],
         'opacity' => ['opacity', false],
+        'mix-blend-mode' => ['blendMode', false],
         'box-shadow' => ['boxShadow', false],
         'transform' => ['transform', false],
         'transform-origin' => ['transformOrigin', false],
@@ -94,6 +95,11 @@ final class Properties
     private const array TABLE_PARTS = [
         'table', 'table-row', 'table-cell', 'table-caption', 'table-row-group', 'table-header-group',
         'table-footer-group', 'table-column', 'table-column-group',
+    ];
+
+    private const array BLEND_MODES = [
+        'normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn',
+        'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity',
     ];
 
     private const array LIST_TYPES = [
@@ -160,6 +166,7 @@ final class Properties
 
         return match ($name) {
             'display' => self::display($keyword, $context),
+            'mix-blend-mode' => self::oneOf($keyword, self::BLEND_MODES),
             'opacity' => max(0.0, min(1.0, $part[0]->type === 'percentage' && count($part) === 1
                 ? Calc::finite($part[0]->number) / 100
                 : Values::number($part, $values))),

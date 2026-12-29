@@ -110,7 +110,7 @@ final class TableFixup
         $zero = new Length(0);
         $inner = $table->withStyle(($this->restyle)($style, [
             'marginTop' => $zero, 'marginBottom' => $zero, 'breakBefore' => 'auto', 'breakAfter' => 'auto',
-            'opacity' => 1.0, 'transform' => [],
+            'opacity' => 1.0, 'transform' => [], 'blendMode' => 'normal',
         ]));
         $inner->id = $inner->link = null;
         $inner->isBody = false;
@@ -118,7 +118,7 @@ final class TableFixup
             'marginTop' => $style->marginTop, 'marginBottom' => $style->marginBottom,
             'breakBefore' => $style->breakBefore, 'breakAfter' => $style->breakAfter,
             // Effects take the captions along.
-            'opacity' => $style->opacity, 'transform' => $style->transform, 'transformOrigin' => $style->transformOrigin,
+            'blendMode' => $style->blendMode, 'opacity' => $style->opacity, 'transform' => $style->transform, 'transformOrigin' => $style->transformOrigin,
         ]));
         $wrapper->id = $table->id;
         $wrapper->link = $table->link;
