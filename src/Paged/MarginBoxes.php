@@ -7,6 +7,7 @@ namespace Papyrus\Paged;
 use Papyrus\Css\Content;
 use Papyrus\Css\Declaration;
 use Papyrus\Css\InvalidValue;
+use Papyrus\Css\RunningElement;
 use Papyrus\Css\Token;
 use Papyrus\Css\Tokenizer;
 use Papyrus\Css\Values;
@@ -80,18 +81,30 @@ final class MarginBoxes
         return $used;
     }
 
-    public function paint(PageStyle $style, int $number, int $total, Page $page): void
+    public function paint(PageStyle $style, int $number, int $total, Page $page, ?PageMarks $marks = null): void
     {
         Budget::check();
-        $counter = static fn (string $name, string $format): string => CounterFormat::format(
-            match ($name) {
+        $counter = function (string $name, string $format) use ($number, $total): string {
+            if ($name !== 'page' && $name !== 'pages') {
+                $this->warnings->add("Margin boxes know the counters \"page\" and \"pages\" only, not \"$name\"; use string-set");
+            }
+
+            return CounterFormat::format(match ($name) {
                 'page' => $number, 'pages' => $total, default => 0,
-            },
-            $format,
-        );
+            }, $format);
+        };
+        $string = static function (string $name, string $keyword) use ($marks): string {
+            $value = $marks?->value('string', $name, $keyword);
+
+            return is_string($value) ? $value : '';
+        };
         $boxes = [];
         foreach ($this->specs($style) as $name => $spec) {
-            $text = $this->content($spec, $counter);
+            $text = $this->content($spec, $counter, $string);
+            if ($text instanceof RunningElement) {
+                $element = $marks?->value('running', $text->name, $text->keyword);
+                $text = $element instanceof Box ? $element : null;
+            }
             if ($text !== null) {
                 $boxes[$name] = [$spec, $text];
             }
@@ -212,13 +225,14 @@ final class MarginBoxes
      *
      * @param  Spec  $spec
      * @param  \Closure(string, string): string  $counter
+     * @param  (\Closure(string, string): string)|null  $string
      */
-    private function content(array $spec, \Closure $counter): ?string
+    private function content(array $spec, \Closure $counter, ?\Closure $string = null): string|RunningElement|null
     {
         foreach ($spec['content'] as $value) {
             try {
-                $text = Content::evaluate($value, $this->warnings, $counter);
-                if ($text !== null && strlen($text) > $this->limits->maxMarginContent) {
+                $text = Content::evaluate($value, $this->warnings, $counter, $string, $this->limits->maxMarginContent);
+                if (is_string($text) && strlen($text) > $this->limits->maxMarginContent) {
                     $this->warnings->add('Cut margin box text that is too long (Limits::$maxMarginContent)');
                     $text = mb_strcut($text, 0, max(0, $this->limits->maxMarginContent), 'UTF-8');
                 }
@@ -380,7 +394,7 @@ final class MarginBoxes
      * @param  Dimension  $dimension
      * @return Item
      */
-    private function widths(array $spec, string $text, array $dimension, float $across, float $margin): array
+    private function widths(array $spec, string|Box $text, array $dimension, float $across, float $margin): array
     {
         [$first, $last, $edges, $size] = $dimension;
         $margins = ($first ?? 0.0) + ($last ?? 0.0);
@@ -388,20 +402,37 @@ final class MarginBoxes
             return [$size + $margins, $size + $margins, $size + $margins];
         }
         $block = $this->box(self::with($this->inner($spec['style'], $across, $margin), ['textAlign' => 'left']), $text);
-        $extent = function (float $width) use ($block): float {
-            $widest = 0.0;
-            foreach ($block->children === [] ? [] : $this->inline->lines($block, $width) as $line) {
-                foreach ($line->items as $item) {
-                    $widest = max($widest, $item->x + $item->width);
-                }
-            }
-
-            return $widest;
-        };
+        $extent = fn (bool $narrow): float => $this->extent($block, $narrow, $across);
         // Rounded up a little, so that the text does not wrap in a box of exactly its own width.
         $extra = $margins + $edges + 0.02;
 
-        return [$extent(0.0) + $extra, $extent(1e7) + $extra, null];
+        return [$extent(true) + $extra, $extent(false) + $extra, null];
+    }
+
+    /**
+     * How wide the content of a block is, as narrow or as wide as it can be: its widest line,
+     * or for the blocks of a running element the widest of them. A table takes all there is.
+     * Laid out lines are not measured, as their alignment moves them away from the edge.
+     */
+    private function extent(Box $block, bool $narrow, float $across): float
+    {
+        Budget::check();
+        if ($block->children !== [] && $block->hasInlineChildren()) {
+            return $this->inline->widths($block, true)[$narrow ? 0 : 1];
+        }
+        $widest = 0.0;
+        foreach ($block->children as $child) {
+            $style = $child->style;
+            if (str_starts_with($style->display, 'table')) {
+                return $across;
+            }
+            $edges = ($style->marginLeft?->resolve($across) ?? 0.0) + ($style->marginRight?->resolve($across) ?? 0.0)
+                + $style->borderLeftWidth + $style->borderRightWidth
+                + $style->paddingLeft->resolve($across) + $style->paddingRight->resolve($across);
+            $widest = max($widest, $edges + ($style->width?->resolve($across) ?? $this->extent($child, $narrow, $across)));
+        }
+
+        return $widest;
     }
 
     /**
@@ -409,7 +440,7 @@ final class MarginBoxes
      * @param  Dimension  $dimension
      * @return Item
      */
-    private function heights(array $spec, string $text, array $dimension, float $width, float $margin, float $down): array
+    private function heights(array $spec, string|Box $text, array $dimension, float $width, float $margin, float $down): array
     {
         [$first, $last, , $size] = $dimension;
         $margins = ($first ?? 0.0) + ($last ?? 0.0);
@@ -435,7 +466,7 @@ final class MarginBoxes
         ]);
     }
 
-    private function natural(ComputedStyle $style, string $text, float $width): float
+    private function natural(ComputedStyle $style, string|Box $text, float $width): float
     {
         return $this->stamp->layout($this->box($style, $text), $width)->children[0]->height;
     }
@@ -445,7 +476,7 @@ final class MarginBoxes
      *
      * @param  Spec  $spec
      */
-    private function draw(string $name, array $spec, string $text, Page $page, float $x, float $y, float $width, float $height, float $across, float $down): void
+    private function draw(string $name, array $spec, string|Box $text, Page $page, float $x, float $y, float $width, float $height, float $across, float $down): void
     {
         if ($width <= 0 || $height <= 0) {
             return;
@@ -459,7 +490,7 @@ final class MarginBoxes
     }
 
     /** @param Spec $spec */
-    private function layout(array $spec, string $text, float $width, float $height, float $across, float $down): Fragment
+    private function layout(array $spec, string|Box $text, float $width, float $height, float $across, float $down): Fragment
     {
         $style = $this->inner($spec['style'], $across, $down);
         $shift = max(0.0, ($height - $this->natural($style, $text, $width)) * $spec['align']);
@@ -501,10 +532,13 @@ final class MarginBoxes
         return $this->memo[$key][1];
     }
 
-    private function box(ComputedStyle $style, string $text): Box
+    /** @param string|Box $text A running element stands for itself */
+    private function box(ComputedStyle $style, string|Box $text): Box
     {
         $box = new Box(BoxKind::Block, $style);
-        if ($text !== '') {
+        if ($text instanceof Box) {
+            $box->children = [$text];
+        } elseif ($text !== '') {
             $child = new Box(BoxKind::Text, $this->styler->compute([], $style));
             $child->text = $text;
             $box->children = [$child];

@@ -122,9 +122,11 @@ final class Cascade
 
     /**
      * @param  string  $which  before or after
-     * @return array{style: ComputedStyle, content: string}|null null when no box is generated
+     * @param  GeneratedContext|null  $generated  Without one, functions other than attr() give no text
+     * @return array{style: ComputedStyle, content: string|list<string|object>}|null null when no box is
+     *                                generated; the content is a list when parts of it are not known yet
      */
-    public function pseudo(Element $element, string $which, ComputedStyle $parent): ?array
+    public function pseudo(Element $element, string $which, ComputedStyle $parent, ?GeneratedContext $generated = null): ?array
     {
         $signature = $this->ruleSet->signature($element, $which);
         if ($signature === 0 && ! $this->ruleSet->hasUniversal($which)) {
@@ -140,21 +142,41 @@ final class Cascade
         if ($keyword !== 'value' || $parts === null || $style->display === 'none') {
             return null;
         }
-        $content = '';
+        $generated?->begin($style);
+        $content = [];
+        $text = '';
+        $used = 0;
         $room = $this->limits->maxGeneratedContent - $this->generated;
-        foreach ($parts as [$type, $text]) {
-            $content .= $type === 'attr' ? ($element->getAttribute($text) ?? '') : $text;
-            if (strlen($content) > $room) {
+        foreach ($parts as $part) {
+            Budget::check();
+            $piece = match ($part[0]) {
+                'string' => $part[1],
+                'attr' => $element->getAttribute($part[1]) ?? '',
+                default => $generated?->generate($part, $element) ?? '',
+            };
+            // Text that is not known yet is charged a few bytes, which bounds how many there are.
+            $size = is_string($piece) ? strlen($piece) : 8;
+            if ($used + $size > $room) {
+                $text .= is_string($piece) ? mb_strcut($piece, 0, max(0, $room - $used), 'UTF-8') : '';
+                $used = max($used, $room);
+                $this->warnings->add('Cut ::before and ::after text that is too long (Limits::$maxGeneratedContent)');
                 break;
             }
-        }
-        if (strlen($content) > $room) {
-            $content = mb_strcut($content, 0, max(0, $room), 'UTF-8');
-            $this->warnings->add('Cut ::before and ::after text that is too long (Limits::$maxGeneratedContent)');
-        }
-        $this->generated += strlen($content);
+            $used += $size;
+            if (is_string($piece)) {
+                $text .= $piece;
 
-        return ['style' => $style, 'content' => $content];
+                continue;
+            }
+            array_push($content, ...($text === '' ? [$piece] : [$text, $piece]));
+            $text = '';
+        }
+        $this->generated += $used;
+        if ($content !== [] && $text !== '') {
+            $content[] = $text;
+        }
+
+        return ['style' => $style, 'content' => $content === [] ? $text : $content];
     }
 
     /**

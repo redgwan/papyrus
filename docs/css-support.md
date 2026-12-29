@@ -43,8 +43,11 @@ The results of a sample of web-platform-tests are in [wpt-results.md](wpt-result
 | `word-break` | `normal`, `break-all` (next to Chinese, Japanese or Korean text it breaks between any letters; in other text only a word too long for its line is broken), `keep-all` (no break between such letters, so Korean breaks at spaces), `break-word` |
 | `line-break` | `auto` (as `strict`, but a line may start with a wave dash), `loose`, `normal`, `strict`, `anywhere` |
 | `visibility` | `visible`, `hidden` |
-| `list-style`, `list-style-type` | `none`, `disc`, `circle`, `square`, `decimal`, `decimal-leading-zero`, `lower-alpha`, `upper-alpha`, `lower-latin`, `upper-latin`, `lower-roman`, `upper-roman`, `lower-greek`, `bengali`, `arabic-indic`, `persian`, `hebrew` (1 to 10999), `devanagari`, `gurmukhi`, `gujarati`, `oriya`, `tamil`, `telugu`, `kannada`, `malayalam`; the same names in `counter()` |
-| `content` | strings, `attr()`, quote keywords; `counter()` in page margin boxes only |
+| `list-style`, `list-style-type` | `none`, `disc`, `circle`, `square`, `decimal`, `decimal-leading-zero`, `lower-alpha`, `upper-alpha`, `lower-latin`, `upper-latin`, `lower-roman`, `upper-roman`, `lower-greek`, `bengali`, `arabic-indic`, `persian`, `hebrew` (1 to 10999), `devanagari`, `gurmukhi`, `gujarati`, `oriya`, `tamil`, `telugu`, `kannada`, `malayalam`; the same names in `counter()`, `counters()` and `target-counter()` |
+| `content` | strings, `attr()`, quote keywords, `counter()`, `counters()`, `target-counter()`, `target-counters()`, `target-text()`; see [Counters and references](#counters-and-references) |
+| `counter-reset`, `counter-increment`, `counter-set` | names with whole numbers |
+| `string-set` | strings, `attr()`, `counter()`, `counters()`, `content(text\|before\|after\|first-letter)` |
+| `position` | `static`, `running(name)` |
 | `break-before`, `break-after`, `page-break-*` | `auto`, `avoid`, `page`, `always`; `left` and `right` break like `page` |
 | `break-inside`, `page-break-inside` | `auto`, `avoid` |
 | `orphans`, `widows` | positive integers |
@@ -83,7 +86,7 @@ Arabic, Urdu, Persian and Hebrew are shaped with the font's own rules. Noto Nask
 | `@layer` | yes |
 | `@font-face` | TrueType and OpenType files (`.ttf`, `.otf`), and collections (`.ttc`, `.otc`) with the face as a fragment of the URL, by number from 0 or by PostScript name: `url(cjk.ttc#2)`, `url(cjk.ttc#NotoSansCJKsc-Regular)`; see the limits below |
 | `@page` | `size`, `margin`, `:first`, `:left`, `:right` |
-| Margin boxes | all sixteen, with `counter(page)` and `counter(pages)` in any list style |
+| Margin boxes | all sixteen, with `counter(page)` and `counter(pages)` in any list style, `string()` and `element()` |
 
 Every page has the same content width, so left and right margins must have the same sum.
 
@@ -128,11 +131,21 @@ Differences from browsers: a table's `height` is shared equally, not in proporti
 
 `direction: rtl` on a table (or `dir="rtl"` on it or around it) puts its first column on the right; widths, spans, borders, repeated headers and captions follow, and of two equal collapsed borders the one further to the start wins. On a row, row group or cell it changes only the text inside. A table stands where the direction of the block around it puts it.
 
+## Counters and references
+
+- Counters follow CSS Lists 3. The `list-item` counter follows the list markers, with `start`, `reversed` and `value`; CSS cannot reset, increment or set it.
+- `counter(page)` and `counter(pages)` work in margin boxes only, and margin boxes know no other counter. To show a chapter number there, put it in a `string-set`.
+- `target-counter()` and `target-text()` take `attr(href)` or a `"#id"` address inside the document. `target-counter(…, page)` is the number that `counter(page)` shows on the page where the target starts. The document is laid out again until these numbers stay the same, at most five times; if they never do, a warning says so.
+- A target's counters are read after its `::before`. `target-text()` takes `content` (the default), `before`, `after` or `first-letter`.
+- `string(name, first|start|last|first-except)` and `element(name, …)` show what was set on the page, or else what was last set before it. `element()` must be the whole `content` of its margin box. An element with `position: running()` leaves the flow and belongs to the page of what follows it.
+- `Document::tableOfContents(depth)` lists the headings with links and page numbers, in place of a `<toc>` element or else at the start on pages of its own. Style it with `.papyrus-toc`, `.papyrus-toc-title`, `.papyrus-toc-page` and `.papyrus-toc-level-1` to `-6`; `data-toc="none"` leaves a heading out.
+- Headers and footers given to `header()` and `footer()` cannot use `target-counter(…, page)`, `string-set` or running elements.
+
 ## Ignored with a warning
 
 | Input | What happens |
 |---|---|
-| `float`, `clear`, `position`, `top`, `z-index`, `overflow`, `opacity`, `transform`, `box-shadow`, `text-shadow`, `border-radius`, `word-spacing`, `font-variant`, `hyphens`, `tab-size`, `column-count`, `flex-direction`, `gap`, `quotes`, `counter-reset`, `text-overflow` | the declaration is dropped |
+| `float`, `clear`, `position` other than `static` and `running()`, `top`, `z-index`, `overflow`, `opacity`, `transform`, `box-shadow`, `text-shadow`, `border-radius`, `word-spacing`, `font-variant`, `hyphens`, `tab-size`, `column-count`, `flex-direction`, `gap`, `quotes`, `text-overflow` | the declaration is dropped |
 | `display: flex`, `grid`, `flow-root` | laid out as a block |
 | `display: inline-block`, `inline-flex`, `inline-grid`, `contents` | laid out inline |
 | `display: inline-table` | laid out as a table on a line of its own |
@@ -140,7 +153,7 @@ Differences from browsers: a table's `height` is shared equally, not in proporti
 | `visibility: collapse` | treated as `hidden` |
 | `vertical-align: top`, `middle`, `bottom`, `text-top`, `text-bottom` outside table cells | treated as `baseline` |
 | `revert-layer` | treated as `revert` |
-| `min()`, `max()`, `clamp()` mixing lengths and percentages; `color-mix()`; `counter()` in `::before` | the value is dropped |
+| `min()`, `max()`, `clamp()` mixing lengths and percentages; `color-mix()`; `counter(page)` outside margin boxes | the value is dropped |
 | `::first-line`, `::first-letter`, `::marker` | the rule is dropped |
 | `@supports`, `@container`, `@keyframes`, `@import`, `@page :blank` | the rule is dropped |
 | `marks`, `bleed`, `size` on `@page :first`, `:left`, `:right` | the declaration is dropped |

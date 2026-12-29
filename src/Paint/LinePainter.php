@@ -73,6 +73,11 @@ final class LinePainter
             if ($box->id !== null) {
                 $page->add(new Destination($box->id, $left, $top));
             }
+            foreach ($box->notes->marks ?? [] as [$kind, $name]) {
+                if ($kind === 'id') {
+                    $page->add(new Destination($name, $left, $top));
+                }
+            }
             if ($box->bookmarkLevel !== null) {
                 $page->add(new Bookmark($box->bookmarkLevel, $box->bookmarkTitle, $left, $top));
             }

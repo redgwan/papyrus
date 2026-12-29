@@ -106,6 +106,16 @@ final readonly class ComputedStyle
         public array $borderSpacing = [0.0, 0.0],
         public string $captionSide = 'top',
         public bool $emptyCells = true,
+        /** @var list<array{string, int}> */
+        public array $counterReset = [],
+        /** @var list<array{string, int}> */
+        public array $counterIncrement = [],
+        /** @var list<array{string, int}> */
+        public array $counterSet = [],
+        /** @var list<array{string, list<mixed>}> Name and content parts of each "string-set" */
+        public array $stringSet = [],
+        /** The name under which position: running() takes the element out of the flow */
+        public ?string $running = null,
     ) {
     }
 

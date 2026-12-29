@@ -23,10 +23,14 @@ use Papyrus\Text\FontProvider;
 
 /**
  * The page loop. Each page is laid out, painted, handed to the backend and forgotten.
- * A document that shows its page count is first laid out once without painting.
+ * A document that shows its page count is first laid out once without painting, and one
+ * that shows the page numbers of targets until those no longer change.
  */
 final class PageRenderer
 {
+    /** Layouts without painting, at most, until page numbers settle */
+    private const int MAX_PASSES = 5;
+
     public function __construct(
         private readonly FontProvider $fonts,
         private readonly Warnings $warnings,
@@ -85,26 +89,58 @@ final class PageRenderer
 
             return [$top, $style->height - $top - max($style->marginBottom, $footerHeight)];
         };
-        $counted = function () use ($root, $styles, $area, $lines, $tables, $setup): int {
+        $needs = $root->notes?->needs;
+        $numbers = $needs === null || $needs->numbers === [] ? null : new PageNumbers($needs->numbers);
+        // Lines and table columns depend on the numbers, so a new pass with numbers measures anew.
+        $fresh = function () use (&$lines, &$tables, $setup): void {
+            $lines = new LineCache(new LineBuilder($this->fonts));
+            $tables = new TableModels($lines, $setup->limits, $this->warnings);
+        };
+        $found = null;
+        $counted = function () use ($root, $styles, $area, &$lines, &$tables, $setup, $numbers, $fresh, &$found): int {
+            if ($numbers !== null) {
+                $fresh();
+                $found = new PageMarks;
+            }
             $total = 0;
             foreach ($this->pages($root, $styles, $area, $lines, $tables, $setup) as $number => $fragment) {
                 $total = $number;
+                $found?->read($fragment, $number);
             }
 
             return $total;
         };
 
         $total = 0;
-        if (self::showsPageCount($header) || self::showsPageCount($footer)
-            || array_any([1, 2, 3], static fn (int $number): bool => $margins->usesPageCount($styles->page($number)))) {
+        $shows = self::showsPageCount($header) || self::showsPageCount($footer)
+            || array_any([1, 2, 3], static fn (int $number): bool => $margins->usesPageCount($styles->page($number)));
+        for ($pass = 1; $shows || $numbers !== null; $pass++) {
             $total = $counted();
-            // The real count may need less room than the widest one; then the pages are counted again.
-            $heights = $measure($total);
-            if ($heights !== [$headerHeight, $footerHeight]) {
+            if ($pass === 2 && $numbers === null) {
+                break;
+            }
+            $changed = false;
+            if ($shows) {
+                // The real count may need less room than the widest one; then the pages are counted again.
+                $heights = $measure($total);
+                $changed = $heights !== [$headerHeight, $footerHeight];
                 [$headerHeight, $footerHeight] = $heights;
-                $total = $counted();
+            }
+            if ($numbers !== null && $numbers->update($found ?? new PageMarks)) {
+                $changed = true;
+            }
+            if (! $changed) {
+                break;
+            }
+            if ($pass === self::MAX_PASSES) {
+                $this->warnings->add('Page numbers from target-counter() did not settle after '.self::MAX_PASSES.' layout passes; some may be wrong');
+                break;
             }
         }
+        if ($numbers !== null) {
+            $fresh();
+        }
+        $marks = $needs?->marks ? new PageMarks : null;
 
         $count = 0;
         foreach ($this->pages($root, $styles, $area, $lines, $tables, $setup) as $number => $fragment) {
@@ -113,7 +149,8 @@ final class PageRenderer
             $backgrounds->canvas($page, $style->style);
             $offset = $root->style->marginLeft?->resolve($width) ?? 0.0;
             $painter->paint($fragment, $page, $style->marginLeft + $offset, $area($style)[0] + $fragment->y, $width);
-            $margins->paint($style, $number, $total, $page);
+            $marks?->read($fragment, $number);
+            $margins->paint($style, $number, $total, $page, $marks);
             if ($header !== null) {
                 $y = $headerHeight <= $style->marginTop / 2 ? $style->marginTop / 2 : max(0.0, $style->marginTop - $headerHeight);
                 $stamp->paint($stamp->layout(self::numbered($header, $number, $total), $width), $page, $style->marginLeft, $y);

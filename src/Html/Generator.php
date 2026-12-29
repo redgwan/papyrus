@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Papyrus\Html;
+
+use Dom\Element;
+use Papyrus\Css\GeneratedContext;
+use Papyrus\Diagnostics\Warnings;
+use Papyrus\Style\ComputedStyle;
+
+/** Counters and target references for the content of ::before and ::after. */
+final class Generator implements GeneratedContext
+{
+    /** Depth of the pseudo-element being generated */
+    public int $depth = 1;
+
+    public function __construct(public readonly Counters $counters, private readonly Warnings $warnings)
+    {
+    }
+
+    public function begin(ComputedStyle $style): void
+    {
+        $this->counters->apply($style, $this->depth);
+    }
+
+    public function generate(array $part, Element $element): string|object
+    {
+        if ($part[0] === 'counter') {
+            [, $name, $format, $separator] = $part;
+            if ($name === 'page' || $name === 'pages') {
+                $this->warnings->add("counter($name) works in page margin boxes only; in the text, use target-counter() for a page number");
+
+                return '';
+            }
+
+            return $this->counters->text($name, $format, $separator);
+        }
+        if ($part[0] === 'target-counter' || $part[0] === 'target-text') {
+            $href = $part[1][0] === 'string' ? $part[1][1] : $element->getAttribute($part[1][1]) ?? '';
+
+            return $part[0] === 'target-text'
+                ? new TargetReference($href, null, $part[2])
+                : new TargetReference($href, $part[2], $part[3], $part[4]);
+        }
+
+        return '';
+    }
+}

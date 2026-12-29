@@ -684,10 +684,11 @@ final class TableLayout
             $isStart = $r !== array_key_first($part->rows) || ! $part->startsInRow;
             $group = $grid->groups[$grid->groupOf[$r]];
             foreach ($isStart ? ($r === $group[1] ? [$group[0], $grid->rows[$r]] : [$grid->rows[$r]]) : [] as $box) {
-                if ($box->id !== null) {
+                if ($box->id !== null || ($box->notes->marks ?? []) !== []) {
                     // Rows have no fragment of their own, but links may lead to them.
                     $target = new Box(BoxKind::Block, new ComputedStyle(display: 'block'));
                     $target->id = $box->id;
+                    $target->notes = $box->notes;
                     $holder->children[] = new Fragment($target, y: $y + $top, width: $shape->contentWidth());
                 }
             }
@@ -713,11 +714,12 @@ final class TableLayout
                 });
             }
             if (! $style->emptyCells && ! $style->borderCollapse && $fragment->box->children === []) {
-                if ($fragment->box->id === null) {
+                if ($fragment->box->id === null && ($fragment->box->notes->marks ?? []) === []) {
                     continue;
                 }
                 $target = new Box(BoxKind::Block, new ComputedStyle(display: 'block'));
                 $target->id = $fragment->box->id;
+                $target->notes = $fragment->box->notes;
                 $cells[] = new Fragment($target, $fragment->x, $fragment->y, $fragment->width, isFirst: $fragment->isFirst);
 
                 continue;

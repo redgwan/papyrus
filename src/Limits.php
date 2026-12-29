@@ -79,6 +79,14 @@ final readonly class Limits
         public int $maxAttachmentBytes = 16 * 1024 * 1024,
         /** Bytes of the Factur-X / ZUGFeRD invoice XML */
         public int $maxInvoiceXmlBytes = 8 * 1024 * 1024,
+        /** Counters created or changed in one document; counters stop changing after it */
+        public int $maxCounterUpdates = 200_000,
+        /** Strings and running elements set for page margin boxes in one document */
+        public int $maxStringSets = 50_000,
+        /** Elements in one running element */
+        public int $maxRunningBoxes = 1000,
+        /** Headings in the table of contents */
+        public int $maxTocEntries = 3000,
     ) {
     }
 }
