@@ -505,11 +505,12 @@ final class PdfFont
             $out = $this->shapeAndMap($cps);
         }
 
-        // Drop the oldest entry at the cap. unset, not array_shift: a key
-        // like "1" is stored as an integer, and array_shift would renumber it.
+        // Drop the oldest at the cap. Keys are kept, as one like "1" is stored as an integer and
+        // would be renumbered. The large cache drops half: after many single unsets,
+        // array_key_first has to search past all the dropped entries each time.
         if ($short) {
             if (count($this->decodeCache) >= self::DECODE_CACHE_MAX) {
-                unset($this->decodeCache[array_key_first($this->decodeCache)]);
+                $this->decodeCache = array_slice($this->decodeCache, intdiv(self::DECODE_CACHE_MAX, 2), null, true);
             }
             $this->decodeCache[$utf8] = $out;
         } else {
