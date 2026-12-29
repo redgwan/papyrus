@@ -26,6 +26,11 @@ final class TableWidthTest extends TableTestCase
         yield 'percentage of a set width' => ['<table width=200><tr><td width="25%">aaaa<td>bb cc</table>', [50, 150]];
         // 40 is a quarter of 160
         yield 'percentage in an automatic table' => ['<table><tr><td width="25%">aaaa<td>bb cc</table>', [40, 120]];
+        $sum = 'style="width:calc(20% + 80px)"';
+        yield 'a sum with a percentage is auto' => ["<table width=400><col $sum><tr><td>aa<td>bb</table>", [200, 200]];
+        yield 'also on a cell' => ["<table width=400><tr><td $sum>aa<td>bb</table>", [200, 200]];
+        yield 'another cell may set the width' => ["<table width=400><tr><td $sum>aa<td>bb<tr><td width=100>a<td>b</table>", [100, 300]];
+        yield 'a sum without pixels is a percentage' => ['<table width=400><tr><td style="width:calc(20% + 0px)">aa<td>bb</table>', [80, 320]];
         yield 'percentages over 100' => ['<table width=200><tr><td width="80%">a<td width="80%">b</table>', [160, 40]];
         yield 'the free column takes the rest' => ['<table width=300><tr><td width=100>aaaa<td>bb cc</table>', [100, 200]];
         yield 'set columns share when none is free' => ['<table width=300><tr><td width=50>a<td width=100>b</table>', [100, 200]];
@@ -68,6 +73,9 @@ final class TableWidthTest extends TableTestCase
         yield 'later rows do not count' => ["$table<tr><td>a<td>b</tr><tr><td width=200>c<td>d</table>", [150, 150]];
         yield 'a span shares its width' => ["$table<tr><td colspan=2 width=100>a<td>b</table>", [50, 50, 200]];
         yield 'col beats the first row' => ["$table<col width=80><tr><td width=50>a<td>b</table>", [80, 220]];
+        $sum = 'style="width:calc(20% + 90px)"';
+        yield 'a sum with a percentage is auto' => ["$table<col $sum><tr><td>a<td>b</table>", [150, 150]];
+        yield 'below it the group or the first row counts' => ["$table<colgroup width=90><col $sum></colgroup><col $sum><tr><td>a<td width=60>b<td>c</table>", [90, 60, 150]];
         yield 'nothing free' => ["$table<tr><td width=50>a<td width=100>b</table>", [100, 200]];
         yield 'too wide' => ["$table<tr><td width=250>a<td width=250>b</table>", [250, 250]];
         yield 'spacing' => ['<table style="border-spacing:10px;table-layout:fixed;width:300px"><tr><td>a<td>b</table>', [135, 135]];
