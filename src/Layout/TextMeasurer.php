@@ -24,7 +24,7 @@ final class TextMeasurer
     /** @var \WeakMap<Font, array<string, float>> */
     private \WeakMap $widths;
 
-    /** @var array<string, array{float, float}> */
+    /** @var array<string, array{float, float, float}> */
     private array $metrics = [];
 
     public function __construct(private readonly FontProvider $fonts)
@@ -77,13 +77,13 @@ final class TextMeasurer
         return $width;
     }
 
-    /** @return array{float, float} Ascent and descent of the style's primary font */
+    /** @return array{float, float, float} Ascent, descent and line gap of the style's primary font */
     public function metrics(ComputedStyle $style): array
     {
         $key = $this->face($style).'/'.$style->fontSize;
         if (! isset($this->metrics[$key])) {
             $font = $this->fonts->primary($style->fontFamily, $style->fontWeight, $style->italic);
-            $this->metrics[$key] = [$font->ascent($style->fontSize), $font->descent($style->fontSize)];
+            $this->metrics[$key] = [$font->ascent($style->fontSize), $font->descent($style->fontSize), $font->lineGap($style->fontSize)];
         }
 
         return $this->metrics[$key];

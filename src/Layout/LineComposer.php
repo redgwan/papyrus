@@ -100,6 +100,11 @@ final class LineComposer
                     }
                     if ($run === null) {
                         $this->extend($piece->box->style, $shift);
+                        // A normal line height also makes room for fallback fonts (CSS Inline 3, 5.3).
+                        if ($piece->box->style->lineHeight === null) {
+                            $size = $piece->box->style->fontSize;
+                            $this->room($piece->font->ascent($size), $piece->font->descent($size), $piece->font->lineGap($size), null, $shift);
+                        }
                         $run = ['box' => $piece->box, 'font' => $piece->font, 'text' => '', 'shift' => $shift, 'own' => 0];
                     }
                     $run['text'] .= $piece->text;
@@ -424,8 +429,14 @@ final class LineComposer
     /** Makes room for the line-height of a style around a baseline raised by $shift (CSS 2.2 section 10.8). */
     private function extend(ComputedStyle $style, float $shift): void
     {
-        [$ascent, $descent] = $this->measurer->metrics($style);
-        $leading = ($style->lineHeight - $ascent - $descent) / 2;
+        [$ascent, $descent, $gap] = $this->measurer->metrics($style);
+        $this->room($ascent, $descent, $gap, $style->lineHeight, $shift);
+    }
+
+    /** Half-leading goes on both sides; a normal line height (null) has the font's line gap as leading. */
+    private function room(float $ascent, float $descent, float $gap, ?float $lineHeight, float $shift): void
+    {
+        $leading = $lineHeight === null ? $gap / 2 : ($lineHeight - $ascent - $descent) / 2;
         $this->above = max($this->above, $shift + $ascent + $leading);
         $this->below = max($this->below, $descent + $leading - $shift);
     }

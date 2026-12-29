@@ -300,7 +300,7 @@ final class BlockLayoutTest extends TestCase
     {
         $item = self::div([], self::div());
         $item->marker = '1.';
-        self::assertPages([['a@19.2']], self::div([], $item, self::p('a')));
+        self::assertPages([['a@10']], self::div([], $item, self::p('a')));
     }
 
     /** @return iterable<array{int}> */

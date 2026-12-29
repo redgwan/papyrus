@@ -8,6 +8,7 @@ use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Paint\Bookmark;
 use Papyrus\Paint\Command;
+use Papyrus\Paint\DrawBarcode;
 use Papyrus\Paint\Destination;
 use Papyrus\Paint\DrawGlyphs;
 use Papyrus\Paint\DrawImage;
@@ -133,6 +134,25 @@ final class PhpPdfBackend implements PdfBackend
                     $y($command->y + $command->height),
                     $x($command->width),
                     $x($command->height),
+                    $c->red,
+                    $c->green,
+                    $c->blue,
+                ));
+                break;
+
+            case $command instanceof DrawBarcode:
+                $path = '';
+                foreach ($command->symbol->runs() as [$column, $row, $width, $height]) {
+                    $path .= "$column $row $width $height re\n";
+                }
+                $c = $command->color;
+                // The path is in modules, from the top left of the grid downwards.
+                $this->withAlpha($pdf, $c, static fn () => $pdf->fillPath(
+                    $x($command->moduleWidth),
+                    -$x($command->moduleHeight),
+                    $x($command->x),
+                    $y($command->y),
+                    $path,
                     $c->red,
                     $c->green,
                     $c->blue,

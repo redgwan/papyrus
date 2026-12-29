@@ -105,7 +105,8 @@ final class Properties
     }
 
     /**
-     * The computed value of one longhand. line-height gives a float factor or a Length in px,
+     * The computed value of one longhand. line-height gives a float factor, a Length in px or
+     * null for normal,
      * content a list of parts or null, everything else the ComputedStyle field value.
      * currentcolor resolves to $context->currentColor.
      *
@@ -257,10 +258,10 @@ final class Properties
     }
 
     /** @param non-empty-list<Token> $part */
-    private static function lineHeight(array $part, ?string $keyword, ValueContext $values): float|Length
+    private static function lineHeight(array $part, ?string $keyword, ValueContext $values): float|Length|null
     {
         if ($keyword === 'normal') {
-            return 1.2;
+            return null;
         }
         $first = $part[0];
         if ($first->type === 'number' || ($first->type === 'function' && Calc::evaluate($part, $values)[2])) {

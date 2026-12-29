@@ -30,6 +30,12 @@ final class PhpPdfFont implements Font
 
     private ?Shaper $shaper = null;
 
+    /** Metrics beyond this many em are taken as damage, not design. */
+    private const MAX_METRIC_EM = 4;
+
+    /** @var array{int, int, int}|null Ascent, descent and line gap in font units */
+    private ?array $vertical = null;
+
     public function __construct(private readonly TtfFile $ttf, private readonly ?FontBudget $budget = null)
     {
         $this->measurer = new PdfFont($ttf);
@@ -213,12 +219,62 @@ final class PhpPdfFont implements Font
 
     public function ascent(float $size): float
     {
-        return $this->ttf->ascent() * $size / $this->ttf->unitsPerEm();
+        return $this->verticalMetrics()[0] * $size / $this->ttf->unitsPerEm();
     }
 
     public function descent(float $size): float
     {
-        return abs($this->ttf->descent()) * $size / $this->ttf->unitsPerEm();
+        return $this->verticalMetrics()[1] * $size / $this->ttf->unitsPerEm();
+    }
+
+    public function lineGap(float $size): float
+    {
+        return $this->verticalMetrics()[2] * $size / $this->ttf->unitsPerEm();
+    }
+
+    /**
+     * Chosen as browsers do: OS/2 typo metrics if the font sets USE_TYPO_METRICS, else hhea,
+     * and where those are empty the typo and then the Windows metrics.
+     *
+     * @return array{int, int, int}
+     */
+    private function verticalMetrics(): array
+    {
+        if ($this->vertical !== null) {
+            return $this->vertical;
+        }
+        $hhea = [$this->ttf->ascent(), $this->ttf->descent(), $this->signed('hhea', 8)];
+        $typo = [$this->signed('OS/2', 68), $this->signed('OS/2', 70), $this->signed('OS/2', 72)];
+        $win = [$this->signed('OS/2', 74) & 0xFFFF, $this->signed('OS/2', 76) & 0xFFFF, 0];
+        $preferred = ($this->signed('OS/2', 62) & 0x80) !== 0 ? [$typo, $hhea, $win] : [$hhea, $typo, $win];
+        $unitsPerEm = $this->ttf->unitsPerEm();
+        $limit = self::MAX_METRIC_EM * $unitsPerEm;
+        foreach ($preferred as [$ascent, $descent, $gap]) {
+            // Some fonts give the descender the wrong sign.
+            $ascent = max(0, min($limit, $ascent));
+            $descent = min($limit, abs($descent));
+            if ($ascent + $descent > 0) {
+                return $this->vertical = [$ascent, $descent, max(0, min($limit, $gap))];
+            }
+        }
+
+        return $this->vertical = [(int) round(0.8 * $unitsPerEm), (int) round(0.2 * $unitsPerEm), 0];
+    }
+
+    /** A 16-bit field of a table, or 0 if the font does not reach that far. */
+    private function signed(string $table, int $offset): int
+    {
+        $info = $this->ttf->tableInfo($table);
+        if ($info === null || $info['length'] < $offset + 2) {
+            return 0;
+        }
+        $bytes = substr($this->ttf->rawBytes(), $info['offset'] + $offset, 2);
+        if (strlen($bytes) < 2) {
+            return 0;
+        }
+        $value = (ord($bytes[0]) << 8) | ord($bytes[1]);
+
+        return $value >= 0x8000 ? $value - 0x10000 : $value;
     }
 
     public function supports(string $text): bool
