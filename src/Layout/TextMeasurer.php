@@ -7,6 +7,7 @@ namespace Papyrus\Layout;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Text\Font;
 use Papyrus\Text\FontProvider;
+use Papyrus\Text\FontRegistry;
 
 /** Font lookups and widths, cached for the layout of one block. */
 final class TextMeasurer
@@ -27,21 +28,31 @@ final class TextMeasurer
     /** @var array<string, array{float, float, float}> */
     private array $metrics = [];
 
+    /** The last Indic letter so far, whose font a danda takes */
+    private string $indicLetter = '';
+
     public function __construct(private readonly FontProvider $fonts)
     {
         $this->widths = new \WeakMap;
     }
 
-    /** @return list<array{text: string, font: Font}> */
+    /**
+     * The texts of a block must come in their order.
+     *
+     * @return list<array{text: string, font: Font}>
+     */
     public function runs(string $text, ComputedStyle $style): array
     {
+        $before = $this->indicLetter;
+        $this->indicLetter = FontRegistry::indicLetter($text, $before);
         $face = $this->face($style);
-        if (isset($this->runs[$face][$text])) {
-            return $this->runs[$face][$text];
+        $key = str_contains($text, '।') || str_contains($text, '॥') ? $before.'/'.$text : $text;
+        if (isset($this->runs[$face][$key])) {
+            return $this->runs[$face][$key];
         }
-        $runs = $this->fonts->runs($text, $style->fontFamily, $style->fontWeight, $style->italic);
+        $runs = $this->fonts->runs($text, $style->fontFamily, $style->fontWeight, $style->italic, $before);
         if (strlen($text) <= self::CACHEABLE) {
-            $this->runs[$face][$text] = $runs;
+            $this->runs[$face][$key] = $runs;
         }
 
         return $runs;

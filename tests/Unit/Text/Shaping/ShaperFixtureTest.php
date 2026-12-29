@@ -19,9 +19,11 @@ final class ShaperFixtureTest extends TestCase
 
     #[Test]
     #[DataProvider('fonts')]
-    public function it_shapes_as_harfbuzz_does(string $font, string $expected, int $atLeast): void
+    public function it_shapes_as_harfbuzz_does(string $font, string $expected, int $atLeast, string $hidden = ''): void
     {
-        $shaper = new Shaper((string) file_get_contents($font));
+        $bytes = (string) file_get_contents($font);
+        $bytes = str_ends_with($font, '.gz') ? (string) gzdecode($bytes) : $bytes;
+        $shaper = new Shaper($hidden === '' ? $bytes : str_replace($hidden.'2', $hidden.'!', $bytes));
         $different = [];
         $lines = explode("\n", rtrim((string) gzdecode((string) file_get_contents($expected)), "\n"));
         foreach ($lines as $line) {
@@ -39,13 +41,29 @@ final class ShaperFixtureTest extends TestCase
         self::assertSame('', implode("\n", array_slice($different, 0, 10)), count($different).' of '.count($lines).' texts differ');
     }
 
-    /** @return iterable<string, array{string, string, int}> */
+    /** @return iterable<string, array{0: string, 1: string, 2: int, 3?: string}> */
     public static function fonts(): iterable
     {
         foreach (['NotoSansBengali', 'NotoSerifBengali'] as $family) {
             foreach (['Regular', 'Bold'] as $style) {
                 $name = "$family-$style";
                 yield $name => [self::FONTS."$name.ttf", self::FIXTURES."$name.txt.gz", 13_000];
+            }
+        }
+        foreach (['NotoSansDevanagari', 'NotoSerifDevanagari'] as $family) {
+            foreach (['Regular', 'Bold'] as $style) {
+                $name = "$family-$style";
+                yield $name => [self::FONTS."$name.ttf", self::FIXTURES."$name.txt.gz", 9000];
+            }
+        }
+        $name = 'NotoSansDevanagari-Regular';
+        yield 'Devanagari of the older specification' => [self::FONTS."$name.ttf", self::FIXTURES."$name-old.txt.gz", 3000, 'dev'];
+        $others = ['Gurmukhi' => 'gur', 'Gujarati' => 'gjr', 'Oriya' => 'ory', 'Tamil' => 'tml', 'Telugu' => '', 'Kannada' => 'knd', 'Malayalam' => 'mlm'];
+        foreach ($others as $script => $tag) {
+            $name = self::FIXTURES."NotoSerif$script-Regular";
+            yield $script => ["$name.font.gz", "$name.txt.gz", 3500];
+            if ($tag !== '') {
+                yield "$script of the older specification" => ["$name.font.gz", "$name-old.txt.gz", 1200, $tag];
             }
         }
         yield 'all lookup types' => [self::FIXTURES.'LookupTypes.ttf', self::FIXTURES.'LookupTypes.txt.gz', 3000];

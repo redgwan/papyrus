@@ -89,6 +89,14 @@ final class Clusters
     private const string LINKER = '94D 9CD ACD B4D C4D D4D 1039 17D2 1A60 1B44 1BAB 1CF5-1CF6 A9C0 AAF6 10A3F 11133 113D0 1193E 11A3A 11A47 11A99 '
         .'11F42';
 
+    /*
+     * UAX #29 leaves these out, but a line must not break inside their conjuncts either. In Tamil
+     * only three consonants with a virama join the next one: ksha and the two spellings of shri.
+     */
+    private const string MORE_CONSONANTS = 'A15-A39 A59-A5E C95-CB9 CDC-CDE';
+    private const string MORE_LINKERS = 'A4D CCD';
+    private const string TAMIL = '(?<=\x{B95})\x{BCD}\x{BB7}|(?<=[\x{BB6}\x{BB8}])\x{BCD}\x{BB0}(?=\x{BC0})';
+
     /** Bytes handled at a time by each() and chunks() */
     private const int CHUNK = 4096;
 
@@ -167,7 +175,7 @@ final class Clusters
         $set = static fn (string ...$ranges): string => '['.str_replace(' ', '', (string) preg_replace('/[0-9A-F]+/', '\x{$0}', implode(' ', $ranges))).']';
         $control = $set(self::CONTROL);
         $extend = $set(self::EXTEND);
-        $linker = $set(self::LINKER);
+        $linker = $set(self::LINKER, self::MORE_LINKERS);
         $pictograph = $set(self::PICTOGRAPH);
         $regional = $set(self::REGIONAL);
         [$l, $v, $t] = [$set(self::L), $set(self::V), $set(self::T)];
@@ -176,10 +184,10 @@ final class Clusters
         $hangul = "$l*+(?:$v++|(?=.$v)[$lv]$v*+|[\x{AC00}-\x{D7A3}])$t*+|$l++|$t++";
         $emoji = "$pictograph(?:$extend*+\x{200D}$pictograph)*+";
         // GB9c: after a virama the next consonant stays in the cluster.
-        $conjunct = "$linker(?:(?!\x{200C})$extend|\x{200D})*+".$set(self::CONSONANT).'?+';
+        $conjunct = "$linker(?:(?!\x{200C})$extend|\x{200D})*+".$set(self::CONSONANT, self::MORE_CONSONANTS).'?+';
         $spacing = $set(self::SPACING_MARK);
         // A few linkers are letters, which start a cluster of their own.
-        $rest = "(?:(?=$extend|$spacing)$conjunct|$extend|\x{200D}|$spacing)*+";
+        $rest = "(?:(?=$extend|$spacing)$conjunct|".self::TAMIL."|$extend|\x{200D}|$spacing)*+";
 
         return "/\\r\\n|\\r|\\n|$control|(?=.)".$set(self::PREPEND)."*+(?:(?:$hangul|$regional$regional|$emoji|$conjunct|(?!$control|[\\r\\n]).)$rest)?+/su";
     }

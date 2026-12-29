@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Tests\Unit\Text\Shaping;
 
+use Papyrus\Text\FontBudget;
 use Papyrus\Text\Shaping\Shaper;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -17,7 +18,7 @@ final class ShaperTest extends TestCase
 
     #[Test]
     #[DataProvider('texts')]
-    public function it_handles_text_with_bangla(bool $expected, string $text): void
+    public function it_handles_text_in_indic_scripts(bool $expected, string $text): void
     {
         self::assertSame($expected, Shaper::handles($text));
     }
@@ -29,8 +30,10 @@ final class ShaperTest extends TestCase
         yield 'a digit among Latin' => [true, 'No. ১'];
         yield 'the last code point' => [true, "\u{09FF}"];
         yield 'Latin' => [false, 'Hello, Ünïcode €'];
-        yield 'Devanagari' => [false, 'हिन्दी।'];
-        yield 'Gurmukhi' => [false, "\u{0A05}"];
+        yield 'Devanagari' => [true, 'हिन्दी'];
+        yield 'a full stop shared by several scripts' => [false, 'A।'];
+        yield 'the last Malayalam code point' => [true, "\u{0D7F}"];
+        yield 'Sinhala' => [false, "\u{0D9A}"];
         yield 'nothing' => [false, ''];
         yield 'a cut character' => [false, "\xE0\xA6"];
     }
@@ -219,5 +222,19 @@ final class ShaperTest extends TestCase
     private static function u16(string $bytes, int $at): int
     {
         return ord($bytes[$at]) << 8 | ord($bytes[$at + 1]);
+    }
+
+    #[Test]
+    public function it_remembers_words_when_no_more_glyphs_are_allowed(): void
+    {
+        $budget = new FontBudget();
+        $shaper = new Shaper((string) file_get_contents(self::FONT), $budget);
+        $budget->glyphs = -1;
+        $word = 'ক'.str_repeat("\u{09BC}", 1000);
+        $first = $shaper->shape($word);
+        $steps = $budget->steps;
+
+        self::assertEquals($first, $shaper->shape($word));
+        self::assertSame($steps, $budget->steps);
     }
 }

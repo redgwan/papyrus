@@ -47,6 +47,7 @@ final class ShapePlan
         ['akhn' => self::EVERY_SYLLABLE],
         ['rphf' => self::SOME_SYLLABLES],
         ['rkrf' => self::EVERY_SYLLABLE],
+        ['pref' => self::SOME_SYLLABLES],
         ['blwf' => self::SOME_SYLLABLES],
         ['abvf' => self::SOME_SYLLABLES],
         ['half' => self::SOME_SYLLABLES],
