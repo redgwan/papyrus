@@ -80,7 +80,7 @@ final class LinePainter
             return;
         }
         $this->background($area, $page, $left, $top, $container);
-        BorderPainter::borders($page, $style, $left, $top, $area->width, $area->height, right: $area->isLast, left: $area->isFirst);
+        BorderPainter::borders($page, $style, $left, $top, $area->width, $area->height, right: $area->right, left: $area->left);
         if ($box->link !== null) {
             $this->link($line, $area, $box->link, $page, $x, $y);
         }
@@ -93,7 +93,7 @@ final class LinePainter
     private function background(InlineBoxArea $area, Page $page, float $left, float $top, float $container): void
     {
         $style = $area->box->style;
-        $part = BoxArea::of($style, $left, $top, $area->width, $area->height, $container, right: $area->isLast, left: $area->isFirst);
+        $part = BoxArea::of($style, $left, $top, $area->width, $area->height, $container, right: $area->right, left: $area->left);
         $position = null;
         if (! $area->isFirst && isset($this->sliced[$area->box])) {
             [$first, $before] = $this->sliced[$area->box];
@@ -114,6 +114,10 @@ final class LinePainter
         $x2 = $x1 + $area->width;
         $y2 = $y1 + $area->height;
         foreach ($this->parts($line, $inside) as $other) {
+            // Each of several areas takes only what stands within it.
+            if ($area->reordered && ($other->x < $area->x - 0.01 || $other->x + $other->width > $area->x + $area->width + 0.01)) {
+                continue;
+            }
             if ($other instanceof InlineBoxArea) {
                 $x1 = min($x1, $x + $other->x);
                 $x2 = max($x2, $x + $other->x + $other->width);
@@ -219,7 +223,7 @@ final class LinePainter
         $style = $item->box->style;
         if ($item->text !== '' && $item->font !== null && $style->visible && $style->color->alpha > 0 && $style->fontSize > 0) {
             $baseline = $y + $line->baseline - $item->baselineShift;
-            $page->add(new DrawText($x + $item->x, $baseline, $item->text, $item->font, $style->fontSize, $style->color, $style->letterSpacing));
+            $page->add(new DrawText($x + $item->x, $baseline, $item->text, $item->font, $style->fontSize, $style->color, $style->letterSpacing, $item->rtl));
         }
     }
 

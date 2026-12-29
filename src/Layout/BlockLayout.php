@@ -316,7 +316,7 @@ final class BlockLayout
                 return $this->breakBefore($fragment, $i, $start, $constraints, $y);
             }
 
-            $placed->x = $left + $this->offsetX($child->style, $width, $placed->width, $box->style->textAlign === '-webkit-center');
+            $placed->x = $left + $this->offsetX($child->style, $width, $placed->width, $box->style);
             $placed->y = $childY;
             $fragment->children[] = $placed;
             if ($placed->breakToken !== null) {
@@ -561,7 +561,7 @@ final class BlockLayout
         $table = array_find($wrapper->children, self::isTable(...));
         $tableWidth = $table === null ? $width : $this->models->shape($table, $width)->width;
         $least = $this->models->captionWidth($wrapper, $width);
-        $left = $table === null ? 0.0 : $this->offsetX($table->style, $width, $tableWidth, $wrapper->style->textAlign === '-webkit-center');
+        $left = $table === null ? 0.0 : $this->offsetX($table->style, $width, $tableWidth, $wrapper->style);
 
         return [$left, max($tableWidth, min($width, $least))];
     }
@@ -627,16 +627,25 @@ final class BlockLayout
         return max(0.0, $this->borderBoxWidth($style, $container) - $this->horizontalEdges($style, $container));
     }
 
-    private function offsetX(ComputedStyle $style, float $container, float $width, bool $centre): float
+    /** Where a box stands in its container, whose style says which side gives way. */
+    private function offsetX(ComputedStyle $style, float $container, float $width, ComputedStyle $parent): float
     {
+        $centre = $parent->textAlign === '-webkit-center';
         $left = $style->marginLeft?->resolve($container);
         $right = $style->marginRight?->resolve($container);
         $free = $container - $width - ($left ?? 0.0) - ($right ?? 0.0);
+        $rtl = $parent->direction === 'rtl';
         if ($left !== null) {
-            return $centre && $right !== null ? $left + max(0.0, $free / 2) : $left;
+            if ($centre && $right !== null) {
+                return $left + max(0.0, $free / 2);
+            }
+
+            // When all is set, right-to-left containers give up the left margin instead of the right.
+            return $rtl && $right !== null ? $left + $free : $left;
         }
 
-        return max(0.0, $right === null ? $free / 2 : $free);
+        // A box too wide for a right-to-left container sticks out on the left.
+        return $rtl && $right !== null ? $free : max(0.0, $right === null ? $free / 2 : $free);
     }
 
     /** Percentage heights have nothing to refer to and count as unset. */

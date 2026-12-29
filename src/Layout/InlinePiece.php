@@ -12,6 +12,16 @@ final class InlinePiece
     /** While measuring: the width depends on the block's, so it may shrink to nothing. */
     public bool $flexible = false;
 
+    /** Embedding level of the bidirectional algorithm, and that of the paragraph. See BidiPieces. */
+    public int $level = 0;
+
+    public int $base = 0;
+
+    /** Arabic letters join on into the neighbouring element, before or after this text. */
+    public bool $joinsBefore = false;
+
+    public bool $joinsAfter = false;
+
     /**
      * @param  float  $width  Total advance, margins included
      * @param  float  $before  Left margin of an opening edge or image
@@ -30,6 +40,12 @@ final class InlinePiece
         public readonly float $marginTop = 0.0,
         public readonly float $marginBottom = 0.0,
     ) {
+    }
+
+    public function inheritDirection(self $from): void
+    {
+        $this->level = $from->level;
+        $this->base = $from->base;
     }
 
     public function wraps(): bool

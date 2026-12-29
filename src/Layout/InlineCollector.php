@@ -105,14 +105,21 @@ final class InlineCollector
     private function inline(Box $box): void
     {
         $style = $box->style;
-        $margin = $style->marginLeft?->resolve($this->width) ?? 0.0;
-        $edge = $style->borderLeftWidth + $style->paddingLeft->resolve($this->width);
+        // The box starts on the left, or on the right in a right-to-left one.
+        $sides = [
+            [$style->marginLeft, $style->borderLeftWidth, $style->paddingLeft],
+            [$style->marginRight, $style->borderRightWidth, $style->paddingRight],
+        ];
+        [[$margin, $border, $padding], $end] = $style->direction === 'rtl' ? array_reverse($sides) : $sides;
+        $margin = $margin?->resolve($this->width) ?? 0.0;
+        $edge = $border + $padding->resolve($this->width);
         $this->pieces[] = new InlinePiece(InlinePieceKind::Open, $box, width: $margin + $edge, before: $margin);
         foreach ($box->children as $child) {
             $this->add($child);
         }
-        $margin = $style->marginRight?->resolve($this->width) ?? 0.0;
-        $edge = $style->borderRightWidth + $style->paddingRight->resolve($this->width);
+        [$margin, $border, $padding] = $end;
+        $margin = $margin?->resolve($this->width) ?? 0.0;
+        $edge = $border + $padding->resolve($this->width);
         $this->pieces[] = new InlinePiece(InlinePieceKind::Close, $box, width: $edge + $margin, after: $margin);
     }
 

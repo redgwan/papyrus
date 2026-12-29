@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Papyrus\Html;
 
 use Dom\Element;
+use Dom\Text;
+use Papyrus\Budget;
+use Papyrus\Text\Bidi\Bidi;
 
 /**
  * The CSS that an element's old presentational attributes stand for, as declarations for
@@ -37,6 +40,9 @@ final class PresentationalHints
         if ($name === 'td' || $name === 'th') {
             array_push($css, ...self::cell($element));
         }
+        if ($name === 'bdi' || $name === 'bdo' || $element->hasAttribute('dir')) {
+            array_push($css, ...self::direction($element, $name));
+        }
         if (! $element->hasAttributes()) {
             return implode(';', $css);
         }
@@ -65,6 +71,69 @@ final class PresentationalHints
         }
 
         return implode(';', $css);
+    }
+
+    /**
+     * The dir attribute and the elements bdi and bdo, as HTML renders them.
+     *
+     * @return list<string>
+     */
+    private static function direction(Element $element, string $name): array
+    {
+        $dir = strtolower($element->getAttribute('dir') ?? '');
+        $valid = in_array($dir, ['ltr', 'rtl', 'auto'], true);
+        $css = [];
+        if ($dir === 'auto' || ($name === 'bdi' && ! $valid)) {
+            $css[] = 'direction:'.self::firstStrong($element);
+        } elseif ($valid) {
+            $css[] = "direction:$dir";
+        }
+        if ($name === 'bdo') {
+            $css[] = 'unicode-bidi:'.($valid ? 'isolate-override' : 'bidi-override');
+        } elseif ($dir === 'auto' && ($name === 'pre' || $name === 'textarea')) {
+            $css[] = 'unicode-bidi:plaintext';
+        } elseif ($valid || $name === 'bdi') {
+            $css[] = 'unicode-bidi:isolate';
+        }
+
+        return $css;
+    }
+
+    /**
+     * The direction of the first strong character in an element, as dir=auto reads it. Parts with
+     * a direction of their own are passed over, so that each text is read once in a document.
+     */
+    private static function firstStrong(Element $element): string
+    {
+        $node = $element->firstChild;
+        while ($node !== null) {
+            Budget::check();
+            $inner = null;
+            if ($node instanceof Text) {
+                $data = mb_scrub($node->data, 'UTF-8');
+                for ($offset = 0, $length = strlen($data); $offset < $length; $offset += strlen($part)) {
+                    $part = mb_strcut($data, $offset, 256, 'UTF-8');
+                    $classes = Bidi::classes($part);
+                    $at = strcspn($classes, 'LRA');
+                    if ($at < strlen($classes)) {
+                        return $classes[$at] === 'L' ? 'ltr' : 'rtl';
+                    }
+                }
+            } elseif ($node instanceof Element && ! in_array($node->localName, ['bdi', 'script', 'style', 'textarea'], true)
+                && ! in_array(strtolower($node->getAttribute('dir') ?? ''), ['ltr', 'rtl', 'auto'], true)) {
+                $inner = $node->firstChild;
+            }
+            if ($inner === null) {
+                // The next node in document order, without leaving the element
+                while ($node->nextSibling === null && $node->parentNode !== null && $node->parentNode !== $element) {
+                    $node = $node->parentNode;
+                }
+                $inner = $node->nextSibling;
+            }
+            $node = $inner;
+        }
+
+        return 'ltr';
     }
 
     /** @return list<string> */

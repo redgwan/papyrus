@@ -462,10 +462,11 @@ final class BoxBuilder
                 continue;
             }
             $cut = [];
-            if ($i !== $first) {
+            $isRtl = $style->direction === 'rtl';
+            if ($i !== ($isRtl ? $last : $first)) {
                 $cut += ['marginLeft' => new Length(0), 'paddingLeft' => new Length(0), 'borderLeftWidth' => 0.0];
             }
-            if ($i !== $last) {
+            if ($i !== ($isRtl ? $first : $last)) {
                 $cut += ['marginRight' => new Length(0), 'paddingRight' => new Length(0), 'borderRightWidth' => 0.0];
             }
             $box = new Box(BoxKind::Inline, $cut === [] ? $style : $this->restyle($style, $cut));
@@ -637,6 +638,7 @@ final class BoxBuilder
             'visible' => $style->visible,
             'textAlign' => match (true) {
                 $style->marginLeft !== null && $style->marginRight !== null && $parent->textAlign === '-webkit-center' => 'center',
+                $style->marginLeft !== null && $style->marginRight !== null && $parent->direction === 'rtl' => 'right',
                 $style->marginLeft !== null => 'left',
                 $style->marginRight === null => 'center',
                 default => 'right',

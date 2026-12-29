@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Papyrus\Text\Shaping;
 
+use Papyrus\Text\Bidi\BidiData;
 use Papyrus\Text\FontBudget;
 
 /**
  * Turns text into positioned glyphs with the OpenType features of one font. It is for text with
- * an Indic script in it, which other scripts, digits and punctuation may surround.
+ * an Indic script, Arabic or Hebrew in it, which other scripts, digits and punctuation may
+ * surround, and for text of any script that is shown from right to left.
  *
  * The font is not trusted: a damaged table is ignored, and what its lookups may cost and how many
  * glyphs they may make is limited for all fonts that share a budget.
@@ -16,13 +18,20 @@ use Papyrus\Text\FontBudget;
 final class Shaper
 {
     /** What belongs to no script in particular */
-    private const NEUTRAL = '(?>[^\p{L}'.self::INDIC.']|[\x{1CE9}-\x{1CF6}\x{1CFA}])';
+    private const NEUTRAL = '(?>[^\p{L}'.self::INDIC.self::DIGITS.']|[\x{1CE9}-\x{1CF6}\x{1CFA}])';
+
+    /** Arabic-Indic digits, which are of the Arabic script though they are not letters */
+    private const DIGITS = '\x{0660}-\x{0669}\x{06F0}-\x{06F9}';
 
     /** Characters of Indic scripts, without the marks and full stops they share */
     private const INDIC = '\x{0900}-\x{0950}\x{0955}-\x{0963}\x{0966}-\x{0D7F}\x{A8E0}-\x{A8FF}';
 
     /** Characters of each script told apart, in ranges because what \p{Latin} means depends on the PCRE version */
     private const SCRIPTS = [
+        'hebr' => '\x{0591}-\x{05F4}\x{FB1D}-\x{FB4F}',
+        'arab' => '\x{0600}-\x{0604}\x{0606}-\x{060B}\x{060D}-\x{061A}\x{061C}-\x{061E}\x{0620}-\x{063F}\x{0641}-\x{064A}'
+            .'\x{0656}-\x{066F}\x{0671}-\x{06DC}\x{06DE}-\x{06FF}\x{0750}-\x{077F}\x{08A0}-\x{08E1}\x{08E3}-\x{08FF}'
+            .'\x{FB50}-\x{FDFF}\x{FE70}-\x{FEFC}',
         'deva' => '\x{0900}-\x{0950}\x{0955}-\x{0963}\x{0966}-\x{097F}\x{A8E0}-\x{A8FF}',
         'beng' => '\x{0980}-\x{09FF}',
         'guru' => '\x{0A00}-\x{0A7F}',
@@ -37,6 +46,9 @@ final class Shaper
         'grek' => '\x{0370}-\x{03FF}\x{1F00}-\x{1FFF}',
         'cyrl' => '\x{0400}-\x{052F}\x{1C80}-\x{1C8F}\x{2DE0}-\x{2DFF}\x{A640}-\x{A69F}',
     ];
+
+    /** Scripts written from right to left */
+    private const RIGHT_TO_LEFT = ['arab' => true, 'hebr' => true];
 
     /** Characters shaped together at most, to limit the memory it takes */
     private const MAX_PIECE = 4000;
@@ -97,35 +109,68 @@ final class Shaper
     /** Whether the text has letters or signs that need this shaper. */
     public static function handles(string $text): bool
     {
-        // U+0900 to U+0963, U+0966 to U+0D7F and U+A8E0 to U+A8FF
-        return preg_match('/\xE0(?>[\xA4\xA6-\xB5][\x80-\xBF]|\xA5[\x80-\xA3\xA6-\xBF])|\xEA\xA3[\xA0-\xBF]/', $text) === 1;
+        // U+0590 to U+06FF, U+0750 to U+077F, U+08A0 to U+08FF, U+0900 to U+0963, U+0966 to U+0D7F,
+        // U+A8E0 to U+A8FF, U+FB1D to U+FDFF and U+FE70 to U+FEFE
+        return preg_match('/\xD6[\x90-\xBF]|[\xD7-\xDB][\x80-\xBF]|\xDD[\x90-\xBF]|\xE0(?>[\xA4\xA6-\xB5][\x80-\xBF]|\xA5[\x80-\xA3\xA6-\xBF]'
+            .'|\xA2[\xA0-\xBF]|\xA3[\x80-\xBF])|\xEA\xA3[\xA0-\xBF]|\xEF(?>\xAC[\x9D-\xBF]|[\xAD-\xB7][\x80-\xBF]|\xB9[\xB0-\xBF]|\xBA[\x80-\xBF]|\xBB[\x80-\xBE])/', $text) === 1;
     }
 
     /**
      * The glyphs from left to right. Bytes that are not UTF-8 count as question marks.
      *
+     * @param ?bool $rtl Whether the text, in logical order, runs from right to left; null to
+     *                   go by the script it is in. Brackets are mirrored if it does.
+     *
      * @return list<ShapedGlyph>
      */
-    public function shape(string $text): array
+    public function shape(string $text, ?bool $rtl = null): array
     {
         if (!mb_check_encoding($text, 'UTF-8')) {
             $text = $this->repair($text);
         }
-        $glyphs = [];
+        $stretches = $this->stretches($text);
+        // Digits alone read from left to right, whatever their script.
+        $rtl ??= isset(self::RIGHT_TO_LEFT[$stretches[0][0] ?? '']) && preg_match('/\p{L}/u', $stretches[0][1]) === 1;
+        $parts = [];
         $offset = 0;
-        foreach ($this->stretches($text) as [$script, $stretch]) {
+        foreach ($stretches as [$script, $stretch]) {
             $plan = $this->plan($script);
+            // Each script is shaped in its own direction, and neutral text in that of the whole.
+            $native = isset(self::RIGHT_TO_LEFT[$script]) || ($script === 'DFLT' && $rtl);
+            $glyphs = [];
             foreach ($plan->wordsAreIndependent ? $this->words($stretch) : $this->pieces($stretch) as $word) {
-                foreach ($this->shapeWord($plan, $script, $word) as $glyph) {
+                foreach ($this->shapeWord($plan, $script, $word, $rtl, $native) as $glyph) {
                     $glyphs[] = $offset === 0
                         ? $glyph
                         : new ShapedGlyph($glyph->gid, $glyph->advance, $glyph->xOffset, $glyph->yOffset, $offset + $glyph->cluster);
                 }
                 $offset += strlen($word);
             }
+            if ($native) {
+                $glyphs = array_reverse($glyphs);
+            }
+            $parts[] = $native === $rtl ? $glyphs : $this->reverseClusters($glyphs);
         }
 
-        return $glyphs;
+        return array_merge(...($rtl ? array_reverse($parts) : $parts));
+    }
+
+    /**
+     * @param list<ShapedGlyph> $glyphs
+     *
+     * @return list<ShapedGlyph> The clusters in the opposite order, the glyphs within each as they were
+     */
+    private function reverseClusters(array $glyphs): array
+    {
+        $reversed = [];
+        for ($end = count($glyphs); $end > 0; $end = $start) {
+            for ($start = $end - 1; $start > 0 && $glyphs[$start - 1]->cluster === $glyphs[$end - 1]->cluster; $start--);
+            for ($i = $start; $i < $end; $i++) {
+                $reversed[] = $glyphs[$i];
+            }
+        }
+
+        return $reversed;
     }
 
     private function repair(string $text): string
@@ -140,10 +185,10 @@ final class Shaper
     private function stretches(string $text): array
     {
         if (self::$stretches === '') {
-            [$neutral, $indic] = [self::NEUTRAL, self::INDIC];
+            [$neutral, $indic, $digits] = [self::NEUTRAL, self::INDIC, self::DIGITS];
             $patterns = [];
             foreach (self::SCRIPTS as $tag => $class) {
-                $patterns[] = "(?=[\\p{L}$indic])[$class](?>[$class]|$neutral)*+(*MARK:$tag)";
+                $patterns[] = "(?=[\\p{L}$indic$digits])[$class](?>[$class]|$neutral)*+(*MARK:$tag)";
             }
             $other = '(?!['.implode('', self::SCRIPTS).'])\p{L}';
             $patterns[] = "$other(?>$other|$neutral)*+(*MARK:DFLT)";
@@ -198,9 +243,9 @@ final class Shaper
     }
 
     /** @return list<ShapedGlyph> With clusters counted from the start of the word */
-    private function shapeWord(ShapePlan $plan, string $script, string $word): array
+    private function shapeWord(ShapePlan $plan, string $script, string $word, bool $mirrored, bool $backward): array
     {
-        $key = $script.$word;
+        $key = $script.($mirrored ? '<' : '').($backward ? '<' : '').$word;
         if (isset($this->words[$key])) {
             $surplus = $this->surplus[$key] ?? 0;
             // A repeated word takes as much memory as a new one. One that was multiplied while
@@ -212,7 +257,7 @@ final class Shaper
             }
         }
         $mayMultiply = $this->budget->glyphs >= 0;
-        $glyphs = $this->shapeAnew($plan, $script, $word);
+        $glyphs = $this->shapeAnew($plan, $script, $word, $mirrored, $backward);
         $length = mb_strlen($word, 'UTF-8');
         $surplus = count($glyphs) - $length - ($length >> 2);
         if ($surplus > 0) {
@@ -236,10 +281,25 @@ final class Shaper
     }
 
     /** @return list<ShapedGlyph> */
-    private function shapeAnew(ShapePlan $plan, string $script, string $text): array
+    private function shapeAnew(ShapePlan $plan, string $script, string $text, bool $mirrored, bool $backward): array
     {
         // Once an allowance is used up, a word gets no more than real fonts need of it.
         $buffer = new Buffer($this->characters($text), $this->budget->glyphs >= 0, $this->budget->steps >= 0);
+        if (isset(self::RIGHT_TO_LEFT[$script])) {
+            ArabicShaper::normalize($buffer, $this->font);
+        }
+        if ($mirrored) {
+            foreach ($buffer->glyphs as $glyph) {
+                $mirror = BidiData::MIRRORS[$glyph->character] ?? 0;
+                if ($mirror !== 0 && $this->font->glyph($mirror) !== 0) {
+                    $glyph->character = $mirror;
+                }
+            }
+        }
+        if ($script === 'arab') {
+            ArabicShaper::join($buffer, $plan);
+        }
+        $this->positioning->rtl = $backward;
         $length = count($buffer->glyphs);
         $indic = null;
         if ($plan->isIndic) {

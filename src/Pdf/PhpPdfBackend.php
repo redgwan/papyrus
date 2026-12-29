@@ -523,11 +523,25 @@ final class PhpPdfBackend implements PdfBackend
         if ($command->text === '' || $size <= 0) {
             return;
         }
+        $advance = static fn (string $chunk): float => $font->width($chunk, $size) + $font->letters($chunk) * $command->letterSpacing * self::PT_PER_PX;
+        // Right-to-left chunks follow each other towards the left.
+        if ($command->rtl) {
+            $right = null;
+            foreach (Clusters::chunks($command->text) as $chunk) {
+                if ($chunk === $command->text) {
+                    break;
+                }
+                $right = ($right ?? $x) + $advance($chunk);
+            }
+        }
         foreach (Clusters::chunks($command->text) as $chunk) {
             Budget::check();
+            if (isset($right)) {
+                $x = $right -= $advance($chunk);
+            }
             $this->drawChunk($pdf, $command, $chunk, $x, $baseline);
-            if ($chunk !== $command->text) {
-                $x += $font->width($chunk, $size) + $font->letters($chunk) * $command->letterSpacing * self::PT_PER_PX;
+            if ($chunk !== $command->text && ! $command->rtl) {
+                $x += $advance($chunk);
             }
         }
     }
@@ -537,7 +551,7 @@ final class PhpPdfBackend implements PdfBackend
         $font = $command->font;
         assert($font instanceof PhpPdfFont);
         $size = $command->size * self::PT_PER_PX;
-        $run = $font->glyphs($text);
+        $run = $font->glyphs($text, $command->rtl);
         if ($run !== null) {
             $this->drawGlyphs($pdf, new DrawGlyphs($command->x, $command->y, $run, $font, $command->size, $command->color, $command->letterSpacing), $x, $baseline);
 

@@ -88,7 +88,7 @@ final class WordSplitter
                         if ($piece->kind === InlinePieceKind::Image) {
                             $word->add($piece);
                         } else {
-                            $this->addText($word, $piece->box, substr($marked, $at, $size));
+                            $this->addText($word, $piece, substr($marked, $at, $size), $first, $length === $size);
                         }
                         $space = $marked[$at + $size - 1] === ' ';
                         $at += $size;
@@ -131,7 +131,7 @@ final class WordSplitter
             }
             foreach ($atom as $piece) {
                 $isText = $piece->kind === InlinePieceKind::Text;
-                if ($run !== [] && (! $isText || $run[0]->box !== $piece->box || $run[0]->font !== $piece->font)) {
+                if ($run !== [] && (! $isText || $run[0]->box !== $piece->box || $run[0]->font !== $piece->font || $run[0]->level !== $piece->level)) {
                     $this->gather($part, $run, $size);
                 }
                 if ($isText) {
@@ -161,7 +161,9 @@ final class WordSplitter
             return;
         }
         $text = implode('', array_column($run, 'text'));
-        $part->add(new InlinePiece(InlinePieceKind::Text, $run[0]->box, $text, $size, $run[0]->font));
+        $piece = new InlinePiece(InlinePieceKind::Text, $run[0]->box, $text, $size, $run[0]->font);
+        $piece->inheritDirection($run[0]);
+        $part->add($piece);
         $run = [];
         $size = 0.0;
     }
@@ -230,7 +232,9 @@ final class WordSplitter
         assert($piece->font !== null);
         foreach (Clusters::each($piece->text) as $cluster) {
             $width = $this->measurer->width($cluster, $piece->font, $piece->box->style);
-            yield new InlinePiece(InlinePieceKind::Text, $piece->box, $cluster, $width, $piece->font);
+            $part = new InlinePiece(InlinePieceKind::Text, $piece->box, $cluster, $width, $piece->font);
+            $part->inheritDirection($piece);
+            yield $part;
         }
     }
 
@@ -258,13 +262,22 @@ final class WordSplitter
     }
 
     /** Adds text that has no break opportunity inside: characters, then possibly spaces. */
-    private function addText(InlineWord $word, Box $box, string $text): void
+    private function addText(InlineWord $word, InlinePiece $source, string $text, bool $isStart, bool $isEnd): void
     {
+        $box = $source->box;
         $style = $box->style;
         $body = rtrim($text, ' ');
         if ($body !== '') {
             $last = null;
-            foreach ($this->measurer->runs($body, $style) as $run) {
+            $runs = $this->measurer->runs($body, $style);
+            // A joiner at the edge of an element's text gives its letter the form it has in the word.
+            if ($isStart && $source->joinsBefore && $runs !== []) {
+                $runs[0]['text'] = "\u{200D}".$runs[0]['text'];
+            }
+            if ($isEnd && $source->joinsAfter && $runs !== []) {
+                $runs[count($runs) - 1]['text'] .= "\u{200D}";
+            }
+            foreach ($runs as $run) {
                 $visible = str_replace(["\u{00AD}", "\u{200B}"], '', $run['text']);
                 // Whether a font draws a variation selector is not known here, and each one
                 // drawn would be letter-spaced, so spaced text goes without them.
@@ -273,6 +286,7 @@ final class WordSplitter
                 }
                 $width = $visible === '' ? 0.0 : $this->measurer->width($visible, $run['font'], $style);
                 $last = new InlinePiece(InlinePieceKind::Text, $box, $visible, $width, $run['font']);
+                $last->inheritDirection($source);
                 $word->add($last);
             }
             if ($last !== null && $last->font !== null && str_ends_with($body, "\u{00AD}")) {
@@ -284,7 +298,9 @@ final class WordSplitter
         if ($spaces !== '') {
             foreach ($this->measurer->runs($spaces, $style) as $run) {
                 $width = $this->measurer->width($run['text'], $run['font'], $style);
-                $word->add(new InlinePiece(InlinePieceKind::Space, $box, $run['text'], $width, $run['font']));
+                $space = new InlinePiece(InlinePieceKind::Space, $box, $run['text'], $width, $run['font']);
+                $space->inheritDirection($source);
+                $word->add($space);
             }
         }
     }

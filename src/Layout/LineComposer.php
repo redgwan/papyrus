@@ -14,7 +14,7 @@ use Papyrus\Text\Font;
  */
 final class LineComposer
 {
-    /** @var list<array{box: Box, shift: float}> Inline boxes open at the current position */
+    /** @var list<array{box: Box, shift: float, node: ?InlineNode}> Inline boxes open at the current position */
     private array $open = [];
 
     /** How far the line reaches above and below its baseline */
@@ -26,6 +26,7 @@ final class LineComposer
         private readonly TextMeasurer $measurer,
         private readonly ComputedStyle $style,
         private readonly float $width,
+        private readonly bool $bidi = false,
     ) {
     }
 
@@ -41,6 +42,11 @@ final class LineComposer
             array_push($pieces, ...$word->pieces);
         }
         $this->trim($pieces, $wrapped);
+        $base = 0;
+        if ($this->bidi) {
+            $base = $pieces === [] ? (int) ($this->style->direction === 'rtl') : $pieces[0]->base;
+            $this->resetTrailing($pieces, $base);
+        }
         $last = $words === [] ? null : $words[count($words) - 1];
         if ($wrapped && $last?->hyphen !== null) {
             $last->hyphen->text .= '-';
@@ -55,15 +61,20 @@ final class LineComposer
         $active = [];
         /** @var array<int, array{float, int}> $ends Where the areas closed on this line end */
         $ends = [];
-        foreach ($this->open as ['box' => $box, 'shift' => $shift]) {
+        foreach ($this->open as ['box' => $box, 'shift' => $shift, 'node' => $node]) {
             $this->extend($box->style, $shift);
+            if ($node !== null) {
+                $node->starts = $node->ends = false;
+                $node->items = 0;
+                $node->last = -1;
+            }
             $active[] = count($areas);
             $areas[] = ['box' => $box, 'shift' => $shift, 'x' => 0.0, 'spaces' => 0, 'isFirst' => false];
         }
 
-        /** @var list<array{box: Box, x: float, width: float, shift: float, text: string, font: ?Font, height: float, spaces: int, own: int}> $items */
+        /** @var list<array{box: Box, x: float, width: float, shift: float, text: string, font: ?Font, height: float, spaces: int, own: int, level: int, node: ?InlineNode, before: float, advance: float}> $items */
         $items = [];
-        /** @var array{box: Box, font: Font, text: string, shift: float, own: int}|null $run */
+        /** @var array{box: Box, font: Font, text: string, shift: float, own: int, level: int, node: ?InlineNode}|null $run */
         $run = null;
         $x = 0.0;
         $spaces = 0;
@@ -73,7 +84,8 @@ final class LineComposer
             }
             $width = $this->measurer->width($run['text'], $run['font'], $run['box']->style);
             $items[] = ['box' => $run['box'], 'x' => $x, 'width' => $width, 'shift' => $run['shift'], 'text' => $run['text'],
-                'font' => $run['font'], 'height' => 0.0, 'spaces' => $spaces, 'own' => $run['own']];
+                'font' => $run['font'], 'height' => 0.0, 'spaces' => $spaces, 'own' => $run['own'],
+                'level' => $run['level'], 'node' => $run['node'], 'before' => 0.0, 'advance' => $width];
             $x += $width;
             $spaces += $run['own'];
             $run = null;
@@ -89,7 +101,7 @@ final class LineComposer
                         break;
                     }
                     $isSpace = $piece->kind === InlinePieceKind::Space;
-                    if ($run !== null && ($run['box'] !== $piece->box || $run['font'] !== $piece->font
+                    if ($run !== null && ($run['box'] !== $piece->box || $run['font'] !== $piece->font || $run['level'] !== $piece->level
                         || ($justify && ! $isSpace && $run['own'] > 0))) {
                         $flush();
                     }
@@ -100,7 +112,9 @@ final class LineComposer
                             $size = $piece->box->style->fontSize;
                             $this->room($piece->font->ascent($size), $piece->font->descent($size), $piece->font->lineGap($size), null, $shift);
                         }
-                        $run = ['box' => $piece->box, 'font' => $piece->font, 'text' => '', 'shift' => $shift, 'own' => 0];
+                        $run = ['box' => $piece->box, 'font' => $piece->font, 'text' => '', 'shift' => $shift, 'own' => 0,
+                            'level' => $piece->level, 'node' => $this->node()];
+                        $this->count($run['node']);
                     }
                     $run['text'] .= $piece->text;
                     $run['own'] += $isSpace ? strlen($piece->text) : 0;
@@ -108,7 +122,12 @@ final class LineComposer
                 case InlinePieceKind::Open:
                     $flush();
                     $shift += $piece->box->style->baselineShift;
-                    $this->open[] = ['box' => $piece->box, 'shift' => $shift];
+                    $node = null;
+                    if ($this->bidi) {
+                        $node = new InlineNode($piece->box, $shift, $this->node());
+                        $node->start = [$piece->width, $piece->before];
+                    }
+                    $this->open[] = ['box' => $piece->box, 'shift' => $shift, 'node' => $node];
                     $this->extend($piece->box->style, $shift);
                     $active[] = count($areas);
                     $areas[] = ['box' => $piece->box, 'shift' => $shift, 'x' => $x + $piece->before, 'spaces' => $spaces, 'isFirst' => true];
@@ -116,6 +135,17 @@ final class LineComposer
                     break;
                 case InlinePieceKind::Close:
                     $flush();
+                    $node = $this->node();
+                    if ($node !== null) {
+                        $node->end = [$piece->width, $piece->after];
+                        $node->ends = true;
+                        // A box with nothing in it on this line still has its place among the items.
+                        if ($node->items === 0) {
+                            $items[] = ['box' => $piece->box, 'x' => $x, 'width' => 0.0, 'shift' => $shift, 'text' => '', 'font' => null,
+                                'height' => -1.0, 'spaces' => $spaces, 'own' => 0, 'level' => $piece->level, 'node' => $node, 'before' => 0.0, 'advance' => 0.0];
+                            $this->count($node);
+                        }
+                    }
                     $index = array_pop($active);
                     array_pop($this->open);
                     if ($index !== null) {
@@ -130,7 +160,9 @@ final class LineComposer
                     $this->below = max($this->below, -$shift);
                     $items[] = ['box' => $piece->box, 'x' => $x + $piece->before, 'width' => $piece->width - $piece->before - $piece->after,
                         'shift' => $shift + $piece->marginBottom, 'text' => '', 'font' => null, 'height' => $piece->height,
-                        'spaces' => $spaces, 'own' => 0];
+                        'spaces' => $spaces, 'own' => 0, 'level' => $piece->level, 'node' => $this->node(), 'before' => $piece->before,
+                        'advance' => $piece->width];
+                    $this->count($this->node());
                     $x += $piece->width;
                     break;
                 case InlinePieceKind::Break:
@@ -141,23 +173,30 @@ final class LineComposer
 
         $free = $this->width - $indent - $x;
         $stretch = $justify && $spaces > 0 && $free > 0 ? $free / $spaces : 0.0;
-        $offset = $indent + match ($this->style->textAlign) {
-            'right' => max(0.0, $free),
-            'center', '-webkit-center' => max(0.0, $free / 2),
-            default => 0.0,
-        };
+        $rtl = $base % 2 === 1;
+        $offset = $this->offset($indent, $stretch > 0 ? 0.0 : $free, $rtl);
         $baseline = $this->above;
 
+        if ($this->bidi) {
+            // Reordering moves items and boxes; their widths and the line's stay the same.
+            [$items, $boxes, $x, $spaces] = VisualOrder::arrange($items);
+            $areaList = array_map(fn (array $area): InlineBoxArea => $this->area(
+                $area['node']->box,
+                $offset + $area['x'] + $stretch * $area['spaces'],
+                $area['end'] - $area['x'] + $stretch * ($area['endSpaces'] - $area['spaces']),
+                $baseline - $area['node']->shift,
+                $area['isFirst'],
+                $area['isLast'],
+                $area['left'],
+                $area['right'],
+            ), $boxes);
+            $items = array_values(array_filter($items, static fn (array $item): bool => $item['height'] >= 0));
+
+            return new Line($this->lineItems($items, $offset, $stretch), $areaList, $this->above + $this->below, $baseline);
+        }
+
         return new Line(
-            array_map(static fn (array $item): LineItem => new LineItem(
-                $item['box'],
-                $offset + $item['x'] + $stretch * $item['spaces'],
-                $item['width'] + $stretch * $item['own'],
-                $item['shift'],
-                $item['text'],
-                $item['font'],
-                $item['height'],
-            ), $items),
+            $this->lineItems($items, $offset, $stretch),
             array_map(function (int $index, array $area) use ($ends, $x, $spaces, $offset, $stretch, $baseline): InlineBoxArea {
                 Budget::check();
                 [$endX, $endSpaces] = $ends[$index] ?? [$x, $spaces];
@@ -174,6 +213,77 @@ final class LineComposer
             $this->above + $this->below,
             $baseline,
         );
+    }
+
+    /**
+     * @param  list<array{box: Box, x: float, width: float, shift: float, text: string, font: ?Font, height: float, spaces: int, own: int, level: int, node: ?InlineNode, before: float, advance: float}>  $items
+     * @return list<LineItem>
+     */
+    private function lineItems(array $items, float $offset, float $stretch): array
+    {
+        return array_map(static fn (array $item): LineItem => new LineItem(
+            $item['box'],
+            $offset + $item['x'] + $stretch * $item['spaces'],
+            $item['width'] + $stretch * $item['own'],
+            $item['shift'],
+            $item['text'],
+            $item['font'],
+            $item['height'],
+            $item['level'] % 2 === 1,
+        ), $items);
+    }
+
+    /** Where the content starts, from the left. The indent is at the start of the line. */
+    private function offset(float $indent, float $free, bool $rtl): float
+    {
+        $align = match ($this->style->textAlign) {
+            'start', 'justify' => $rtl ? 'right' : 'left',
+            'end' => $rtl ? 'left' : 'right',
+            '-webkit-center' => 'center',
+            default => $this->style->textAlign,
+        };
+        // A right-to-left line that is too long sticks out on the left, its end.
+        if ($rtl) {
+            return $free < 0 ? $free : match ($align) {
+                'left' => 0.0,
+                'center' => $free / 2,
+                default => $free,
+            };
+        }
+
+        return $indent + match ($align) {
+            'right' => max(0.0, $free),
+            'center' => max(0.0, $free / 2),
+            default => 0.0,
+        };
+    }
+
+    private function node(): ?InlineNode
+    {
+        return $this->open === [] ? null : $this->open[count($this->open) - 1]['node'];
+    }
+
+    /** Counts an item in the boxes that hold it, stopping where that is known already. */
+    private function count(?InlineNode $node): void
+    {
+        for (; $node !== null && $node->items++ === 0; $node = $node->parent);
+    }
+
+    /**
+     * Rule L1: white space that ends a line goes to the side where the paragraph ends.
+     *
+     * @param  list<InlinePiece>  $pieces
+     */
+    private function resetTrailing(array $pieces, int $base): void
+    {
+        for ($i = count($pieces) - 1; $i >= 0; $i--) {
+            $piece = $pieces[$i];
+            if ($piece->kind === InlinePieceKind::Space) {
+                $piece->level = $base;
+            } elseif ($piece->kind === InlinePieceKind::Image || ($piece->kind === InlinePieceKind::Text && $piece->text !== '')) {
+                return;
+            }
+        }
     }
 
     /**
@@ -213,13 +323,14 @@ final class LineComposer
         $this->below = max($this->below, $descent + $leading - $shift);
     }
 
-    private function area(Box $box, float $x, float $width, float $baseline, bool $isFirst, bool $isLast): InlineBoxArea
+    private function area(Box $box, float $x, float $width, float $baseline, bool $isFirst, bool $isLast, ?bool $left = null, ?bool $right = null): InlineBoxArea
     {
         $style = $box->style;
         [$ascent, $descent] = $this->measurer->metrics($style);
         $top = $style->borderTopWidth + $style->paddingTop->resolve($this->width);
         $bottom = $style->borderBottomWidth + $style->paddingBottom->resolve($this->width);
 
-        return new InlineBoxArea($box, $x, $baseline - $ascent - $top, $width, $top + $ascent + $descent + $bottom, $isFirst, $isLast);
+        return new InlineBoxArea($box, $x, $baseline - $ascent - $top, $width, $top + $ascent + $descent + $bottom, $isFirst, $isLast,
+            $left, $right, $this->bidi);
     }
 }

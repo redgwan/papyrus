@@ -76,6 +76,8 @@ final class Properties
         'border-spacing' => ['borderSpacing', true],
         'caption-side' => ['captionSide', true],
         'empty-cells' => ['emptyCells', true],
+        'direction' => ['direction', true],
+        'unicode-bidi' => ['unicodeBidi', false],
     ];
 
     private const array FONT_SIZES = [
@@ -94,10 +96,10 @@ final class Properties
         'devanagari', 'gurmukhi', 'gujarati', 'oriya', 'tamil', 'telugu', 'kannada', 'malayalam',
     ];
 
-    /** @return list<string> every longhand that "all" resets */
+    /** @return list<string> every longhand that "all" resets, which the two of direction are not */
     public static function names(): array
     {
-        return array_keys(self::FIELDS);
+        return array_values(array_diff(array_keys(self::FIELDS), ['direction', 'unicode-bidi']));
     }
 
     public static function has(string $name): bool
@@ -161,7 +163,7 @@ final class Properties
             'line-height' => self::lineHeight($part, $keyword, $values),
             'vertical-align' => self::verticalAlign($part, $keyword, $context),
             'text-align' => match ($keyword) {
-                'right', 'end' => 'right',
+                'right', 'end' => $keyword,
                 // -webkit-center also centres child blocks, as <center> and align=center do.
                 // -internal-center is for th: centred unless a parent sets an alignment.
                 'start', 'left', 'center', 'justify', '-webkit-center', '-internal-center' => $keyword,
@@ -190,6 +192,8 @@ final class Properties
             'border-collapse' => self::oneOf($keyword, ['separate', 'collapse']) === 'collapse',
             'caption-side' => self::oneOf($keyword, ['top', 'bottom']),
             'empty-cells' => self::oneOf($keyword, ['show', 'hide']) === 'show',
+            'direction' => self::oneOf($keyword, ['ltr', 'rtl']),
+            'unicode-bidi' => self::oneOf($keyword, ['normal', 'embed', 'isolate', 'bidi-override', 'isolate-override', 'plaintext']),
             'orphans', 'widows' => self::positiveInteger($part, $values),
             default => throw new InvalidValue(),
         };

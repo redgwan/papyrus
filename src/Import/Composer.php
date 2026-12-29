@@ -14,6 +14,7 @@ use Papyrus\Pdf\PhpPdfBackend;
 use Papyrus\Pdf\Stamped;
 use Papyrus\PdfSource;
 use Papyrus\Style\Color;
+use Papyrus\Text\Bidi\Bidi;
 use Papyrus\Text\FontRegistry;
 
 /**
@@ -139,7 +140,13 @@ final class Composer
     /** @return array{float, float, list<DrawText>} a box and one line of text in it */
     private function text(string $text, WatermarkSpec $spec, FontRegistry $fonts): array
     {
-        $runs = $fonts->runs($text, [$spec->family], $spec->weight, false);
+        $runs = [];
+        foreach (Bidi::visual(mb_scrub($text, 'UTF-8')) as [$part, $rtl]) {
+            $inOrder = $fonts->runs($part, [$spec->family], $spec->weight, false);
+            foreach ($rtl ? array_reverse($inOrder) : $inOrder as $run) {
+                $runs[] = [...$run, 'rtl' => $rtl];
+            }
+        }
         $ascent = 0.0;
         $descent = 0.0;
         foreach ($runs as $run) {
@@ -151,7 +158,7 @@ final class Composer
         $x = $pad;
         $commands = [];
         foreach ($runs as $run) {
-            $commands[] = new DrawText($x, $pad + $ascent, $run['text'], $run['font'], self::TEXT_SIZE, $spec->color ?? new Color(0.5, 0.5, 0.5));
+            $commands[] = new DrawText($x, $pad + $ascent, $run['text'], $run['font'], self::TEXT_SIZE, $spec->color ?? new Color(0.5, 0.5, 0.5), rtl: $run['rtl']);
             $x += $run['font']->width($run['text'], self::TEXT_SIZE);
         }
 

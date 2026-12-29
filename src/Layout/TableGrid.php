@@ -116,8 +116,15 @@ final class TableGrid
         $this->columns = $kept - 1;
         $this->slots = $this->check($this->columns, count($this->rows), $used, $limits);
         $this->cells = $this->rows === [] ? [] : array_fill(0, count($this->rows), []);
-        foreach ($places as [$box, $row, $column, $rowSpan, $colSpan]) {
-            $cell = new TableCell($box, $row, $merged[$column], $rowSpan, $merged[$column + $colSpan] - $merged[$column]);
+        // Right-to-left tables are laid out as their mirror image: the first column is the rightmost.
+        $mirrored = $table->style->direction === 'rtl';
+        if ($mirrored && $this->columnBoxes !== []) {
+            $this->columnBoxes = array_reverse(array_pad($this->columnBoxes, $this->columns, [null, null]));
+        }
+        foreach ($mirrored ? array_reverse($places) : $places as [$box, $row, $column, $rowSpan, $colSpan]) {
+            $span = $merged[$column + $colSpan] - $merged[$column];
+            $at = $mirrored ? $this->columns - $merged[$column] - $span : $merged[$column];
+            $cell = new TableCell($box, $row, $at, $rowSpan, $span);
             $this->cells[$row][] = $cell;
             if ($rowSpan > 1) {
                 $this->ending[$cell->lastRow()][] = $cell;

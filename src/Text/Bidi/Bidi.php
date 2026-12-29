@@ -37,6 +37,34 @@ final class Bidi
         return preg_match('/[\xD6-\xF4]/', $text) === 1 && preg_match(BidiData::RIGHT_TO_LEFT, $text) === 1;
     }
 
+    /**
+     * A single line of plain text cut into stretches in the order they are shown from left to
+     * right, for text that is not laid out as a paragraph. The direction is that of its first
+     * strong character.
+     *
+     * @return list<array{string, bool}> Text in logical order, and whether it runs from right to left
+     */
+    public static function visual(string $text): array
+    {
+        if (! self::needed($text)) {
+            return [[$text, false]];
+        }
+        $classes = self::classes($text);
+        $base = self::paragraphLevel($classes);
+        $levels = self::lineLevels($classes, self::levels($classes, $base), $base);
+        $runs = [];
+        $of = [];
+        for ($i = $byte = 0, $length = strlen($levels); $i < $length; $i += $count) {
+            $count = strspn($levels, $levels[$i], $i);
+            $part = mb_substr(substr($text, $byte), 0, $count, 'UTF-8');
+            $byte += strlen($part);
+            $runs[] = [$part, ord($levels[$i]) % 2 === 1];
+            $of[] = ord($levels[$i]);
+        }
+
+        return array_map(static fn (int $i): array => $runs[$i], self::order($of));
+    }
+
     /** The class of each character of valid UTF-8 text */
     public static function classes(string $text): string
     {

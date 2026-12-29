@@ -29,6 +29,8 @@ What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php`
 | `caption-side` | `top`, `bottom` |
 | `empty-cells` | `show`, `hide` |
 | `text-align` | `left`, `right`, `start`, `end`, `center`, `justify` |
+| `direction` | `ltr`, `rtl`: alignment, indent, list markers, table columns, the margin that gives way, and the edges of inline boxes. See [right-to-left text](#right-to-left-text) |
+| `unicode-bidi` | `normal`, `embed`, `isolate`, `bidi-override`, `isolate-override`, `plaintext` |
 | `text-indent`, `letter-spacing` | lengths |
 | `text-decoration`, `text-decoration-line` | `underline`, `overline`, `line-through` |
 | `text-transform` | `uppercase`, `lowercase`, `capitalize` |
@@ -100,7 +102,7 @@ Differences from browsers: a table's `height` is shared equally, not in proporti
 
 | Input | What happens |
 |---|---|
-| `float`, `clear`, `position`, `top`, `z-index`, `overflow`, `opacity`, `transform`, `box-shadow`, `text-shadow`, `border-radius`, `word-spacing`, `font-variant`, `direction`, `hyphens`, `tab-size`, `column-count`, `flex-direction`, `gap`, `quotes`, `counter-reset`, `text-overflow` | the declaration is dropped |
+| `float`, `clear`, `position`, `top`, `z-index`, `overflow`, `opacity`, `transform`, `box-shadow`, `text-shadow`, `border-radius`, `word-spacing`, `font-variant`, `hyphens`, `tab-size`, `column-count`, `flex-direction`, `gap`, `quotes`, `counter-reset`, `text-overflow` | the declaration is dropped |
 | `display: flex`, `grid`, `flow-root` | laid out as a block |
 | `display: inline-block`, `inline-flex`, `inline-grid`, `contents` | laid out inline |
 | `display: inline-table` | laid out as a table on a line of its own |
@@ -118,3 +120,14 @@ Differences from browsers: a table's `height` is shared equally, not in proporti
 | Relative links without `Document::baseUrl()` | the link is dropped |
 
 Screen-only properties (`cursor`, `transition`, `animation`, `outline`, `user-select`, `pointer-events`, `scroll-*`, `will-change`, vendor-prefixed) are dropped without a warning.
+
+## Right-to-left text
+
+Text is ordered by the Unicode Bidirectional Algorithm ([ADR 0023](adr/0023-right-to-left-text.md)). The `dir` attribute (`ltr`, `rtl`, `auto`), `<bdi>` and `<bdo>` work as in HTML.
+
+- Logical properties (`margin-inline-start` and the like) are not supported. The indents of the default stylesheet (lists, `dd`) move to the right side in right-to-left elements.
+- A forced line break ends a bidirectional paragraph.
+- Arabic letters join across the edge of an inline element when both sides have the same font family, weight, style, size and no letter spacing, and no margin, border or padding stands between.
+- In collapsed table borders, a tie between two cells of a right-to-left table goes to the left one, where browsers take the right one.
+- Arabic is shaped without a language: Urdu and Persian get the font's default forms.
+- Syriac, N'Ko, Thaana and other right-to-left scripts are ordered but not shaped, and no bundled font has them.

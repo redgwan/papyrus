@@ -160,6 +160,9 @@ final class StyleBuilder
             $wrapping[$i] = $fields['breakWords'] === true;
         }
         $fields['breakWords'] = $wrapping[0] || $wrapping[1];
+        if ($fields['direction'] === 'rtl' && $userAgent !== []) {
+            $this->indentFromStart($fields, $winners, $userAgent, $variables, $context);
+        }
         if ($fields['textAlign'] === '-internal-center') {
             $fields['textAlign'] = $from['textAlign'] === 'start' ? 'center' : $from['textAlign'];
         }
@@ -184,6 +187,34 @@ final class StyleBuilder
         $this->wrapping[$style] = $wrapping;
 
         return $style;
+    }
+
+    /**
+     * The indents that the user-agent sheet gives to lists and the like are at the start of the
+     * line, which in right-to-left text is the right side. Logical properties are not supported.
+     *
+     * @param  array<string, mixed>  $fields
+     * @param  array<string, Entry>  $winners
+     * @param  array<string, Entry>  $userAgent
+     */
+    private function indentFromStart(array &$fields, array $winners, array $userAgent, Variables $variables, PropertyContext $context): void
+    {
+        foreach (['margin', 'padding'] as $kind) {
+            [$left, $right] = ["$kind-left", "$kind-right"];
+            if (!isset($userAgent[$left]) || isset($userAgent[$right])) {
+                continue;
+            }
+            $authored = static fn (string $name): bool => isset($winners[$name]) && $winners[$name] !== ($userAgent[$name][0] ?? null) && $winners[$name] !== ($userAgent[$name] ?? null);
+            if (!$authored($right)) {
+                [$state, $value] = $this->resolve($left, $userAgent, [], $variables, $context);
+                if ($state === 'value') {
+                    $fields["{$kind}Right"] = $value;
+                }
+            }
+            if (!$authored($left)) {
+                $fields["{$kind}Left"] = $this->initial["{$kind}Left"];
+            }
+        }
     }
 
     /** var() lookups as seen by an element with this style. */

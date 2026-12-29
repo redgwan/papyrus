@@ -21,6 +21,9 @@ final class ShapePlan
 
     public const PER_SYLLABLE = 4;
 
+    /** A ZWJ counts as a glyph, a ZWNJ does not */
+    public const MANUAL_ZWJ = 8;
+
     private const POSITIONING = [
         'abvm' => 0, 'blwm' => 0, 'mark' => self::MANUAL_JOINERS, 'mkmk' => self::MANUAL_JOINERS,
         'curs' => 0, 'dist' => 0, 'kern' => 0,
@@ -33,6 +36,25 @@ final class ShapePlan
             'ltra' => 0, 'ltrm' => 0, 'locl' => 0, 'ccmp' => 0, 'rlig' => 0, 'calt' => 0, 'clig' => 0, 'liga' => 0,
             'rclt' => 0,
         ] + self::POSITIONING,
+    ];
+
+    private const FORM = self::WHERE_ASKED | self::MANUAL_ZWJ;
+
+    private const ARABIC = [
+        ['rvrn' => 0, 'rtla' => 0],
+        ['ccmp' => self::MANUAL_ZWJ, 'locl' => self::MANUAL_ZWJ],
+        ['isol' => self::FORM],
+        ['fina' => self::FORM],
+        ['medi' => self::FORM],
+        ['init' => self::FORM],
+        ['rlig' => self::MANUAL_ZWJ],
+        ['rclt' => self::MANUAL_ZWJ, 'calt' => self::MANUAL_ZWJ],
+        ['mset' => self::MANUAL_ZWJ, 'liga' => 0, 'clig' => 0] + self::POSITIONING,
+    ];
+
+    private const HEBREW = [
+        ['rvrn' => 0],
+        ['rtla' => 0, 'locl' => 0, 'ccmp' => 0, 'rlig' => 0, 'calt' => 0, 'clig' => 0, 'liga' => 0, 'rclt' => 0] + self::POSITIONING,
     ];
 
     private const EVERY_SYLLABLE = self::MANUAL_JOINERS | self::PER_SYLLABLE;
@@ -88,7 +110,12 @@ final class ShapePlan
         // A font that only has features for other scripts does not expect reordered text.
         $indic = $indic && !in_array($script, ['DFLT', 'latn'], true);
         $plan = new self($indic, $indic && !str_ends_with((string) $script, '2'));
-        $stages = $indic ? self::INDIC : self::SIMPLE;
+        $stages = match (true) {
+            $indic => self::INDIC,
+            ($tags[0] ?? '') === 'arab' => self::ARABIC,
+            ($tags[0] ?? '') === 'hebr' => self::HEBREW,
+            default => self::SIMPLE,
+        };
         $features = $script === null ? [] : $substitutions->features($script);
         $positionScript = $positioning->script($tags);
         $positionFeatures = $positionScript === null ? [] : $positioning->features($positionScript);
@@ -137,6 +164,7 @@ final class ShapePlan
         foreach ($wanted as $tag => $flags) {
             $mask = ($flags & self::WHERE_ASKED) !== 0 ? $this->masks[$tag] ?? 0 : self::EVERYWHERE;
             $skipJoiners = ($flags & self::MANUAL_JOINERS) === 0;
+            $skipZwj = $skipJoiners && ($flags & self::MANUAL_ZWJ) === 0;
             $perSyllable = ($flags & self::PER_SYLLABLE) !== 0;
             foreach ($features[$tag] ?? [] as $index) {
                 $lookup = $table->lookup($index);
@@ -145,11 +173,11 @@ final class ShapePlan
                 }
                 $known = $planned[$index] ?? null;
                 if ($known === null) {
-                    $planned[$index] = new PlannedLookup($lookup, $mask, $skipJoiners, $skipJoiners, $perSyllable);
+                    $planned[$index] = new PlannedLookup($lookup, $mask, $skipJoiners, $skipZwj, $perSyllable);
                 } else {
                     $known->mask |= $mask;
                     $known->skipZwnj = $known->skipZwnj && $skipJoiners;
-                    $known->skipZwj = $known->skipZwj && $skipJoiners;
+                    $known->skipZwj = $known->skipZwj && $skipZwj;
                     $known->perSyllable = $known->perSyllable || $perSyllable;
                 }
             }

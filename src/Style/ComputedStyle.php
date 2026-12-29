@@ -20,7 +20,9 @@ final readonly class ComputedStyle
      *                             which layout takes from the fonts
      * @param  float  $baselineShift  From vertical-align, relative to the parent, positive is up
      * @param  string  $verticalAlign  For table cells: baseline, top, middle or bottom
-     * @param  string  $textAlign  start (the initial value, laid out as left), left, right, center, justify or -webkit-center
+     * @param  string  $textAlign  start (the initial value), end, left, right, center, justify or -webkit-center
+     * @param  string  $direction  ltr or rtl
+     * @param  string  $unicodeBidi  normal, embed, isolate, bidi-override, isolate-override or plaintext
      * @param  list<Decoration>  $textDecoration  Lines in effect here, outermost element's first
      * @param  string  $breakBefore  auto, avoid or page
      * @param  string  $breakAfter  auto, avoid or page
@@ -101,6 +103,8 @@ final readonly class ComputedStyle
         public array $borderSpacing = [0.0, 0.0],
         public string $captionSide = 'top',
         public bool $emptyCells = true,
+        public string $direction = 'ltr',
+        public string $unicodeBidi = 'normal',
     ) {
     }
 

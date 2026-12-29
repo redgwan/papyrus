@@ -35,7 +35,8 @@ final class LineBuilder implements InlineLayout
         $line = max(0.0, $block->style->textIndent->px);
         $first = $line;
         $trailing = 0.0;
-        foreach ($splitter->words(InlineCollector::collect($block, null), $block) as $word) {
+        [$pieces] = BidiPieces::prepare(InlineCollector::collect($block, null), $block);
+        foreach ($splitter->words($pieces, $block) as $word) {
             Budget::check();
             $needed = $word->fit();
             foreach ($word->pieces as $piece) {
@@ -85,7 +86,8 @@ final class LineBuilder implements InlineLayout
     {
         $measurer = new TextMeasurer($this->fonts);
         $splitter = new WordSplitter($measurer);
-        $composer = new LineComposer($measurer, $block->style, $width);
+        [$pieces, $bidi] = BidiPieces::prepare(InlineCollector::collect($block, $width), $block);
+        $composer = new LineComposer($measurer, $block->style, $width, $bidi);
         $indent = $block->style->textIndent->resolve($width);
 
         $lines = [];
@@ -105,7 +107,7 @@ final class LineBuilder implements InlineLayout
             $hasContent = $hasContent || $word->hasContent;
         };
 
-        foreach ($splitter->words(InlineCollector::collect($block, $width), $block) as $word) {
+        foreach ($splitter->words($pieces, $block) as $word) {
             Budget::check();
             $fit = $word->fit();
             if ($hasContent && $fit > 0 && $used + $fit > $width + self::EPSILON) {

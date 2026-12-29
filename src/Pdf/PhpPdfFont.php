@@ -12,6 +12,7 @@ use Papyrus\Text\Clusters;
 use Papyrus\Text\Font;
 use Papyrus\Text\FontBudget;
 use Papyrus\Text\GlyphRun;
+use Papyrus\Text\Shaping\ShapedGlyph;
 use Papyrus\Text\Shaping\Shaper;
 
 /** A TrueType or OpenType face, measured exactly as php-pdf draws it. */
@@ -51,7 +52,7 @@ final class PhpPdfFont implements Font
 
     public function __construct(private readonly TtfFile $ttf, private readonly ?FontBudget $budget = null)
     {
-        $this->measurer = new PdfFont($ttf);
+        $this->measurer = $this->createPdfFont();
     }
 
     private const MAX_CHECKED = 256;
@@ -135,26 +136,69 @@ final class PhpPdfFont implements Font
     /** A font object for one document, so that its subset holds only that document's glyphs. */
     public function createPdfFont(): PdfFont
     {
-        return new PdfFont($this->ttf);
+        $font = new PdfFont($this->ttf);
+        // Layout orders right-to-left text and the shaper forms it, so php-pdf must do neither.
+        $font->disableBidi();
+        $font->disableArabicShaping();
+
+        return $font;
     }
 
     /**
-     * The glyphs of text in a script that needs shaping; null for text php-pdf can lay out.
+     * The glyphs of text in a script that needs shaping, or that is shown from right to left;
+     * null for text php-pdf can lay out.
      *
      * @internal
      */
-    public function glyphs(string $text): ?GlyphRun
+    public function glyphs(string $text, bool $rtl = false): ?GlyphRun
     {
-        if (!Shaper::handles($text)) {
+        if (!$rtl && !Shaper::handles($text)) {
             return null;
         }
         $text = implode('', $this->segments($text));
 
-        return self::guarded(function () use ($text): GlyphRun {
+        return self::guarded(function () use ($text, $rtl): GlyphRun {
             $this->shaper ??= new Shaper($this->ttf->bytes(), $this->budget);
+            // Only an override gives a right-to-left script an even level, and then it is obeyed.
+            $glyphs = $this->shaper->shape($text, $rtl);
 
-            return new GlyphRun($text, $this->shaper->shape($text));
+            return $this->withoutEdgeJoiners($text, $glyphs);
         });
+    }
+
+    /**
+     * A zero width joiner at an end of a run only chooses the form of its neighbour: it is not
+     * drawn, and not copied either.
+     *
+     * @param list<ShapedGlyph> $glyphs
+     */
+    private function withoutEdgeJoiners(string $text, array $glyphs): GlyphRun
+    {
+        $joiner = "\u{200D}";
+        $space = $this->ttf->glyphIdForChar(0x20);
+        $leading = str_starts_with($text, $joiner) && strlen($text) > 3;
+        $trailing = str_ends_with($text, $joiner) && strlen($text) > ($leading ? 6 : 3);
+        if (!$leading && !$trailing) {
+            return new GlyphRun($text, $glyphs);
+        }
+        $last = $trailing ? max(array_map(static fn (ShapedGlyph $glyph): int => $glyph->cluster, $glyphs)) : -1;
+        $kept = [];
+        $dropped = false;
+        foreach ($glyphs as $glyph) {
+            if ($leading && $glyph->cluster === 0) {
+                continue;
+            }
+            if ($glyph->cluster === $last && !$dropped && $glyph->gid === $space && $glyph->advance === 0) {
+                $dropped = true;
+
+                continue;
+            }
+            $kept[] = $leading
+                ? new ShapedGlyph($glyph->gid, $glyph->advance, $glyph->xOffset, $glyph->yOffset, $glyph->cluster - 3)
+                : $glyph;
+        }
+
+        return new GlyphRun(substr($text, $leading ? 3 : 0, strlen($text) - ($leading ? 3 : 0) - ($trailing ? 3 : 0)), $kept);
     }
 
     public function letters(string $text): int

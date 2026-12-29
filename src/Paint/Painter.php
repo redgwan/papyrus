@@ -107,20 +107,20 @@ final class Painter
                 $last = $markers[count($markers) - 1] ?? null;
                 if ($last !== null && $last[0] === $fragment) {
                     array_pop($markers);
-                    $this->markerWithoutLine($fragment->box, $page, $last[1], $last[2]);
+                    $this->markerWithoutLine($fragment->box, $page, $last[1], $last[2], $last[3]);
                 }
 
                 continue;
             }
             if ($fragment->box->marker !== null && ($fragment->hasMarker ?? $fragment->isFirst)) {
-                $markers[] = [$fragment, $left, $top];
+                $markers[] = [$fragment, $left, $top, $width];
             }
             foreach ($fragment->lines as $line) {
                 Budget::check();
                 $lineTop = $top + $line->y;
                 $this->lines->paint($line, $page, $left, $lineTop, $width);
-                foreach ($markers as [$item, $itemLeft]) {
-                    $this->marker($item->box, $page, $itemLeft, $lineTop + $line->baseline);
+                foreach ($markers as [$item, $itemLeft, , $itemWidth]) {
+                    $this->marker($item->box, $page, $itemLeft, $lineTop + $line->baseline, $itemWidth);
                 }
                 $markers = [];
             }
@@ -172,7 +172,7 @@ final class Painter
     }
 
     /** For an item without lines: places the marker where its first line would be. */
-    private function markerWithoutLine(Box $box, Page $page, float $contentLeft, float $contentTop): void
+    private function markerWithoutLine(Box $box, Page $page, float $contentLeft, float $contentTop, float $width): void
     {
         $style = $box->style;
         $font = $this->fonts->primary($style->fontFamily, $style->fontWeight, $style->italic);
@@ -180,10 +180,11 @@ final class Painter
         $leading = $style->lineHeight === null
             ? $font->lineGap($style->fontSize)
             : $style->lineHeight - $ascent - $font->descent($style->fontSize);
-        $this->marker($box, $page, $contentLeft, $contentTop + $leading / 2 + $ascent);
+        $this->marker($box, $page, $contentLeft, $contentTop + $leading / 2 + $ascent, $width);
     }
 
-    private function marker(Box $box, Page $page, float $contentLeft, float $baseline): void
+    /** The marker stands before the content: on its left, or on its right in a right-to-left item. */
+    private function marker(Box $box, Page $page, float $contentLeft, float $baseline, float $contentWidth): void
     {
         $style = $box->style;
         $text = $box->marker ?? '';
@@ -191,10 +192,15 @@ final class Painter
             return;
         }
         if (in_array($text, self::BULLETS, true)) {
-            $this->bullet($text, $page, $contentLeft, $baseline, $style->fontSize, $style->color);
+            // The bullet is drawn as far right of the content as it would be left of it.
+            $edge = $style->direction === 'rtl' ? $contentLeft + $contentWidth + $style->fontSize * 1.35 : $contentLeft;
+            $this->bullet($text, $page, $edge, $baseline, $style->fontSize, $style->color);
 
             return;
         }
+        $rtl = $style->direction === 'rtl';
+        // A full stop after a number goes on its left when read from the right.
+        $text = $rtl && str_ends_with($text, '.') ? '.'.substr($text, 0, -1) : $text;
         $runs = [];
         $total = 0.0;
         foreach ($this->fonts->runs($text, $style->fontFamily, $style->fontWeight, $style->italic) as $run) {
@@ -202,7 +208,7 @@ final class Painter
             $runs[] = [$run, $width];
             $total += $width;
         }
-        $x = $contentLeft - $style->fontSize / 2 - $total;
+        $x = $rtl ? $contentLeft + $contentWidth + $style->fontSize / 2 : $contentLeft - $style->fontSize / 2 - $total;
         foreach ($runs as [$run, $width]) {
             $page->add(new DrawText($x, $baseline, $run['text'], $run['font'], $style->fontSize, $style->color, $style->letterSpacing));
             $x += $width;

@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace Papyrus\Text\Shaping;
 
 /**
- * Applies GPOS lookups to text that runs from left to right. Follows HarfBuzz's OT/Layout/GPOS.
+ * Applies GPOS lookups. The glyphs are in logical order, which for right-to-left text is the
+ * opposite of the order they are drawn in. Follows HarfBuzz's OT/Layout/GPOS.
  *
  * @internal
  */
 final class Positioning extends LookupApplier
 {
     private const MAX_ATTACHMENTS = 64;
+
+    /** Whether the text runs from right to left */
+    public bool $rtl = false;
 
     protected function applySubtable(int $type, int $offset, int $covered): bool
     {
@@ -56,6 +60,14 @@ final class Positioning extends LookupApplier
         }
         $glyph->xOffset += $parent->xOffset;
         $buffer->steps -= $index - $to;
+        // The pen has passed the parent and what is between, or has yet to reach them.
+        if ($this->rtl) {
+            for ($i = $to + 1; $i <= $index && $buffer->steps > 0; $i++) {
+                $glyph->xOffset += $buffer->glyphs[$i]->advance;
+            }
+
+            return;
+        }
         for ($i = $to; $i < $index && $buffer->steps > 0; $i++) {
             $glyph->xOffset -= $buffer->glyphs[$i]->advance;
         }
@@ -153,10 +165,17 @@ final class Positioning extends LookupApplier
         }
         [$entryX, $entryY] = $this->anchor($entry);
         [$exitX, $exitY] = $this->anchor($exit);
-        $previous->advance = $exitX + $previous->xOffset;
-        $shift = $entryX + $glyph->xOffset;
-        $glyph->advance -= $shift;
-        $glyph->xOffset -= $shift;
+        if ($this->rtl) {
+            $shift = $exitX + $previous->xOffset;
+            $previous->advance -= $shift;
+            $previous->xOffset -= $shift;
+            $glyph->advance = $entryX + $glyph->xOffset;
+        } else {
+            $previous->advance = $exitX + $previous->xOffset;
+            $shift = $entryX + $glyph->xOffset;
+            $glyph->advance -= $shift;
+            $glyph->xOffset -= $shift;
+        }
 
         [$child, $parent, $yOffset] = ($this->flags & 0x01) !== 0
             ? [$before, $this->index, $entryY - $exitY]

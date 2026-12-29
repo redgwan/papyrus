@@ -10,7 +10,9 @@ final readonly class ShapedGlyph
     /**
      * @param int $advance How far the pen moves after this glyph
      * @param int $xOffset Where to draw the glyph relative to the pen, which the offsets do not move
-     * @param int $cluster Byte offset in the text where the glyph's cluster starts; never decreases
+     * @param int $cluster Byte offset in the text where the glyph's cluster starts. Along a run
+     *                     it never decreases from left to right, or never increases in text
+     *                     that runs from right to left
      */
     public function __construct(
         public int $gid,
