@@ -229,6 +229,30 @@ final class RightToLeftTest extends TestCase
     }
 
     #[Test]
+    public function logicalPropertiesEqualThePhysicalSidesTheDirectionGives(): void
+    {
+        $page = static fn (string $direction, string $css): array => PdfInspector::contents(
+            self::render("<div dir=\"$direction\"><p>אבג</p></div>", ":root{--w:7px 9px;--b:3px solid red} p{{$css}}")->bytes(),
+        );
+        foreach (['ltr' => ['left', 'right'], 'rtl' => ['right', 'left']] as $direction => [$start, $end]) {
+            foreach ([
+                'border-inline-start:3px solid red' => "border-$start:3px solid red",
+                'border-inline-end:var(--b)' => "border-$end:3px solid red",
+                'border:1px solid; border-inline-end-width:8px' => "border:1px solid; border-$end-width:8px",
+                'margin-inline:var(--w)' => "margin-$start:7px; margin-$end:9px",
+                'padding-inline:5px 11px' => "padding-$start:5px; padding-$end:11px",
+                'padding-block:var(--w)' => 'padding-top:7px; padding-bottom:9px',
+                'border-block:var(--b)' => 'border-top:3px solid red; border-bottom:3px solid red',
+                'border-inline:2px solid; border-inline-style:var(--x, dashed)' => 'border-left:2px dashed; border-right:2px dashed',
+                // Physical and logical block sides are the same sides, so the later one wins.
+                'margin-block-start:30px; margin-top:4px' => 'margin-top:4px',
+            ] as $logical => $physical) {
+                self::assertSame($page($direction, $physical), $page($direction, $logical), "$direction $logical");
+            }
+        }
+    }
+
+    #[Test]
     public function marginBoxesTakeTheDirectionOfTheDocument(): void
     {
         $result = self::render('<html dir="rtl"><p>x</p></html>', '@page{@bottom-center{content:"עמוד 7"}}');

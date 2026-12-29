@@ -83,6 +83,12 @@ final class Properties
         'margin-inline-end' => ['margin-right', 'margin-left'],
         'padding-inline-start' => ['padding-left', 'padding-right'],
         'padding-inline-end' => ['padding-right', 'padding-left'],
+        'border-inline-start-width' => ['border-left-width', 'border-right-width'],
+        'border-inline-start-style' => ['border-left-style', 'border-right-style'],
+        'border-inline-start-color' => ['border-left-color', 'border-right-color'],
+        'border-inline-end-width' => ['border-right-width', 'border-left-width'],
+        'border-inline-end-style' => ['border-right-style', 'border-left-style'],
+        'border-inline-end-color' => ['border-right-color', 'border-left-color'],
     ];
 
     private const array FONT_SIZES = [

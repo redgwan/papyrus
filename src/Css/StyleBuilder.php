@@ -200,7 +200,13 @@ final class StyleBuilder
             $name = $rtl ? $other : $ltr;
             $byDefault = $entry === ($userAgent[$logical] ?? null);
             if (! $byDefault || ! isset($winners[$name]) || $winners[$name] === ($userAgent[$name] ?? null)) {
-                $rename = static fn (array $e): array => [$e[0], $e[1] === null ? null : $name];
+                // A value with var() is expanded later: from its own name, or from a shorthand,
+                // which then has to be asked for the logical longhand.
+                $rename = static fn (array $e): array => [$e[0], match ($e[1]) {
+                    null => null,
+                    $logical => $name,
+                    default => "$e[1] $logical",
+                }];
                 $winners[$name] = $rename($entry);
                 if (isset($userAgent[$logical])) {
                     $userAgent[$name] = $byDefault ? $winners[$name] : $rename($userAgent[$logical]);
@@ -280,6 +286,11 @@ final class StyleBuilder
             return [null, null];
         }
         [$value, $source] = $entry;
+        // The longhand to take from a shorthand is this one, unless a logical one stood here.
+        $longhand = $name;
+        if ($source !== null && str_contains($source, ' ')) {
+            [$source, $longhand] = explode(' ', $source, 2);
+        }
         if ($source !== null) {
             $substituted = $variables->substitute($value);
             if ($substituted === null) {
@@ -291,7 +302,7 @@ final class StyleBuilder
         }
         try {
             if ($source !== null && $source !== $name && ! Compiler::isKeyword(Values::keyword($value))) {
-                $value = Shorthands::expand($source, $value, $this->warnings)[$name] ?? throw new InvalidValue();
+                $value = Shorthands::expand($source, $value, $this->warnings)[$longhand] ?? throw new InvalidValue();
             }
             $keyword = Values::keyword($value);
             if ($keyword === 'revert-layer') {

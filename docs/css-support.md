@@ -26,7 +26,8 @@ What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php`
 | `text-align` | `left`, `right`, `start` (initial), `end`, `center`, `justify` |
 | `direction` | `ltr`, `rtl`. Text of either direction is reordered line by line; a list's padding and markers, the edges of inline boxes and narrow blocks move to the side the direction gives. `all` leaves it alone |
 | `unicode-bidi` | `normal`, `embed`, `isolate`, `bidi-override`, `isolate-override`, `plaintext` |
-| `margin-inline-start`, `margin-inline-end`, `padding-inline-start`, `padding-inline-end` | lengths, percentages; between one of these and its physical side in author CSS, the logical one wins |
+| `margin-block`, `padding-block`, `border-block` and their `-start`, `-end`, `-width`, `-style`, `-color` forms | as their physical properties; block start is the top |
+| `margin-inline`, `padding-inline`, `border-inline` and their `-start`, `-end`, `-width`, `-style`, `-color` forms | as their physical properties; start is the side the `direction` gives. Between one of these and its physical side in author CSS, the logical one wins |
 | `text-indent`, `letter-spacing` | lengths |
 | `text-decoration`, `text-decoration-line` | `underline`, `overline`, `line-through` |
 | `text-transform` | `uppercase`, `lowercase`, `capitalize` |
