@@ -47,6 +47,8 @@ final class Properties
         'border-bottom-left-radius' => ['borderBottomLeftRadius', false],
         'opacity' => ['opacity', false],
         'box-shadow' => ['boxShadow', false],
+        'transform' => ['transform', false],
+        'transform-origin' => ['transformOrigin', false],
         'color' => ['color', true],
         'background-color' => ['backgroundColor', false],
         'background-image' => ['backgroundImage', false],
@@ -132,6 +134,12 @@ final class Properties
         }
         if (str_starts_with($name, 'background-') && $name !== 'background-color') {
             return BackgroundValues::compute($name, $value, $context);
+        }
+        if ($name === 'transform') {
+            return TransformValues::parse($value, $context);
+        }
+        if ($name === 'transform-origin') {
+            return TransformValues::origin($value, $context->values);
         }
         if ($name === 'box-shadow') {
             return ShadowValues::parse($value, $context);

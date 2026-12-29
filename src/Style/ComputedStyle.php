@@ -35,6 +35,9 @@ final readonly class ComputedStyle
      * @param  list<string>  $backgroundClip  As for the origin
      * @param  array{float, float}  $borderSpacing  Across and down
      * @param  list<BoxShadow>  $boxShadow  The first is on top
+     * @param  list<array{string, list<Length|float>}>  $transform  translate, scale, rotate, skew or
+     *                                                        matrix functions; angles in degrees
+     * @param  array{Length, Length}  $transformOrigin  Percentages are of the border box
      * @param  array{Length, Length}|null  $borderTopLeftRadius  Across and down; null is square, likewise the other corners
      * @param  string  $captionSide  top or bottom
      */
@@ -109,6 +112,8 @@ final readonly class ComputedStyle
         public ?array $borderBottomLeftRadius = null,
         public float $opacity = 1.0,
         public array $boxShadow = [],
+        public array $transform = [],
+        public array $transformOrigin = [new Length(0, 50), new Length(0, 50)],
     ) {
     }
 

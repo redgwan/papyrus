@@ -18,6 +18,9 @@ final class Layers
 
     private int $groups = 0;
 
+    /** @var list<Matrix> Of the transforms in force, each with those around it applied */
+    private array $matrices = [];
+
     public function __construct(
         private readonly Warnings $warnings = new Warnings,
         private readonly Limits $limits = new Limits,
@@ -27,12 +30,12 @@ final class Layers
     /** Whether a box with this style is painted apart from what surrounds it. */
     public function isLayer(ComputedStyle $style): bool
     {
-        if ($style->opacity >= 1) {
+        if ($style->opacity >= 1 && $style->transform === []) {
             return false;
         }
         // Collapsed borders are drawn over all cells together.
         if ($style->borderCollapse && $style->display === 'table-cell') {
-            $this->warnings->add('"opacity" on cells of tables with collapsed borders is not supported');
+            $this->warnings->add('"opacity" and "transform" on cells of tables with collapsed borders are not supported');
 
             return false;
         }
@@ -51,23 +54,56 @@ final class Layers
         if (! $this->isLayer($style)) {
             return [];
         }
-        if ($this->depth >= $this->limits->maxGroupDepth || $this->groups >= $this->limits->maxGroups) {
-            $this->warnings->add('Too many groups for "opacity" (Limits::$maxGroupDepth, $maxGroups); some boxes are drawn without it');
+        $transform = null;
+        $total = null;
+        if ($style->transform !== []) {
+            $transform = Matrix::of($style->transform, $style->transformOrigin, $x, $y, $width, $height);
+            $outer = $this->matrices === [] ? new Matrix : $this->matrices[count($this->matrices) - 1];
+            $total = $outer->times($transform);
+            // Something flattened to nothing is not shown, as CSS asks.
+            if (! $total->isUsable()) {
+                if (! $total->isFlat()) {
+                    $this->warnings->add('A box was left out: its "transform" leads too far to be drawn');
+                }
 
-            return [];
+                return null;
+            }
+            if (count($this->matrices) >= $this->limits->maxTransformDepth) {
+                $this->warnings->add('Too many transforms inside one another (Limits::$maxTransformDepth); some boxes are drawn without theirs');
+                $transform = $total = null;
+            }
         }
-        $this->depth++;
-        $this->groups++;
-        $page->add(new BeginGroup($style->opacity));
+        $close = [];
+        if ($style->opacity < 1) {
+            if ($this->depth >= $this->limits->maxGroupDepth || $this->groups >= $this->limits->maxGroups) {
+                $this->warnings->add('Too many groups for "opacity" (Limits::$maxGroupDepth, $maxGroups); some boxes are drawn without it');
+            } else {
+                $this->depth++;
+                $this->groups++;
+                $page->add(new BeginGroup($style->opacity));
+                $close[] = new EndGroup;
+            }
+        }
+        if ($transform !== null && $total !== null) {
+            $this->matrices[] = $total;
+            $page->transformed++;
+            $page->add(new BeginTransform($transform));
+            array_unshift($close, new EndTransform);
+        }
 
-        return [new EndGroup];
+        return $close;
     }
 
     /** @param list<Command> $commands From open() */
     public function close(Page $page, array $commands): void
     {
         foreach ($commands as $command) {
-            $this->depth -= $command instanceof EndGroup ? 1 : 0;
+            if ($command instanceof EndGroup) {
+                $this->depth--;
+            } elseif ($command instanceof EndTransform) {
+                array_pop($this->matrices);
+                $page->transformed--;
+            }
             $page->add($command);
         }
     }

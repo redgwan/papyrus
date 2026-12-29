@@ -122,11 +122,12 @@ final class BackgroundPainter
     {
         [$areaX, $areaY, $areaWidth, $areaHeight] = $origin;
         [$width, $height] = self::size($size, $image, $areaWidth, $areaHeight);
-        // What is off the page is not tiled.
-        $left = max(0.0, $clip[0]);
-        $top = max(0.0, $clip[1]);
-        $right = min($page->width, $clip[0] + $clip[2]);
-        $bottom = min($page->height, $clip[1] + $clip[3]);
+        // What is off the page is not tiled, unless a transform may bring it back.
+        $moved = $page->transformed > 0;
+        $left = $moved ? $clip[0] : max(0.0, $clip[0]);
+        $top = $moved ? $clip[1] : max(0.0, $clip[1]);
+        $right = $moved ? $clip[0] + $clip[2] : min($page->width, $clip[0] + $clip[2]);
+        $bottom = $moved ? $clip[1] + $clip[3] : min($page->height, $clip[1] + $clip[3]);
         if ($width <= 0 || $height <= 0 || $right <= $left || $bottom <= $top) {
             return;
         }

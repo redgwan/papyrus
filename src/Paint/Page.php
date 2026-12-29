@@ -13,6 +13,9 @@ final class Page
     /** While set, destinations and bookmarks are left out: what is drawn stands on another page too */
     public bool $isRepeat = false;
 
+    /** How many transforms are in force, under which what lies off the page may still be seen */
+    public int $transformed = 0;
+
     public function __construct(public readonly float $width, public readonly float $height)
     {
     }

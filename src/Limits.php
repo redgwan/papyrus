@@ -56,6 +56,11 @@ final readonly class Limits
         public int $maxGroups = 10_000,
         /** Shapes drawn for blurred shadows in one document; later ones are drawn sharp */
         public int $maxShadowLayers = 100_000,
+        /**
+         * Transforms inside one another; boxes deeper than that are drawn without theirs.
+         * PDF/A allows 28 saved graphics states, some of which other effects need.
+         */
+        public int $maxTransformDepth = 20,
         /** @font-face rules that are used */
         public int $maxFontFaces = 200,
         /** Bytes of all different font files loaded by @font-face */

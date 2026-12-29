@@ -7,11 +7,17 @@ namespace Papyrus\Pdf;
 use Papyrus\Budget;
 use Papyrus\Paint\BeginClip;
 use Papyrus\Paint\BeginGroup;
+use Papyrus\Paint\BeginTransform;
+use Papyrus\Paint\Bookmark;
+use Papyrus\Paint\Destination;
 use Papyrus\Paint\Command;
 use Papyrus\Paint\EndClip;
 use Papyrus\Paint\EndGroup;
+use Papyrus\Paint\EndTransform;
 use Papyrus\Paint\FillGradient;
 use Papyrus\Paint\FillShape;
+use Papyrus\Paint\Link;
+use Papyrus\Paint\Matrix;
 use Papyrus\Paint\Polygon;
 use Papyrus\Paint\RoundedRect;
 use Papyrus\Paint\Shape;
@@ -39,6 +45,9 @@ final class EffectDrawer
     /** @var list<array<string, mixed>> */
     private array $scopes = [];
 
+    /** @var list<Matrix> */
+    private array $matrices = [];
+
     /** @var list<BeginGroup> */
     private array $groups = [];
 
@@ -51,6 +60,26 @@ final class EffectDrawer
     public function draw(Command $command): bool
     {
         switch (true) {
+            case $command instanceof BeginTransform:
+                $m = $command->matrix;
+                $outer = $this->matrices === [] ? new Matrix : $this->matrices[count($this->matrices) - 1];
+                $this->matrices[] = $outer->times($m);
+                $this->open();
+                // The same map in points, with y upwards.
+                $this->pdf->rawContentStream()->raw(implode(' ', array_map(self::precise(...), [
+                    $m->a, -$m->b, -$m->c, $m->d,
+                    $m->c * $this->pageHeight + $m->e * self::PT_PER_PX,
+                    (1 - $m->d) * $this->pageHeight - $m->f * self::PT_PER_PX,
+                ]))." cm\n");
+
+                return true;
+
+            case $command instanceof EndTransform:
+                array_pop($this->matrices);
+                $this->close();
+
+                return true;
+
             case $command instanceof BeginGroup:
                 $this->pdf->beginGroup();
                 $this->groups[] = $command;
@@ -171,6 +200,42 @@ final class EffectDrawer
                     .($state === null ? '' : "/$state gs\n")."/$name sh\nQ\n");
             }
         }
+    }
+
+    /** Links and anchors are not part of the drawing, so they are moved here to where it goes. */
+    public function place(Command $command): Command
+    {
+        if ($this->matrices === []) {
+            return $command;
+        }
+        $matrix = $this->matrices[count($this->matrices) - 1];
+        if ($command instanceof Link) {
+            $right = $command->x + $command->width;
+            $bottom = $command->y + $command->height;
+            $corners = [
+                $matrix->apply($command->x, $command->y), $matrix->apply($right, $command->y),
+                $matrix->apply($command->x, $bottom), $matrix->apply($right, $bottom),
+            ];
+            $across = array_column($corners, 0);
+            $down = array_column($corners, 1);
+
+            return new Link(min($across), min($down), max($across) - min($across), max($down) - min($down), $command->target);
+        }
+        if ($command instanceof Destination) {
+            return new Destination($command->name, ...$matrix->apply($command->x, $command->y));
+        }
+        if ($command instanceof Bookmark) {
+            return new Bookmark($command->level, $command->title, ...$matrix->apply($command->x, $command->y));
+        }
+
+        return $command;
+    }
+
+    private static function precise(float $value): string
+    {
+        $text = rtrim(rtrim(sprintf('%.6F', $value), '0'), '.');
+
+        return $text === '-0' ? '0' : $text;
     }
 
     private function open(): void

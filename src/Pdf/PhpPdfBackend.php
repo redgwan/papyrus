@@ -112,7 +112,7 @@ final class PhpPdfBackend implements PdfBackend
         foreach ($page->commands as $command) {
             Budget::check();
             if (! $effects->draw($command)) {
-                $this->draw($pdf, $command, $height);
+                $this->draw($pdf, $effects->place($command), $height);
             }
         }
         $this->stamp($pdf, $width, $height, behind: false, local: true);
