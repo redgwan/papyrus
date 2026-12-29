@@ -118,6 +118,11 @@ final class FontRegistryTest extends TestCase
                 return 0;
             }
 
+            public function lineGap(float $size): float
+            {
+                return 0;
+            }
+
             public function supports(string $text): bool
             {
                 return preg_match('/^[a-z ]*$/u', $text) === 1;

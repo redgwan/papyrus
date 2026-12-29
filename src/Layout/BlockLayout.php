@@ -70,7 +70,7 @@ final class BlockLayout
             return $this->split($fragment, $fragment->breakToken, $constraints->available, $end, $token->consumed ?? 0.0);
         }
         if ($box->marker !== null && $token === null && $end === $top) {
-            $end += $style->lineHeight;
+            $end += $this->inline->strutHeight($style);
         }
 
         return $this->finish($fragment, $constraints, $end, $end + $bottom, $token->consumed ?? 0.0);

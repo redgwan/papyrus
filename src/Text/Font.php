@@ -19,6 +19,9 @@ interface Font
     /** Distance from the baseline down to the bottom of the content area (positive). */
     public function descent(float $size): float;
 
+    /** Extra space the font asks for between lines, never negative; only `line-height: normal` uses it. */
+    public function lineGap(float $size): float;
+
     /** Whether every visible character in the text has a glyph. */
     public function supports(string $text): bool;
 }
