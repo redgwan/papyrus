@@ -17,6 +17,11 @@ final class Bidi
 
     private const int BRACKET_STACK = 63;
 
+    /** Memory that the analysis takes for each character, and for each change of level on top */
+    private const int CHARACTER_BYTES = 48;
+
+    private const int RUN_BYTES = 400;
+
     /** Stands for the level of a character that rule X9 removes */
     public const int REMOVED = -1;
 
@@ -294,6 +299,17 @@ final class Bidi
      */
     private static function sequences(string $classes, array $levels, array $matches): array
     {
+        // Short runs take far more memory than the text in them, so count before building them.
+        $changes = 0;
+        $level = null;
+        foreach ($levels as $found) {
+            if ($found !== $level && $found !== self::REMOVED) {
+                $level = $found;
+                $changes++;
+            }
+        }
+        Budget::need(count($levels) * self::CHARACTER_BYTES + $changes * self::RUN_BYTES);
+
         $runs = [];
         $run = [];
         $level = null;

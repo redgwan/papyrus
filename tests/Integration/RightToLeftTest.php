@@ -366,4 +366,27 @@ final class RightToLeftTest extends TestCase
         self::assertCount(4, $words);
         self::assertEqualsWithDelta($end, min(PHP_INT_MAX, ...array_column($words, 0)), 0.5);
     }
+
+    #[Test]
+    public function manySmallPiecesFailCleanly(): void
+    {
+        $script = <<<'PHP'
+            require $argv[1];
+            try {
+                echo Papyrus\Papyrus::html('<p>'.str_repeat("<span dir=rtl>a\u{05D0}</span>", 45000))->render()->pageCount();
+            } catch (Papyrus\PapyrusException $error) {
+                echo 'refused: ', $error->getMessage();
+            }
+            PHP;
+        $process = proc_open(
+            [PHP_BINARY, '-d', 'memory_limit=128M', '-r', $script, '--', dirname(__DIR__, 2).'/vendor/autoload.php'],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        $output = stream_get_contents($pipes[1]).stream_get_contents($pipes[2]);
+
+        self::assertSame(0, proc_close($process), $output);
+        self::assertStringStartsWith('refused: ', $output);
+    }
 }
