@@ -17,6 +17,7 @@ use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
+use Papyrus\Layout\BoxNotes;
 use Papyrus\Layout\PageNeeds;
 use Papyrus\Limits;
 use Papyrus\Paint\Image;
@@ -65,8 +66,8 @@ final class BoxBuilder
 
     private Generator $generator;
 
-    /** @var array<int|string, Element>|null the first element with each id, once a table of contents asks */
-    private ?array $owners = null;
+    /** Whether a table of contents has rows, which may have to go */
+    private bool $contents = false;
 
     /** @var list<array{Box, list<string|object>}> Text boxes of ::before and ::after that wait for targets */
     private array $deferred = [];
@@ -135,7 +136,7 @@ final class BoxBuilder
         $this->step = 1;
         $this->generator = new Generator(new Counters($this->warnings, $this->limits), $this->warnings);
         $this->deferred = [];
-        $this->owners = null;
+        $this->contents = false;
         $this->marks = $this->strings = 0;
         $this->running = false;
 
@@ -146,10 +147,15 @@ final class BoxBuilder
 
         // The root is always a block, so there is no box only when it is not displayed.
         $root = $boxes[0] ?? new Box(BoxKind::Block, new ComputedStyle(display: 'block'));
+        $left = $this->contents ? TableOfContents::prune($root) : [];
+        if ($this->marks > 0) {
+            LooseMarks::place($root);
+        }
         $numbers = (new References($this->generator->counters, $this->warnings, $this->limits))
-            ->resolve($root, $this->deferred, $this->ids, $this->target(...));
+            ->resolve($root, $this->deferred, $this->ids, $this->target(...), $left);
         if ($numbers !== [] || $this->marks > 0) {
-            $root->needs = new PageNeeds($numbers, $this->marks > 0);
+            $notes = $root->notes ??= new BoxNotes;
+            $notes->needs = new PageNeeds($numbers, $this->marks > 0);
         }
 
         return $root;
@@ -174,10 +180,6 @@ final class BoxBuilder
         if ($style->display === 'none' || ($name === 'dialog' && ! $element->hasAttribute('open'))) {
             return;
         }
-        $row = $element->getAttribute(TableOfContents::TARGET);
-        if ($row !== null && ! $this->inFlow($row)) {
-            return;
-        }
         if ($style->running !== null && ! $this->running && $parent !== null && $name !== 'body') {
             $this->running($element, $style, $parent, $depth, $out);
 
@@ -189,7 +191,8 @@ final class BoxBuilder
         // Elements without content still set their strings.
         if ($style->stringSet !== [] && $isHtml && in_array($name, ['img', 'br', 'wbr', 'barcode'], true)) {
             $anchor = $this->emptyAnchor(null, $style);
-            $anchor->marks = $this->strings($element, $style, []);
+            $notes = $anchor->notes = new BoxNotes;
+            $notes->marks = $this->strings($element, $style, []);
             array_splice($out, $start, 0, [$anchor]);
         }
         $this->generator->counters->leave($depth);
@@ -259,7 +262,9 @@ final class BoxBuilder
         while (($box = array_pop($stack)) !== null) {
             $id ??= $box->id;
             $box->id = $box->bookmarkLevel = null;
-            $box->marks = [];
+            if ($box->notes !== null) {
+                $box->notes->marks = [];
+            }
             $count++;
             array_push($stack, ...$box->children);
         }
@@ -274,7 +279,9 @@ final class BoxBuilder
         }
         if ($holder !== null || $id !== null) {
             $anchor = $this->emptyAnchor($id, $parent);
-            $anchor->marks = $holder === null ? [] : [['running', $name, $holder]];
+            $notes = $anchor->notes = new BoxNotes;
+            $notes->marks = $holder === null ? [] : [['running', $name, $holder]];
+            $notes->loose = true;
             $out[] = $anchor;
         }
     }
@@ -300,6 +307,7 @@ final class BoxBuilder
             $max = $this->limits->maxMarginContent;
             $value = '';
             foreach ($parts as $part) {
+                Budget::check();
                 $value .= match ($part[0]) {
                     'string' => $part[1],
                     'attr' => $element->getAttribute($part[1]) ?? '',
@@ -330,30 +338,6 @@ final class BoxBuilder
         return str_starts_with($href, '#') ? substr($this->fragment(substr($href, 1)), 1) : null;
     }
 
-    /** Whether the element with this id is part of the flow of pages. */
-    private function inFlow(string $id): bool
-    {
-        $chain = [];
-        if ($this->owners === null) {
-            $this->owners = [];
-            foreach ($this->document->querySelectorAll('[id]') as $element) {
-                $this->owners[(string) $element->getAttribute('id')] ??= $element;
-            }
-        }
-        for ($element = $this->owners[$id] ?? null; $element !== null; $element = $element->parentElement) {
-            $chain[] = $element;
-        }
-        $style = null;
-        foreach (array_reverse($chain) as $element) {
-            $style = $this->style($element, $style);
-            if ($style->display === 'none' || $style->running !== null) {
-                return false;
-            }
-        }
-
-        return $chain !== [];
-    }
-
     /** @param list<Box> $out */
     private function container(Element $element, ComputedStyle $style, int $depth, array &$out): void
     {
@@ -365,6 +349,9 @@ final class BoxBuilder
         $outer = [$this->number, $this->step];
         if ($list) {
             $this->startList($element, $style);
+            $this->generator->counters->openList($this->number, $depth + 1);
+        } elseif ($marker !== null || $style->display === 'list-item') {
+            $this->generator->counters->item($this->number, $depth);
         }
 
         // Taken before the children, so that the first occurrence wins.
@@ -372,6 +359,9 @@ final class BoxBuilder
         $children = [];
         $this->pseudo($element, 'before', $style, $depth + 1, $children);
         // ::before often counts the element itself, so targets read the counters after it.
+        if ($id !== null || $style->stringSet !== []) {
+            $this->generator->counters->keep();
+        }
         $counters = $this->generator->counters->now();
         if ($id !== null) {
             $this->ids[$id] = $counters;
@@ -396,7 +386,15 @@ final class BoxBuilder
             }
         }
         $this->pseudo($element, 'after', $style, $depth + 1, $children);
-        $marks = $style->stringSet === [] ? [] : $this->strings($element, $style, $children, $counters);
+        $marks = [];
+        if ($style->stringSet !== []) {
+            $marks = $this->strings($element, $style, $children, $counters);
+        }
+        // Between the parts of a table, a loose mark would get a row or cell of its own.
+        if ($this->marks > 0 && $this->tables->holdsParts($style)) {
+            [$children, $kept] = $this->unhook($children);
+            array_push($marks, ...$kept);
+        }
         $children = $this->tables->children($style, $children);
 
         if ($list) {
@@ -441,7 +439,14 @@ final class BoxBuilder
             $boxes[0]->bookmarkTitle = $title;
         }
         if ($marks !== [] && $boxes !== []) {
-            $boxes[0]->marks = [...$marks, ...$boxes[0]->marks];
+            $notes = $boxes[0]->notes ??= new BoxNotes;
+            $notes->marks = [...$marks, ...$notes->marks];
+        }
+        $row = $element->getAttribute(TableOfContents::TARGET);
+        if ($row !== null && $boxes !== []) {
+            $notes = $boxes[0]->notes ??= new BoxNotes;
+            $notes->contentsRow = $row;
+            $this->contents = true;
         }
         array_push($out, ...$boxes);
     }
@@ -521,7 +526,8 @@ final class BoxBuilder
         }
         ['style' => $style, 'content' => $content] = $pseudo;
         $box = new Box($style->display === 'inline' ? BoxKind::Inline : BoxKind::Block, $style);
-        $box->pseudo = $which;
+        $notes = $box->notes = new BoxNotes;
+        $notes->pseudo = $which;
         if (is_array($content)) {
             // A placeholder that is not blank, so that the box stays.
             $text = $this->text("\u{200B}", $style);
@@ -549,77 +555,96 @@ final class BoxBuilder
         }
         $result = [];
         $run = [];
-        /** @var list<array{'string', string, string}|array{'running', string, Box}> $carried */
-        $carried = [];
-        $wrap = function (?Box $next) use ($style, &$result, &$run, &$carried): void {
-            // Marks alone get no block of their own, which between two forced breaks would
-            // make an empty page: they belong to the block that follows.
-            if ($next !== null && $this->onlyMarks($run)) {
-                array_push($carried, ...$this->marksOf($run));
-            } elseif ($this->matters($run)) {
+        $wrap = function () use ($style, &$result, &$run): void {
+            if ($this->matters($run)) {
                 $wrapper = new Box(BoxKind::Block, $this->anonymous($style));
                 $wrapper->children = $run;
+                if ($this->marks > 0 && $this->onlyMarks($run)) {
+                    $notes = $wrapper->notes = new BoxNotes;
+                    $notes->loose = true;
+                }
                 $result[] = $wrapper;
             }
             $run = [];
         };
         foreach ($children as $child) {
             if ($child->kind === BoxKind::Block) {
-                $wrap($child);
-                if ($carried !== []) {
-                    $child->marks = [...$carried, ...$child->marks];
-                    $carried = [];
-                }
+                $wrap();
                 $result[] = $child;
             } else {
                 $run[] = $child;
             }
         }
-        $wrap(null);
+        $wrap();
 
         return $result;
     }
 
     /**
-     * Whether the boxes are there for their strings and running elements and nothing else.
+     * Takes the loose marks out of the children of a table or one of its parts, and gives them
+     * to the next part, or else the one before.
+     *
+     * @param  list<Box>  $children
+     * @return array{list<Box>, list<array{'string', string, string}|array{'running', string, Box}>}
+     *                                                  the children, and marks with no part to take them
+     */
+    private function unhook(array $children): array
+    {
+        $result = [];
+        $marks = [];
+        $part = null;
+        foreach ($children as $child) {
+            if ($child->notes?->loose) {
+                array_push($marks, ...$child->notes->marks);
+
+                continue;
+            }
+            if ($child->kind === BoxKind::Block) {
+                if ($marks !== []) {
+                    $notes = $child->notes ??= new BoxNotes;
+                    $notes->marks = [...$marks, ...$notes->marks];
+                    $marks = [];
+                }
+                $part = $child;
+            }
+            $result[] = $child;
+        }
+        if ($marks !== [] && $part !== null) {
+            $notes = $part->notes ??= new BoxNotes;
+            array_push($notes->marks, ...$marks);
+            $marks = [];
+        }
+
+        return [$result, $marks];
+    }
+
+    /**
+     * Whether the boxes are there for marks, or for running elements, and nothing else.
      *
      * @param  list<Box>  $run
      */
     private function onlyMarks(array $run): bool
     {
-        return $run !== [] && $this->isBlank($run) && $this->marksWithoutId($run) > 0;
+        return $this->isBlank($run) && $this->marked($run) > 0;
     }
 
     /**
      * @param  list<Box>  $boxes
-     * @return int The number of boxes with marks, or -1 when one has an id that links need
+     * @return int The number of boxes with marks, or -1 when one has an id that links need here
      */
-    private function marksWithoutId(array $boxes): int
+    private function marked(array $boxes): int
     {
         $count = 0;
         foreach ($boxes as $box) {
-            $inside = $this->marksWithoutId($box->children);
-            if ($box->id !== null || $inside < 0) {
+            $loose = $box->notes->loose ?? false;
+            $inside = $this->marked($box->children);
+            if (($box->id !== null && ! $loose) || $inside < 0) {
                 return -1;
             }
-            $count += $inside + ($box->marks === [] ? 0 : 1);
+            $count += $inside + ($loose || ($box->notes->marks ?? []) !== [] ? 1 : 0);
         }
 
         return $count;
-    }
-
-    /**
-     * @param  list<Box>  $boxes
-     * @return list<array{'string', string, string}|array{'running', string, Box}>
-     */
-    private function marksOf(array $boxes): array
-    {
-        $marks = [];
-        foreach ($boxes as $box) {
-            array_push($marks, ...$box->marks, ...$this->marksOf($box->children));
-        }
-
-        return $marks;
     }
 
     /**
@@ -669,7 +694,7 @@ final class BoxBuilder
     /** @param list<Box> $boxes */
     private function hasAnchor(array $boxes): bool
     {
-        return array_any($boxes, fn (Box $box): bool => $box->id !== null || $box->marks !== [] || $this->hasAnchor($box->children));
+        return array_any($boxes, fn (Box $box): bool => $box->id !== null || ($box->notes->marks ?? []) !== [] || $this->hasAnchor($box->children));
     }
 
     /**
@@ -902,13 +927,14 @@ final class BoxBuilder
 
     private function id(Element $element): ?string
     {
-        $id = $element->getAttribute('id') ?? '';
+        $id = $element->getAttribute(TableOfContents::ID) ?? $element->getAttribute('id') ?? '';
         if ($id === '' && $element->localName === 'a') {
             $id = $element->getAttribute('name') ?? '';
         }
         if ($id === '' || isset($this->ids[$id])) {
             return null;
         }
+        $this->generator->counters->keep();
         $this->ids[$id] = $this->generator->counters->now();
 
         return $id;

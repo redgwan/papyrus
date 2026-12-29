@@ -46,9 +46,10 @@ final class References
      * @param  list<array{Box, list<string|object>}>  $deferred  objects are TargetReference
      * @param  array<int|string, int>  $ids  by id: the state of the counters at that element
      * @param  \Closure(string): ?string  $target  the id an address points to
+     * @param  array<int|string, true>  $left  ids of headings left out of the table of contents
      * @return list<array{Box, list<string|PageNumberRef>}> the boxes that still wait for page numbers
      */
-    public function resolve(Box $root, array $deferred, array $ids, \Closure $target): array
+    public function resolve(Box $root, array $deferred, array $ids, \Closure $target, array $left = []): array
     {
         $pages = [];
         foreach ($deferred as [$box, $parts]) {
@@ -67,6 +68,9 @@ final class References
                 $id = $target($part->href);
                 if ($id === null) {
                     $this->warnings->add('target-counter() and target-text() work only for addresses inside the document, such as "#id"');
+                } elseif (isset($left[$id])) {
+                    // The row that asked is gone.
+                    continue;
                 } elseif ($id !== '' && ! isset($ids[$id])) {
                     $this->warnings->add(++$this->missing > self::MAX_MISSING
                         ? 'More targets of target-counter() or target-text() were not found'
@@ -129,7 +133,7 @@ final class References
         // A stack, not recursion, and a bound on the boxes read, so that many empty ones cost little.
         $stack = array_reverse(array_values(array_filter(
             $children,
-            static fn (Box $child): bool => $child->pseudo === $pseudo,
+            static fn (Box $child): bool => $child->notes?->pseudo === $pseudo,
         )));
         $text = '';
         $read = 0;

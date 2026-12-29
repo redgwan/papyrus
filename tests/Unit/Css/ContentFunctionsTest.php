@@ -46,6 +46,18 @@ final class ContentFunctionsTest extends TestCase
         self::assertEquals(new RunningElement('h', 'start'), Content::evaluate(Tokenizer::tokenize('element(h, start)'), new Warnings, $counter));
     }
 
+    #[Test]
+    public function a_margin_box_text_is_not_joined_far_past_its_limit(): void
+    {
+        $value = Tokenizer::tokenize(str_repeat('string(s) ', 2000));
+        $string = static fn (): string => str_repeat('x', 4000);
+
+        $text = Content::evaluate($value, new Warnings, static fn (): string => '', $string, 4096);
+
+        self::assertIsString($text);
+        self::assertSame(8000, strlen($text));
+    }
+
     /** @return iterable<string, array{string}> */
     public static function invalid(): iterable
     {

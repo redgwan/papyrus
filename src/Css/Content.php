@@ -95,9 +95,10 @@ final class Content
      * @param  list<Token>  $value  without var()
      * @param  \Closure(string, string): string  $counter  takes the counter's name and list style
      * @param  (\Closure(string, string): string)|null  $string  takes a name and which value on the page
+     * @param  int  $max  Joining stops once the text is longer than this many bytes, which the caller cuts
      * @return string|RunningElement|null null generates no box
      */
-    public static function evaluate(array $value, Warnings $warnings, \Closure $counter, ?\Closure $string = null): string|RunningElement|null
+    public static function evaluate(array $value, Warnings $warnings, \Closure $counter, ?\Closure $string = null, int $max = PHP_INT_MAX): string|RunningElement|null
     {
         if (in_array(Values::keyword($value), ['none', 'normal'], true)) {
             return null;
@@ -105,6 +106,10 @@ final class Content
         $text = '';
         $components = self::components($value) ?: throw new InvalidValue();
         foreach ($components as $component) {
+            // Many string() of a long heading would else outgrow the memory before the text is cut.
+            if (strlen($text) > $max) {
+                break;
+            }
             $function = $component[0]->type === 'function' ? $component[0]->value : null;
             if ($function === 'counter' || $function === 'counters') {
                 foreach (self::parse($component, $warnings) ?? [] as $part) {

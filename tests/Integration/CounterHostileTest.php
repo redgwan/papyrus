@@ -66,6 +66,14 @@ final class CounterHostileTest extends TestCase
     }
 
     #[Test]
+    public function a_string_with_very_many_parts_is_refused(): void
+    {
+        $result = self::render('<style>p { string-set: s '.str_repeat('content(before) ', 200).'}</style><p>x');
+
+        self::assertStringContainsString('Ignored invalid value for "string-set"', implode("\n", $result->warnings()));
+    }
+
+    #[Test]
     public function a_table_of_contents_has_a_limit(): void
     {
         $result = Papyrus::html(str_repeat('<h1>x</h1>', 20))->limits(new Limits(maxTocEntries: 5))->tableOfContents()->render();

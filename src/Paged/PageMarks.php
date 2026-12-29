@@ -83,6 +83,9 @@ final class PageMarks
                 $stack[] = $fragment->children[$i];
             }
         }
+        if ($root->isLast) {
+            $this->marks($root->box->notes->endMarks ?? []);
+        }
     }
 
     public function pageOf(string $id): ?int
@@ -116,14 +119,21 @@ final class PageMarks
 
     private function box(Box $box): void
     {
-        if (($box->id === null && $box->marks === []) || isset($this->seen[$box])) {
+        $marks = $box->notes->marks ?? [];
+        if (($box->id === null && $marks === []) || isset($this->seen[$box])) {
             return;
         }
         $this->seen[$box] = true;
         if ($box->id !== null) {
             $this->ids[$box->id] ??= $this->number;
         }
-        foreach ($box->marks as [$kind, $name, $value]) {
+        $this->marks($marks);
+    }
+
+    /** @param list<array{'string', string, string}|array{'running', string, Box}> $marks */
+    private function marks(array $marks): void
+    {
+        foreach ($marks as [$kind, $name, $value]) {
             [$first, $top] = $this->page[$kind][$name] ?? [$value, null];
             $this->page[$kind][$name] = [$first, $this->hasContent ? $top : $value, $value];
         }

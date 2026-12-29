@@ -89,7 +89,8 @@ final class PageRenderer
 
             return [$top, $style->height - $top - max($style->marginBottom, $footerHeight)];
         };
-        $numbers = $root->needs === null || $root->needs->numbers === [] ? null : new PageNumbers($root->needs->numbers);
+        $needs = $root->notes?->needs;
+        $numbers = $needs === null || $needs->numbers === [] ? null : new PageNumbers($needs->numbers);
         // Lines and table columns depend on the numbers, so a new pass with numbers measures anew.
         $fresh = function () use (&$lines, &$tables, $setup): void {
             $lines = new LineCache(new LineBuilder($this->fonts));
@@ -139,7 +140,7 @@ final class PageRenderer
         if ($numbers !== null) {
             $fresh();
         }
-        $marks = ($root->needs->marks ?? false) ? new PageMarks : null;
+        $marks = $needs?->marks ? new PageMarks : null;
 
         $count = 0;
         foreach ($this->pages($root, $styles, $area, $lines, $tables, $setup) as $number => $fragment) {

@@ -99,7 +99,7 @@ final class Properties
         'devanagari', 'gurmukhi', 'gujarati', 'oriya', 'tamil', 'telugu', 'kannada', 'malayalam',
     ];
 
-    /** Counters or strings that one declaration may name */
+    /** Counters or strings that one declaration may name, and parts that one string may have */
     private const int MAX_NAMES = 100;
 
     /** @return list<string> every longhand that "all" resets */
@@ -263,10 +263,12 @@ final class Properties
                 if ($name === null || $content === [] || count($result) >= self::MAX_NAMES) {
                     throw new InvalidValue();
                 }
-                $result[] = [$name, array_merge(...array_map(
+                $parts = array_merge(...array_map(
                     static fn (array $item): array => Content::parse($item, $context->warnings, true) ?? [],
                     $content,
-                ))];
+                ));
+                // Every part costs time at every element, also one that adds no text.
+                $result[] = count($parts) <= self::MAX_NAMES ? [$name, $parts] : throw new InvalidValue();
                 [$name, $content] = [null, []];
             } elseif ($name === null) {
                 $name = count($part) === 1 && $part[0]->type === 'ident' ? $part[0]->value : throw new InvalidValue();

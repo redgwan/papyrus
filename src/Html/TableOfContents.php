@@ -8,6 +8,7 @@ use Dom\Element;
 use Dom\HTMLDocument;
 use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
+use Papyrus\Layout\Box;
 use Papyrus\Limits;
 
 /**
@@ -17,8 +18,11 @@ use Papyrus\Limits;
  */
 final class TableOfContents
 {
-    /** On a row: the id of its heading */
+    /** On a row: the id of its heading. Empty on contents that added their own page break. */
     public const string TARGET = 'data-papyrus-toc';
+
+    /** On a heading that cannot be linked by its id attribute: the id to use instead */
+    public const string ID = 'data-papyrus-id';
 
     /**
      * Fills the first <toc> element, or else a new one at the start of the body that is
@@ -31,6 +35,14 @@ final class TableOfContents
             return;
         }
         $place = $document->querySelector('toc');
+        if ($place !== null) {
+            // HTML reads "<toc/>" or an unclosed <toc> as holding all that follows. Keep that,
+            // and let it follow the contents.
+            $after = $place->nextSibling;
+            while ($place->firstChild !== null) {
+                $place->parentNode?->insertBefore($place->firstChild, $after);
+            }
+        }
         $names = implode(',', array_map(static fn (int $level): string => "h$level", range(1, $depth)));
         // Collected once: looking each id up in the document would be quadratic.
         $owners = [];
@@ -41,7 +53,7 @@ final class TableOfContents
         $number = 0;
         foreach ($body->querySelectorAll($names) as $heading) {
             Budget::check();
-            if (strtolower(trim($heading->getAttribute('data-toc') ?? '')) === 'none' || $heading->closest('toc') !== null) {
+            if (strtolower(trim($heading->getAttribute('data-toc') ?? '')) === 'none') {
                 continue;
             }
             if (count($rows) >= $limits->maxTocEntries) {
@@ -54,7 +66,8 @@ final class TableOfContents
                 do {
                     $id = 'papyrus-toc-'.++$number;
                 } while (isset($owners[$id]));
-                $heading->setAttribute('id', $id);
+                // The id attribute stays, for the author's selectors.
+                $heading->setAttribute(self::ID, $id);
                 $owners[$id] = $heading;
             }
             $rows[] = [$id, (int) $heading->localName[1]];
@@ -77,12 +90,70 @@ final class TableOfContents
         }
 
         if ($place !== null) {
-            $place->textContent = '';
             $place->appendChild($container);
         } elseif ($rows !== []) {
             $container->setAttribute('class', 'papyrus-toc papyrus-toc-first');
+            $container->setAttribute(self::TARGET, '');
             $body->insertBefore($container, $body->firstChild);
         }
+    }
+
+    /**
+     * Takes out the rows of headings that have no box, being hidden in one way or another, or
+     * no text. Contents on pages of their own that lose every row go as a whole.
+     *
+     * @return array<int|string, true> the ids left out
+     */
+    public static function prune(Box $root): array
+    {
+        $headings = [];
+        $stack = [$root];
+        while (($box = array_pop($stack)) !== null) {
+            if ($box->id !== null) {
+                $headings[$box->id] = $box;
+            }
+            array_push($stack, ...$box->children);
+        }
+        $left = [];
+        self::rows($root, $headings, $left);
+
+        return $left;
+    }
+
+    /**
+     * @param  array<int|string, Box>  $headings
+     * @param  array<int|string, true>  $left
+     * @return int The rows kept inside this box
+     */
+    private static function rows(Box $box, array $headings, array &$left): int
+    {
+        Budget::check();
+        $kept = 0;
+        $children = [];
+        foreach ($box->children as $child) {
+            $row = $child->notes?->contentsRow;
+            if ($row === null) {
+                $kept += self::rows($child, $headings, $left);
+            } elseif ($row === '') {
+                $inside = self::rows($child, $headings, $left);
+                if ($inside === 0) {
+                    continue;
+                }
+                $kept += $inside;
+            } else {
+                $heading = $headings[$row] ?? null;
+                if ($heading === null || ($heading->bookmarkTitle === '' && References::text($heading->children, 'content', 100, true) === '')) {
+                    $left[$row] = true;
+
+                    continue;
+                }
+                $kept++;
+            }
+            $children[] = $child;
+        }
+        $box->children = $children;
+
+        return $kept;
     }
 
     private static function element(HTMLDocument $document, string $name, string $class): Element

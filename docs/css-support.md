@@ -101,7 +101,7 @@ Differences from browsers: a table's `height` is shared equally, not in proporti
 
 ## Counters and references
 
-- Counters follow CSS Lists 3. The `list-item` counter is not one of them: list numbers cannot be read with `counter()`.
+- Counters follow CSS Lists 3. The `list-item` counter follows the list markers, with `start`, `reversed` and `value`; CSS cannot reset, increment or set it.
 - `counter(page)` and `counter(pages)` work in margin boxes only, and margin boxes know no other counter. To show a chapter number there, put it in a `string-set`.
 - `target-counter()` and `target-text()` take `attr(href)` or a `"#id"` address inside the document. `target-counter(…, page)` is the number that `counter(page)` shows on the page where the target starts. The document is laid out again until these numbers stay the same, at most five times; if they never do, a warning says so.
 - A target's counters are read after its `::before`. `target-text()` takes `content` (the default), `before`, `after` or `first-letter`.

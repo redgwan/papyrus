@@ -15,6 +15,8 @@ use Papyrus\Style\CounterFormat;
  */
 final class Counters
 {
+    private const string LIST_ITEM = 'list-item';
+
     /** Bytes of one counters() text */
     private const int MAX_TEXT = 4096;
 
@@ -29,6 +31,9 @@ final class Counters
 
     private int $changes = 0;
 
+    /** Whether any list has been numbered, so that its counter is worth remembering */
+    private bool $lists = false;
+
     public function __construct(private readonly Warnings $warnings, private readonly Limits $limits = new Limits())
     {
     }
@@ -37,12 +42,18 @@ final class Counters
     public function apply(ComputedStyle $style, int $depth): void
     {
         foreach ($style->counterReset as [$name, $value]) {
+            if ($this->isListItem($name)) {
+                continue;
+            }
             $head = $this->heads[$name] ?? null;
             // A sibling's instance of the same name is replaced, not hidden.
             $this->change($name, new CounterNode($value, $depth, $head?->level === $depth ? $head->outer : $head), $depth);
         }
         foreach ([[$style->counterIncrement, true], [$style->counterSet, false]] as [$list, $adds]) {
             foreach ($list as [$name, $value]) {
+                if ($this->isListItem($name)) {
+                    continue;
+                }
                 $head = $this->heads[$name] ?? null;
                 if ($adds && $head !== null) {
                     $value = max(-2147483648, min(2147483647, $head->value + $value));
@@ -51,6 +62,41 @@ final class Counters
                     ? new CounterNode($value, $depth, null)
                     : new CounterNode($value, $head->level, $head->outer), $head === null ? $depth : null);
             }
+        }
+    }
+
+    /**
+     * A new list: its items have a "list-item" counter of their own, inside that of the list
+     * around it. It follows the numbers of the markers, so only the markers change it.
+     *
+     * Its changes are not remembered one by one, as that would cost every list some memory:
+     * keep() records it where an element may be asked about later.
+     *
+     * @param  int  $depth  Depth of the items
+     */
+    public function openList(int $value, int $depth): void
+    {
+        $this->lists = true;
+        $this->created[$depth][self::LIST_ITEM] = true;
+        $this->heads[self::LIST_ITEM] = new CounterNode($value, $depth, $this->heads[self::LIST_ITEM] ?? null);
+    }
+
+    /** The number of the list item at this depth. */
+    public function item(int $number, int $depth): void
+    {
+        $this->lists = true;
+        $head = $this->heads[self::LIST_ITEM] ?? null;
+        if ($head === null) {
+            $this->created[$depth][self::LIST_ITEM] = true;
+        }
+        $this->heads[self::LIST_ITEM] = new CounterNode($number, $head->level ?? $depth, $head?->outer);
+    }
+
+    /** Lets a later text() ask for "list-item" as it is now. */
+    public function keep(): void
+    {
+        if ($this->lists) {
+            $this->record(self::LIST_ITEM, $this->heads[self::LIST_ITEM] ?? null);
         }
     }
 
@@ -93,6 +139,16 @@ final class Counters
         }
 
         return $text;
+    }
+
+    private function isListItem(string $name): bool
+    {
+        if ($name !== self::LIST_ITEM) {
+            return false;
+        }
+        $this->warnings->add('The "list-item" counter follows the list markers: set it with the start and value attributes');
+
+        return true;
     }
 
     private function at(string $name, int $mark): ?CounterNode

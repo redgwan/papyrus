@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Papyrus\Layout;
+
+/**
+ * What few boxes carry. It stands aside so that a box stays small: a large table holds
+ * tens of thousands of them.
+ */
+final class BoxNotes
+{
+    /** Set on the box of a ::before or ::after pseudo-element */
+    public ?string $pseudo = null;
+
+    /** @var list<array{'string', string, string}|array{'running', string, Box}> What page margin boxes learn from the page this box starts on */
+    public array $marks = [];
+
+    /** @var list<array{'string', string, string}|array{'running', string, Box}> On the root box: marks that nothing follows */
+    public array $endMarks = [];
+
+    /** On the root box: what needs to know about pages */
+    public ?PageNeeds $needs = null;
+
+    /** Only there for marks, or for the id of a running element: it gives them to a neighbour */
+    public bool $loose = false;
+
+    /** The id a row of the table of contents leads to; empty for the contents as a whole */
+    public ?string $contentsRow = null;
+}

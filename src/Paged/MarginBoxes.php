@@ -231,7 +231,7 @@ final class MarginBoxes
     {
         foreach ($spec['content'] as $value) {
             try {
-                $text = Content::evaluate($value, $this->warnings, $counter, $string);
+                $text = Content::evaluate($value, $this->warnings, $counter, $string, $this->limits->maxMarginContent);
                 if (is_string($text) && strlen($text) > $this->limits->maxMarginContent) {
                     $this->warnings->add('Cut margin box text that is too long (Limits::$maxMarginContent)');
                     $text = mb_strcut($text, 0, max(0, $this->limits->maxMarginContent), 'UTF-8');

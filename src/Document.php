@@ -696,7 +696,7 @@ final class Document
         $loaded = (new HtmlLoader($assets, $warnings, $this->limits, $this->media()))->load($html, [self::HEADER_CSS, ...$this->css]);
 
         $box = $this->box($loaded, $ua, $assets, $warnings, $width, $height);
-        if ($box->needs !== null) {
+        if ($box->notes?->needs !== null) {
             $warnings->add('Headers and footers cannot use target-counter() page numbers, string-set or running elements');
         }
 

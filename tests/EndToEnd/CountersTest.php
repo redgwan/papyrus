@@ -205,6 +205,128 @@ final class CountersTest extends TestCase
         self::assertSame(['A body Alpha one', 'B Beta', 'C Beta'], self::text($result));
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function selfContainedToc(): iterable
+    {
+        yield 'self-closing' => ['<p>intro</p><toc/><h1>One</h1><p>text</p>'];
+        yield 'unclosed' => ['<p>intro</p><toc><h1>One</h1><p>text</p>'];
+    }
+
+    #[Test]
+    #[DataProvider('selfContainedToc')]
+    public function a_toc_element_that_swallows_what_follows_loses_nothing(string $body): void
+    {
+        $result = self::document('', $body)->tableOfContents()->render();
+
+        self::assertSame(['intro One 1 One text'], self::text($result));
+    }
+
+    /** @return iterable<string, array{string, int}> */
+    public static function trailingMarks(): iterable
+    {
+        yield 'running element' => ['<p style="break-after:page">a</p><div class="r">R</div>', 1];
+        yield 'string' => ['<p style="break-after:page">a</p><span class="s"></span>', 1];
+        yield 'running element with an id' => ['<p style="break-after:page">a</p><div class="r" id="h">R</div>', 1];
+        yield 'after a table, before a wrapped break' => [
+            '<div><table style="break-after:page"><tr><td>a</td></tr></table><div class="r">R</div></div>'
+            .'<section><div style="break-before:page"><p>b</p></div></section>', 2,
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('trailingMarks')]
+    public function marks_beside_a_forced_break_make_no_empty_page(string $body, int $pages): void
+    {
+        $result = self::render('.r { position: running(h) } .s { string-set: s "X" } @page { @top-center { content: string(s) } }', $body);
+
+        self::assertSame($pages, $result->pageCount());
+        self::assertSame([], $result->warnings());
+    }
+
+    #[Test]
+    public function marks_at_the_end_of_the_document_count_for_its_last_page(): void
+    {
+        $result = self::render(
+            '.s { string-set: s "X" } @page { @top-center { content: "[" string(s, last) "]" } }',
+            '<p style="break-after:page">a</p><p style="break-after:page">b</p><span class="s"></span>',
+        );
+
+        self::assertSame(['a []', 'b [X]'], self::text($result));
+    }
+
+    #[Test]
+    public function the_list_item_counter_agrees_with_the_markers(): void
+    {
+        $css = 'li::before { content: counter(list-item) "/" counters(list-item, ".") "=" }';
+        $result = self::render($css, '<ol start="3"><li>a<ol reversed><li>b</li><li>c</li></ol></li><li value="9">d</li><li>e</li></ol>'
+            .'<ul><li>f</li></ul>');
+
+        self::assertSame([], $result->warnings());
+        $text = self::text($result)[0];
+        foreach (['3/3=a', '2/3.2=b', '1/3.1=c', '9/9=d', '10/10=e', '1/1=f'] as $expected) {
+            self::assertStringContainsString($expected, $text);
+        }
+        // The markers show the same numbers.
+        self::assertMatchesRegularExpression('~3/3=a 3\\. 2/3\\.2=b 2\\. 1/3\\.1=c 1\\. 9/9=d 9\\. 10/10=e 10\\.~', $text);
+    }
+
+    #[Test]
+    public function css_cannot_change_the_list_item_counter(): void
+    {
+        $result = self::render('ol { counter-reset: list-item 7 } li::after { content: counter(list-item) }', '<ol><li>a</li></ol>');
+
+        self::assertStringContainsString('a1', self::text($result)[0]);
+        self::assertStringContainsString('"list-item" counter follows the list markers', implode("\n", $result->warnings()));
+    }
+
+    #[Test]
+    public function headings_without_a_box_or_text_get_no_row(): void
+    {
+        $body = '<toc></toc><details><summary>s</summary><h1>Closed</h1></details><h1></h1><h1><span style="display:none">x</span></h1><h1>Open</h1>';
+        $result = self::document('', $body)->tableOfContents()->render();
+
+        self::assertSame([], $result->warnings());
+        self::assertStringStartsWith('Open 1 s', self::text($result)[0]);
+        self::assertSame(['papyrus-toc-4', 'papyrus-toc-4'], PdfInspector::links($result->bytes())['targets']);
+    }
+
+    #[Test]
+    public function contents_that_lose_every_row_add_no_page(): void
+    {
+        $result = self::document('', '<h1></h1><p>a</p>')->tableOfContents()->render();
+
+        self::assertSame(1, $result->pageCount());
+        self::assertSame([], $result->warnings());
+    }
+
+    #[Test]
+    public function a_heading_with_a_duplicate_id_keeps_it_for_the_stylesheet(): void
+    {
+        $result = self::document('h1#d { text-transform: uppercase }', '<p id="d">x</p><h1 id="d">two</h1>')->tableOfContents()->render();
+
+        self::assertStringEndsWith('x TWO', implode(' ', self::text($result)));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function runningInTables(): iterable
+    {
+        yield 'row' => ['<table><tr><td>a</td></tr>%s<tr><td>b</td></tr></table>', '<tr class="r"><td>R</td></tr>'];
+        yield 'last row' => ['<table><tr><td>a</td></tr>%s</table>', '<tr class="r"><td>R</td></tr>'];
+        yield 'css table' => ['<div style="display:table;border-spacing:0 10px">%s<div style="display:table-row">'
+            .'<div style="display:table-cell">c</div></div></div>', '<div class="r">R</div>'];
+    }
+
+    #[Test]
+    #[DataProvider('runningInTables')]
+    public function a_running_element_in_a_table_leaves_no_row(string $table, string $running): void
+    {
+        $css = '.r { position: running(h) } table { border-spacing: 0 10px }';
+        $with = self::render($css, sprintf($table, $running).'<p>after</p>');
+        $without = self::render($css, sprintf($table, '').'<p>after</p>');
+
+        self::assertSame(PdfInspector::contents($without->bytes()), PdfInspector::contents($with->bytes()));
+    }
+
     #[Test]
     public function headers_cannot_ask_for_page_numbers_of_targets(): void
     {
