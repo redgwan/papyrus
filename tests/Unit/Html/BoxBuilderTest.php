@@ -70,6 +70,7 @@ final class BoxBuilderTest extends HtmlTestCase
         $full = '<i style="height:100%">a</i>';
         yield 'all of it' => ["$div$full</div>", [200]];
         yield 'all of it below content' => ["$div<p>h</p>$full <!-- c --> <b style='display:none'>n</b><a id=x></a><p></p></div>", [200]];
+        yield 'all of it above an empty box' => ["$div<p>h</p>$full<div style='clear:both'></div></div>", [200]];
         yield 'all of it above content' => ["$div$full<p>f</p></div>", [null]];
         yield 'all of it above text' => ["$div$full f</div>", [null]];
         yield 'all of it above an empty box with a height' => ["$div$full<p style='height:1px'></p></div>", [null]];

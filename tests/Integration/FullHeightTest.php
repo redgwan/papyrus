@@ -17,6 +17,7 @@ final class FullHeightTest extends TestCase
     public static function contents(): iterable
     {
         yield 'a box' => ['<div style="height:100%">C</div>'];
+        yield 'a box and an empty one' => ['<div style="height:100%">C</div><div class="clear"></div>'];
         yield 'a box and a footer' => ['<div style="height:100%">C</div>'.self::FOOTER];
         yield 'a least height and a footer' => ['<div style="min-height:100%">C</div>'.self::FOOTER];
         yield 'a box and a positioned footer' => ['<div style="height:100%">C</div><div style="position:absolute;bottom:0">F</div>'];
