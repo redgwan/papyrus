@@ -91,7 +91,7 @@ Parts of the text shaping code in `src/Text/Shaping/` are ported from [HarfBuzz]
 
 | File | Ported from |
 | --- | --- |
-| `IndicSyllables.php`, `IndicScript.php` | `hb-ot-shaper-indic-machine.rl`, `hb-ot-shaper-indic.cc` |
+| `IndicSyllables.php`, `IndicScript.php` | `hb-ot-shaper-indic-machine.rl`, `hb-ot-shaper-indic.cc`, `hb-ot-shaper-vowel-constraints.cc` |
 | `IndicTable.php` (through `tools/indic-table.php`) | `gen-indic-table.py`, `hb-ot-shaper-indic.cc` |
 | `IndicShaper.php` | `hb-ot-shaper-indic.cc`, `hb-ot-shaper-syllabic.cc`, `hb-ot-shaper-vowel-constraints.cc`, `hb-ot-shape-normalize.cc` |
 | `ShapePlan.php` | `hb-ot-shape.cc`, `hb-ot-map.cc`, the feature list of `hb-ot-shaper-indic.cc` |

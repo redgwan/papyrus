@@ -53,9 +53,6 @@ final class FontRegistry implements FontProvider
     /** @var array<string, Font|false> Opened faces; false for one that could not be read */
     private array $fonts = [];
 
-    /** The last Indic letter that needed another font than the first one */
-    private string $indicLetter = '';
-
     /** @param \Closure(string, bool): Font $factory Takes a path, or the file's bytes when the flag is true */
     public function __construct(private readonly Warnings $warnings, private readonly \Closure $factory)
     {
@@ -84,7 +81,7 @@ final class FontRegistry implements FontProvider
         $this->add($family, $bytes, true, $weight, $italic);
     }
 
-    public function runs(string $text, array $families, int $weight, bool $italic): array
+    public function runs(string $text, array $families, int $weight, bool $italic, string $indicLetter = ''): array
     {
         $text = mb_scrub($text, 'UTF-8');
         if ($text === '') {
@@ -106,7 +103,9 @@ final class FontRegistry implements FontProvider
 
                 continue;
             }
-            $font = $this->findForDanda($names, $weight, $italic, $cluster)
+            $isDanda = str_starts_with($cluster, '।') || str_starts_with($cluster, '॥');
+            $indicLetter = $isDanda ? $indicLetter : self::indicLetter($cluster, $indicLetter);
+            $font = ($isDanda && $indicLetter !== '' ? $this->find($names, $weight, $italic, $indicLetter.$cluster) : null)
                 ?? $this->find($names, $weight, $italic, $cluster)
                 ?? $this->find($names, $weight, $italic, mb_substr($cluster, 0, 1, 'UTF-8'));
             foreach (mb_str_split($cluster, 1, 'UTF-8') as $char) {
@@ -193,25 +192,17 @@ final class FontRegistry implements FontProvider
     }
 
     /**
-     * Several scripts share the danda, so it is drawn in the font of the letters it follows, which
-     * may stand in an earlier piece of the document.
-     *
-     * @param list<string> $names
+     * The last letter or sign of an Indic script in the text, or the one before it. Several scripts
+     * share the danda, so it does not count: it is drawn in the font of the letters it follows.
      */
-    private function findForDanda(array $names, int $weight, bool $italic, string $cluster): ?Font
+    public static function indicLetter(string $text, string $before = ''): string
     {
-        // U+0900 to U+0DFF, of which U+0964 and U+0965 are the single and the double danda.
-        if ($cluster[0] !== "\xE0" || $cluster[1] < "\xA4" || $cluster[1] > "\xB7") {
-            return null;
-        }
-        $letter = substr($cluster, 0, 3);
-        if ($letter !== '।' && $letter !== '॥') {
-            $this->indicLetter = $letter;
-
-            return null;
+        if (!str_contains($text, "\xE0")) {
+            return $before;
         }
 
-        return $this->indicLetter === '' ? null : $this->find($names, $weight, $italic, $this->indicLetter.$cluster);
+        // U+0900 to U+0DFF without U+0964 and U+0965, the single and the double danda
+        return preg_match('/.*(\xE0(?!\xA5[\xA4\xA5])[\xA4-\xB7][\x80-\xBF])/s', $text, $match) === 1 ? $match[1] : $before;
     }
 
     /** @param list<string> $names */

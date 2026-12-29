@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Tests\Unit\Text\Shaping;
 
+use Papyrus\Text\FontBudget;
 use Papyrus\Text\Shaping\Shaper;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -221,5 +222,19 @@ final class ShaperTest extends TestCase
     private static function u16(string $bytes, int $at): int
     {
         return ord($bytes[$at]) << 8 | ord($bytes[$at + 1]);
+    }
+
+    #[Test]
+    public function it_remembers_words_when_no_more_glyphs_are_allowed(): void
+    {
+        $budget = new FontBudget();
+        $shaper = new Shaper((string) file_get_contents(self::FONT), $budget);
+        $budget->glyphs = -1;
+        $word = 'ক'.str_repeat("\u{09BC}", 1000);
+        $first = $shaper->shape($word);
+        $steps = $budget->steps;
+
+        self::assertEquals($first, $shaper->shape($word));
+        self::assertSame($steps, $budget->steps);
     }
 }

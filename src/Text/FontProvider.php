@@ -12,9 +12,10 @@ interface FontProvider
      * font and are reported as a warning.
      *
      * @param  list<string>  $families  In order of preference; generic names are allowed
+     * @param  string  $indicLetter  The last Indic letter before the text, whose font a danda takes
      * @return list<array{text: string, font: Font}>
      */
-    public function runs(string $text, array $families, int $weight, bool $italic): array;
+    public function runs(string $text, array $families, int $weight, bool $italic, string $indicLetter = ''): array;
 
     /**
      * The first available font, used for line-height struts.

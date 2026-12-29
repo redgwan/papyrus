@@ -211,6 +211,7 @@ final class Shaper
                 return $this->words[$key];
             }
         }
+        $mayMultiply = $this->budget->glyphs >= 0;
         $glyphs = $this->shapeAnew($plan, $script, $word);
         $length = mb_strlen($word, 'UTF-8');
         $surplus = count($glyphs) - $length - ($length >> 2);
@@ -224,7 +225,8 @@ final class Shaper
             $this->words = $this->surplus = [];
             $this->cachedGlyphs = $size;
         }
-        if ($surplus > 0) {
+        // Shaping it again would not make a word shorter that was not multiplied.
+        if ($surplus > 0 && $mayMultiply) {
             $this->surplus[$key] = $surplus;
         } else {
             unset($this->surplus[$key]);

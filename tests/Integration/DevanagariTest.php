@@ -4,9 +4,16 @@ declare(strict_types=1);
 
 namespace Papyrus\Tests\Integration;
 
+use Papyrus\Diagnostics\Warnings;
 use Papyrus\Document;
+use Papyrus\Layout\Box;
+use Papyrus\Layout\BoxKind;
+use Papyrus\Layout\LineBuilder;
+use Papyrus\Pdf\PhpPdfFont;
 use Papyrus\PdfResult;
+use Papyrus\Style\ComputedStyle;
 use Papyrus\Tests\EndToEnd\PdfInspector;
+use Papyrus\Text\FontRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -78,6 +85,39 @@ final class DevanagariTest extends TestCase
         $words = self::words(self::render('<p>राष्ट्रक्षत्रियस्त्री</p>', 'p{width:1px;overflow-wrap:anywhere}'));
 
         self::assertSame(['रा', 'ष्ट्र', 'क्ष', 'त्रि', 'य', 'स्त्री'], $words);
+    }
+
+    #[Test]
+    public function aDandaIsDrawnInTheFontOfTheLettersBeforeItInTheParagraph(): void
+    {
+        $fonts = new FontRegistry(new Warnings(), static fn (string $source): PhpPdfFont => PhpPdfFont::load($source));
+        $names = [];
+        foreach (['Bengali', 'Devanagari'] as $script) {
+            $names[spl_object_id($fonts->primary(["Noto Serif $script"], 400, false))] = $script;
+        }
+        $dandas = static function (array ...$texts) use ($fonts, $names): array {
+            $block = new Box(BoxKind::Block, new ComputedStyle());
+            foreach ($texts as [$family, $text]) {
+                $box = new Box(BoxKind::Text, new ComputedStyle(fontFamily: [$family]));
+                $box->text = $text;
+                $block->children[] = $box;
+            }
+            $found = [];
+            foreach ((new LineBuilder($fonts))->lines($block, 1000.0) as $line) {
+                foreach ($line->items as $item) {
+                    if ($item->font !== null && str_contains($item->text, '।')) {
+                        $found[] = $names[spl_object_id($item->font)] ?? 'other';
+                    }
+                }
+            }
+
+            return $found;
+        };
+
+        self::assertSame(['Devanagari'], $dandas(['Noto Serif Devanagari', 'हिन्दी'], ['serif', '।']));
+        self::assertSame(['Bengali', 'Devanagari'], $dandas(['Noto Serif Bengali', 'বাংলা'], ['serif', '। '], ['Noto Serif Devanagari', 'हिन्दी'], ['serif', '।']));
+        // Other paragraphs do not matter: without letters, the first font that has it is used.
+        self::assertSame(['Bengali'], $dandas(['serif', '।']));
     }
 
     #[Test]
