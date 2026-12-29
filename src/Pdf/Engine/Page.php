@@ -404,6 +404,37 @@ final class Page
         return $this->registerExtGState(new PdfExtGState(fillOpacity: $clamped, strokeOpacity: $clamped));
     }
 
+    /** @var array<string, PdfShading> name → shading that the sh operator paints */
+    private array $shadings = [];
+
+    /** Set when the page draws with soft masks, blend modes or groups, which need a group colour space */
+    private bool $blends = false;
+
+    /** Registers a shading for the sh operator, which follows the matrix in force; added by Papyrus. */
+    public function registerShading(PdfShading $shading): string
+    {
+        $name = 'Sh'.(count($this->shadings) + 1);
+        $this->shadings[$name] = $shading;
+
+        return $name;
+    }
+
+    /**
+     * @return array<string, PdfShading>
+     *
+     * @internal
+     */
+    public function shadings(): array
+    {
+        return $this->shadings;
+    }
+
+    /** @internal */
+    public function blends(): bool
+    {
+        return $this->blends;
+    }
+
     /**
      * Register shading pattern, return resource name.
      */
@@ -1040,6 +1071,7 @@ final class Page
      */
     public function registerExtGState(PdfExtGState $state): string
     {
+        $this->blends = $this->blends || $state->mask !== null || $state->blendMode !== null;
         $key = $state->key();
         foreach ($this->extGStates as $name => $existing) {
             if ($existing->key() === $key) {

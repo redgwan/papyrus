@@ -8,6 +8,7 @@ use Papyrus\Diagnostics\Warnings;
 use Papyrus\Limits;
 use Papyrus\Style\BackgroundImage;
 use Papyrus\Style\ComputedStyle;
+use Papyrus\Style\Gradient;
 use Papyrus\Style\Length;
 
 /**
@@ -21,18 +22,21 @@ final class BackgroundPainter
 
     private int $tiles = 0;
 
+    private readonly Gradients $gradients;
+
     public function __construct(
         private readonly ?ImageSource $images = null,
         private readonly Warnings $warnings = new Warnings,
         private readonly Limits $limits = new Limits,
     ) {
+        $this->gradients = new Gradients($warnings, $limits);
     }
 
     /** Whether a style has a colour or an image to show. */
     public static function visible(ComputedStyle $style): bool
     {
         return $style->backgroundColor->alpha > 0
-            || array_any($style->backgroundImage, static fn (?BackgroundImage $image): bool => $image !== null);
+            || array_any($style->backgroundImage, static fn (BackgroundImage|Gradient|null $image): bool => $image !== null);
     }
 
     /** The background of the page: all of it, margins included, is positioning and painting area. */
@@ -65,7 +69,7 @@ final class BackgroundPainter
         // The first layer is on top, so it is drawn last.
         for ($i = count($style->backgroundImage) - 1; $i >= 0; $i--) {
             $source = $style->backgroundImage[$i];
-            $image = $source === null ? null : $this->load($source);
+            $image = $source instanceof BackgroundImage ? $this->load($source) : $source;
             if ($image === null) {
                 continue;
             }
@@ -109,7 +113,7 @@ final class BackgroundPainter
      * @param  array{Length, Length}  $position
      * @param  array{bool, bool}  $repeat
      */
-    private function layer(Page $page, Image $image, array $clip, array $origin, string|array $size, array $position, array $repeat): void
+    private function layer(Page $page, Image|Gradient $image, array $clip, array $origin, string|array $size, array $position, array $repeat): void
     {
         [$areaX, $areaY, $areaWidth, $areaHeight] = $origin;
         [$width, $height] = self::size($size, $image, $areaWidth, $areaHeight);
@@ -145,15 +149,46 @@ final class BackgroundPainter
                 }
             }
         }
-        $page->add(new TileImage($image, $x, $y, $width, $height, (int) $columns, (int) $rows, $left, $top, $right - $left, $bottom - $top));
+        $area = [(int) $columns, (int) $rows, $left, $top, $right - $left, $bottom - $top];
+        if ($image instanceof Image) {
+            $page->add(new TileImage($image, $x, $y, $width, $height, ...$area));
+
+            return;
+        }
+        $fill = $this->gradients->fill($image, $width, $height);
+        if ($fill instanceof GradientFill) {
+            $page->add(new FillGradient($fill, $x, $y, $width, $height, ...$area));
+
+            return;
+        }
+        // One colour: what the tiles cover of the clip.
+        $from = max($left, $repeat[0] ? $left : $x);
+        $till = max($top, $repeat[1] ? $top : $y);
+        BorderPainter::background(
+            $page,
+            $fill,
+            $from,
+            $till,
+            min($right, $repeat[0] ? $right : $x + $width) - $from,
+            min($bottom, $repeat[1] ? $bottom : $y + $height) - $till,
+        );
     }
 
     /**
      * @param  'cover'|'contain'|array{Length|null, Length|null}  $size
      * @return array{float, float}
      */
-    private static function size(string|array $size, Image $image, float $areaWidth, float $areaHeight): array
+    private static function size(string|array $size, Image|Gradient $image, float $areaWidth, float $areaHeight): array
     {
+        if ($image instanceof Gradient) {
+            // A gradient has no size or proportions of its own.
+            $sizes = is_string($size) ? [null, null] : $size;
+
+            return [
+                $sizes[0] === null ? $areaWidth : max(0.0, $sizes[0]->resolve($areaWidth)),
+                $sizes[1] === null ? $areaHeight : max(0.0, $sizes[1]->resolve($areaHeight)),
+            ];
+        }
         if (is_string($size)) {
             $across = $areaWidth / $image->width;
             $down = $areaHeight / $image->height;

@@ -1040,8 +1040,13 @@ final class Document
             // separate PDF object, referenced from page /Resources.
             $resourcesExtGState = $resourcesOpacity;
             foreach ($page->extGStates() as $name => $gs) {
-                $gsId = $writer->addObject($gs->toDictBody());
+                $maskForm = $gs->mask === null ? null : $this->maskForm($writer, $gs->mask, $gs->maskBox ?? [0.0, 0.0, 0.0, 0.0]);
+                $gsId = $writer->addObject($gs->toDictBody($maskForm));
                 $resourcesExtGState .= sprintf(' /%s %d 0 R', $name, $gsId);
+            }
+            $resourcesShading = '';
+            foreach ($page->shadings() as $name => $shading) {
+                $resourcesShading .= sprintf(' /%s %d 0 R', $name, $this->shading($writer, $shading));
             }
 
             // Pattern objects — emit Function (Type 2 or Type 3 stitching
@@ -1097,6 +1102,9 @@ final class Document
             }
             if ($resourcesPattern !== '') {
                 $resourcesParts[] = '/Pattern <<'.$resourcesPattern.' >>';
+            }
+            if ($resourcesShading !== '') {
+                $resourcesParts[] = '/Shading <<'.$resourcesShading.' >>';
             }
             $resourcesDict = $resourcesParts === []
                 ? '<< >>'
@@ -1224,6 +1232,10 @@ final class Document
                 $tabOrder = 'S';
             }
             $tabsRef = $tabOrder !== null ? ' /Tabs /'.$tabOrder : '';
+            if ($page->blends()) {
+                // Blending happens in the colour space of the output, whatever the viewer's device.
+                $tabsRef .= ' /Group << /Type /Group /S /Transparency /CS /DeviceRGB >>';
+            }
             $writer->setObject($pageIds[$i], sprintf(
                 '<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %s %s] '
                 .'/Contents %d 0 R /Resources %s%s%s%s%s%s >>',
@@ -1613,6 +1625,40 @@ final class Document
         $writer->setInfo($infoId);
 
         return $writer;
+    }
+
+    /** Writes a shading and its functions; equal functions are written once. Added by Papyrus. */
+    private function shading(Writer $writer, PdfShading $shading): int
+    {
+        $function = $shading->function;
+        if ($function instanceof PdfStitchingFunction) {
+            $written = [];
+            $ids = [];
+            foreach ($function->subFunctions as $sub) {
+                $body = $sub->toDictBody();
+                $ids[] = $written[$body] ??= $writer->addObject($body);
+            }
+            $functionId = $writer->addObject($function->toDictBody($ids));
+        } else {
+            $functionId = $writer->addObject($function->toDictBody());
+        }
+
+        return $writer->addObject($shading->toDictBody($functionId));
+    }
+
+    /**
+     * The group that a soft mask takes its lightness from. Added by Papyrus.
+     *
+     * @param  array{float, float, float, float}  $box
+     */
+    private function maskForm(Writer $writer, PdfShading $shading, array $box): int
+    {
+        return $writer->addObject(sprintf(
+            "<< /Type /XObject /Subtype /Form /BBox [%s] /Group << /S /Transparency /CS /DeviceRGB >> "
+            ."/Resources << /Shading << /Sh %d 0 R >> >> /Length 6 >>\nstream\n/Sh sh\nendstream",
+            implode(' ', array_map($this->fmt(...), $box)),
+            $this->shading($writer, $shading),
+        ));
     }
 
     /**

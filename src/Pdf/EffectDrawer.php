@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace Papyrus\Pdf;
 
+use Papyrus\Budget;
 use Papyrus\Paint\BeginClip;
 use Papyrus\Paint\Command;
 use Papyrus\Paint\EndClip;
+use Papyrus\Paint\FillGradient;
 use Papyrus\Paint\FillShape;
 use Papyrus\Paint\Polygon;
 use Papyrus\Paint\RoundedRect;
 use Papyrus\Paint\Shape;
 use Papyrus\Paint\StrokeShape;
 use Papyrus\Pdf\Engine\Page as PdfPage;
+use Papyrus\Pdf\Engine\PdfExtGState;
+use Papyrus\Pdf\Engine\PdfFunction;
+use Papyrus\Pdf\Engine\PdfShading;
+use Papyrus\Pdf\Engine\PdfStitchingFunction;
 use Papyrus\Style\Color;
 
 /**
@@ -40,6 +46,11 @@ final class EffectDrawer
     public function draw(Command $command): bool
     {
         switch (true) {
+            case $command instanceof FillGradient:
+                $this->gradient($command);
+
+                return true;
+
             case $command instanceof FillShape:
                 $path = $this->path($command->shapes);
                 $c = $command->color;
@@ -75,6 +86,73 @@ final class EffectDrawer
         }
 
         return false;
+    }
+
+    private function gradient(FillGradient $command): void
+    {
+        $fill = $command->gradient;
+        $shading = static function (\Closure $rgb) use ($fill): PdfShading {
+            $functions = [];
+            $bounds = [];
+            $encode = [];
+            foreach ($fill->segments as [$from, , $before, $after, $exponent]) {
+                if ($functions !== []) {
+                    $bounds[] = $from;
+                }
+                $functions[] = new PdfFunction($rgb($before), $rgb($after), $exponent);
+                array_push($encode, 0.0, 1.0);
+            }
+
+            return new PdfShading(
+                $fill->isRadial() ? PdfShading::TYPE_RADIAL : PdfShading::TYPE_AXIAL,
+                $fill->coords,
+                count($functions) === 1 ? $functions[0] : new PdfStitchingFunction($functions, $bounds, $encode),
+            );
+        };
+        $alphas = [];
+        foreach ($fill->segments as [, , $before, $after]) {
+            $alphas[] = $before->alpha;
+            $alphas[] = $after->alpha;
+        }
+        $low = min($alphas);
+        $high = max($alphas);
+        if ($high <= 0) {
+            return;
+        }
+        $name = $this->pdf->registerShading($shading(static fn (Color $c): array => [$c->red, $c->green, $c->blue]));
+        $mask = $low === $high ? null : $shading(static fn (Color $c): array => [$c->alpha, $c->alpha, $c->alpha]);
+        $cy = $fill->coords[1];
+        $stretch = $fill->isRadial() ? $fill->stretch : 1.0;
+        $state = null;
+        if ($mask !== null) {
+            // The mask is drawn in the space of the shading: the tile, with the ellipse made round.
+            $state = $this->pdf->registerExtGState(new PdfExtGState(mask: $mask, maskBox: [
+                0.0, $cy - $cy / $stretch, $command->width, $cy + ($command->height - $cy) / $stretch,
+            ]));
+        } elseif ($high < 1) {
+            $state = $this->pdf->registerExtGState(new PdfExtGState(fillOpacity: $high, strokeOpacity: $high));
+        }
+
+        $stream = $this->pdf->rawContentStream();
+        for ($row = 0; $row < $command->rows; $row++) {
+            $top = $command->y + $row * $command->height;
+            for ($column = 0; $column < $command->columns; $column++) {
+                Budget::check();
+                $left = $command->x + $column * $command->width;
+                $x = max($left, $command->clipX);
+                $y = max($top, $command->clipY);
+                $width = min($left + $command->width, $command->clipX + $command->clipWidth) - $x;
+                $height = min($top + $command->height, $command->clipY + $command->clipHeight) - $y;
+                if ($width <= 0 || $height <= 0) {
+                    continue;
+                }
+                $stream->raw('q '.$this->point($x, $y + $height).' '.self::number($width * self::PT_PER_PX).' '
+                    .self::number($height * self::PT_PER_PX)." re W n\n"
+                    .self::number(self::PT_PER_PX).' 0 0 '.self::number(-self::PT_PER_PX * $stretch).' '
+                    .$this->point($left, $top + $cy * (1 - $stretch))." cm\n"
+                    .($state === null ? '' : "/$state gs\n")."/$name sh\nQ\n");
+            }
+        }
     }
 
     private function open(): void

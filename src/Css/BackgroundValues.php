@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Papyrus\Css;
 
 use Papyrus\Style\BackgroundImage;
+use Papyrus\Style\Gradient;
 use Papyrus\Style\Length;
 
 /** The background longhands other than the colour. Each is a comma-separated list, one entry per layer. */
@@ -19,6 +20,13 @@ final class BackgroundValues
     private const array X = ['left' => 0.0, 'center' => 50.0, 'right' => 100.0];
 
     private const array Y = ['top' => 0.0, 'center' => 50.0, 'bottom' => 100.0];
+
+    /**
+     * Gradients computed before, as many elements take one rule's value.
+     *
+     * @var \WeakMap<Token, array{string, Gradient}>|null
+     */
+    private static ?\WeakMap $gradients = null;
 
     /**
      * @param  list<Token>  $value
@@ -96,7 +104,7 @@ final class BackgroundValues
     }
 
     /** @param non-empty-list<non-empty-list<Token>> $parts */
-    private static function image(array $parts, PropertyContext $context): ?BackgroundImage
+    private static function image(array $parts, PropertyContext $context): BackgroundImage|Gradient|null
     {
         if (count($parts) !== 1 || ! self::isImage($parts[0])) {
             throw new InvalidValue();
@@ -109,8 +117,11 @@ final class BackgroundValues
         if ($first->type !== 'function') {
             return null;
         }
+        if (in_array($first->value, GradientValues::FUNCTIONS, true)) {
+            return self::gradient($part, $context);
+        }
         if ($first->value !== 'url') {
-            $context->warnings->add('Gradients and image-set() in backgrounds are not supported');
+            $context->warnings->add('Conic and prefixed gradients and image-set() in backgrounds are not supported');
 
             return null;
         }
@@ -122,13 +133,30 @@ final class BackgroundValues
         return $inside[0]->value === '' ? null : new BackgroundImage($inside[0]->value, $inside[0]->directory);
     }
 
+    /** @param non-empty-list<Token> $part */
+    private static function gradient(array $part, PropertyContext $context): Gradient
+    {
+        $values = $context->values;
+        $color = $context->currentColor;
+        $key = "$values->fontSize $values->rootFontSize $values->viewportWidth $values->viewportHeight "
+            ."$color->red $color->green $color->blue $color->alpha";
+        self::$gradients ??= new \WeakMap;
+        $cached = self::$gradients[$part[0]] ?? null;
+        if ($cached === null || $cached[0] !== $key) {
+            $cached = [$key, GradientValues::parse($part, $context)];
+            self::$gradients[$part[0]] = $cached;
+        }
+
+        return $cached[1];
+    }
+
     /**
      * One to four values. An offset from the right or bottom edge is kept as one from the left or top.
      *
      * @param  non-empty-list<non-empty-list<Token>>  $parts
      * @return array{Length, Length}
      */
-    private static function position(array $parts, ValueContext $values): array
+    public static function position(array $parts, ValueContext $values): array
     {
         $count = count($parts);
         $words = array_map(Values::keyword(...), $parts);

@@ -13,7 +13,7 @@ What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php`
 | `width`, `height`, `min-*`, `max-*` | lengths, percentages |
 | `box-sizing` | `content-box`, `border-box` |
 | `color`, `background-color` | colours |
-| `background-image` | `none`, `url()` to PNG or JPEG; up to 8 layers. On `body`, `html` and `@page` it covers the whole page, margins included, on every page |
+| `background-image` | `none`, `url()` to PNG or JPEG, `linear-gradient()`, `radial-gradient()` and their repeating forms (as vectors, up to 100 colour stops); up to 8 layers. On `body`, `html` and `@page` it covers the whole page, margins included, on every page |
 | `background-size`, `background-position`, `background-repeat` | all values except `space` and `round` |
 | `background-origin`, `background-clip` | `border-box`, `padding-box`, `content-box` |
 | `background` | the shorthand for all of these |

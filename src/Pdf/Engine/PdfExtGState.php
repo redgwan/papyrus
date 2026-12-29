@@ -26,6 +26,12 @@ final readonly class PdfExtGState
     public function __construct(
         public ?float $fillOpacity = null,
         public ?float $strokeOpacity = null,
+        /** /BM, without the slash */
+        public ?string $blendMode = null,
+        /** A shading whose lightness is the alpha, drawn over $maskBox: a soft mask */
+        public ?PdfShading $mask = null,
+        /** @var array{float, float, float, float}|null */
+        public ?array $maskBox = null,
     ) {}
 
     /**
@@ -34,7 +40,7 @@ final readonly class PdfExtGState
      */
     public function key(): string
     {
-        return sprintf(
+        return ($this->blendMode ?? '').($this->mask === null ? '' : serialize([$this->mask, $this->maskBox])).sprintf(
             'ca=%s,CA=%s',
             $this->fillOpacity === null ? '-' : (string) $this->fillOpacity,
             $this->strokeOpacity === null ? '-' : (string) $this->strokeOpacity,
@@ -44,7 +50,8 @@ final readonly class PdfExtGState
     /**
      * Body for PDF object emission.
      */
-    public function toDictBody(): string
+    /** @param int|null $maskForm The form that draws the soft mask */
+    public function toDictBody(?int $maskForm = null): string
     {
         $parts = ['/Type /ExtGState'];
         if ($this->fillOpacity !== null) {
@@ -52,6 +59,13 @@ final readonly class PdfExtGState
         }
         if ($this->strokeOpacity !== null) {
             $parts[] = '/CA '.$this->formatNumber($this->strokeOpacity);
+        }
+
+        if ($this->blendMode !== null) {
+            $parts[] = '/BM /'.$this->blendMode;
+        }
+        if ($maskForm !== null) {
+            $parts[] = "/SMask << /Type /Mask /S /Luminosity /G $maskForm 0 R >>";
         }
 
         return '<< '.implode(' ', $parts).' >>';

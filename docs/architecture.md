@@ -44,7 +44,9 @@ Choices specific to paged media:
 - **An inline box split across lines** takes size and position from its first part; later parts carry the tiling on.
 - **Too many tiles** (`Limits::$maxBackgroundTiles`, `$maxTotalBackgroundTiles`): the image is stretched along the repeating sides, with a warning.
 
-Gradients, `image-set()`, `background-attachment` other than `scroll`, and `space` and `round` are not supported; each warns.
+`linear-gradient()`, `radial-gradient()` and their repeating forms are drawn as PDF shadings (`FillGradient`), with a soft mask when the alpha changes. A gradient has no size of its own, so its tile is the positioning area unless `background-size` says otherwise. Radial ellipses are circles under a stretched matrix, and a repeating gradient is written out, up to `Limits::$maxGradientStops`.
+
+Conic gradients, `image-set()`, `background-attachment` other than `scroll`, and `space` and `round` are not supported; each warns.
 
 ## Errors
 

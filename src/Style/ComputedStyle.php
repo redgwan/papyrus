@@ -26,7 +26,7 @@ final readonly class ComputedStyle
      * @param  string  $breakAfter  auto, avoid or page
      * @param  string  $breakInside  auto or avoid
      * @param  array<string, list<\Papyrus\Css\Token>>  $custom  Custom properties, inherited
-     * @param  list<BackgroundImage|null>  $backgroundImage  One per layer, top first; the other
+     * @param  list<BackgroundImage|Gradient|null>  $backgroundImage  One per layer, top first; the other
      *                                                       background lists repeat to match it
      * @param  list<array{Length, Length}>  $backgroundPosition  x and y; a percentage is of the free space
      * @param  list<'cover'|'contain'|array{Length|null, Length|null}>  $backgroundSize  null is auto

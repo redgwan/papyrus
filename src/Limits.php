@@ -40,6 +40,13 @@ final readonly class Limits
         public int $maxBackgroundTiles = 10_000,
         /** The same, summed over all boxes and pages of one document. */
         public int $maxTotalBackgroundTiles = 500_000,
+        /**
+         * Colour stops written for one gradient, the copies of a repeating one included.
+         * A gradient that needs more is filled with its average colour.
+         */
+        public int $maxGradientStops = 1000,
+        /** The same, summed over all boxes and pages of one document; later gradients are filled with one colour. */
+        public int $maxTotalGradientStops = 200_000,
         /** @font-face rules that are used */
         public int $maxFontFaces = 200,
         /** Bytes of all different font files loaded by @font-face */
