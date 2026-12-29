@@ -21,6 +21,11 @@ final class References
     /** Bytes of one target-text() */
     private const int MAX_TEXT = 1000;
 
+    /** Missing targets named in warnings; a document may have very many */
+    private const int MAX_MISSING = 20;
+
+    private int $missing = 0;
+
     /** @var array<string, string> target-text() by part and id */
     private array $texts = [];
 
@@ -63,7 +68,9 @@ final class References
                 if ($id === null) {
                     $this->warnings->add('target-counter() and target-text() work only for addresses inside the document, such as "#id"');
                 } elseif ($id !== '' && ! isset($ids[$id])) {
-                    $this->warnings->add('Target of target-counter() or target-text() not found: #'.$id);
+                    $this->warnings->add(++$this->missing > self::MAX_MISSING
+                        ? 'More targets of target-counter() or target-text() were not found'
+                        : 'Target of target-counter() or target-text() not found: #'.$id);
                 } elseif ($part->counter === 'page') {
                     array_push($result, $text, new PageNumberRef($id, $part->format));
                     $text = '';
