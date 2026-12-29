@@ -73,6 +73,28 @@ final class CounterHostileTest extends TestCase
         self::assertStringContainsString('Ignored invalid value for "string-set"', implode("\n", $result->warnings()));
     }
 
+    /** Each row once computed the styles of all elements around its heading again. */
+    #[Test]
+    public function a_table_of_contents_costs_no_more_for_deeply_nested_headings(): void
+    {
+        $seconds = static function (int $depth): float {
+            $body = str_repeat('<div>', $depth).str_repeat('<h1>a</h1>', 300).str_repeat('</div>', $depth);
+            $start = hrtime(true);
+            Papyrus::html($body)->tableOfContents()->render();
+
+            return (hrtime(true) - $start) / 1e9;
+        };
+        $seconds(0);
+        $flat = $deep = INF;
+        // Alternating, so that a machine that slows down does not favour one.
+        for ($i = 0; $i < 3; $i++) {
+            $flat = min($flat, $seconds(0));
+            $deep = min($deep, $seconds(190));
+        }
+
+        self::assertLessThan(2.2 * $flat, $deep);
+    }
+
     #[Test]
     public function a_table_of_contents_has_a_limit(): void
     {
