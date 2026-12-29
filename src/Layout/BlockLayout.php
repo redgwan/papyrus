@@ -23,9 +23,18 @@ final class BlockLayout
     /** @var \WeakMap<Box, array{float, int}> */
     private \WeakMap $lastSolid;
 
-    /** @param \WeakMap<Box, array{float, int}>|null $lastSolid kept from page to page, so that it is found once */
-    public function __construct(private readonly InlineLayout $inline, ?\WeakMap $lastSolid = null)
+    private readonly TableModels $models;
+
+    private TableLayout $tables;
+
+    /**
+     * @param  \WeakMap<Box, array{float, int}>|null  $lastSolid  kept from page to page, so that it is found once
+     * @param  TableModels|null  $models  likewise
+     */
+    public function __construct(private readonly InlineLayout $inline, ?\WeakMap $lastSolid = null, ?TableModels $models = null)
     {
+        $this->models = $models ?? new TableModels($inline);
+        $this->tables = new TableLayout($this, $this->models, [0.0, 0.0]);
         if ($lastSolid === null) {
             /** @var \WeakMap<Box, array{float, int}> $lastSolid */
             $lastSolid = new \WeakMap;
@@ -38,15 +47,63 @@ final class BlockLayout
     /** Lays out the root box, whose margins do not collapse with its children's. */
     public function layoutRoot(Box $root, Constraints $constraints, ?BreakToken $token = null): Fragment
     {
+        $this->tables = new TableLayout($this, $this->models, [$constraints->width, $constraints->available]);
+
         return $this->layout($root, $constraints, $token, true);
     }
 
+    /**
+     * The content of a table cell. It is as high as its content, whatever its height property says.
+     *
+     * @param  float  $width  Border-box width
+     * @param  Constraints  $constraints  The width is the table's, for percentages
+     */
+    public function layoutCell(Box $cell, float $width, Constraints $constraints, ?BreakToken $token): Fragment
+    {
+        return $this->layout($cell, $constraints, $token, true, $width);
+    }
+
+    /** What a cell needs at the top of a page. */
+    public function leastCellHeight(Box $cell, float $width, float $tableWidth): float
+    {
+        $style = $cell->style;
+
+        return $this->leastHeight($cell, $tableWidth, max(0.0, $width - $this->horizontalEdges($style, $tableWidth)))
+            + $style->borderBottomWidth + $style->paddingBottom->resolve($tableWidth);
+    }
+
     /** The first or resumed fragment of a box. Its x and its vertical margins are up to the parent. */
-    private function layout(Box $box, Constraints $constraints, ?BreakToken $token, bool $isRoot = false): Fragment
+    private function layout(Box $box, Constraints $constraints, ?BreakToken $token, bool $isRoot = false, ?float $cellWidth = null): Fragment
+    {
+        $fragment = $this->part($box, $constraints, $token, $isRoot, $cellWidth);
+        if ($box->marker === null || ($token !== null && ! $token->marker)) {
+            return $fragment;
+        }
+        $next = $fragment->breakToken;
+        if ($next !== null && $next->remaining === null && ! self::hasLines($fragment)) {
+            // A number stays with the first line.
+            $fragment->breakToken = new BreakToken($next->child, $next->inner, $next->consumed, $next->forced, marker: true);
+            $fragment->hasMarker = false;
+        } else {
+            $fragment->hasMarker = true;
+        }
+
+        return $fragment;
+    }
+
+    private static function hasLines(Fragment $fragment): bool
+    {
+        return $fragment->lines !== [] || array_any($fragment->children, self::hasLines(...));
+    }
+
+    private function part(Box $box, Constraints $constraints, ?BreakToken $token, bool $isRoot, ?float $cellWidth): Fragment
     {
         Budget::check();
+        if (self::isTable($box)) {
+            return $this->tables->layout($box, $constraints, $token);
+        }
         $style = $box->style;
-        $width = $this->borderBoxWidth($style, $constraints->width);
+        $width = $cellWidth ?? $this->borderBoxWidth($style, $constraints->width);
         $fragment = new Fragment($box, width: $width, isFirst: $token === null);
         if ($token?->remaining !== null) {
             return $this->fill($fragment, $token->remaining, $constraints->available, $token->consumed);
@@ -57,6 +114,18 @@ final class BlockLayout
         $bottom = $style->borderBottomWidth + $style->paddingBottom->resolve($constraints->width);
         $reserve = $bottom + $constraints->reserve;
         $inner = new Constraints($contentWidth, $constraints->available, $constraints->atPageTop, $reserve);
+        if ($top > 0 && $constraints->atPageTop && $box->children !== [] && $constraints->available > self::EPSILON) {
+            $least = $this->leastHeight($box, $constraints->width, $contentWidth);
+            if ($least > $constraints->available && $least - $top <= $constraints->available) {
+                // The top edge leaves no room for the first line, which would run off the page.
+                // What is left of the edge ends with the page, as margins do.
+                $fragment->height = $constraints->available;
+                $fragment->isLast = false;
+                $fragment->breakToken = new BreakToken(0, null, max($top, $constraints->available));
+
+                return $fragment;
+            }
+        }
         if ($box->hasInlineChildren()) {
             $end = $this->placeLines($fragment, $inner, $top, $token);
         } else {
@@ -73,7 +142,7 @@ final class BlockLayout
             $end += $this->inline->strutHeight($style);
         }
 
-        return $this->finish($fragment, $constraints, $end, $end + $bottom, $token->consumed ?? 0.0);
+        return $this->finish($fragment, $constraints, $end, $end + $bottom, $token->consumed ?? 0.0, $cellWidth !== null);
     }
 
     /** Content continues on the next page: the fragment fills the rest of this one. */
@@ -87,11 +156,11 @@ final class BlockLayout
     }
 
     /** All content is placed, ending at $end. The box's own height may still run past this page. */
-    private function finish(Fragment $fragment, Constraints $constraints, float $end, float $natural, float $consumed): Fragment
+    private function finish(Fragment $fragment, Constraints $constraints, float $end, float $natural, float $consumed, bool $isCell): Fragment
     {
         $style = $fragment->box->style;
         $available = $constraints->available;
-        $height = $this->borderBoxHeight($style, $constraints->width, $natural + $consumed) - $consumed;
+        $height = $isCell ? $natural : $this->borderBoxHeight($style, $constraints->width, $natural + $consumed) - $consumed;
         if ($consumed > 0) {
             // Content that outgrew a fixed height keeps its place, so nothing is drawn over it.
             $height = max($height, $natural);
@@ -211,9 +280,14 @@ final class BlockLayout
         $hasContent = false;
         // The box ends with this child: only boxes without height follow it.
         $last = max($start, $this->lastSolid($box, $width));
+        $hasCaption = array_any($box->children, self::isCaption(...));
+        $caption = $hasCaption ? $this->captionArea($box, $width) : null;
+        $outer = [$left, $width];
 
         for ($i = $start; $i < $count; $i++) {
             $child = $box->children[$i];
+            // A caption is as wide as its table.
+            [$left, $width] = $caption !== null && self::isCaption($child) ? [$outer[0] + $caption[0], $caption[1]] : $outer;
             $inner = $i === $start ? $token?->inner : null;
             if ($i > $start && $this->forcedBetween($box->children[$i - 1], $child)) {
                 $fragment->breakToken = new BreakToken($i, forced: true);
@@ -229,7 +303,7 @@ final class BlockLayout
             $childY = $adjoinsTop ? $y : $y + $pending->sum();
             if ($through !== null) {
                 $childY = min($childY, max($y, $limit));
-            } elseif ($childAtTop && $childY > $y && $childY + $this->leastHeight($child, $width) >= $limit) {
+            } elseif ($childAtTop && $childY > $y && $limit < TableLayout::ENDLESS / 2 && $childY + $this->leastHeight($child, $width) >= $limit) {
                 // A margin must not push the first content off the page.
                 $childY = $y;
             }
@@ -319,7 +393,7 @@ final class BlockLayout
 
     private function avoidBetween(Box $before, Box $after): bool
     {
-        return $this->breakAfter($before) === 'avoid' || $this->breakBeforeValue($after) === 'avoid';
+        return self::isCaption($before) || self::isCaption($after) || $this->breakAfter($before) === 'avoid' || $this->breakBeforeValue($after) === 'avoid';
     }
 
     /** break-before, including one passed up from a first child. A forced break wins over avoid. */
@@ -351,8 +425,11 @@ final class BlockLayout
 
     private function edgeChild(Box $box, bool $first): ?Box
     {
-        if ($box->children === [] || $box->hasInlineChildren()) {
+        if ($box->children === [] || $box->hasInlineChildren() || $box->style->display === 'table-row') {
             return null;
+        }
+        if (self::isTable($box) && $first) {
+            return array_find($box->children, static fn (Box $child): bool => ! str_starts_with($child->style->display, 'table-column'));
         }
 
         return $box->children[$first ? 0 : count($box->children) - 1];
@@ -374,7 +451,7 @@ final class BlockLayout
     {
         $style = $box->style;
         $strut = MarginStrut::of(($top ? $style->marginTop : $style->marginBottom)?->resolve($width) ?? 0.0);
-        if ($box->hasInlineChildren() || ! ($top ? $this->collapsesThroughTop($style) : $this->collapsesThroughBottom($style))) {
+        if (self::isTable($box) || $box->hasInlineChildren() || ! ($top ? $this->collapsesThroughTop($style) : $this->collapsesThroughBottom($style))) {
             return $strut;
         }
         $inner = $this->contentWidthFor($style, $width);
@@ -416,6 +493,9 @@ final class BlockLayout
     {
         Budget::check();
         $style = $box->style;
+        if (self::isTable($box)) {
+            return null;
+        }
         if ($style->hasSpacingAbove() || $style->hasSpacingBelow() || $box->marker !== null
             || ! self::isZeroOrIndefinite($style->minHeight)
             || ($style->height !== null && ! self::isZeroOrIndefinite($style->height))) {
@@ -439,13 +519,17 @@ final class BlockLayout
     }
 
     /** What a box needs at the top of a page: its top edges and its first line, without margins. */
-    private function leastHeight(Box $box, float $width): float
+    private function leastHeight(Box $box, float $width, ?float $contentWidth = null): float
     {
         $height = 0.0;
         while (true) {
+            if (self::isTable($box)) {
+                return $height + $this->tables->leastHeight($box, $width);
+            }
             $style = $box->style;
             $height += $style->borderTopWidth + $style->paddingTop->resolve($width);
-            $width = $this->contentWidthFor($style, $width);
+            $width = $contentWidth ?? $this->contentWidthFor($style, $width);
+            $contentWidth = null;
             if ($box->hasInlineChildren()) {
                 return $height + (($this->linesOf($box, $width)[0] ?? null)->height ?? 0.0);
             }
@@ -455,6 +539,31 @@ final class BlockLayout
             }
             $box = $next;
         }
+    }
+
+    private static function isTable(Box $box): bool
+    {
+        return $box->style->display === 'table';
+    }
+
+    private static function isCaption(Box $box): bool
+    {
+        return $box->style->display === 'table-caption';
+    }
+
+    /**
+     * Left edge and width of the captions in the block around a table.
+     *
+     * @return array{float, float}
+     */
+    private function captionArea(Box $wrapper, float $width): array
+    {
+        $table = array_find($wrapper->children, self::isTable(...));
+        $tableWidth = $table === null ? $width : $this->models->shape($table, $width)->width;
+        $least = $this->models->captionWidth($wrapper, $width);
+        $left = $table === null ? 0.0 : $this->offsetX($table->style, $width, $tableWidth, $wrapper->style->textAlign === '-webkit-center');
+
+        return [$left, max($tableWidth, min($width, $least))];
     }
 
     /** @return list<Line> */

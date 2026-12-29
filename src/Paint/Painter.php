@@ -49,19 +49,21 @@ final class Painter
     /**
      * Paints the block boxes in tree order.
      *
-     * @return list<array{Fragment, float, float, float|null}> Fragments with lines or a marker, with the
+     * @return list<array{Fragment, float, float, float|null, bool}> Fragments with lines or a marker, with the
      *                                                         origin and width of their content box;
-     *                                                         a null width marks the end of a list item
+     *                                                         a null width marks the end of a list item;
+     *                                                         and whether it repeats what another page has
      */
     private function blocks(Fragment $root, Page $page, float $x, float $y, float $containerWidth, ?Box $canvas): array
     {
         $content = [];
-        $stack = [[$root, $x, $y, $containerWidth]];
+        $stack = [[$root, $x, $y, $containerWidth, false]];
         while (($entry = array_pop($stack)) !== null) {
             Budget::check();
-            [$fragment, $left, $top, $container] = $entry;
+            [$fragment, $left, $top, $container, $repeated] = $entry;
+            $page->isRepeat = $repeated = $repeated || $fragment->repeated;
             if ($container === null) {
-                $content[] = [$fragment, 0.0, 0.0, null];
+                $content[] = [$fragment, 0.0, 0.0, null, $repeated];
 
                 continue;
             }
@@ -74,31 +76,33 @@ final class Painter
             $contentWidth = max(0.0, $fragment->width - $style->borderLeftWidth - $style->borderRightWidth
                 - $paddingLeft - $style->paddingRight->resolve($container));
 
-            $isItem = $box->marker !== null && $fragment->isFirst;
+            $isItem = $box->marker !== null && ($fragment->hasMarker ?? $fragment->isFirst);
             if ($isItem || $fragment->lines !== []) {
-                $content[] = [$fragment, $contentLeft, $contentTop, $contentWidth];
+                $content[] = [$fragment, $contentLeft, $contentTop, $contentWidth, $repeated];
             }
             if ($isItem) {
-                $stack[] = [$fragment, 0.0, 0.0, null];
+                $stack[] = [$fragment, 0.0, 0.0, null, $repeated];
             }
             foreach ($this->anchors->of($fragment) as $anchor) {
                 $this->anchor($anchor, $page, $left, $top);
             }
             for ($i = count($fragment->children) - 1; $i >= 0; $i--) {
                 $child = $fragment->children[$i];
-                $stack[] = [$child, $left + $child->x, $top + $child->y, $contentWidth];
+                $stack[] = [$child, $left + $child->x, $top + $child->y, $contentWidth, $repeated];
             }
         }
+        $page->isRepeat = false;
 
         return $content;
     }
 
-    /** @param list<array{Fragment, float, float, float|null}> $content */
+    /** @param list<array{Fragment, float, float, float|null, bool}> $content */
     private function content(array $content, Page $page): void
     {
         /** @var list<array{Fragment, float, float}> $markers List items still waiting for a line */
         $markers = [];
-        foreach ($content as [$fragment, $left, $top, $width]) {
+        foreach ($content as [$fragment, $left, $top, $width, $repeated]) {
+            $page->isRepeat = $repeated;
             if ($width === null) {
                 $last = $markers[count($markers) - 1] ?? null;
                 if ($last !== null && $last[0] === $fragment) {
@@ -108,7 +112,7 @@ final class Painter
 
                 continue;
             }
-            if ($fragment->box->marker !== null && $fragment->isFirst) {
+            if ($fragment->box->marker !== null && ($fragment->hasMarker ?? $fragment->isFirst)) {
                 $markers[] = [$fragment, $left, $top];
             }
             foreach ($fragment->lines as $line) {
@@ -121,6 +125,7 @@ final class Painter
                 $markers = [];
             }
         }
+        $page->isRepeat = false;
     }
 
     private function anchor(Box $box, Page $page, float $x, float $y): void
@@ -153,12 +158,14 @@ final class Painter
         if (! $style->visible) {
             return;
         }
+        $top = $fragment->isFirst || $fragment->topEdge;
+        $bottom = $fragment->isLast || $fragment->bottomEdge;
         if (! $onCanvas) {
             // A part of a split box is positioned and sized on its own, without the cut edges.
-            $area = BoxArea::of($style, $x, $y, $fragment->width, $fragment->height, $container, top: $fragment->isFirst, bottom: $fragment->isLast);
+            $area = BoxArea::of($style, $x, $y, $fragment->width, $fragment->height, $container, top: $top, bottom: $bottom);
             $this->backgrounds->paint($page, $style, $area);
         }
-        BorderPainter::borders($page, $style, $x, $y, $fragment->width, $fragment->height, top: $fragment->isFirst, bottom: $fragment->isLast);
+        BorderPainter::borders($page, $style, $x, $y, $fragment->width, $fragment->height, top: $top, bottom: $bottom);
         if ($box->link !== null && $fragment->width > 0 && $fragment->height > 0) {
             $page->add(new Link($x, $y, $fragment->width, $fragment->height, $box->link));
         }

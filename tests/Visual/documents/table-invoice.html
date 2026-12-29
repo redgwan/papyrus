@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Invoice 2026-118 (sample)</title>
+<style>
+@page { size: A4; margin: 18mm 15mm 20mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 8pt } }
+body { margin: 0; font-size: 9.5pt; line-height: 1.4; color: #1d2433 }
+h1 { margin: 0 0 4mm; font-size: 20pt }
+table { width: 100%; border-collapse: collapse }
+.parties { margin-bottom: 6mm }
+.parties td { width: 50%; padding: 0; vertical-align: top }
+.items th, .items td { border: 1px solid #8a94a6; padding: 1.2mm 2mm; vertical-align: top }
+.items thead th { border-bottom: 2px solid #1d2433; background: #e8edf6; text-align: left; vertical-align: bottom }
+.items tfoot td { border-top: 2px solid #1d2433; background: #f5f7fb; font-size: 8pt }
+.items .n { text-align: right }
+.items .delivery { width: 24mm; background: #fbf6e6 }
+.totals { width: 80mm; margin: 5mm 0 0 auto; break-inside: avoid }
+.totals td { padding: 1mm 2mm; border-bottom: 1px solid #8a94a6 }
+.totals td + td { text-align: right }
+.totals tr:last-child td { border: 3px double #1d2433; font-weight: bold }
+</style>
+</head>
+<body>
+<h1>Invoice 2026-118</h1>
+<table class="parties"><tr>
+<td><b>Sample Joinery Ltd</b><br>4 Example Lane, Dhaka<br>info@example.com</td>
+<td><b lang="bn">নমুনা আসবাবপত্র বিপণি</b><br><span lang="bn">১২ পাঠক সরণি, ঢাকা</span><br>Date: 20 December 2026</td>
+</tr></table>
+<table class="items">
+<thead>
+<tr><th rowspan="2">Delivery</th><th rowspan="2">No</th><th rowspan="2">Item<br><span lang="bn">পণ্যের বিবরণ</span></th><th colspan="2">Quantity</th><th colspan="2">Taka</th></tr>
+<tr><th>Unit</th><th class="n">Count</th><th class="n">Price</th><th class="n">Amount</th></tr>
+</thead>
+<tfoot><tr><td colspan="7">Prices in taka, without VAT. <span lang="bn">মূল্য টাকায়, ভ্যাট ছাড়া।</span></td></tr></tfoot>
+<tbody>
+<tr><td rowspan="9" class="delivery">Delivery 1<br><span lang="bn">প্রথম চালান</span></td><td class="n">1</td><td>Oak board, planed on both sides<br><span lang="bn">ওক কাঠের তক্তা, দুই পাশ মসৃণ</span></td><td>pcs</td><td class="n">12</td><td class="n">850.00</td><td class="n">10,200.00</td></tr>
+<tr><td class="n">2</td><td>Sandpaper, fine<br><span lang="bn">মিহি শিরিষ কাগজ</span></td><td>sheet</td><td class="n">61</td><td class="n">18.00</td><td class="n">1,098.00</td></tr>
+<tr><td class="n">3</td><td>Linseed oil, one litre<br><span lang="bn">তিসির তেল, এক লিটার</span></td><td>can</td><td class="n">8</td><td class="n">640.00</td><td class="n">5,120.00</td></tr>
+<tr><td class="n">4</td><td>Glue, water-resistant<br><span lang="bn">জলরোধী আঠা</span></td><td>kg</td><td class="n">8</td><td class="n">390.00</td><td class="n">3,120.00</td></tr>
+<tr><td class="n">5</td><td>Wood screws, box of 200<br><span lang="bn">কাঠের স্ক্রু, ২০০টির বাক্স</span></td><td>box</td><td class="n">9</td><td class="n">310.00</td><td class="n">2,790.00</td></tr>
+<tr><td class="n">6</td><td>Brass hinge, 75 mm<br><span lang="bn">পিতলের কব্জা</span></td><td>pair</td><td class="n">25</td><td class="n">120.00</td><td class="n">3,000.00</td></tr>
+<tr><td class="n">7</td><td>Table leg, turned<br><span lang="bn">কুঁদানো টেবিলের পায়া</span></td><td>pcs</td><td class="n">18</td><td class="n">475.00</td><td class="n">8,550.00</td></tr>
+<tr><td class="n">8</td><td>Hand-made drawer front with dovetail joints, sanded and oiled twice, colour as in the sample of 3 December<br><span lang="bn">হাতে তৈরি ড্রয়ারের সম্মুখভাগ</span></td><td>pcs</td><td class="n">7</td><td class="n">2,150.00</td><td class="n">15,050.00</td></tr>
+<tr><td class="n">9</td><td>Oak board, planed on both sides<br><span lang="bn">ওক কাঠের তক্তা, দুই পাশ মসৃণ</span></td><td>pcs</td><td class="n">12</td><td class="n">850.00</td><td class="n">10,200.00</td></tr>
+</tbody>
+<tbody>
+<tr><td rowspan="14" class="delivery">Delivery 2<br><span lang="bn">দ্বিতীয় চালান</span></td><td class="n">10</td><td>Table leg, turned<br><span lang="bn">কুঁদানো টেবিলের পায়া</span></td><td>pcs</td><td class="n">17</td><td class="n">475.00</td><td class="n">8,075.00</td></tr>
+<tr><td class="n">11</td><td>Hand-made drawer front with dovetail joints, sanded and oiled twice, colour as in the sample of 3 December<br><span lang="bn">হাতে তৈরি ড্রয়ারের সম্মুখভাগ</span></td><td>pcs</td><td class="n">6</td><td class="n">2,150.00</td><td class="n">12,900.00</td></tr>
+<tr><td class="n">12</td><td>Oak board, planed on both sides<br><span lang="bn">ওক কাঠের তক্তা, দুই পাশ মসৃণ</span></td><td>pcs</td><td class="n">15</td><td class="n">850.00</td><td class="n">12,750.00</td></tr>
+<tr><td class="n">13</td><td>Sandpaper, fine<br><span lang="bn">মিহি শিরিষ কাগজ</span></td><td>sheet</td><td class="n">60</td><td class="n">18.00</td><td class="n">1,080.00</td></tr>
+<tr><td class="n">14</td><td>Linseed oil, one litre<br><span lang="bn">তিসির তেল, এক লিটার</span></td><td>can</td><td class="n">7</td><td class="n">640.00</td><td class="n">4,480.00</td></tr>
+<tr><td class="n">15</td><td>Glue, water-resistant<br><span lang="bn">জলরোধী আঠা</span></td><td>kg</td><td class="n">7</td><td class="n">390.00</td><td class="n">2,730.00</td></tr>
+<tr><td class="n">16</td><td>Wood screws, box of 200<br><span lang="bn">কাঠের স্ক্রু, ২০০টির বাক্স</span></td><td>box</td><td class="n">12</td><td class="n">310.00</td><td class="n">3,720.00</td></tr>
+<tr><td class="n">17</td><td>Brass hinge, 75 mm<br><span lang="bn">পিতলের কব্জা</span></td><td>pair</td><td class="n">24</td><td class="n">120.00</td><td class="n">2,880.00</td></tr>
+<tr><td class="n">18</td><td>Table leg, turned<br><span lang="bn">কুঁদানো টেবিলের পায়া</span></td><td>pcs</td><td class="n">17</td><td class="n">475.00</td><td class="n">8,075.00</td></tr>
+<tr><td class="n">19</td><td>Hand-made drawer front with dovetail joints, sanded and oiled twice, colour as in the sample of 3 December<br><span lang="bn">হাতে তৈরি ড্রয়ারের সম্মুখভাগ</span></td><td>pcs</td><td class="n">6</td><td class="n">2,150.00</td><td class="n">12,900.00</td></tr>
+<tr><td class="n">20</td><td>Oak board, planed on both sides<br><span lang="bn">ওক কাঠের তক্তা, দুই পাশ মসৃণ</span></td><td>pcs</td><td class="n">15</td><td class="n">850.00</td><td class="n">12,750.00</td></tr>
+<tr><td class="n">21</td><td>Sandpaper, fine<br><span lang="bn">মিহি শিরিষ কাগজ</span></td><td>sheet</td><td class="n">60</td><td class="n">18.00</td><td class="n">1,080.00</td></tr>
+<tr><td class="n">22</td><td>Linseed oil, one litre<br><span lang="bn">তিসির তেল, এক লিটার</span></td><td>can</td><td class="n">7</td><td class="n">640.00</td><td class="n">4,480.00</td></tr>
+<tr><td class="n">23</td><td>Glue, water-resistant<br><span lang="bn">জলরোধী আঠা</span></td><td>kg</td><td class="n">7</td><td class="n">390.00</td><td class="n">2,730.00</td></tr>
+</tbody>
+<tbody>
+<tr><td rowspan="17" class="delivery">Delivery 3<br><span lang="bn">তৃতীয় চালান</span></td><td class="n">24</td><td>Sandpaper, fine<br><span lang="bn">মিহি শিরিষ কাগজ</span></td><td>sheet</td><td class="n">63</td><td class="n">18.00</td><td class="n">1,134.00</td></tr>
+<tr><td class="n">25</td><td>Linseed oil, one litre<br><span lang="bn">তিসির তেল, এক লিটার</span></td><td>can</td><td class="n">6</td><td class="n">640.00</td><td class="n">3,840.00</td></tr>
+<tr><td class="n">26</td><td>Glue, water-resistant<br><span lang="bn">জলরোধী আঠা</span></td><td>kg</td><td class="n">6</td><td class="n">390.00</td><td class="n">2,340.00</td></tr>
+<tr><td class="n">27</td><td>Wood screws, box of 200<br><span lang="bn">কাঠের স্ক্রু, ২০০টির বাক্স</span></td><td>box</td><td class="n">11</td><td class="n">310.00</td><td class="n">3,410.00</td></tr>
+<tr><td class="n">28</td><td>Brass hinge, 75 mm<br><span lang="bn">পিতলের কব্জা</span></td><td>pair</td><td class="n">27</td><td class="n">120.00</td><td class="n">3,240.00</td></tr>
+<tr><td class="n">29</td><td>Table leg, turned<br><span lang="bn">কুঁদানো টেবিলের পায়া</span></td><td>pcs</td><td class="n">16</td><td class="n">475.00</td><td class="n">7,600.00</td></tr>
+<tr><td class="n">30</td><td>Hand-made drawer front with dovetail joints, sanded and oiled twice, colour as in the sample of 3 December<br><span lang="bn">হাতে তৈরি ড্রয়ারের সম্মুখভাগ</span></td><td>pcs</td><td class="n">5</td><td class="n">2,150.00</td><td class="n">10,750.00</td></tr>
+<tr><td class="n">31</td><td>Oak board, planed on both sides<br><span lang="bn">ওক কাঠের তক্তা, দুই পাশ মসৃণ</span></td><td>pcs</td><td class="n">14</td><td class="n">850.00</td><td class="n">11,900.00</td></tr>
+<tr><td class="n">32</td><td>Sandpaper, fine<br><span lang="bn">মিহি শিরিষ কাগজ</span></td><td>sheet</td><td class="n">63</td><td class="n">18.00</td><td class="n">1,134.00</td></tr>
+<tr><td class="n">33</td><td>Linseed oil, one litre<br><span lang="bn">তিসির তেল, এক লিটার</span></td><td>can</td><td class="n">6</td><td class="n">640.00</td><td class="n">3,840.00</td></tr>
+<tr><td class="n">34</td><td>Glue, water-resistant<br><span lang="bn">জলরোধী আঠা</span></td><td>kg</td><td class="n">6</td><td class="n">390.00</td><td class="n">2,340.00</td></tr>
+<tr><td class="n">35</td><td>Wood screws, box of 200<br><span lang="bn">কাঠের স্ক্রু, ২০০টির বাক্স</span></td><td>box</td><td class="n">11</td><td class="n">310.00</td><td class="n">3,410.00</td></tr>
+<tr><td class="n">36</td><td>Brass hinge, 75 mm<br><span lang="bn">পিতলের কব্জা</span></td><td>pair</td><td class="n">27</td><td class="n">120.00</td><td class="n">3,240.00</td></tr>
+<tr><td class="n">37</td><td>Table leg, turned<br><span lang="bn">কুঁদানো টেবিলের পায়া</span></td><td>pcs</td><td class="n">16</td><td class="n">475.00</td><td class="n">7,600.00</td></tr>
+<tr><td class="n">38</td><td>Hand-made drawer front with dovetail joints, sanded and oiled twice, colour as in the sample of 3 December<br><span lang="bn">হাতে তৈরি ড্রয়ারের সম্মুখভাগ</span></td><td>pcs</td><td class="n">5</td><td class="n">2,150.00</td><td class="n">10,750.00</td></tr>
+<tr><td class="n">39</td><td>Oak board, planed on both sides<br><span lang="bn">ওক কাঠের তক্তা, দুই পাশ মসৃণ</span></td><td>pcs</td><td class="n">14</td><td class="n">850.00</td><td class="n">11,900.00</td></tr>
+<tr><td class="n">40</td><td>Sandpaper, fine<br><span lang="bn">মিহি শিরিষ কাগজ</span></td><td>sheet</td><td class="n">63</td><td class="n">18.00</td><td class="n">1,134.00</td></tr>
+</tbody>
+<tbody>
+<tr><td rowspan="8" class="delivery">Delivery 4<br><span lang="bn">চতুর্থ চালান</span></td><td class="n">41</td><td>Hand-made drawer front with dovetail joints, sanded and oiled twice, colour as in the sample of 3 December<br><span lang="bn">হাতে তৈরি ড্রয়ারের সম্মুখভাগ</span></td><td>pcs</td><td class="n">4</td><td class="n">2,150.00</td><td class="n">8,600.00</td></tr>
+<tr><td class="n">42</td><td>Oak board, planed on both sides<br><span lang="bn">ওক কাঠের তক্তা, দুই পাশ মসৃণ</span></td><td>pcs</td><td class="n">13</td><td class="n">850.00</td><td class="n">11,050.00</td></tr>
+<tr><td class="n">43</td><td>Sandpaper, fine<br><span lang="bn">মিহি শিরিষ কাগজ</span></td><td>sheet</td><td class="n">62</td><td class="n">18.00</td><td class="n">1,116.00</td></tr>
+<tr><td class="n">44</td><td>Linseed oil, one litre<br><span lang="bn">তিসির তেল, এক লিটার</span></td><td>can</td><td class="n">9</td><td class="n">640.00</td><td class="n">5,760.00</td></tr>
+<tr><td class="n">45</td><td>Glue, water-resistant<br><span lang="bn">জলরোধী আঠা</span></td><td>kg</td><td class="n">5</td><td class="n">390.00</td><td class="n">1,950.00</td></tr>
+<tr><td class="n">46</td><td>Wood screws, box of 200<br><span lang="bn">কাঠের স্ক্রু, ২০০টির বাক্স</span></td><td>box</td><td class="n">10</td><td class="n">310.00</td><td class="n">3,100.00</td></tr>
+<tr><td class="n">47</td><td>Brass hinge, 75 mm<br><span lang="bn">পিতলের কব্জা</span></td><td>pair</td><td class="n">26</td><td class="n">120.00</td><td class="n">3,120.00</td></tr>
+<tr><td class="n">48</td><td>Table leg, turned<br><span lang="bn">কুঁদানো টেবিলের পায়া</span></td><td>pcs</td><td class="n">19</td><td class="n">475.00</td><td class="n">9,025.00</td></tr>
+</tbody>
+</table>
+<table class="totals">
+<tr><td>Sum</td><td>283,041.00</td></tr>
+<tr><td>VAT 15%</td><td>42,456.00</td></tr>
+<tr><td>Total <span lang="bn">সর্বমোট</span></td><td>325,497.00</td></tr>
+</table>
+</body>
+</html>

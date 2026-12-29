@@ -6,7 +6,7 @@ namespace Papyrus\Tests\Performance;
 
 use PHPUnit\Framework\TestCase;
 
-/** Speed and memory limits for long text documents. The times are loose, because machines differ. */
+/** Speed and memory limits for long documents. The times are loose, because machines differ. */
 final class SpeedTest extends TestCase
 {
     public function testFiftyAndTwoHundredPages(): void
@@ -19,10 +19,18 @@ final class SpeedTest extends TestCase
         self::assertLessThan(0.2, $growth);
     }
 
-    /** @return float peak memory in MB */
-    private function measure(int $pages, float $seconds): float
+    public function testATableOfFiveThousandRows(): void
     {
-        $command = implode(' ', array_map(escapeshellarg(...), [PHP_BINARY, '-d', 'memory_limit=128M', __DIR__.'/render.php', (string) $pages]));
+        $this->measure(122, 30.0, 'table.php', 5000);
+    }
+
+    /**
+     * @param  int|null  $size  What the script is asked for, if not the number of pages
+     * @return float peak memory in MB
+     */
+    private function measure(int $pages, float $seconds, string $script = 'render.php', ?int $size = null): float
+    {
+        $command = implode(' ', array_map(escapeshellarg(...), [PHP_BINARY, '-d', 'memory_limit=128M', __DIR__."/$script", (string) ($size ?? $pages)]));
         exec("$command 2>&1", $lines, $status);
         $output = implode("\n", $lines);
         self::assertSame(0, $status, $output);

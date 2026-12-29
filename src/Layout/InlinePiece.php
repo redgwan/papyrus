@@ -9,6 +9,9 @@ use Papyrus\Text\Font;
 /** One step of a block's inline content, in logical order. */
 final class InlinePiece
 {
+    /** While measuring: the width depends on the block's, so it may shrink to nothing. */
+    public bool $flexible = false;
+
     /**
      * @param  float  $width  Total advance, margins included
      * @param  float  $before  Left margin of an opening edge or image

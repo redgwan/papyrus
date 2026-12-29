@@ -27,4 +27,13 @@ final class FixedLines implements InlineLayout
             array_values($words),
         );
     }
+
+    /** Every character is 10px wide. */
+    public function widths(Box $block, bool $breakWords): array
+    {
+        $words = array_filter(explode(' ', $block->children[0]->text), static fn (string $w): bool => $w !== '');
+        $longest = $words === [] ? 0 : max(array_map(strlen(...), $words));
+
+        return [10.0 * ($breakWords ? min(1, $longest) : $longest), 10.0 * strlen(implode(' ', $words))];
+    }
 }

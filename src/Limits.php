@@ -50,6 +50,8 @@ final readonly class Limits
         public int $maxMarginContent = 4096,
         /** Bytes of all bookmark titles; one title has at most 1000 */
         public int $maxBookmarkBytes = 1_000_000,
+        /** Rows times columns, summed over the tables of one document; a table counts as at least ten rows */
+        public int $maxTableSlots = 1_000_000,
         /** Bytes of all imported PDF files of one document */
         public int $maxImportBytes = 32 * 1024 * 1024,
         /** Objects in one imported PDF file */

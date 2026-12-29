@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus\Layout;
 
-/** Where a box stopped on one page, so layout can resume it on the next. */
-final readonly class BreakToken
+/** Where a box stopped on one page, so layout can resume it on the next. Tables have their own kind. */
+readonly class BreakToken
 {
     /**
      * @param  int  $child  Index of the child box, or of the line, to resume at
@@ -13,6 +13,7 @@ final readonly class BreakToken
      * @param  float  $consumed  Border-box height already placed on earlier pages
      * @param  bool  $forced  The break came from break-before or break-after
      * @param  float|null  $remaining  Set once all content is placed: the height still to fill
+     * @param  bool  $marker  No line has been placed yet, so the item's number or bullet is still to come
      */
     public function __construct(
         public int $child,
@@ -20,6 +21,7 @@ final readonly class BreakToken
         public float $consumed = 0.0,
         public bool $forced = false,
         public ?float $remaining = null,
+        public bool $marker = false,
     ) {
     }
 }

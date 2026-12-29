@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Table features</title>
+<style>
+@page { size: 170mm 200mm; margin: 12mm }
+body { margin: 0; font-size: 9pt; line-height: 1.35 }
+h2 { margin: 5mm 0 2mm; font-size: 10pt; break-after: avoid }
+h2:first-child { margin-top: 0 }
+.lines { border-collapse: collapse }
+.lines td, .lines th { border: 1px solid #667; padding: 1.5mm 2.5mm }
+</style>
+</head>
+<body>
+<h2>Attributes, spans and captions</h2>
+<table border="1" cellpadding="5" cellspacing="3" bgcolor="#f4f4f4">
+<caption>Separate borders</caption>
+<tr><th>One</th><th colspan="2">Two and three</th><th>Four</th></tr>
+<tr><td rowspan="2" valign="top">top</td><td>a</td><td align="right">right</td><td rowspan="2" valign="bottom">bottom</td></tr>
+<tr><td colspan="2" bgcolor="#ffe9b0" align="center">two columns<br>two lines</td></tr>
+</table>
+<h2>Border conflicts</h2>
+<table class="lines" style="width: 100%; border: 2px solid #036">
+<colgroup><col style="width: 20%"><col span="2"><col style="width: 30mm; background: #eef6ee"></colgroup>
+<tr><td>20%</td><td style="border: 3px solid #c22">wider wins</td><td>auto</td><td>30 mm</td></tr>
+<tr style="background: #eaf0fb"><td style="border: 4px double #2a7">double</td><td>row colour</td><td style="border-style: hidden">hidden</td><td>x</td></tr>
+<tr><td>a</td><td style="border: 2px dashed #a50">dashed</td><td>b</td><td style="border: 2px dotted #a50">dotted</td></tr>
+</table>
+<h2>Vertical alignment, empty cells, fixed layout</h2>
+<table style="table-layout: fixed; width: 100%; border-spacing: 2mm 1mm; empty-cells: hide; border: 1px solid #999">
+<tr style="height: 18mm"><td style="border: 1px solid; vertical-align: top">top</td><td style="border: 1px solid">middle</td><td style="border: 1px solid; vertical-align: bottom">bottom</td>
+<td style="border: 1px solid; vertical-align: baseline; font-size: 16pt">base</td><td style="border: 1px solid; vertical-align: baseline">line</td><td style="border: 1px solid"></td></tr>
+</table>
+<h2>Tables in a cell that goes over the page</h2>
+<table class="lines" align="center" width="90%">
+<thead><tr><th>Outer</th><th>Nested</th></tr></thead>
+<tr><td>This cell is short.</td><td>
+<table class="lines"><thead style="background: #dde"><tr><th>Step</th><th>What happens</th></tr></thead>
+<tr><td>1</td><td>Measure the board and mark it</td></tr>
+<tr><td>2</td><td>Saw along the line</td></tr>
+<tr><td>3</td><td>Plane both sides until they are even</td></tr>
+<tr><td>4</td><td>Sand with the grain</td></tr>
+<tr><td>5</td><td>Wipe off the dust</td></tr>
+<tr><td>6</td><td>Oil once and let it dry for a day</td></tr>
+<tr><td>7</td><td>Sand lightly</td></tr>
+<tr><td>8</td><td>Oil again</td></tr>
+<tr><td>9</td><td>Fit the hinges</td></tr>
+<tr><td>10</td><td>Hang the door</td></tr>
+<tr><td>11</td><td>Check the gap on all sides</td></tr>
+<tr><td>12</td><td>Clean the tools</td></tr>
+</table>
+</td></tr>
+<tr><td colspan="2">After the nested table</td></tr>
+<caption align="bottom">Caption below</caption>
+</table>
+<div style="display: table; border-spacing: 3mm 0; margin-top: 4mm"><div style="display: table-cell; background: #ddd; padding: 2mm">No table element:</div><div style="display: table-cell; background: #bcd; padding: 2mm">two cells of equal height<br>in an anonymous row</div></div>
+</body>
+</html>
