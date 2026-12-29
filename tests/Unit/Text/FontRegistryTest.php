@@ -98,12 +98,12 @@ final class FontRegistryTest extends TestCase
     public function testFallbackKeepsMarksWithTheirBase(): void
     {
         $limited = new class implements Font {
-            public function width(string $text, float $size): float
+            public function width(string $text, float $size, string $language = ''): float
             {
                 return 0;
             }
 
-            public function letters(string $text): int
+            public function letters(string $text, string $language = ''): int
             {
                 return mb_strlen($text);
             }
@@ -174,6 +174,28 @@ final class FontRegistryTest extends TestCase
         $this->registry->primary(['evil'], 400, false);
         self::assertSame(['bytes', 'NotoSans-Regular.ttf'], $this->opened);
         self::assertCount(1, $this->warnings->all());
+    }
+
+    public function testLongFamilyNamesAreNotRemembered(): void
+    {
+        $name = str_repeat('n', 200_000);
+        $this->registry->primary([$name, 'serif'], 1, false);
+        $before = memory_get_usage();
+        for ($weight = 2; $weight <= 200; $weight++) {
+            $this->registry->primary([$name, 'serif'], $weight, false);
+        }
+
+        self::assertLessThan(1_000_000, memory_get_usage() - $before);
+    }
+
+    public function testAFontAddedLaterIsUsedAlthoughTheFamilyWasLookedUpBefore(): void
+    {
+        $sans = $this->registry->primary(['Noto Sans'], 400, false);
+        self::assertSame($sans, $this->registry->primary(['Noto Sans'], 400, false));
+        $this->registry->addFile('Noto Sans', dirname(__DIR__, 3).'/resources/fonts/NotoSerif-Regular.ttf');
+
+        self::assertNotSame($sans, $this->registry->primary(['Noto Sans'], 400, false));
+        self::assertNotSame($sans, $this->registry->runs('Text', ['Noto Sans'], 400, false)[0]['font']);
     }
 
     public function testAddedBytesReplaceTheBundledFamily(): void

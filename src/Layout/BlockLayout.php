@@ -25,7 +25,8 @@ final class BlockLayout
 
     private readonly TableModels $models;
 
-    private TableLayout $tables;
+    /** @var array{float, float} Width and height of the page's content area */
+    private array $page = [0.0, 0.0];
 
     /**
      * @param  \WeakMap<Box, array{float, int}>|null  $lastSolid  kept from page to page, so that it is found once
@@ -34,7 +35,6 @@ final class BlockLayout
     public function __construct(private readonly InlineLayout $inline, ?\WeakMap $lastSolid = null, ?TableModels $models = null)
     {
         $this->models = $models ?? new TableModels($inline);
-        $this->tables = new TableLayout($this, $this->models, [0.0, 0.0]);
         if ($lastSolid === null) {
             /** @var \WeakMap<Box, array{float, int}> $lastSolid */
             $lastSolid = new \WeakMap;
@@ -44,10 +44,16 @@ final class BlockLayout
         $this->throughMargins = new \WeakMap;
     }
 
+    /** Not kept, as the two would hold each other in memory until PHP looks for cycles. */
+    private function tables(): TableLayout
+    {
+        return new TableLayout($this, $this->models, $this->page);
+    }
+
     /** Lays out the root box, whose margins do not collapse with its children's. */
     public function layoutRoot(Box $root, Constraints $constraints, ?BreakToken $token = null): Fragment
     {
-        $this->tables = new TableLayout($this, $this->models, [$constraints->width, $constraints->available]);
+        $this->page = [$constraints->width, $constraints->available];
 
         return $this->layout($root, $constraints, $token, true);
     }
@@ -100,7 +106,7 @@ final class BlockLayout
     {
         Budget::check();
         if (self::isTable($box)) {
-            return $this->tables->layout($box, $constraints, $token);
+            return $this->tables()->layout($box, $constraints, $token);
         }
         $style = $box->style;
         $width = $cellWidth ?? $this->borderBoxWidth($style, $constraints->width);
@@ -316,7 +322,8 @@ final class BlockLayout
                 return $this->breakBefore($fragment, $i, $start, $constraints, $y);
             }
 
-            $placed->x = $left + $this->offsetX($child->style, $width, $placed->width, $box->style->textAlign === '-webkit-center');
+            $centre = $box->style->textAlign === '-webkit-center';
+            $placed->x = $left + $this->offsetX($child->style, $width, $placed->width, $centre, $box->style->direction === 'rtl');
             $placed->y = $childY;
             $fragment->children[] = $placed;
             if ($placed->breakToken !== null) {
@@ -524,7 +531,7 @@ final class BlockLayout
         $height = 0.0;
         while (true) {
             if (self::isTable($box)) {
-                return $height + $this->tables->leastHeight($box, $width);
+                return $height + $this->tables()->leastHeight($box, $width);
             }
             $style = $box->style;
             $height += $style->borderTopWidth + $style->paddingTop->resolve($width);
@@ -561,9 +568,12 @@ final class BlockLayout
         $table = array_find($wrapper->children, self::isTable(...));
         $tableWidth = $table === null ? $width : $this->models->shape($table, $width)->width;
         $least = $this->models->captionWidth($wrapper, $width);
-        $left = $table === null ? 0.0 : $this->offsetX($table->style, $width, $tableWidth, $wrapper->style->textAlign === '-webkit-center');
+        $rtl = $wrapper->style->direction === 'rtl';
+        $left = $table === null ? 0.0 : $this->offsetX($table->style, $width, $tableWidth, $wrapper->style->textAlign === '-webkit-center', $rtl);
+        $captionWidth = max($tableWidth, min($width, $least));
 
-        return [$left, max($tableWidth, min($width, $least))];
+        // Captions wider than their table stick out at its end.
+        return [$rtl ? $left - ($captionWidth - $tableWidth) : $left, $captionWidth];
     }
 
     /** @return list<Line> */
@@ -627,16 +637,19 @@ final class BlockLayout
         return max(0.0, $this->borderBoxWidth($style, $container) - $this->horizontalEdges($style, $container));
     }
 
-    private function offsetX(ComputedStyle $style, float $container, float $width, bool $centre): float
+    /** Where a block child sits across its container, whose direction says which margin gives way. */
+    private function offsetX(ComputedStyle $style, float $container, float $width, bool $centre, bool $rtl): float
     {
-        $left = $style->marginLeft?->resolve($container);
-        $right = $style->marginRight?->resolve($container);
-        $free = $container - $width - ($left ?? 0.0) - ($right ?? 0.0);
-        if ($left !== null) {
-            return $centre && $right !== null ? $left + max(0.0, $free / 2) : $left;
+        $start = ($rtl ? $style->marginRight : $style->marginLeft)?->resolve($container);
+        $end = ($rtl ? $style->marginLeft : $style->marginRight)?->resolve($container);
+        $free = $container - $width - ($start ?? 0.0) - ($end ?? 0.0);
+        if ($start !== null) {
+            $offset = $centre && $end !== null ? $start + max(0.0, $free / 2) : $start;
+        } else {
+            $offset = max(0.0, $end === null ? $free / 2 : $free);
         }
 
-        return max(0.0, $right === null ? $free / 2 : $free);
+        return $rtl ? $container - $width - $offset : $offset;
     }
 
     /** Percentage heights have nothing to refer to and count as unset. */

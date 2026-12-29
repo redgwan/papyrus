@@ -105,15 +105,15 @@ final class InlineCollector
     private function inline(Box $box): void
     {
         $style = $box->style;
-        $margin = $style->marginLeft?->resolve($this->width) ?? 0.0;
-        $edge = $style->borderLeftWidth + $style->paddingLeft->resolve($this->width);
+        $left = [$style->marginLeft?->resolve($this->width) ?? 0.0, $style->borderLeftWidth + $style->paddingLeft->resolve($this->width)];
+        $right = [$style->marginRight?->resolve($this->width) ?? 0.0, $style->borderRightWidth + $style->paddingRight->resolve($this->width)];
+        // An element starts on the right when it runs from right to left.
+        [[$margin, $edge], [$endMargin, $endEdge]] = $style->direction === 'rtl' ? [$right, $left] : [$left, $right];
         $this->pieces[] = new InlinePiece(InlinePieceKind::Open, $box, width: $margin + $edge, before: $margin);
         foreach ($box->children as $child) {
             $this->add($child);
         }
-        $margin = $style->marginRight?->resolve($this->width) ?? 0.0;
-        $edge = $style->borderRightWidth + $style->paddingRight->resolve($this->width);
-        $this->pieces[] = new InlinePiece(InlinePieceKind::Close, $box, width: $edge + $margin, after: $margin);
+        $this->pieces[] = new InlinePiece(InlinePieceKind::Close, $box, width: $endEdge + $endMargin, after: $endMargin);
     }
 
     private function forceBreak(Box $box): void

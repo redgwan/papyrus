@@ -25,6 +25,9 @@ final class Buffer
 
     public readonly int $maxLength;
 
+    /** Whether the text is positioned from right to left; the glyphs stay in logical order */
+    public bool $rtl = false;
+
     /** Number of ligatures formed so far, which also names them */
     public int $ligatures = 0;
 
@@ -32,10 +35,11 @@ final class Buffer
      * @param list<Glyph> $glyphs
      * @param bool        $mayGrow  Whether substitutions may multiply the glyphs
      * @param bool        $generous Whether lookups may take far more steps than fonts need
+     * @param int         $needed   Steps per glyph that fonts of this kind need, if more than most do
      */
-    public function __construct(public array $glyphs, bool $mayGrow = true, bool $generous = true)
+    public function __construct(public array $glyphs, bool $mayGrow = true, bool $generous = true, int $needed = 0)
     {
-        $perGlyph = $generous ? self::STEPS_PER_GLYPH : self::STEPS_PER_GLYPH >> 1;
+        $perGlyph = max($needed, $generous ? self::STEPS_PER_GLYPH : self::STEPS_PER_GLYPH >> 1);
         $this->steps = $this->budget = self::MIN_STEPS + $perGlyph * count($glyphs);
         $this->maxLength = $mayGrow ? 64 + self::MAX_GROWTH * count($glyphs) : 8 + count($glyphs);
     }

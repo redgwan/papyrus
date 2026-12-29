@@ -99,7 +99,7 @@ final class Painter
     /** @param list<array{Fragment, float, float, float|null, bool}> $content */
     private function content(array $content, Page $page): void
     {
-        /** @var list<array{Fragment, float, float}> $markers List items still waiting for a line */
+        /** @var list<array{Fragment, float, float, float}> $markers List items still waiting for a line */
         $markers = [];
         foreach ($content as [$fragment, $left, $top, $width, $repeated]) {
             $page->isRepeat = $repeated;
@@ -107,20 +107,20 @@ final class Painter
                 $last = $markers[count($markers) - 1] ?? null;
                 if ($last !== null && $last[0] === $fragment) {
                     array_pop($markers);
-                    $this->markerWithoutLine($fragment->box, $page, $last[1], $last[2]);
+                    $this->markerWithoutLine($fragment->box, $page, $last[1], $last[2], $last[3]);
                 }
 
                 continue;
             }
             if ($fragment->box->marker !== null && ($fragment->hasMarker ?? $fragment->isFirst)) {
-                $markers[] = [$fragment, $left, $top];
+                $markers[] = [$fragment, $left, $top, $width];
             }
             foreach ($fragment->lines as $line) {
                 Budget::check();
                 $lineTop = $top + $line->y;
                 $this->lines->paint($line, $page, $left, $lineTop, $width);
-                foreach ($markers as [$item, $itemLeft]) {
-                    $this->marker($item->box, $page, $itemLeft, $lineTop + $line->baseline);
+                foreach ($markers as [$item, $itemLeft, , $itemWidth]) {
+                    $this->marker($item->box, $page, $itemLeft, $itemWidth, $lineTop + $line->baseline);
                 }
                 $markers = [];
             }
@@ -172,7 +172,7 @@ final class Painter
     }
 
     /** For an item without lines: places the marker where its first line would be. */
-    private function markerWithoutLine(Box $box, Page $page, float $contentLeft, float $contentTop): void
+    private function markerWithoutLine(Box $box, Page $page, float $contentLeft, float $contentTop, float $width): void
     {
         $style = $box->style;
         $font = $this->fonts->primary($style->fontFamily, $style->fontWeight, $style->italic);
@@ -180,40 +180,53 @@ final class Painter
         $leading = $style->lineHeight === null
             ? $font->lineGap($style->fontSize)
             : $style->lineHeight - $ascent - $font->descent($style->fontSize);
-        $this->marker($box, $page, $contentLeft, $contentTop + $leading / 2 + $ascent);
+        $this->marker($box, $page, $contentLeft, $width, $contentTop + $leading / 2 + $ascent);
     }
 
-    private function marker(Box $box, Page $page, float $contentLeft, float $baseline): void
+    /** Beside the start of the item: to its left, or to its right when it runs from right to left. */
+    private function marker(Box $box, Page $page, float $contentLeft, float $width, float $baseline): void
     {
         $style = $box->style;
         $text = $box->marker ?? '';
         if (! $style->visible || $style->color->alpha <= 0 || $style->fontSize <= 0 || $text === '') {
             return;
         }
+        $rtl = $style->direction === 'rtl';
+        $edge = $rtl ? $contentLeft + $width : $contentLeft;
         if (in_array($text, self::BULLETS, true)) {
-            $this->bullet($text, $page, $contentLeft, $baseline, $style->fontSize, $style->color);
+            $this->bullet($text, $page, $edge, $baseline, $style->fontSize, $style->color, $rtl);
 
             return;
         }
+        // From right to left, the full stop comes out on the left of the number. Hebrew letters
+        // are written from the right in either case, so the full stop is kept apart from them.
+        $parts = str_ends_with($text, '.') && ($rtl || preg_match('/[\x{05D0}-\x{05EA}]/u', $text) === 1)
+            ? [substr($text, 0, -1), '.'] : [$text];
+        if ($rtl) {
+            $parts = array_reverse($parts);
+        }
         $runs = [];
         $total = 0.0;
-        foreach ($this->fonts->runs($text, $style->fontFamily, $style->fontWeight, $style->italic) as $run) {
-            $width = $run['font']->width($run['text'], $style->fontSize) + $style->letterSpacing * $run['font']->letters($run['text']);
-            $runs[] = [$run, $width];
-            $total += $width;
+        foreach ($parts as $part) {
+            foreach ($this->fonts->runs($part, $style->fontFamily, $style->fontWeight, $style->italic) as $run) {
+                $size = $run['font']->width($run['text'], $style->fontSize, $style->language)
+                    + $style->letterSpacing * $run['font']->letters($run['text'], $style->language);
+                $runs[] = [$run, $size];
+                $total += $size;
+            }
         }
-        $x = $contentLeft - $style->fontSize / 2 - $total;
-        foreach ($runs as [$run, $width]) {
-            $page->add(new DrawText($x, $baseline, $run['text'], $run['font'], $style->fontSize, $style->color, $style->letterSpacing));
-            $x += $width;
+        $x = $rtl ? $edge + $style->fontSize / 2 : $edge - $style->fontSize / 2 - $total;
+        foreach ($runs as [$run, $size]) {
+            $page->add(new DrawText($x, $baseline, $run['text'], $run['font'], $style->fontSize, $style->color, $style->letterSpacing, language: $style->language));
+            $x += $size;
         }
     }
 
-    /** A disc, ring or square 0.35em wide, around half the x-height, ending 0.5em left of the content. */
-    private function bullet(string $bullet, Page $page, float $contentLeft, float $baseline, float $size, Color $color): void
+    /** A disc, ring or square 0.35em wide, around half the x-height, 0.5em before the content. */
+    private function bullet(string $bullet, Page $page, float $edge, float $baseline, float $size, Color $color, bool $rtl): void
     {
         $width = $size * 0.35;
-        $left = $contentLeft - $size / 2 - $width;
+        $left = $rtl ? $edge + $size / 2 : $edge - $size / 2 - $width;
         $middle = $baseline - $size * 0.27;
         if ($bullet === '▪') {
             $page->add(new FillRect($left, $middle - $width / 2, $width, $width, $color));

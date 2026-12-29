@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Example Ltd annual report 2026</title>
+<style>
+@page {
+  size: A4;
+  margin: 24mm 20mm 24mm;
+  @top-left { content: "Example Ltd · Annual report 2026"; font: 8.5pt sans-serif; color: #5a6470 }
+  @top-right { content: "Sample document"; font: 8.5pt sans-serif; color: #5a6470 }
+  @bottom-left { content: "example.com"; font: 8.5pt sans-serif; color: #5a6470 }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8.5pt sans-serif; color: #5a6470 }
+}
+@page :first {
+  @top-left { content: none }
+  @top-right { content: none }
+  @bottom-left { content: none }
+  @bottom-right { content: none }
+}
+body { margin: 0; font: 10.5pt/1.55 serif; color: #1f2933 }
+h1 { margin: 0 0 4mm; font: bold 20pt/1.25 sans-serif; color: #1b4f72 }
+h2 { margin: 8mm 0 3mm; font: bold 14pt/1.3 sans-serif; color: #1b4f72; border-bottom: 0.6pt solid #b8c7d4; padding-bottom: 1.5mm }
+h3 { margin: 5mm 0 2mm; font: bold 11pt/1.3 sans-serif; color: #1f2933 }
+p { margin: 0 0 3mm; text-align: justify }
+.cover { padding-top: 60mm; break-after: page }
+.cover .kicker { font: 10pt sans-serif; letter-spacing: 0.6pt; text-transform: uppercase; color: #5a6470 }
+.cover h1 { margin: 4mm 0 6mm; font-size: 34pt; line-height: 1.15 }
+.cover .subtitle { font: 14pt/1.4 serif; color: #3e4c59; margin-bottom: 14mm }
+.cover .details { font: 10pt/1.6 sans-serif; color: #3e4c59; border-top: 1pt solid #1b4f72; padding-top: 4mm }
+h2#sales { break-before: page }
+tfoot { break-inside: auto }
+.contents ol { margin: 0; padding-left: 6mm }
+.contents li { margin-bottom: 2mm }
+.lead { font-size: 12pt; line-height: 1.5; color: #3e4c59 }
+ul, ol { margin: 0 0 3mm; padding-left: 7mm }
+li { margin-bottom: 1.2mm }
+table { border-collapse: collapse; width: 100% }
+th, td { padding: 1.6mm 2.4mm; text-align: left; vertical-align: top; font: 9.5pt/1.35 sans-serif }
+th { font-weight: bold; color: #ffffff; background-color: #1b4f72 }
+tbody tr:nth-child(even) td { background-color: #f2f6f9 }
+td.n, th.n { text-align: right }
+tfoot td { font-weight: bold; border-top: 1pt solid #1b4f72; background-color: #e3ecf3 }
+caption { caption-side: top; text-align: left; font: bold 10pt sans-serif; color: #1b4f72; padding-bottom: 2mm }
+figure { margin: 6mm 0; break-inside: avoid }
+figure img { display: block; width: 170mm; height: 120.2mm }
+figcaption { font: 9pt/1.4 sans-serif; color: #5a6470; margin-top: 2mm }
+.note { font: 9pt/1.4 sans-serif; color: #5a6470 }
+blockquote { margin: 4mm 0; padding: 3mm 5mm; border-left: 3pt solid #1b4f72; background-color: #f2f6f9; font-style: italic }
+blockquote p { margin: 0 }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div class="kicker">Annual report · financial year 2026</div>
+  <h1>Example Ltd: Annual report 2026</h1>
+  <p class="subtitle">Sales, returns and outlook for eight regions, with recommendations for the year ahead</p>
+  <div class="details">
+    Prepared by the Planning Office, Example Ltd<br>
+    1 Sample Street, Example Town EX1 2AB<br>
+    Issued 28 December 2026 · Version 1.0<br>
+    All names and figures in this document are invented.
+  </div>
+</section>
+
+<section class="contents">
+  <h2>Contents</h2>
+  <ol>
+    <li><a href="#summary">Summary</a></li>
+    <li><a href="#method">Scope and method</a></li>
+    <li><a href="#sales">Sales by month and region</a></li>
+    <li><a href="#regions">Regional picture</a></li>
+    <li><a href="#recommendations">Recommendations</a></li>
+  </ol>
+</section>
+
+<h2 id="summary">1 Summary</h2>
+<p class="lead">In 2026 the company sold 17,166 orders across eight regions, with revenue of GBP 813,002. Returns came to 810 orders, under 7 per cent of orders in every region.</p>
+<p>Monthly orders moved within a band of about 1,100 to 1,600. September was the quietest month and December the busiest. The highlands recorded the lowest revenue per order and also the lowest return rate, which may mean that customers there keep what they buy.</p>
+<p>This report sets out the monthly figures in full, explains how they were gathered, and ends with recommendations for the planning round in January 2027. The figures are examples: they show the layout of a report and do not describe a real business.</p>
+
+<h2 id="method">2 Scope and method</h2>
+<p>The report covers the twelve months from January to December 2026 and every sales region. Figures come from the order system and are checked against the ledger at the end of each month.</p>
+<ul>
+  <li><strong>Orders</strong> counts every confirmed order, including orders later part-refunded.</li>
+  <li><strong>Revenue</strong> is the value of confirmed orders before tax, in pounds sterling.</li>
+  <li><strong>Returns</strong> counts orders sent back in full within 30 days of delivery.</li>
+  <li>Regions follow the sales territories of 1 January 2026; no region was changed during the year.</li>
+</ul>
+<blockquote>
+  <p>A return rate is only useful next to the number of orders it comes from. Each figure in this report is shown with its base.</p>
+</blockquote>
+<p>The planning office reviewed the data in November. Two months were restated after a late correction to the ledger, and those restatements are already included.</p>
+
+<h2 id="sales">3 Sales by month and region</h2>
+<p>The table lists every month and region. The header repeats on each page so that any page can be read on its own. The total at the foot is given once, at the end of the table.</p>
+<table>
+  <caption>Table 1: Orders, revenue and returns by month and region, 2026</caption>
+  <thead>
+    <tr><th>Month</th><th>Region</th><th class="n">Orders</th><th class="n">Revenue (GBP)</th><th class="n">Returns</th></tr>
+  </thead>
+  <tbody>
+<tr><td>January</td><td>North</td><td class="n">102</td><td class="n">4,284</td><td class="n">0</td></tr>
+<tr><td>January</td><td>South</td><td class="n">123</td><td class="n">5,781</td><td class="n">8</td></tr>
+<tr><td>January</td><td>East</td><td class="n">144</td><td class="n">5,616</td><td class="n">7</td></tr>
+<tr><td>January</td><td>West</td><td class="n">165</td><td class="n">7,260</td><td class="n">14</td></tr>
+<tr><td>January</td><td>Central</td><td class="n">186</td><td class="n">9,486</td><td class="n">12</td></tr>
+<tr><td>January</td><td>Coast</td><td class="n">207</td><td class="n">12,006</td><td class="n">1</td></tr>
+<tr><td>January</td><td>Highlands</td><td class="n">228</td><td class="n">8,208</td><td class="n">15</td></tr>
+<tr><td>January</td><td>Islands</td><td class="n">249</td><td class="n">15,687</td><td class="n">3</td></tr>
+<tr><td>February</td><td>North</td><td class="n">116</td><td class="n">4,872</td><td class="n">11</td></tr>
+<tr><td>February</td><td>South</td><td class="n">144</td><td class="n">6,768</td><td class="n">7</td></tr>
+<tr><td>February</td><td>East</td><td class="n">172</td><td class="n">6,708</td><td class="n">8</td></tr>
+<tr><td>February</td><td>West</td><td class="n">200</td><td class="n">8,800</td><td class="n">14</td></tr>
+<tr><td>February</td><td>Central</td><td class="n">228</td><td class="n">11,628</td><td class="n">8</td></tr>
+<tr><td>February</td><td>Coast</td><td class="n">256</td><td class="n">14,848</td><td class="n">7</td></tr>
+<tr><td>February</td><td>Highlands</td><td class="n">284</td><td class="n">10,224</td><td class="n">11</td></tr>
+<tr><td>February</td><td>Islands</td><td class="n">82</td><td class="n">5,166</td><td class="n">7</td></tr>
+<tr><td>March</td><td>North</td><td class="n">130</td><td class="n">5,460</td><td class="n">16</td></tr>
+<tr><td>March</td><td>South</td><td class="n">165</td><td class="n">7,755</td><td class="n">14</td></tr>
+<tr><td>March</td><td>East</td><td class="n">200</td><td class="n">7,800</td><td class="n">14</td></tr>
+<tr><td>March</td><td>West</td><td class="n">235</td><td class="n">10,340</td><td class="n">16</td></tr>
+<tr><td>March</td><td>Central</td><td class="n">270</td><td class="n">13,770</td><td class="n">3</td></tr>
+<tr><td>March</td><td>Coast</td><td class="n">75</td><td class="n">4,350</td><td class="n">5</td></tr>
+<tr><td>March</td><td>Highlands</td><td class="n">110</td><td class="n">3,960</td><td class="n">4</td></tr>
+<tr><td>March</td><td>Islands</td><td class="n">145</td><td class="n">9,135</td><td class="n">5</td></tr>
+<tr><td>April</td><td>North</td><td class="n">144</td><td class="n">6,048</td><td class="n">15</td></tr>
+<tr><td>April</td><td>South</td><td class="n">186</td><td class="n">8,742</td><td class="n">12</td></tr>
+<tr><td>April</td><td>East</td><td class="n">228</td><td class="n">8,892</td><td class="n">8</td></tr>
+<tr><td>April</td><td>West</td><td class="n">270</td><td class="n">11,880</td><td class="n">3</td></tr>
+<tr><td>April</td><td>Central</td><td class="n">82</td><td class="n">4,182</td><td class="n">10</td></tr>
+<tr><td>April</td><td>Coast</td><td class="n">124</td><td class="n">7,192</td><td class="n">11</td></tr>
+<tr><td>April</td><td>Highlands</td><td class="n">166</td><td class="n">5,976</td><td class="n">11</td></tr>
+<tr><td>April</td><td>Islands</td><td class="n">208</td><td class="n">13,104</td><td class="n">10</td></tr>
+<tr><td>May</td><td>North</td><td class="n">158</td><td class="n">6,636</td><td class="n">8</td></tr>
+<tr><td>May</td><td>South</td><td class="n">207</td><td class="n">9,729</td><td class="n">1</td></tr>
+<tr><td>May</td><td>East</td><td class="n">256</td><td class="n">9,984</td><td class="n">7</td></tr>
+<tr><td>May</td><td>West</td><td class="n">75</td><td class="n">3,300</td><td class="n">5</td></tr>
+<tr><td>May</td><td>Central</td><td class="n">124</td><td class="n">6,324</td><td class="n">11</td></tr>
+<tr><td>May</td><td>Coast</td><td class="n">173</td><td class="n">10,034</td><td class="n">13</td></tr>
+<tr><td>May</td><td>Highlands</td><td class="n">222</td><td class="n">7,992</td><td class="n">11</td></tr>
+<tr><td>May</td><td>Islands</td><td class="n">271</td><td class="n">17,073</td><td class="n">5</td></tr>
+<tr><td>June</td><td>North</td><td class="n">172</td><td class="n">7,224</td><td class="n">12</td></tr>
+<tr><td>June</td><td>South</td><td class="n">228</td><td class="n">10,716</td><td class="n">15</td></tr>
+<tr><td>June</td><td>East</td><td class="n">284</td><td class="n">11,076</td><td class="n">11</td></tr>
+<tr><td>June</td><td>West</td><td class="n">110</td><td class="n">4,840</td><td class="n">4</td></tr>
+<tr><td>June</td><td>Central</td><td class="n">166</td><td class="n">8,466</td><td class="n">11</td></tr>
+<tr><td>June</td><td>Coast</td><td class="n">222</td><td class="n">12,876</td><td class="n">11</td></tr>
+<tr><td>June</td><td>Highlands</td><td class="n">278</td><td class="n">10,008</td><td class="n">4</td></tr>
+<tr><td>June</td><td>Islands</td><td class="n">104</td><td class="n">6,552</td><td class="n">9</td></tr>
+<tr><td>July</td><td>North</td><td class="n">186</td><td class="n">7,812</td><td class="n">10</td></tr>
+<tr><td>July</td><td>South</td><td class="n">249</td><td class="n">11,703</td><td class="n">3</td></tr>
+<tr><td>July</td><td>East</td><td class="n">82</td><td class="n">3,198</td><td class="n">7</td></tr>
+<tr><td>July</td><td>West</td><td class="n">145</td><td class="n">6,380</td><td class="n">5</td></tr>
+<tr><td>July</td><td>Central</td><td class="n">208</td><td class="n">10,608</td><td class="n">10</td></tr>
+<tr><td>July</td><td>Coast</td><td class="n">271</td><td class="n">15,718</td><td class="n">5</td></tr>
+<tr><td>July</td><td>Highlands</td><td class="n">104</td><td class="n">3,744</td><td class="n">9</td></tr>
+<tr><td>July</td><td>Islands</td><td class="n">167</td><td class="n">10,521</td><td class="n">9</td></tr>
+<tr><td>August</td><td>North</td><td class="n">200</td><td class="n">8,400</td><td class="n">2</td></tr>
+<tr><td>August</td><td>South</td><td class="n">270</td><td class="n">12,690</td><td class="n">16</td></tr>
+<tr><td>August</td><td>East</td><td class="n">110</td><td class="n">4,290</td><td class="n">12</td></tr>
+<tr><td>August</td><td>West</td><td class="n">180</td><td class="n">7,920</td><td class="n">8</td></tr>
+<tr><td>August</td><td>Central</td><td class="n">250</td><td class="n">12,750</td><td class="n">8</td></tr>
+<tr><td>August</td><td>Coast</td><td class="n">90</td><td class="n">5,220</td><td class="n">14</td></tr>
+<tr><td>August</td><td>Highlands</td><td class="n">160</td><td class="n">5,760</td><td class="n">13</td></tr>
+<tr><td>August</td><td>Islands</td><td class="n">230</td><td class="n">14,490</td><td class="n">16</td></tr>
+<tr><td>September</td><td>North</td><td class="n">214</td><td class="n">8,988</td><td class="n">5</td></tr>
+<tr><td>September</td><td>South</td><td class="n">61</td><td class="n">2,867</td><td class="n">15</td></tr>
+<tr><td>September</td><td>East</td><td class="n">138</td><td class="n">5,382</td><td class="n">5</td></tr>
+<tr><td>September</td><td>West</td><td class="n">215</td><td class="n">9,460</td><td class="n">13</td></tr>
+<tr><td>September</td><td>Central</td><td class="n">62</td><td class="n">3,162</td><td class="n">7</td></tr>
+<tr><td>September</td><td>Coast</td><td class="n">139</td><td class="n">8,062</td><td class="n">8</td></tr>
+<tr><td>September</td><td>Highlands</td><td class="n">216</td><td class="n">7,776</td><td class="n">10</td></tr>
+<tr><td>September</td><td>Islands</td><td class="n">63</td><td class="n">3,969</td><td class="n">5</td></tr>
+<tr><td>October</td><td>North</td><td class="n">228</td><td class="n">9,576</td><td class="n">2</td></tr>
+<tr><td>October</td><td>South</td><td class="n">82</td><td class="n">3,854</td><td class="n">1</td></tr>
+<tr><td>October</td><td>East</td><td class="n">166</td><td class="n">6,474</td><td class="n">3</td></tr>
+<tr><td>October</td><td>West</td><td class="n">250</td><td class="n">11,000</td><td class="n">3</td></tr>
+<tr><td>October</td><td>Central</td><td class="n">104</td><td class="n">5,304</td><td class="n">11</td></tr>
+<tr><td>October</td><td>Coast</td><td class="n">188</td><td class="n">10,904</td><td class="n">15</td></tr>
+<tr><td>October</td><td>Highlands</td><td class="n">272</td><td class="n">9,792</td><td class="n">0</td></tr>
+<tr><td>October</td><td>Islands</td><td class="n">126</td><td class="n">7,938</td><td class="n">0</td></tr>
+<tr><td>November</td><td>North</td><td class="n">242</td><td class="n">10,164</td><td class="n">10</td></tr>
+<tr><td>November</td><td>South</td><td class="n">103</td><td class="n">4,841</td><td class="n">12</td></tr>
+<tr><td>November</td><td>East</td><td class="n">194</td><td class="n">7,566</td><td class="n">6</td></tr>
+<tr><td>November</td><td>West</td><td class="n">285</td><td class="n">12,540</td><td class="n">12</td></tr>
+<tr><td>November</td><td>Central</td><td class="n">146</td><td class="n">7,446</td><td class="n">14</td></tr>
+<tr><td>November</td><td>Coast</td><td class="n">237</td><td class="n">13,746</td><td class="n">1</td></tr>
+<tr><td>November</td><td>Highlands</td><td class="n">98</td><td class="n">3,528</td><td class="n">0</td></tr>
+<tr><td>November</td><td>Islands</td><td class="n">189</td><td class="n">11,907</td><td class="n">2</td></tr>
+<tr><td>December</td><td>North</td><td class="n">256</td><td class="n">10,752</td><td class="n">12</td></tr>
+<tr><td>December</td><td>South</td><td class="n">124</td><td class="n">5,828</td><td class="n">14</td></tr>
+<tr><td>December</td><td>East</td><td class="n">222</td><td class="n">8,658</td><td class="n">14</td></tr>
+<tr><td>December</td><td>West</td><td class="n">90</td><td class="n">3,960</td><td class="n">7</td></tr>
+<tr><td>December</td><td>Central</td><td class="n">188</td><td class="n">9,588</td><td class="n">16</td></tr>
+<tr><td>December</td><td>Coast</td><td class="n">286</td><td class="n">16,588</td><td class="n">0</td></tr>
+<tr><td>December</td><td>Highlands</td><td class="n">154</td><td class="n">5,544</td><td class="n">1</td></tr>
+<tr><td>December</td><td>Islands</td><td class="n">252</td><td class="n">15,876</td><td class="n">11</td></tr>
+  </tbody>
+  <tfoot>
+    <tr><td colspan="2">Total, all regions</td><td class="n">17,166</td><td class="n">813,002</td><td class="n">810</td></tr>
+  </tfoot>
+</table>
+
+<h2 id="regions">4 Regional picture</h2>
+<p>Revenue per order runs from GBP 36 in the highlands to GBP 63 on the islands. The islands and the coast sell at the highest price per order, while the highlands sell at the lowest. Returns are highest in the south and central regions, at about 6 per cent of orders, and below 5 per cent everywhere else.</p>
+<h3>Figure in context</h3>
+<p>Figure 1 uses an image from the sample set. In a real report, a photograph of this kind would accompany the regional story.</p>
+<figure>
+  <img src="images/certificate.jpg" alt="A sample certificate design">
+  <figcaption>Figure 1: Sample certificate design from the examples folder.</figcaption>
+</figure>
+<p>The planning office found no reason to change the regional structure for 2027. It proposes one change to the reporting cycle, described in the next section.</p>
+
+<h2 id="recommendations">5 Recommendations</h2>
+<p>The planning office makes the following recommendations to the board. They are listed in order of priority.</p>
+<ol>
+  <li>Keep the current regional structure for 2027 and review it again at the mid-year point.</li>
+  <li>Set a monthly target for each region based on its own orders, not on the company total.</li>
+  <li>Add a return-rate check to the monthly review, using the base figures shown in Table 1.</li>
+  <li>Move the ledger check forward by one week so that restatements are known before the report is drafted.</li>
+  <li>Review the price list for the highlands, where revenue per order is lowest.</li>
+</ol>
+<h3>Next steps</h3>
+<p>The board will consider the recommendations at its meeting in January 2027. If it approves them, the planning office will circulate the monthly template by the end of that month. Questions about this report can be sent to planning@example.com.</p>
+
+</body>
+</html>

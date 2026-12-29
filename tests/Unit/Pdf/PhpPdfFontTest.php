@@ -15,6 +15,29 @@ final class PhpPdfFontTest extends TestCase
         return PhpPdfFont::load(dirname(__DIR__, 3).'/resources/fonts/'.$name.'.ttf');
     }
 
+    /** Plain text is measured by a shortcut, which must agree with the glyphs that are drawn. */
+    public function testWidthsAgreeWithTheDrawnGlyphs(): void
+    {
+        $random = new \Random\Randomizer(new \Random\Engine\Mt19937(5));
+        $plain = implode('', array_map(chr(...), range(0x20, 0x7E)));
+        $texts = ['', ' ', 'AVATAR To', 'office waffle fjord', 'fi', 'naïve Straße', "a\tb", "so\u{AD}ft"];
+        for ($i = 0; $i < 300; $i++) {
+            $texts[] = $random->getBytesFromString($plain, $random->getInt(1, 20));
+        }
+        foreach (['NotoSans-Regular', 'NotoSerif-Italic', 'NotoSansMono-Bold', 'NotoSansBengali-Regular'] as $file) {
+            $font = PhpPdfFont::load(dirname(__DIR__, 3)."/resources/fonts/$file.ttf");
+            foreach ($texts as $text) {
+                $units = 0;
+                foreach ($font->segments($text) as $segment) {
+                    foreach ($font->clusters($segment) as $cluster) {
+                        $units += $cluster['advance'] - $cluster['kern'];
+                    }
+                }
+                self::assertSame((float) $units, $font->width($text, 1000), "$file: $text");
+            }
+        }
+    }
+
     /** The advance of what encodeTextTjArray() writes, with widths from the glyphs it names. */
     #[DataProvider('texts')]
     public function testWidthMatchesTheShowOperators(string $text): void

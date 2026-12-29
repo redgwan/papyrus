@@ -172,7 +172,7 @@ final class StyleBuilderTest extends CascadeTestCase
         $style = $this->style('p');
 
         self::assertSame(
-            ['right', 'uppercase', 'pre-line', true, 2.0, false, 3, 4, true, 'page', 'page', 'avoid'],
+            ['end', 'uppercase', 'pre-line', true, 2.0, false, 3, 4, true, 'page', 'page', 'avoid'],
             [$style->textAlign, $style->textTransform, $style->whiteSpace, $style->breakWords, $style->letterSpacing,
                 $style->visible, $style->orphans, $style->widows, $style->italic, $style->breakBefore, $style->breakAfter, $style->breakInside],
         );

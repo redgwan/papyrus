@@ -88,7 +88,7 @@ final class WordSplitter
                         if ($piece->kind === InlinePieceKind::Image) {
                             $word->add($piece);
                         } else {
-                            $this->addText($word, $piece->box, substr($marked, $at, $size));
+                            $this->addText($word, $piece, substr($marked, $at, $size));
                         }
                         $space = $marked[$at + $size - 1] === ' ';
                         $at += $size;
@@ -131,7 +131,7 @@ final class WordSplitter
             }
             foreach ($atom as $piece) {
                 $isText = $piece->kind === InlinePieceKind::Text;
-                if ($run !== [] && (! $isText || $run[0]->box !== $piece->box || $run[0]->font !== $piece->font)) {
+                if ($run !== [] && (! $isText || $run[0]->box !== $piece->box || $run[0]->font !== $piece->font || $run[0]->level !== $piece->level)) {
                     $this->gather($part, $run, $size);
                 }
                 if ($isText) {
@@ -161,7 +161,7 @@ final class WordSplitter
             return;
         }
         $text = implode('', array_column($run, 'text'));
-        $part->add(new InlinePiece(InlinePieceKind::Text, $run[0]->box, $text, $size, $run[0]->font));
+        $part->add($this->at($run[0], new InlinePiece(InlinePieceKind::Text, $run[0]->box, $text, $size, $run[0]->font)));
         $run = [];
         $size = 0.0;
     }
@@ -230,7 +230,7 @@ final class WordSplitter
         assert($piece->font !== null);
         foreach (Clusters::each($piece->text) as $cluster) {
             $width = $this->measurer->width($cluster, $piece->font, $piece->box->style);
-            yield new InlinePiece(InlinePieceKind::Text, $piece->box, $cluster, $width, $piece->font);
+            yield $this->at($piece, new InlinePiece(InlinePieceKind::Text, $piece->box, $cluster, $width, $piece->font));
         }
     }
 
@@ -257,9 +257,19 @@ final class WordSplitter
         $pending = [];
     }
 
-    /** Adds text that has no break opportunity inside: characters, then possibly spaces. */
-    private function addText(InlineWord $word, Box $box, string $text): void
+    /** Gives a part of a piece the level of the whole. */
+    private function at(InlinePiece $whole, InlinePiece $part): InlinePiece
     {
+        $part->level = $whole->level;
+        $part->base = $whole->base;
+
+        return $part;
+    }
+
+    /** Adds text that has no break opportunity inside: characters, then possibly spaces. */
+    private function addText(InlineWord $word, InlinePiece $whole, string $text): void
+    {
+        $box = $whole->box;
         $style = $box->style;
         $body = rtrim($text, ' ');
         if ($body !== '') {
@@ -273,6 +283,9 @@ final class WordSplitter
                 }
                 $width = $visible === '' ? 0.0 : $this->measurer->width($visible, $run['font'], $style);
                 $last = new InlinePiece(InlinePieceKind::Text, $box, $visible, $width, $run['font']);
+                if ($whole->level !== null) {
+                    $this->at($whole, $last);
+                }
                 $word->add($last);
             }
             if ($last !== null && $last->font !== null && str_ends_with($body, "\u{00AD}")) {
@@ -284,7 +297,8 @@ final class WordSplitter
         if ($spaces !== '') {
             foreach ($this->measurer->runs($spaces, $style) as $run) {
                 $width = $this->measurer->width($run['text'], $run['font'], $style);
-                $word->add(new InlinePiece(InlinePieceKind::Space, $box, $run['text'], $width, $run['font']));
+                $space = new InlinePiece(InlinePieceKind::Space, $box, $run['text'], $width, $run['font']);
+                $word->add($whole->level === null ? $space : $this->at($whole, $space));
             }
         }
     }

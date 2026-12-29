@@ -2,6 +2,27 @@
 
 Models: **H** = Haiku, **S** = Sonnet, **O** = Opus 5.6. Fable is not used.
 
+## In progress
+
+One lead session hands out the tasks and merges, by the user's decision of 29 December 2026: the one that wrote this line. Any other lead session pushes its unfinished work to branches of its own (`claude/task-toc`, `claude/task-hardening`), starts nothing new and leaves this branch alone.
+
+| Task | Branch | State on 2026-12-29 |
+|---|---|---|
+| 4.3, 4.4 | merged | Done |
+| 2.8, 2.9 | merged | Done |
+| 5.1 | `task/toc`, not pushed yet | Being built. **Built twice:** `task/counters` below covers it too; compare before continuing |
+| 5.1, 5.3 | `task/counters`, not pushed yet | Built and reviewed, findings being fixed |
+| Hardening against hostile HTML | not pushed yet | Being built |
+| 4.1, 4.6 | `claude/task-cjk` | Built, review findings being fixed |
+| 7.1, 7.2 | merged | Done |
+| 8.1 | `task/effects`, not pushed yet | Built, in review |
+| 2.5, 2.6 | `task/wpt`, not pushed yet | Built, in review |
+| Layout bugs found by the browser tests | `claude/task-layout-fixes` | Being built |
+| 2.7 | merged | Done |
+| 2.10 | `claude/task-fixed-tables` | Being built |
+| 5.2, design only | `claude/task-footnotes-adr` | ADR 0025 being written |
+| 2.3 Floats | none | No code before the review of ADR 0019 on 3 January |
+
 ## How each task runs
 
 1. A builder works in its own session and branch, under the rules in [parallel-work.md](parallel-work.md).
@@ -42,6 +63,7 @@ Models: **H** = Haiku, **S** = Sonnet, **O** = Opus 5.6. Fable is not used.
 | 2.7 | Sample invoice and report templates | 2.2 | H | Simple HTML | Both render without warnings |
 | 2.8 | Memory and time for many shapes of document | 2.2 | S | A measuring script with judgement about the results | Each shape ends in a complete PDF or a Papyrus exception within 128 MB; results are in `docs/testing.md` |
 | 2.9 | Faster large tables | 2.2 | O | Needs profiling across layout and text | The benchmark's 5,000 rows with wrapped text take under 8 s on the machine where they took 15 s; output stays the same |
+| 2.10 | Fixed table layout: percentages against border spacing, 4 px off Chromium | 2.1 | H | One rule in `TableColumns` | A cell after a percentage column starts where Chromium puts it |
 
 ## Phase 3: flex and grid
 

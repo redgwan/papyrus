@@ -17,7 +17,7 @@ final class Compiler
     private const string KEYWORDS = '/^(?:inherit|initial|unset|revert|revert-layer)$/';
 
     /** Interactive properties, which mean nothing on paper. */
-    private const string SILENT = '/^(?:-|cursor$|transition|animation|outline|user-select$|pointer-events$|scroll-|will-change$)/';
+    private const string SILENT = '/^(?:-(?!x-lang$)|cursor$|transition|animation|outline|user-select$|pointer-events$|scroll-|will-change$)/';
 
     public function __construct(private readonly Warnings $warnings)
     {
@@ -30,9 +30,12 @@ final class Compiler
         $important = [];
         foreach ($declarations as $declaration) {
             foreach ($this->declaration($declaration) as $name => $entry) {
+                // Taken out first, so that the order is that of the declarations that count.
                 if ($declaration->important) {
+                    unset($important[$name]);
                     $important[$name] = $entry;
                 } else {
+                    unset($normal[$name]);
                     $normal[$name] = $entry;
                 }
             }
