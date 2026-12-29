@@ -69,6 +69,13 @@ final class CssSupportTest extends TestCase
         yield 'text-transform: lowercase' => ['', '.t { text-transform: lowercase }', '<p class="t">ABC</p>'];
         yield 'text-align: left' => $on('text-align: left', 'section { text-align: right }');
         yield 'text-align: start' => $on('text-align: start', 'section { text-align: right }');
+        yield 'direction: rtl' => $on('direction: rtl');
+        yield 'unicode-bidi: bidi-override' => $on('unicode-bidi: bidi-override', '.t { direction: rtl }');
+        yield 'unicode-bidi: plaintext' => $on('unicode-bidi: plaintext', '.t { direction: rtl }');
+        yield 'margin-inline-start' => $on('margin-inline-start: 30px');
+        yield 'margin-inline-end' => $on('margin-inline-end: 90%');
+        yield 'padding-inline-start' => $on('padding-inline-start: 30px');
+        yield 'padding-inline-end' => $on('padding-inline-end: 90%');
         foreach (['pre', 'pre-wrap', 'pre-line'] as $value) {
             yield "white-space: $value" => ['', ".t { white-space: $value }", "<p class=\"t\">a    b\n    c</p>"];
         }
@@ -188,6 +195,9 @@ final class CssSupportTest extends TestCase
         yield 'hidden' => ['<p>a</p>', '<p hidden>a</p>'];
         yield 'style attribute' => ['<p>a</p>', '<p style="color: red">a</p>'];
         yield 'align attribute' => ['<p>a</p>', '<p align="right">a</p>'];
+        yield 'dir attribute' => ['<p>a</p>', '<p dir="rtl">a</p>'];
+        yield 'bdi' => ['<p>אבג 3: x</p>', '<p><bdi>אבג</bdi> 3: x</p>'];
+        yield 'bdo' => ['<p>abc</p>', '<p><bdo dir="rtl">abc</bdo></p>'];
         yield 'bgcolor attribute' => ['<div>a</div>', '<div bgcolor="#ff0000">a</div>'];
         yield '<font>' => ['a', '<font color="red" size="5" face="serif">a</font>'];
         yield 'ol start' => ['<ol><li>a</li></ol>', '<ol start="4"><li>a</li></ol>'];
