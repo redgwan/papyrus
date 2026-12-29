@@ -12,18 +12,25 @@ use Papyrus\Css\Parser;
 use Papyrus\Css\StyleSheet;
 use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
+use Papyrus\EInvoice\FacturX;
+use Papyrus\EInvoice\FacturXProfile;
 use Papyrus\Html\BoxBuilder;
 use Papyrus\Html\FontFaces;
 use Papyrus\Html\HtmlLoader;
 use Papyrus\Html\LoadedDocument;
+use Papyrus\Import\Composer;
+use Papyrus\Import\PageRanges;
+use Papyrus\Import\WatermarkSpec;
 use Papyrus\Layout\Box;
 use Papyrus\Paged\PageRenderer;
 use Papyrus\Paged\PageSetup;
 use Papyrus\Paged\PageStyles;
 use Papyrus\Paged\Stamp;
+use Papyrus\Pdf\Archive;
 use Papyrus\Pdf\Metadata;
 use Papyrus\Pdf\PhpPdfBackend;
 use Papyrus\Pdf\PhpPdfFont;
+use Papyrus\Style\Color;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Text\FontBudget;
 use Papyrus\Text\FontRegistry;
@@ -83,6 +90,25 @@ final class Document
     private ?string $baseUrl = null;
 
     private Limits $limits;
+
+    private ?PdfA $pdfA = null;
+
+    /** @var list<Attachment> */
+    private array $attachments = [];
+
+    private ?FacturX $invoice = null;
+
+    /** @var array{PdfSource, int, PdfSource, int}|null PDF and page for the first page, then for the others */
+    private ?array $letterhead = null;
+
+    /** @var list<WatermarkSpec> */
+    private array $watermarks = [];
+
+    /** @var list<array{PdfSource|Document, PageRanges|null}> */
+    private array $before = [];
+
+    /** @var list<array{PdfSource|Document, PageRanges|null}> */
+    private array $after = [];
 
     public function __construct(private readonly string $html, private readonly ?string $baseDir = null)
     {
@@ -205,6 +231,7 @@ final class Document
     /** The creation date. A fixed one makes the output identical from one render to the next. */
     public function created(\DateTimeImmutable $date): self
     {
+        Attachment::checkYear($date);
         $this->created = $date;
 
         return $this;
@@ -228,6 +255,219 @@ final class Document
         return $this;
     }
 
+    /**
+     * Makes a PDF/A file for long-term archives. Rendering throws where PDF/A cannot hold what
+     * the document asks for, such as a character that no font has.
+     */
+    public function pdfA(PdfA $level = PdfA::A2b): self
+    {
+        $this->pdfA = $level;
+
+        return $this;
+    }
+
+    /** Stores a file inside the PDF. A PDF/A document with one must be part 3. */
+    public function attach(Attachment $file): self
+    {
+        $this->attachments[] = $file;
+
+        return $this;
+    }
+
+    /**
+     * Makes a Factur-X / ZUGFeRD invoice: PDF/A-3b unless pdfA() says otherwise, with the XML
+     * attached. Papyrus does not make the XML from the HTML: both must say the same, and the
+     * caller sees to that.
+     *
+     * @param  string  $xml  The invoice as UN/CEFACT Cross Industry Invoice XML
+     * @param  AfRelationship|null  $relationship  By default what the profile calls for
+     */
+    public function facturX(string $xml, FacturXProfile $profile, ?AfRelationship $relationship = null): self
+    {
+        $this->invoice = new FacturX($xml, $profile, $relationship);
+
+        return $this;
+    }
+
+    /**
+     * Draws a page of an existing PDF beneath the content of every page of this document. A page
+     * of another size is scaled to fit and centred. Its links and form fields are not kept, and
+     * a background colour on the html or body element would cover it. What a camera stored inside
+     * its images, such as the place, is copied with them.
+     *
+     * @param  string|PdfSource  $pdf  A path, or PdfSource::bytes()
+     * @param  int  $page  The page of the PDF to use, from 1
+     * @param  string|PdfSource|null  $rest  Another PDF for the second and later pages
+     * @param  int|null  $restPage  The page for those, from 1: of $rest if given, else of $pdf
+     */
+    public function letterhead(string|PdfSource $pdf, int $page = 1, string|PdfSource|null $rest = null, ?int $restPage = null): self
+    {
+        if ($page < 1 || ($restPage ?? 1) < 1) {
+            throw new PapyrusException('Page numbers start at 1.');
+        }
+        $first = self::source($pdf);
+        $others = $rest === null ? $first : self::source($rest);
+        $this->letterhead = [$first, $page, $others, $restPage ?? ($rest === null ? $page : 1)];
+
+        return $this;
+    }
+
+    /**
+     * Text across the middle of pages. Can be called repeatedly. On the document that render()
+     * is called on it covers the whole file, imported pages included; on a document given to
+     * prepend() or append() only that document's pages.
+     *
+     * @param  float  $opacity  Above 0, at most 1
+     * @param  float  $angle  Degrees, counterclockwise: 45 rises from left to right
+     * @param  string|null  $size  Font size, such as "72pt"; null fits the text to each page
+     * @param  string  $color  #rgb or #rrggbb
+     * @param  bool  $behind  Beneath the content of the page rather than above it
+     * @param  string|array<mixed>|null  $pages  Such as "1", "2-" or "1-3,5"; null means all
+     */
+    public function watermark(
+        string $text,
+        float $opacity = 0.15,
+        float $angle = 45.0,
+        ?string $size = null,
+        string $color = '#808080',
+        string $family = 'sans-serif',
+        int $weight = 700,
+        bool $behind = false,
+        string|array|null $pages = null,
+    ): self {
+        $text = trim((string) preg_replace('/[\p{Cc}\s]+/u', ' ', mb_scrub($text, 'UTF-8')));
+        if ($text === '' || mb_strlen($text, 'UTF-8') > 200) {
+            throw new PapyrusException('A watermark needs between 1 and 200 characters of text.');
+        }
+        if (preg_match('/^#([0-9a-f]{3}|[0-9a-f]{6})$/iD', $color) !== 1) {
+            throw new PapyrusException('A watermark colour is written as #rgb or #rrggbb.');
+        }
+        $hex = strlen($color) === 4 ? $color[1].$color[1].$color[2].$color[2].$color[3].$color[3] : substr($color, 1);
+        [$red, $green, $blue] = array_map(static fn (string $pair): float => hexdec($pair) / 255, str_split($hex, 2));
+        if ($weight < 1 || $weight > 1000) {
+            throw new PapyrusException("The font weight $weight is outside 1 to 1000.");
+        }
+
+        return $this->addWatermark(new WatermarkSpec(
+            $text,
+            null,
+            self::watermarkSize($size),
+            $angle,
+            $opacity,
+            $behind,
+            $pages === null ? null : PageRanges::parse($pages),
+            new Color($red, $green, $blue),
+            $family,
+            $weight,
+        ));
+    }
+
+    /**
+     * A PNG or JPEG file across the middle of pages; see watermark().
+     *
+     * @param  string|null  $width  Such as "120mm"; null fits the image to each page
+     * @param  string|array<mixed>|null  $pages
+     */
+    public function watermarkImage(
+        string $path,
+        float $opacity = 0.15,
+        float $angle = 0.0,
+        ?string $width = null,
+        bool $behind = false,
+        string|array|null $pages = null,
+    ): self {
+        if (preg_match('~^(?:[a-z][a-z0-9+.-]+:|[\\\\/]{2})~i', $path) === 1 || str_contains($path, "\0") || ! is_file($path) || ! is_readable($path)) {
+            throw new PapyrusException('The watermark image "'.basename($path).'" cannot be read.');
+        }
+
+        return $this->addWatermark(new WatermarkSpec(
+            null,
+            $path,
+            self::watermarkSize($width),
+            $angle,
+            $opacity,
+            $behind,
+            $pages === null ? null : PageRanges::parse($pages),
+        ));
+    }
+
+    /**
+     * Puts pages of an existing PDF, or another document, before this one. They keep their size
+     * and look, and links to web addresses and between the pages taken. Form fields, scripts,
+     * attached files, other annotations and bookmarks of a PDF are dropped, with a warning.
+     * Calls add up in the order made. What a camera stored inside images, such as the place, is
+     * copied with them.
+     *
+     * Page numbers in headers and footers count within each document.
+     *
+     * @param  string|PdfSource|Document  $content  A path, PdfSource::bytes() or a document to render
+     * @param  string|array<mixed>|null  $pages  Pages of a PDF such as "2-4,1"; null means all
+     */
+    public function prepend(string|PdfSource|self $content, string|array|null $pages = null): self
+    {
+        $this->before[] = self::part($content, $pages);
+
+        return $this;
+    }
+
+    /**
+     * Like prepend(), after this document.
+     *
+     * @param  string|PdfSource|Document  $content
+     * @param  string|array<mixed>|null  $pages
+     */
+    public function append(string|PdfSource|self $content, string|array|null $pages = null): self
+    {
+        $this->after[] = self::part($content, $pages);
+
+        return $this;
+    }
+
+    private static function source(string|PdfSource $pdf): PdfSource
+    {
+        return is_string($pdf) ? PdfSource::file($pdf) : $pdf;
+    }
+
+    /**
+     * @param  string|array<mixed>|null  $pages
+     * @return array{PdfSource|Document, PageRanges|null}
+     */
+    private static function part(string|PdfSource|self $content, string|array|null $pages): array
+    {
+        if ($content instanceof self) {
+            if ($pages !== null) {
+                throw new PapyrusException('Pages can only be selected from a PDF, not from a document.');
+            }
+
+            return [$content, null];
+        }
+
+        return [self::source($content), $pages === null ? null : PageRanges::parse($pages)];
+    }
+
+    private static function watermarkSize(?string $size): ?float
+    {
+        if ($size === null) {
+            return null;
+        }
+        $length = self::length($size, 'watermark size');
+
+        return $length > 0 && $length <= self::MAX_SIZE ? $length : throw new PapyrusException('A watermark size must be larger than zero and at most 200in.');
+    }
+
+    private function addWatermark(WatermarkSpec $spec): self
+    {
+        if (! ($spec->opacity > 0 && $spec->opacity <= 1) || ! is_finite($spec->angle)) {
+            throw new PapyrusException('A watermark needs an opacity above 0 and at most 1, and a finite angle.');
+        }
+        if (count($this->watermarks) >= 16) {
+            throw new PapyrusException('A document can have at most 16 watermarks.');
+        }
+        $this->watermarks[] = $spec;
+
+        return $this;
+    }
+
     public function render(): PdfResult
     {
         return Budget::run($this->limits->maxSeconds, $this->produce(...));
@@ -235,7 +475,32 @@ final class Document
 
     private function produce(): PdfResult
     {
+        // Before the layout, so that a wrong invoice or file fails at once.
+        $archive = $this->archive();
         $warnings = new Warnings();
+        $backend = new PhpPdfBackend($warnings, $this->limits->maxPages, $archive);
+        $composer = new Composer($backend, $warnings, $this->limits);
+        $doc = $this->paint($composer, [$this]);
+        $bytes = $backend->finish(new Metadata(
+            title: $this->title ?? self::nonEmpty($doc->title),
+            author: $this->author ?? self::nonEmpty($doc->author),
+            subject: $this->subject ?? self::nonEmpty($doc->description),
+            keywords: $this->keywords ?? self::nonEmpty($doc->keywords),
+            language: $this->language ?? self::nonEmpty($doc->language),
+            created: $this->created,
+        ));
+
+        return new PdfResult($bytes, $backend->pageCount(), $warnings->all());
+    }
+
+    /**
+     * Renders this document and what goes around it into the composer's file.
+     *
+     * @param  non-empty-list<Document>  $chain  The documents that led here, this one last
+     */
+    private function paint(Composer $composer, array $chain): LoadedDocument
+    {
+        $warnings = $composer->warnings;
         $budget = new FontBudget();
         $fonts = new FontRegistry($warnings, static fn (string $source, bool $isBytes): PhpPdfFont => PhpPdfFont::load($source, $isBytes, $budget));
         foreach ($this->fonts as $font) {
@@ -249,6 +514,12 @@ final class Document
         $doc = (new HtmlLoader($assets, $warnings, $this->limits, $media))->load($this->html, $this->css);
         // Before any layout, so that the header and footer can use the same faces.
         (new FontFaces($doc->styles, $assets, $fonts, $warnings, $this->limits))->register();
+        $root = count($chain) === 1;
+        $stamps = array_map(static fn (WatermarkSpec $spec) => $composer->watermark($spec, $fonts), $this->watermarks);
+        if ($root) {
+            $composer->backend->stampAll($stamps);
+        }
+        $this->addParts($composer, $chain, $this->before);
 
         // The content width is needed before the tree can be built: its viewport is the page.
         $styles = new PageStyles($this->setup($doc->styles->pages, new ComputedStyle()), new Warnings());
@@ -268,18 +539,93 @@ final class Document
         $footer = $this->band($this->footer, $ua, $assets, $warnings, $width, $height);
         $setup = $this->setup($doc->styles->pages, $box->style, $header, $footer);
 
-        $backend = new PhpPdfBackend($warnings);
-        $pages = (new PageRenderer($fonts, $warnings, $assets))->render($box, $setup, $backend);
-        $bytes = $backend->finish(new Metadata(
-            title: $this->title ?? self::nonEmpty($doc->title),
-            author: $this->author ?? self::nonEmpty($doc->author),
-            subject: $this->subject ?? self::nonEmpty($doc->description),
-            keywords: $this->keywords ?? self::nonEmpty($doc->keywords),
-            language: $this->language ?? self::nonEmpty($doc->language),
-            created: $this->created,
-        ));
+        $letterhead = null;
+        if ($this->letterhead !== null) {
+            self::refuseImportIn($composer);
+            [$first, $page, $others, $restPage] = $this->letterhead;
+            $letterhead = [$composer->letterhead($first, $page), $composer->letterhead($others, $restPage)];
+        }
+        $composer->backend->section($letterhead, $root ? [] : $stamps);
+        (new PageRenderer($fonts, $warnings, $assets))->render($box, $setup, $composer->backend);
+        $this->addParts($composer, $chain, $this->after);
 
-        return new PdfResult($bytes, $pages, $warnings->all());
+        return $doc;
+    }
+
+    /**
+     * @param  non-empty-list<Document>  $chain
+     * @param  list<array{PdfSource|Document, PageRanges|null}>  $parts
+     */
+    private function addParts(Composer $composer, array $chain, array $parts): void
+    {
+        foreach ($parts as [$content, $pages]) {
+            Budget::check();
+            if ($content instanceof PdfSource) {
+                self::refuseImportIn($composer);
+                $composer->addPages($content, $pages);
+
+                continue;
+            }
+            if (in_array($content, $chain, true) || count($chain) >= 8) {
+                throw new PapyrusException('Documents are appended to each other in a circle or too deeply.');
+            }
+            // Only the document that render() is called on decides what the file holds.
+            if ($content->attachments !== [] || $content->invoice !== null) {
+                throw new PapyrusException('A prepended or appended document cannot bring attachments or an invoice; give them to the outer document.');
+            }
+            if ($content->pdfA !== null && ! $composer->backend->isArchival()) {
+                throw new PapyrusException('A prepended or appended document asks for PDF/A; call pdfA() on the outer document.');
+            }
+            Budget::run($content->limits->maxSeconds, static fn (): LoadedDocument => $content->paint($composer, [...$chain, $content]));
+        }
+    }
+
+    /** Pages of a file made elsewhere can break any rule of PDF/A, and nothing here checks them. */
+    private static function refuseImportIn(Composer $composer): void
+    {
+        if ($composer->backend->isArchival()) {
+            throw new PapyrusException('PDF/A and e-invoices cannot take pages of an existing PDF: letterhead(), prepend() and append() of a PDF are not available with them.');
+        }
+    }
+
+    private function archive(): Archive
+    {
+        $level = $this->pdfA;
+        $attachments = $this->attachments;
+        $xmp = '';
+        if ($this->invoice !== null) {
+            $level ??= PdfA::A3b;
+            array_unshift($attachments, $this->invoice->attachment($this->limits));
+            $xmp = $this->invoice->xmp();
+        }
+        if ($attachments !== [] && $level !== null && $level->part() !== 3) {
+            throw new PapyrusException('PDF/A-2 cannot hold attachments or an e-invoice; use PdfA::A3b or PdfA::A3u.');
+        }
+        if (count($attachments) > $this->limits->maxAttachments) {
+            throw new PapyrusException('The document has more than '.$this->limits->maxAttachments.' attachments (Limits::$maxAttachments).');
+        }
+        $names = [];
+        $bytes = 0;
+        foreach ($attachments as $index => $file) {
+            // Readers pick the invoice by its name, so no other file may carry such a name.
+            if ($this->invoice !== null && $index > 0 && in_array(strtolower($file->name), ['factur-x.xml', 'xrechnung.xml'], true)) {
+                throw new PapyrusException("The name \"{$file->name}\" is reserved for the invoice that facturX() attaches.");
+            }
+            // ISO 19005-3 §6.8 is checked with a narrower set of characters than RFC 6838 has.
+            if ($level !== null && preg_match('~[!#$&^]~', $file->mimeType) === 1) {
+                throw new PapyrusException("PDF/A does not allow the MIME type \"{$file->mimeType}\": use letters, digits, \"_\", \"-\", \"+\" and \".\".");
+            }
+            if (isset($names[$file->name])) {
+                throw new PapyrusException("Two attachments are named \"{$file->name}\".");
+            }
+            $names[$file->name] = true;
+            $bytes += strlen($file->contents);
+        }
+        if ($bytes > $this->limits->maxAttachmentBytes) {
+            throw new PapyrusException('The attachments are larger than '.$this->limits->maxAttachmentBytes.' bytes together (Limits::$maxAttachmentBytes).');
+        }
+
+        return new Archive($level, $attachments, $xmp);
     }
 
     /** @param list<PageRule> $pageRules */

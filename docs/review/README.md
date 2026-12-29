@@ -16,8 +16,8 @@ Smaller changes need the usual review by a separate Claude agent, not an externa
 
 ## Steps
 
-1. **Write the prompt.** Set the topic and questions in [focus.md](focus.md). On a clean, pushed commit, run `composer review`. It runs the tests, static analysis, benchmark, dependency and licence checks, and writes one file: `build/review/papyrus-review-prompt-<date>.md`. The file is complete in itself, because each review starts in a new chat that knows nothing of earlier ones.
-2. **Ask.** The project owner gives that file to the reviewer. The answer is again one Markdown file: a prompt for Claude.
+1. **Write the prompt.** Set the topic, the questions and the source files in [focus.md](focus.md). On a clean, pushed commit, run `composer review`. It runs the tests, static analysis, benchmark, dependency and licence checks, and writes two files to `build/review/`: `papyrus-review-prompt-<date>.md`, and `papyrus-source-<date>.md` with the code. Together they are complete, because each review starts in a new chat that knows nothing of earlier ones and may not be able to open the repository.
+2. **Ask.** The project owner attaches both files in a new chat with the reviewer. The answer is again one Markdown file: a prompt for Claude.
 3. **Record.** Copy [report-template.md](report-template.md) to `reports/YYYY-MM-DD-topic.md` and enter every finding, unedited in meaning.
 4. **Verify.** Read the code each finding names and reproduce it with a test or script. Record the verdict and the evidence:
 

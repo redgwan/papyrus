@@ -354,6 +354,10 @@ final class PdfFont
      */
     private static function encodeName(string $name): string
     {
+        // PDF/A wants names that are UTF-8 once unescaped (ISO 19005-2 §6.1.8), which a
+        // font's bytes need not be. Changed by Papyrus: plain ASCII only.
+        $name = preg_replace('/[^\x01-\x7F]+/', '-', $name) ?? $name;
+
         return preg_replace_callback(
             '/[^\x21-\x7E]|[#\/()<>\[\]{}%]/',
             static fn (array $m): string => sprintf('#%02X', ord($m[0])),
@@ -902,6 +906,9 @@ final class PdfFont
         }
     }
 
+    /** Set for PDF/A, which limits what ToUnicode may name. Added by Papyrus. */
+    public bool $restrictUnicode = false;
+
     /**
      * A glyph with no ink, to mark the edge of an ActualText span: a zero-width space
      * if the font has one, else its space. Joiners often have a visible glyph. It is added
@@ -1227,6 +1234,10 @@ final class PdfFont
                 // may be multi-character for ligatures.
                 $utf16 = '';
                 foreach ($cps as $cp) {
+                    // PDF/A forbids these as Unicode values (ISO 19005-2 §6.2.11.7.2).
+                    if ($this->restrictUnicode && ($cp === 0 || $cp === 0xFEFF || $cp === 0xFFFE)) {
+                        $cp = 0x200B;
+                    }
                     $utf16 .= $this->codepointToUtf16BeHex($cp);
                 }
                 $body .= sprintf("<%04X> <%s>\n", $cid, $utf16);

@@ -17,7 +17,7 @@ namespace Papyrus\Pdf\Engine;
  *  - U (Unicode, parts 2-3 only) — full Unicode mapping
  *
  * Emission applies:
- *  - PDF version 1.4
+ *  - PDF version 1.4 for part 1, 1.7 for parts 2 and 3
  *  - /Metadata stream (XMP RDF) in Catalog
  *  - /OutputIntents array with embedded ICC profile
  *  - /Lang entry in Catalog
@@ -56,6 +56,8 @@ final readonly class PdfAConfig
         public string $author = '',
         public int $part = self::PART_1,
         public string $conformance = self::CONFORMANCE_B,
+        /** Further rdf:Description elements for the XMP packet */
+        public string $xmpExtra = '',
     ) {
         if (! is_readable($iccProfilePath)) {
             throw new \InvalidArgumentException("ICC profile not readable: $iccProfilePath");
@@ -103,6 +105,7 @@ final readonly class PdfAConfig
             $producer,
             ['Title' => $this->title, 'Author' => $this->author],
             $identification,
+            $this->xmpExtra,
         );
     }
 }

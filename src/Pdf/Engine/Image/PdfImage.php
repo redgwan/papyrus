@@ -204,6 +204,10 @@ final class PdfImage
             // SOF0..SOF3 — baseline / extended / progressive / lossless.
             if ($marker >= 0xC0 && $marker <= 0xC3) {
                 $precision = ord($bytes[$pos + 2]);
+                // DCTDecode takes 8-bit samples only; a viewer cannot show anything else.
+                if ($precision !== 8) {
+                    throw new \RuntimeException("The JPEG has $precision bits per sample; PDF can only hold 8 bits.");
+                }
                 $height = (ord($bytes[$pos + 3]) << 8) | ord($bytes[$pos + 4]);
                 $width = (ord($bytes[$pos + 5]) << 8) | ord($bytes[$pos + 6]);
                 $components = ord($bytes[$pos + 7]);
