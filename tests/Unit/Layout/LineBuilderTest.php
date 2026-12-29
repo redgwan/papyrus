@@ -291,6 +291,16 @@ final class LineBuilderTest extends TestCase
     }
 
     #[Test]
+    public function it_justifies_between_chinese_characters(): void
+    {
+        $lines = self::lines('中中中中中中中', 55, ['textAlign' => 'justify']);
+
+        self::assertSame(['中|中|中|中|中', '中中'], self::texts($lines));
+        self::assertSame([0.0, 11.25, 22.5, 33.75, 45.0], self::xs($lines[0]));
+        self::assertSame([0.0], self::xs($lines[1]));
+    }
+
+    #[Test]
     public function it_indents_the_first_line(): void
     {
         $lines = self::lines('aaa bbb', 60, ['textIndent' => 40]);

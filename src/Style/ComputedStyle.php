@@ -80,6 +80,8 @@ final readonly class ComputedStyle
         public string $textTransform = 'none',
         public string $whiteSpace = 'normal',
         public bool $breakWords = false,
+        public string $wordBreak = 'normal',
+        public string $lineBreak = 'auto',
         public float $letterSpacing = 0.0,
         public string $listStyleType = 'disc',
         public bool $visible = true,

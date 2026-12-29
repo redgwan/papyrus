@@ -12,17 +12,27 @@ use Papyrus\Css\Values;
 use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Limits;
+use Papyrus\Pdf\FontCollection;
 use Papyrus\Text\FontRegistry;
 
 /**
  * Registers the faces declared with @font-face. A face takes the first readable source that is
- * a TrueType or OpenType file; local() and other formats are skipped.
+ * a TrueType or OpenType file or collection; local() and other formats are skipped. The fragment
+ * of a URL picks a face of a collection, by number from 0 or by PostScript name.
  */
 final class FontFaces
 {
-    private const array FORMATS = ['truetype', 'opentype'];
+    private const array FORMATS = ['truetype', 'opentype', 'collection'];
+
+    private const string TOO_MUCH = 'Skipped a font file: @font-face loads too much (Limits::$maxFontBytes)';
 
     private int $faces = 0;
+
+    /** @var array<string, bool> Whether each face of a collection file fits */
+    private array $sizes = [];
+
+    /** @var array<string, string|null> What each file gave */
+    private array $paths = [];
 
     /** @var array<string, string|null> What each URL gave, so that a file is read once */
     private array $read = [];
@@ -77,24 +87,32 @@ final class FontFaces
 
             return;
         }
-        $bytes = $this->source($source, $directory, $family);
-        if ($bytes === null) {
+        $found = $this->source($source, $directory, $family);
+        if ($found === null) {
             $this->warnings->add("Ignored @font-face rule for \"$family\": no usable src");
 
             return;
         }
         $this->faces++;
-        $this->fonts->addBytes($family, $bytes, $weight, $italic);
+        [$font, $number, $isFile] = $found;
+        if ($isFile) {
+            $this->fonts->addFile($family, $font, $weight, $italic, $number);
+        } else {
+            $this->fonts->addBytes($family, $font, $weight, $italic, $number);
+        }
     }
 
     /**
      * The first comma-separated source that can be read, in order.
      *
      * @param  list<Token>  $value
+     * @return array{string, int|string, bool}|null The font or, when the last value is true, its
+     *         path; and the face of a collection it names
      */
-    private function source(array $value, string $directory, string $family): ?string
+    private function source(array $value, string $directory, string $family): ?array
     {
         foreach (self::entries($value) as $entry) {
+            Budget::check();
             $parts = array_values(array_filter($entry, static fn (Token $token): bool => $token->type !== 'ws'));
             $url = self::url($parts);
             if ($url === null) {
@@ -106,33 +124,93 @@ final class FontFaces
 
                 continue;
             }
-            $bytes = $this->file($url, $directory);
+            [$url, $fragment] = explode('#', $url, 2) + [1 => ''];
+            // A collection in a file stays there: only the face is read, when it is first used.
+            $path = $this->assets->path($url, $directory);
+            if ($path !== null && @file_get_contents($path, false, null, 0, 4) === 'ttcf') {
+                $number = self::collectionFace($fragment);
+                if ($this->collectionFits($path, $number, $family)) {
+                    return [$path, $number, true];
+                }
+
+                continue;
+            }
+            $bytes = $this->file($url, $path, $directory);
             if ($bytes !== null) {
-                return $bytes;
+                return [$bytes, str_starts_with($bytes, 'ttcf') ? self::collectionFace($fragment) : 0, false];
             }
         }
 
         return null;
     }
 
-    private function file(string $url, string $directory): ?string
+    /** Whether the face can be read and still fits, counted once however often it is named */
+    private function collectionFits(string $path, int|string $face, string $family): bool
+    {
+        $key = "$path\0$face";
+        if (!array_key_exists($key, $this->sizes)) {
+            try {
+                $size = FontCollection::sizeInFile($path, $face);
+            } catch (\RuntimeException $error) {
+                $this->warnings->add("A font of family \"$family\" could not be read: ".$error->getMessage());
+
+                return $this->sizes[$key] = false;
+            }
+            $fits = $size <= $this->limits->maxFontBytes - $this->bytes;
+            if ($fits) {
+                $this->bytes += $size;
+            } else {
+                $this->warnings->add(self::TOO_MUCH);
+            }
+            $this->sizes[$key] = $fits;
+        }
+
+        return $this->sizes[$key];
+    }
+
+    private static function collectionFace(string $fragment): int|string
+    {
+        $fragment = rawurldecode($fragment);
+        if (preg_match('/^[0-9]{0,4}$/D', $fragment) === 1) {
+            return (int) $fragment;
+        }
+
+        return $fragment;
+    }
+
+    /** @param string|null $path The file the URL names, if it names one */
+    private function file(string $url, ?string $path, string $directory): ?string
     {
         $key = hash('xxh128', "$directory\0$url");
         if (array_key_exists($key, $this->read)) {
             return $this->read[$key];
         }
-        $bytes = $this->assets->read($url, $directory);
+        // By the file, not the URL, which can be spelled in any number of ways.
+        if ($path !== null && array_key_exists($path, $this->paths)) {
+            return $this->read[$key] = $this->paths[$path];
+        }
+        $bytes = null;
+        if ($path !== null && @filesize($path) > $this->limits->maxFontBytes - $this->bytes) {
+            $this->warnings->add(self::TOO_MUCH);
+        } else {
+            // Read in pieces, it takes twice its size for a moment.
+            Budget::need($path === null ? 0 : 2 * (int) @filesize($path));
+            $bytes = $this->assets->read($url, $directory);
+        }
         if ($bytes !== null) {
             $hash = hash('xxh128', $bytes);
             if (isset($this->files[$hash])) {
                 $bytes = $this->files[$hash];
             } elseif ($this->bytes + strlen($bytes) > $this->limits->maxFontBytes) {
-                $this->warnings->add('Skipped a font file: @font-face loads too much (Limits::$maxFontBytes)');
+                $this->warnings->add(self::TOO_MUCH);
                 $bytes = null;
             } else {
                 $this->bytes += strlen($bytes);
                 $this->files[$hash] = $bytes;
             }
+        }
+        if ($path !== null) {
+            $this->paths[$path] = $bytes;
         }
 
         return $this->read[$key] = $bytes;

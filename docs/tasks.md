@@ -13,14 +13,14 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 5.1 | `task/toc`, not pushed yet | Being built. **Built twice:** `task/counters` below covers it too; compare before continuing |
 | 5.1, 5.3 | `task/counters`, not pushed yet | Built and reviewed, findings being fixed |
 | Hardening against hostile HTML | not pushed yet | Being built |
-| 4.1, 4.6 | `claude/task-cjk` | Built, review findings being fixed |
+| 4.1, 4.6 | merged | Done |
 | 7.1, 7.2 | merged | Done |
 | 8.1 | `task/effects`, not pushed yet | Built, in review |
 | 2.5, 2.6 | `task/wpt`, not pushed yet | Built, in review |
 | Layout bugs found by the browser tests | `claude/task-layout-fixes` | Being built |
-| 2.7 | `claude/task-templates` | Being built |
+| 2.7 | merged | Done |
 | 2.10 | `claude/task-fixed-tables` | Being built |
-| 5.2, design only | `claude/task-footnotes-adr` | ADR 0025 being written |
+| 5.2, design only | merged | ADR 0025 proposed. No code before its review on 3 January |
 | 2.3 Floats | none | No code before the review of ADR 0019 on 3 January |
 
 ## How each task runs

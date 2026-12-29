@@ -72,7 +72,7 @@ final class Document
     /** @var list<string> */
     private array $css = [];
 
-    /** @var list<array{family: string, path: string, weight: int, italic: bool}> */
+    /** @var list<array{family: string, path: string, weight: int, italic: bool, face: int|string}> */
     private array $fonts = [];
 
     private ?string $title = null;
@@ -175,8 +175,11 @@ final class Document
         return $this;
     }
 
-    /** Adds a font file to the families that the document may use. A family the document defines wins over a bundled one of the same name. */
-    public function font(string $family, string $path, int $weight = 400, bool $italic = false): self
+    /**
+     * Adds a font file to the families that the document may use. A family the document defines wins over a bundled one of the same name.
+     * In a font collection (.ttc, .otc), $face picks the face: its number from 0, or its PostScript name.
+     */
+    public function font(string $family, string $path, int $weight = 400, bool $italic = false, int|string $face = 0): self
     {
         $family = trim($family);
         if ($family === '') {
@@ -188,7 +191,7 @@ final class Document
         if (! is_file($path) || ! is_readable($path)) {
             throw new PapyrusException("The font file \"$path\" cannot be read.");
         }
-        $this->fonts[] = ['family' => $family, 'path' => $path, 'weight' => $weight, 'italic' => $italic];
+        $this->fonts[] = ['family' => $family, 'path' => $path, 'weight' => $weight, 'italic' => $italic, 'face' => $face];
 
         return $this;
     }
@@ -502,9 +505,9 @@ final class Document
     {
         $warnings = $composer->warnings;
         $budget = new FontBudget();
-        $fonts = new FontRegistry($warnings, static fn (string $source, bool $isBytes): PhpPdfFont => PhpPdfFont::load($source, $isBytes, $budget));
+        $fonts = new FontRegistry($warnings, static fn (string $source, bool $isBytes, int|string $face = 0): PhpPdfFont => PhpPdfFont::load($source, $isBytes, $budget, $face));
         foreach ($this->fonts as $font) {
-            $fonts->addFile($font['family'], $font['path'], $font['weight'], $font['italic']);
+            $fonts->addFile($font['family'], $font['path'], $font['weight'], $font['italic'], $font['face']);
         }
         $assets = new AssetLoader($this->baseDir, $this->limits, $warnings);
         $media = $this->media();

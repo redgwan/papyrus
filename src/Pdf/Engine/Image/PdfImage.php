@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Pdf\Engine\Image;
 
+use Papyrus\Budget;
 use Papyrus\Pdf\Engine\Writer;
 
 /**
@@ -332,6 +333,12 @@ final class PdfImage
         // Palette transparency: tRNS holds one alpha per palette entry. A tRNS
         // with only opaque entries changes nothing.
         $paletteAlpha = $colorType === 3 && $trns !== null && strspn($trns, "\xFF") !== strlen($trns);
+
+        if ($interlace === 1 || $colorType === 4 || $colorType === 6 || $paletteAlpha) {
+            // Measured: three copies of the pixels, four if interlaced, and three of a palette image's alpha.
+            $pixels = $height * intdiv($width * $bitsPerPixel + 7, 8);
+            Budget::need(($interlace === 1 ? 4 : 3) * $pixels + ($paletteAlpha ? 3 * $width * $height : 0) + (1 << 20));
+        }
 
         // The common case: IDAT goes into the PDF untouched.
         if ($interlace === 0 && $colorType !== 4 && $colorType !== 6) {
