@@ -7,6 +7,7 @@ namespace Papyrus\Layout;
 use Papyrus\Budget;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Text\FontProvider;
+use Papyrus\Text\KernsAcrossSpaces;
 
 /** Breaks inline content into lines, filling each as far as it goes. Text stays in logical order until a line is composed. */
 final class LineBuilder implements InlineLayout
@@ -66,9 +67,12 @@ final class LineBuilder implements InlineLayout
         foreach ($splitter->words(BidiParagraphs::apply(InlineCollector::collect($block, $width), $block), $block) as $word) {
             Budget::check();
             $fit = $word->fit();
-            if ($hasContent && $fit > 0 && $used + $fit > $width + self::EPSILON) {
+            $kerning = $words === [] ? 0.0 : self::kerning($measurer, $words[count($words) - 1], $word);
+            if ($hasContent && $fit > 0 && $used + $kerning + $fit > $width + self::EPSILON) {
                 $finish(true, true);
+                $kerning = 0.0;
             }
+            $used += $kerning;
             if (! $hasContent && $used + $fit > $width + self::EPSILON && $this->mayBreak($word)) {
                 foreach ($splitter->breakWord($word, $width - $used, $width) as $i => $part) {
                     if ($i > 0) {
@@ -88,6 +92,42 @@ final class LineBuilder implements InlineLayout
         }
 
         return $lines;
+    }
+
+    /**
+     * What a font adds or takes away between two words that are drawn as one run, which is
+     * measured here as it will be drawn: with the space between them.
+     */
+    private static function kerning(TextMeasurer $measurer, InlineWord $before, InlineWord $after): float
+    {
+        $next = $after->pieces[0] ?? null;
+        if ($next === null || $next->kind !== InlinePieceKind::Text || ! $next->font instanceof KernsAcrossSpaces) {
+            return 0.0;
+        }
+        $text = $space = '';
+        $spaceWidth = 0.0;
+        for ($i = count($before->pieces) - 1; $i >= 0; $i--) {
+            $piece = $before->pieces[$i];
+            if ($piece->box !== $next->box || $piece->font !== $next->font) {
+                return 0.0;
+            }
+            if ($piece->kind === InlinePieceKind::Text) {
+                $text = $piece->text;
+                break;
+            }
+            if ($piece->kind !== InlinePieceKind::Space) {
+                return 0.0;
+            }
+            $space = $piece->text.$space;
+            $spaceWidth += $piece->width;
+        }
+        $style = $next->box->style;
+        if ($text === '' || $space === '' || ! $next->font->kernsAcrossSpaces($text.$space.$next->text, $style->language)) {
+            return 0.0;
+        }
+
+        return $measurer->width($text.$space.$next->text, $next->font, $style)
+            - $measurer->width($text, $next->font, $style) - $spaceWidth - $next->width;
     }
 
     private function mayBreak(InlineWord $word): bool

@@ -145,8 +145,8 @@ final class LineComposer
         $flush();
 
         $free = $this->width - $indent - $x;
-        $stretch = $justify && $spaces > 0 && $free > 0 ? $free / $spaces : 0.0;
-        $offset = $this->offset($free, $indent, $this->style->direction === 'rtl');
+        $stretch = $this->stretch($justify, $free, $spaces);
+        $offset = $this->offset($stretch !== 0.0 ? 0.0 : $free, $indent, $this->style->direction === 'rtl');
         $baseline = $this->above;
 
         return new Line(
@@ -175,6 +175,15 @@ final class LineComposer
             $this->above + $this->below,
             $baseline,
         );
+    }
+
+    /**
+     * How much each space of a justified line grows. Words drawn on their own lose what a font
+     * kerns across spaces, so a line may be slightly too long, and its spaces then shrink.
+     */
+    private function stretch(bool $justify, float $free, int $spaces): float
+    {
+        return $justify && $spaces > 0 && ($free > 0 || $free > -$this->style->fontSize) ? $free / $spaces : 0.0;
     }
 
     /**
@@ -244,8 +253,8 @@ final class LineComposer
             $x += ($element->start->width ?? 0.0) + ($element->end->width ?? 0.0);
         }
         $free = $this->width - $indent - $x;
-        $stretch = $justify && $spaces > 0 && $free > 0 ? $free / $spaces : 0.0;
-        $x = $this->offset($stretch > 0.0 ? 0.0 : $free, $indent, ($base & 1) === 1);
+        $stretch = $this->stretch($justify, $free, $spaces);
+        $x = $this->offset($stretch !== 0.0 ? 0.0 : $free, $indent, ($base & 1) === 1);
         $baseline = $this->above;
 
         $items = [];

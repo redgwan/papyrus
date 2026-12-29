@@ -6,6 +6,7 @@ namespace Papyrus\Tests\Integration;
 
 use Papyrus\Document;
 use Papyrus\PapyrusException;
+use Papyrus\Pdf\PhpPdfFont;
 use Papyrus\PdfResult;
 use Papyrus\Tests\EndToEnd\PdfInspector;
 use PHPUnit\Framework\Attributes\Test;
@@ -200,6 +201,31 @@ final class RightToLeftTest extends TestCase
         $same = self::render('<p>۴۶۷</p><p>۴۶۷</p>');
         self::assertNotSame(PdfInspector::contents($same->bytes()), PdfInspector::contents($both->bytes()));
         self::assertSame([], $both->warnings());
+    }
+
+    /** Nastaliq kerns across spaces, so a line is narrower than its words added up. */
+    #[Test]
+    public function aLineThatFitsAsAWholeIsNotBroken(): void
+    {
+        $text = 'تمام قارئین اور طلبہ کو اطلاع دی جاتی ہے کہ ہماری سالانہ کتابی نمائش فروری میں منعقد ہوگی۔ نمائش تین دن';
+        $font = PhpPdfFont::load(dirname(__DIR__, 2).'/resources/fonts/NotoNastaliqUrdu-Regular.ttf');
+        $whole = $font->width($text, 17, 'ur');
+        $words = array_sum(array_map(static fn (string $word): float => $font->width($word, 17, 'ur'), explode(' ', $text)))
+            + substr_count($text, ' ') * $font->width(' ', 17, 'ur');
+        self::assertLessThan($words - 2, $whole);
+
+        $lines = static fn (float $width): int => count(array_unique(array_map(
+            static fn (array $word): int => (int) round($word['y1'] / 20),
+            PdfInspector::pages(self::render(
+                "<p dir=\"rtl\" lang=\"ur\" style=\"width:{$width}px\">$text</p>",
+                "p{font:17px/3 'Noto Nastaliq Urdu'}",
+            )->bytes())[0]['words'],
+        )));
+        if (! PdfInspector::has('pdftotext')) {
+            self::markTestSkipped('pdftotext is not installed');
+        }
+        self::assertSame(1, $lines($whole + 0.1));
+        self::assertSame(2, $lines($whole - 0.5));
     }
 
     #[Test]

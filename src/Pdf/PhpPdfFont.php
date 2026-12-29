@@ -10,12 +10,13 @@ use Papyrus\Pdf\Engine\Font\Ttf\TtfFile;
 use Papyrus\Pdf\Engine\PdfFont;
 use Papyrus\Text\Clusters;
 use Papyrus\Text\Font;
+use Papyrus\Text\KernsAcrossSpaces;
 use Papyrus\Text\FontBudget;
 use Papyrus\Text\GlyphRun;
 use Papyrus\Text\Shaping\Shaper;
 
 /** A TrueType or OpenType face, measured exactly as php-pdf draws it. */
-final class PhpPdfFont implements Font
+final class PhpPdfFont implements Font, KernsAcrossSpaces
 {
     private const CACHE_MAX = 4096;
 
@@ -144,6 +145,15 @@ final class PhpPdfFont implements Font
             $this->shaper ??= new Shaper($this->ttf->bytes(), $this->budget);
 
             return new GlyphRun($text, $this->shaper->shape($text, $rtl, $language));
+        });
+    }
+
+    public function kernsAcrossSpaces(string $text, string $language): bool
+    {
+        return Shaper::handles($text) && self::guarded(function () use ($text, $language): bool {
+            $this->shaper ??= new Shaper($this->ttf->bytes(), $this->budget);
+
+            return !$this->shaper->wordsAreIndependent($text, $language);
         });
     }
 

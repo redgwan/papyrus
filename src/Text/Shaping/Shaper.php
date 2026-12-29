@@ -95,6 +95,15 @@ final class Shaper
         ) === 1;
     }
 
+    /** Whether the words of the text's first script can be shaped one by one. */
+    public function wordsAreIndependent(string $text, string $language = ''): bool
+    {
+        $script = $this->stretches($text)[0][0] ?? 'DFLT';
+        $languages = $language === '' ? [] : LanguageTags::of($language);
+
+        return $this->plan($script, $script === 'arab' || $script === 'hebr', $languages)[0]->wordsAreIndependent;
+    }
+
     /**
      * The glyphs from left to right. Bytes that are not UTF-8 count as question marks.
      *
