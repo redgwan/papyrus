@@ -90,6 +90,14 @@ final class TableLayoutTest extends TableTestCase
         yield 'table height goes to a row without cells before one with a set height' => [
             '<table style="height:100px"><tr></tr><tr style="height:30px"><td>a</table>', ['a 0,70 10×30'],
         ];
+        yield 'a table higher than its only group gives the rest to a row without a set height' => [
+            '<table style="height:400px"><tbody style="height:200px"><tr><td>a<tr style="height:50px"><td>b</table>',
+            ['a 0,0 10×350', 'b 0,350 10×50'],
+        ];
+        yield 'or to a group without a set height' => [
+            '<table style="height:400px"><tbody style="height:200px"><tr><td>a<tr style="height:50px"><td>b</tbody><tbody><tr style="height:30px"><td>c</table>',
+            ['a 0,0 10×150', 'b 0,150 10×50', 'c 0,200 10×200'],
+        ];
         yield 'a header group has a height too' => [
             '<table><thead style="height:40px"><tr><td>h</thead><tr><td>a</table>', ['h 0,0 10×40', 'a 0,40 10×10'],
         ];

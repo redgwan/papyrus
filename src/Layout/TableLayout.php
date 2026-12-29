@@ -433,9 +433,6 @@ final class TableLayout
         } elseif ($missing > 0) {
             $part->height += $part->spread($first, $r - 1, $has + $missing) - $top - $height;
         }
-        for ($i = $first; $i < $r; $i++) {
-            $part->isSet[$i] = true;
-        }
 
         return $part->height;
     }
@@ -553,7 +550,8 @@ final class TableLayout
 
     /**
      * The rows that take a table's extra height: those between header and footer, if there are any,
-     * of these the ones without a set height, and of these the ones with cells, if there are any.
+     * of these the ones in groups without a set height, of these the ones without a set height, and
+     * of these the ones with cells, always if there are any.
      *
      * @return non-empty-array<int, true>
      */
@@ -562,7 +560,8 @@ final class TableLayout
         $all = array_fill_keys(array_keys($part->rows), true);
         $end = count($grid->rows) - $grid->footRows;
         $between = array_filter($all, static fn (int $r): bool => $r >= $grid->headRows && $r < $end, ARRAY_FILTER_USE_KEY) ?: $all;
-        $rows = array_filter($between, static fn (int $r): bool => ! $part->isSet[$r], ARRAY_FILTER_USE_KEY) ?: $between;
+        $free = array_filter($between, static fn (int $r): bool => self::pixels($grid->groups[$grid->groupOf[$r]][0]->style->height) <= 0, ARRAY_FILTER_USE_KEY) ?: $between;
+        $rows = array_filter($free, static fn (int $r): bool => ! $part->isSet[$r], ARRAY_FILTER_USE_KEY) ?: $free;
         $rows = array_filter($rows, static fn (int $r): bool => $grid->cells[$r] !== [], ARRAY_FILTER_USE_KEY) ?: $rows;
 
         return $rows === [] ? throw new \LogicException('A table without rows cannot be stretched.') : $rows;
