@@ -410,6 +410,9 @@ final class ImportHostileTest extends TestCase
 
     private static function survives(string $file, string $what): void
     {
+        // The difference, because the process also holds what earlier tests left
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
         try {
             self::import($file);
         } catch (PapyrusException $error) {
@@ -417,7 +420,7 @@ final class ImportHostileTest extends TestCase
             // The general message stands for an error that was not foreseen.
             self::assertNotInstanceOf(\Error::class, $error->getPrevious(), "$what: ".$error->getPrevious());
         }
-        self::assertLessThan(128 << 20, memory_get_usage(), $what);
+        self::assertLessThan(64 << 20, memory_get_peak_usage() - $before, $what);
     }
 
     private static function import(string $file): string
