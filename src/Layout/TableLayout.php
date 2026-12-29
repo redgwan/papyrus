@@ -791,7 +791,7 @@ final class TableLayout
      */
     private function lines(TableBorders $borders, TableGrid $grid, TableShape $shape, array $parts): array
     {
-        if ($grid->columns === 0) {
+        if ($grid->columns === 0 || $parts === []) {
             return [];
         }
         /** @var array<int, array{int, float, float}> $rows number, top and bottom */

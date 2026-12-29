@@ -152,6 +152,7 @@ final class TableLayoutTest extends TableTestCase
         self::assertSame([[1, 0.0, 100.0, 50.0], [1, 50.0, 100.0, 50.0]], $sizes($table.$collapsed));
         self::assertSame([[1, 0.0, 100.0, 50.0], [2, 0.0, 100.0, 50.0]], $sizes($table.$collapsed, 80));
         self::assertSame([[1, 0.0, 100.0, 30.0]], $sizes($table, 30));
+        self::assertSame([[1, 0.0, 100.0, 50.0]], $sizes(str_replace('<tbody></tbody>', '<col>', $collapsed)));
     }
 
     #[Test]
