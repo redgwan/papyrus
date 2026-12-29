@@ -14,6 +14,9 @@ final class Tokenizer
 
     private const string NAME = '(?:--|-?(?:[a-zA-Z_\x80-\xff]|'.self::ESCAPE.'))(?:[\w\x80-\xff-]++|'.self::ESCAPE.')*+';
 
+    /** Bytes from which a stylesheet's own memory counts */
+    private const int LONG = 1 << 20;
+
     private const int MAX_SHARED = 10_000;
 
     /**
@@ -23,6 +26,10 @@ final class Tokenizer
      */
     public static function tokenize(string $css, int $maxTokens = PHP_INT_MAX): array
     {
+        // Measured: one long url(), such as a font written into the style, is held five times for a moment.
+        if (strlen($css) > self::LONG) {
+            Budget::need(4 * strlen($css));
+        }
         // A name made of escapes costs PCRE a few steps per byte, more than the default limit allows.
         $limit = (string) ini_get('pcre.backtrack_limit');
         ini_set('pcre.backtrack_limit', (string) max((int) $limit, 8 * strlen($css)));

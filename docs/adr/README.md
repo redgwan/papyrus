@@ -26,6 +26,7 @@ Copy [template.md](template.md) to the next number. A **major** change gets an i
 | [0013 Right-to-left text](0013-right-to-left-text.md) | **Proposed**, waiting for review |
 | [0015 Importing existing PDFs](0015-pdf-import.md) | **Proposed**, waiting for review |
 | [0019 Floats](0019-floats.md) | **Proposed**, waiting for review before it is built |
+| [0020 Web-platform-tests without a browser](0020-web-platform-tests.md) | Proposed |
 | [0021 Counters, references to pages and running headers](0021-counters-and-page-values.md) | **Proposed**, waiting for review |
 | [0024 CFF subsetting, font collections and CJK line breaking](0024-cjk-fonts-and-line-breaking.md) | **Proposed**, waiting for review |
 | [0025 Footnotes](0025-footnotes.md) | **Proposed**, waiting for review before it is built |

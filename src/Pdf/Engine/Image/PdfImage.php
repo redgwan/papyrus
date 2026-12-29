@@ -261,6 +261,8 @@ final class PdfImage
      */
     private static function parsePng(string $bytes): self
     {
+        // Its data is copied twice, out of the chunk and into one string.
+        Budget::need(2 * strlen($bytes));
         $pos = 8; // skip magic
         $len = strlen($bytes);
 

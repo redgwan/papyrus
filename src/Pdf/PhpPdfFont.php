@@ -76,13 +76,13 @@ final class PhpPdfFont implements Font, KernsAcrossSpaces
             if (self::isCollection($source, $isBytes)) {
                 // Before the face is read, as the file may hold far more than memory can.
                 $admit = static function (int $size) use ($budget): void {
-                    if ($budget !== null) {
-                        if ($size > $budget->faceBytes) {
-                            throw new \RuntimeException('the fonts of this document would take too much memory');
-                        }
-                        $budget->faceBytes -= $size;
+                    if ($budget !== null && $size > $budget->faceBytes) {
+                        throw new \RuntimeException('the fonts of this document would take too much memory');
                     }
                     Budget::need(self::COPIES * $size);
+                    if ($budget !== null) {
+                        $budget->faceBytes -= $size;
+                    }
                 };
                 $bytes = $isBytes ? FontCollection::extract($source, $face, $admit) : FontCollection::extractFile($source, $face, $admit);
                 self::charge($budget, FontGuard::check($bytes));
@@ -119,7 +119,13 @@ final class PhpPdfFont implements Font, KernsAcrossSpaces
 
     private static function isCollection(string $source, bool $isBytes): bool
     {
-        return FontCollection::is($isBytes ? $source : (string) file_get_contents($source, false, null, 0, 4));
+        if ($isBytes) {
+            return FontCollection::is($source);
+        }
+        // PHP's own message would show the server's path in a warning.
+        $start = @file_get_contents($source, false, null, 0, 4);
+
+        return FontCollection::is($start === false ? throw new \RuntimeException('the file could not be read') : $start);
     }
 
     private static function charge(?FontBudget $budget, int $memory): void
@@ -146,7 +152,8 @@ final class PhpPdfFont implements Font, KernsAcrossSpaces
     public static function guarded(\Closure $work): mixed
     {
         set_error_handler(
-            static fn (int $level, string $message): never => throw new \ErrorException($message, 0, $level),
+            // False hands a call silenced with @ back to PHP.
+            static fn (int $level, string $message): bool => (error_reporting() & $level) !== 0 ? throw new \ErrorException($message, 0, $level) : false,
             E_WARNING | E_NOTICE,
         );
         try {
