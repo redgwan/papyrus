@@ -9,12 +9,12 @@ use Papyrus\Text\Font;
 /** At size 10: 10px per character, ascent 8, descent 2. "AV" kerns by -2px. */
 final class FakeFont implements Font
 {
-    public function width(string $text, float $size): float
+    public function width(string $text, float $size, string $language = ''): float
     {
         return (mb_strlen($text) * 10 - substr_count($text, 'AV') * 2) * $size / 10;
     }
 
-    public function letters(string $text): int
+    public function letters(string $text, string $language = ''): int
     {
         return mb_strlen($text);
     }

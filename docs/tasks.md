@@ -2,6 +2,20 @@
 
 Models: **H** = Haiku, **S** = Sonnet, **O** = Opus 5.6. Fable is not used.
 
+## In progress
+
+More than one lead session works on Papyrus. Read this table on the working branch before you start a task, and add a row when you do. Fetch and merge before you push.
+
+| Task | Branch | State on 2026-12-29 |
+|---|---|---|
+| 4.3, 4.4 | merged | Done |
+| 2.8, 2.9 | merged | Done |
+| 5.1 | `task/toc`, not pushed yet | Being built |
+| Hardening against hostile HTML | not pushed yet | Being built |
+| 4.1, 4.6 | `claude/task-cjk` | Built, not merged |
+| 7.1, 7.2 | `claude/task-mpdf-adapter` | Built, not merged |
+| 2.3 Floats | none | No code before the review of ADR 0019 on 3 January |
+
 ## How each task runs
 
 1. A builder works in its own session and branch, under the rules in [parallel-work.md](parallel-work.md).
@@ -42,6 +56,7 @@ Models: **H** = Haiku, **S** = Sonnet, **O** = Opus 5.6. Fable is not used.
 | 2.7 | Sample invoice and report templates | 2.2 | H | Simple HTML | Both render without warnings |
 | 2.8 | Memory and time for many shapes of document | 2.2 | S | A measuring script with judgement about the results | Each shape ends in a complete PDF or a Papyrus exception within 128 MB; results are in `docs/testing.md` |
 | 2.9 | Faster large tables | 2.2 | O | Needs profiling across layout and text | The benchmark's 5,000 rows with wrapped text take under 8 s on the machine where they took 15 s; output stays the same |
+| 2.10 | Fixed table layout: percentages against border spacing, 4 px off Chromium | 2.1 | H | One rule in `TableColumns` | A cell after a percentage column starts where Chromium puts it |
 
 ## Phase 3: flex and grid
 
