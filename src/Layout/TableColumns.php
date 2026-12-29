@@ -156,24 +156,23 @@ final class TableColumns
     /**
      * Widths for table-layout: fixed. Content does not count.
      *
-     * @param  list<array{float, float, float}|null>  $set  pixels, percentage and the padding and border a percentage adds, per column; null is auto
+     * @param  list<array{float, float}|null>  $set  pixels and percentage of each column, which add up; null is auto
      * @return array<int, float>
      */
     public static function fixed(array $set, float $width): array
     {
-        $widths = [];
-        $pixels = $percent = $edges = 0.0;
-        foreach ($set as $value) {
-            $widths[] = $value[0] ?? 0.0;
-            $pixels += $value[0] ?? 0.0;
-            $percent += $value[1] ?? 0.0;
-            $edges += $value[2] ?? 0.0;
-        }
-        if ($percent > 0) {
-            // Chromium takes a percentage of the content width and adds the cell's padding and border on top; over 100%, those come out of the room.
-            $base = min($width / 100, max(0.0, $width - $pixels - $edges) / $percent);
-            foreach ($set as $c => $value) {
-                $widths[$c] += $base * ($value[1] ?? 0.0) + ($value[2] ?? 0.0);
+        $widths = array_map(static fn (?array $value): float => $value[0] ?? 0.0, $set);
+        $shares = array_filter(array_map(static fn (?array $value): float => $value[1] ?? 0.0, $set));
+        if ($shares !== []) {
+            // Percentages count up to 100 together. Then columns with one shrink to the room beside the others.
+            $all = max(100.0, array_sum($shares));
+            foreach ($shares as $c => $percent) {
+                $widths[$c] += $percent * $width / $all;
+            }
+            $wanted = array_sum(array_intersect_key($widths, $shares));
+            $room = max(0.0, $width - array_sum($widths) + $wanted);
+            foreach ($wanted > $room ? $shares : [] as $c => $percent) {
+                $widths[$c] *= $room / $wanted;
             }
         }
         $excess = $width - array_sum($widths);
@@ -181,11 +180,14 @@ final class TableColumns
             return $widths;
         }
         $auto = count(array_filter($set, is_null(...)));
+        // Columns with a percentage only grow if there are no others.
+        $growing = array_diff_key($widths, $shares);
+        $growing = array_sum($growing) > 0 ? $growing : $widths;
+        $total = array_sum($growing);
         foreach ($set as $c => $value) {
             $widths[$c] += $excess * match (true) {
                 $auto > 0 => $value === null ? 1 / $auto : 0.0,
-                $pixels > 0 => ($value[0] ?? 0.0) / $pixels,
-                $percent > 0 => ($value[1] ?? 0.0) / $percent,
+                $total > 0 => ($growing[$c] ?? 0.0) / $total,
                 default => 1 / count($set),
             };
         }

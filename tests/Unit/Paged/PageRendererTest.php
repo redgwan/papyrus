@@ -106,6 +106,17 @@ final class PageRendererTest extends TestCase
     }
 
     #[Test]
+    public function the_roots_top_margin_shows_on_the_first_page(): void
+    {
+        $root = self::document(2);
+        $root = $root->withStyle(new ComputedStyle(display: 'block', marginTop: new Length(30)));
+        $backend = $this->render($root, self::options());
+
+        self::assertSame(['p1' => [50.0, 94.8]], $backend->texts(1));
+        self::assertSame(['p2' => [50.0, 64.8]], $backend->texts(2));
+    }
+
+    #[Test]
     public function header_and_footer_show_page_numbers_and_stay_out_of_the_content(): void
     {
         $header = self::block('h{page}/{pages}', ['height' => new Length(20)]);

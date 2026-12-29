@@ -112,7 +112,7 @@ final class PageRenderer
             $page = new Page($style->width, $style->height);
             $backgrounds->canvas($page, $style->style);
             $offset = $root->style->marginLeft?->resolve($width) ?? 0.0;
-            $painter->paint($fragment, $page, $style->marginLeft + $offset, $area($style)[0], $width);
+            $painter->paint($fragment, $page, $style->marginLeft + $offset, $area($style)[0] + $fragment->y, $width);
             $margins->paint($style, $number, $total, $page);
             if ($header !== null) {
                 $y = $headerHeight <= $style->marginTop / 2 ? $style->marginTop / 2 : max(0.0, $style->marginTop - $headerHeight);

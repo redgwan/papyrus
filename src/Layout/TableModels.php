@@ -227,12 +227,13 @@ final class TableModels
         foreach ($grid->columnBoxes as $c => $boxes) {
             foreach ($boxes as $i => $box) {
                 $style = $box?->style;
-                if ($style === null || ($i === 1 && $boxes[0]?->style->width !== null)) {
+                if ($style === null || ($i === 1 && self::columnWidth($boxes[0]?->style) !== null)) {
                     continue;
                 }
-                $isSet = self::isPixels($style->width);
-                $width = $isSet ? $style->width->px : 0.0;
-                $columns->add($c, max($style->minWidth->px, $width), $width, $style->width->percent ?? 0.0, $isSet, false);
+                $set = self::columnWidth($style);
+                $isSet = self::isPixels($set);
+                $width = $isSet ? $set->px : 0.0;
+                $columns->add($c, max($style->minWidth->px, $width), $width, $set->percent ?? 0.0, $isSet, false);
             }
         }
         /** @var array<int, list<array{TableCell, float, float, float}>> $spans */
@@ -244,11 +245,12 @@ final class TableModels
                     ? self::edges($style)
                     : $borders->around($cell)[1] + $borders->around($cell)[3] + $style->paddingLeft->px + $style->paddingRight->px;
                 [$min, $max] = $this->limited($style, $edges, ...$this->contentWidths($cell->box, $breakWords));
-                $isSet = self::isPixels($style->width);
+                $set = self::columnWidth($style);
+                $isSet = self::isPixels($set);
                 if ($isSet) {
-                    $max = max($min, self::content($style, $style->width, $edges));
+                    $max = max($min, self::content($style, $set, $edges));
                 }
-                $percent = $style->width->percent ?? 0.0;
+                $percent = $set->percent ?? 0.0;
                 if ($cell->colSpan === 1) {
                     $columns->add($cell->column, $min + $edges, $max + $edges, $percent, $isSet);
                 } else {
@@ -284,7 +286,7 @@ final class TableModels
 
         if ($style->tableFixed && $wanted !== null) {
             $set = $this->firstRow($table);
-            $pixels = array_sum(array_map(static fn (?array $value): float => ($value[0] ?? 0.0) + ($value[2] ?? 0.0), $set));
+            $pixels = array_sum(array_map(static fn (?array $value): float => $value[0] ?? 0.0, $set));
             $width = max($this->withinLimits($table, $wanted, $container), $extra + $pixels);
             $widths = TableColumns::fixed($set, $width - $extra);
         } else {
@@ -307,24 +309,22 @@ final class TableModels
             $this->warnings?->add('A table is wider than the space it has; part of it may be cut off');
         }
 
-        // From right to left the columns are the same, counted from the other edge.
-        $rtl = $style->direction === 'rtl';
         $x = [];
-        $at = $edges[$rtl ? 1 : 3] + $spacing[0];
+        $at = $edges[3] + $spacing[0];
         foreach ($widths as $columnWidth) {
-            $x[] = $rtl ? $width - $at - $columnWidth : $at;
+            $x[] = $at;
             $at += $columnWidth + $spacing[0];
         }
         $borders = $this->borders($table);
         $box = $borders === null ? $table : $table->withStyle($this->withBorders($style, $borders->outside(count($grid->rows), $grid->columns), true));
 
-        return new TableShape($box, $width, $x, $widths, $edges, $spacing, $rtl);
+        return new TableShape($box, $width, $x, $widths, $edges, $spacing);
     }
 
     /**
      * The columns' widths as set by <col> or the first row, for fixed layout.
      *
-     * @return list<array{float, float, float}|null> pixels, percentage, and the padding and border that a percentage cell adds to it
+     * @return list<array{float, float}|null> pixels and percentage, which add up
      */
     private function firstRow(Box $table): array
     {
@@ -333,23 +333,24 @@ final class TableModels
         $gap = $this->spacing($table->style)[0];
         $set = $grid->columns === 0 ? [] : array_fill(0, $grid->columns, null);
         foreach ($grid->columnBoxes as $c => $boxes) {
-            $width = $boxes[0]?->style->width ?? $boxes[1]?->style->width;
+            $width = self::columnWidth($boxes[0]?->style) ?? self::columnWidth($boxes[1]?->style);
             if ($width !== null) {
-                $set[$c] = [$width->percent === 0.0 ? $width->px : 0.0, $width->percent, 0.0];
+                $set[$c] = [$width->percent === 0.0 ? $width->px : 0.0, $width->percent];
             }
         }
         foreach ($grid->cells[0] ?? [] as $cell) {
             $style = $cell->box->style;
-            if ($style->width === null) {
+            $wanted = self::columnWidth($style);
+            if ($wanted === null) {
                 continue;
             }
             $edges = $borders === null
                 ? self::edges($style)
                 : $borders->around($cell)[1] + $borders->around($cell)[3] + $style->paddingLeft->px + $style->paddingRight->px;
-            // Chromium adds the padding and border of a single-column cell to its percentage, but not those of a span.
-            $width = $style->width->percent === 0.0
-                ? [max(0.0, self::content($style, $style->width, $edges) + $edges - $gap * ($cell->colSpan - 1)) / $cell->colSpan, 0.0, 0.0]
-                : [0.0, $style->width->percent / $cell->colSpan, $cell->colSpan === 1 && ! $style->borderBox ? $edges : 0.0];
+            $width = $wanted->percent === 0.0
+                ? [max(0.0, self::content($style, $wanted, $edges) + $edges - $gap * ($cell->colSpan - 1)) / $cell->colSpan, 0.0]
+                // The percentage is that of the content box. Like Chromium, spans leave out the edges.
+                : [$style->borderBox || $cell->colSpan > 1 ? 0.0 : $edges, $wanted->percent / $cell->colSpan];
             for ($c = $cell->column; $c < $cell->column + $cell->colSpan; $c++) {
                 $set[$c] ??= $width;
             }
@@ -429,6 +430,14 @@ final class TableModels
         $min = max($min, $least);
 
         return [$min, max($min, $max)];
+    }
+
+    /** What a cell or column asks for. A sum of pixels and a percentage counts as auto, as in browsers. */
+    private static function columnWidth(?ComputedStyle $style): ?Length
+    {
+        $width = $style?->width;
+
+        return $width === null || ($width->px !== 0.0 && $width->percent !== 0.0) ? null : $width;
     }
 
     /** @phpstan-assert-if-true Length $length */

@@ -50,12 +50,19 @@ final class BlockLayout
         return new TableLayout($this, $this->models, $this->page);
     }
 
-    /** Lays out the root box, whose margins do not collapse with its children's. */
+    /** Lays out the root box, whose margins do not collapse with its children's. Its y is its top margin. */
     public function layoutRoot(Box $root, Constraints $constraints, ?BreakToken $token = null): Fragment
     {
         $this->page = [$constraints->width, $constraints->available];
+        $margin = $token === null ? $root->style->marginTop?->resolve($constraints->width) ?? 0.0 : 0.0;
+        if ($margin > 0 && $margin + $this->leastHeight($root, $constraints->width) >= $constraints->available) {
+            // A margin must not push the first content off the page.
+            $margin = 0.0;
+        }
+        $fragment = $this->layout($root, new Constraints($constraints->width, $constraints->available - $margin, $constraints->atPageTop, $constraints->reserve), $token, true);
+        $fragment->y = $margin;
 
-        return $this->layout($root, $constraints, $token, true);
+        return $fragment;
     }
 
     /**
@@ -280,7 +287,7 @@ final class BlockLayout
         $y = $top;
         $pending = new MarginStrut;
         // While true, only margins that already belong to an ancestor have been seen.
-        $adjoinsTop = $token === null && ! $isRoot && $this->collapsesThroughTop($box->style);
+        $adjoinsTop = $token === null && ! $isRoot && $this->collapsesThroughTop($box);
         // Margins next to an unforced break are dropped.
         $dropMargins = $token !== null && ! $token->forced && $token->inner === null;
         $hasContent = false;
@@ -341,7 +348,7 @@ final class BlockLayout
         }
 
         // A margin that adjoins the bottom edge moves outside, unless it still adjoins the top.
-        if ($adjoinsTop || (! $isRoot && $this->collapsesThroughBottom($box->style))) {
+        if ($adjoinsTop || (! $isRoot && $this->collapsesThroughBottom($box))) {
             return $y;
         }
 
@@ -458,7 +465,7 @@ final class BlockLayout
     {
         $style = $box->style;
         $strut = MarginStrut::of(($top ? $style->marginTop : $style->marginBottom)?->resolve($width) ?? 0.0);
-        if (self::isTable($box) || $box->hasInlineChildren() || ! ($top ? $this->collapsesThroughTop($style) : $this->collapsesThroughBottom($style))) {
+        if (self::isTable($box) || $box->hasInlineChildren() || ! ($top ? $this->collapsesThroughTop($box) : $this->collapsesThroughBottom($box))) {
             return $strut;
         }
         $inner = $this->contentWidthFor($style, $width);
@@ -473,14 +480,16 @@ final class BlockLayout
         return $strut;
     }
 
-    private function collapsesThroughTop(ComputedStyle $style): bool
+    private function collapsesThroughTop(Box $box): bool
     {
-        return ! $style->hasSpacingAbove();
+        return ! $box->style->hasSpacingAbove() && ! self::keepsMargins($box);
     }
 
-    private function collapsesThroughBottom(ComputedStyle $style): bool
+    private function collapsesThroughBottom(Box $box): bool
     {
-        return ! $style->hasSpacingBelow() && ($style->height === null || $style->height->percent !== 0.0)
+        $style = $box->style;
+
+        return ! $style->hasSpacingBelow() && ! self::keepsMargins($box) && ($style->height === null || $style->height->percent !== 0.0)
             && self::isZeroOrIndefinite($style->minHeight);
     }
 
@@ -500,7 +509,7 @@ final class BlockLayout
     {
         Budget::check();
         $style = $box->style;
-        if (self::isTable($box)) {
+        if (self::isTable($box) || self::keepsMargins($box)) {
             return null;
         }
         if ($style->hasSpacingAbove() || $style->hasSpacingBelow() || $box->marker !== null
@@ -558,6 +567,13 @@ final class BlockLayout
         return $box->style->display === 'table-caption';
     }
 
+    /** Captions, and the block around a table and its captions, start a formatting context of their own. */
+    private static function keepsMargins(Box $box): bool
+    {
+        return self::isCaption($box) || ($box->children !== []
+            && (self::isCaption($box->children[0]) || self::isCaption($box->children[count($box->children) - 1])));
+    }
+
     /**
      * Left edge and width of the captions in the block around a table.
      *
@@ -602,7 +618,7 @@ final class BlockLayout
         return max($edges, $width, $this->toBorderBox($style->minWidth->resolve($container), $edges, $style));
     }
 
-    /** Percentage heights count as auto: the page flow has no definite height to refer to. */
+    /** BoxBuilder has resolved the percentages that refer to a set height. The others count as auto. */
     private function borderBoxHeight(ComputedStyle $style, float $container, float $natural): float
     {
         $edges = $style->borderTopWidth + $style->borderBottomWidth
@@ -652,7 +668,7 @@ final class BlockLayout
         return $rtl ? $container - $width - $offset : $offset;
     }
 
-    /** Percentage heights have nothing to refer to and count as unset. */
+    /** Percentages left by BoxBuilder have nothing to refer to and count as unset. */
     private static function isZeroOrIndefinite(Length $length): bool
     {
         return $length->percent !== 0.0 || $length->px === 0.0;

@@ -79,6 +79,9 @@ final class TableLayout
         $last = array_key_last($body->rows);
         $footGap = $borders === null || $foot === null || $last === null ? 0.0 : self::jointGap($borders, $grid, $end, $last + 1, $body->endsInRow);
         $height = $top + $body->height + $footGap + ($foot->height ?? 0.0) + $shape->edges[2];
+        if ($count === 0 && $token === null) {
+            $height = max($height, min($this->wantedHeight($table->style, $shape), $constraints->atPageTop ? $constraints->available - $constraints->reserve : $this->page[1]));
+        }
         if ($next === null || ($start === $end && ! $constraints->atPageTop && $height + $constraints->reserve > $constraints->available + self::EPSILON)) {
             $fragment->moveToNextPage = true;
 
@@ -233,6 +236,7 @@ final class TableLayout
         $y = 0.0;
         for ($r = $start; $r < $end; $r++) {
             Budget::check();
+            $y = $this->fillGroup($part, $grid, $r, $start, $y, $limit, 0.0);
             if ($r > $start && $this->forcedBefore($grid, $r)) {
                 return $this->breakBefore($part, $shape, $r, $open, true);
             }
@@ -321,9 +325,12 @@ final class TableLayout
 
             $spans = array_any($own, static fn (OpenCell $cell): bool => $cell->cell->lastRow() > $r)
                 || array_any($open, static fn (OpenCell $cell): bool => $cell->cell->lastRow() > $r);
-            $isKept = ! $isResumed && ($grid->rows[$r]->style->breakInside === 'avoid'
-                ? $height <= ($atPageTop ? $limit - $gap : $this->page[1])
-                : ! $spans && $height <= min($this->page) / 2);
+            // What must not be broken moves even if it is too high for any page, as blocks do. An
+            // endless height stands for a forced break inside, which moving would not avoid.
+            [$group, $first] = $grid->groups[$grid->groupOf[$r]];
+            $isKept = ! $isResumed && $height < INF && ($grid->rows[$r]->style->breakInside === 'avoid'
+                || ($group->style->breakInside === 'avoid' && ($first > $start || ($first === $start && ! $atPageTop)))
+                || (! $spans && $height <= min($this->page) / 2));
             if (! $atTop && ($isKept || $room <= self::EPSILON)) {
                 return $this->backUp($part, $grid, $shape, $r, $start, $open, $atPageTop);
             }
@@ -387,8 +394,34 @@ final class TableLayout
 
             return new TableBreakToken($r, $states, true, $consumed + $height, 0.0, $isForced);
         }
+        $this->fillGroup($part, $grid, $end, $start, $y, $limit, $extra);
 
         return true;
+    }
+
+    /**
+     * If a row group with a set height ends above row $r, its rows share what it lacks, as far as
+     * the page has room. Like a table's height it counts only when the whole group is on one page.
+     *
+     * @return float The y at which row $r begins
+     */
+    private function fillGroup(TablePart $part, TableGrid $grid, int $r, int $start, float $y, float $limit, float $extra): float
+    {
+        if ($r === $start) {
+            return $y;
+        }
+        [$group, $first, $end] = $grid->groups[$grid->groupOf[$r - 1]];
+        $wanted = self::pixels($group->style->height);
+        if ($end !== $r || $wanted <= 0 || $first < $start || ($first === $start && $part->startsInRow)) {
+            return $y;
+        }
+        [$top, $height] = $part->rows[$r - 1];
+        $bottom = $part->spread($first, $r - 1, min($wanted, $top + $height - $part->rows[$first][0] + max(0.0, $limit - $extra - $y)));
+        for ($i = $first; $i < $r; $i++) {
+            $part->isSet[$i] = true;
+        }
+
+        return $part->height = $y + $bottom - $top - $height;
     }
 
     /**
@@ -504,7 +537,7 @@ final class TableLayout
 
     /**
      * The rows that take a table's extra height: those between header and footer, if there are any,
-     * and of these the ones without a set height, if there are any.
+     * of these the ones with cells, and of these the ones without a set height, if there are any.
      *
      * @return non-empty-array<int, true>
      */
@@ -513,6 +546,7 @@ final class TableLayout
         $all = array_fill_keys(array_keys($part->rows), true);
         $end = count($grid->rows) - $grid->footRows;
         $between = array_filter($all, static fn (int $r): bool => $r >= $grid->headRows && $r < $end, ARRAY_FILTER_USE_KEY) ?: $all;
+        $between = array_filter($between, static fn (int $r): bool => $grid->cells[$r] !== [], ARRAY_FILTER_USE_KEY) ?: $between;
         $rows = array_filter($between, static fn (int $r): bool => ! $part->isSet[$r], ARRAY_FILTER_USE_KEY) ?: $between;
 
         return $rows === [] ? throw new \LogicException('A table without rows cannot be stretched.') : $rows;
@@ -758,7 +792,7 @@ final class TableLayout
      */
     private function lines(TableBorders $borders, TableGrid $grid, TableShape $shape, array $parts): array
     {
-        if ($grid->columns === 0) {
+        if ($grid->columns === 0 || $parts === []) {
             return [];
         }
         /** @var array<int, array{int, float, float}> $rows number, top and bottom */
