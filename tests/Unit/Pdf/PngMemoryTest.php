@@ -27,8 +27,30 @@ final class PngMemoryTest extends TestCase
         $side = 1500;
         $png = self::png($type, $depth, $side);
         $before = ini_get('memory_limit');
+        // What earlier tests freed would otherwise count as room.
+        gc_collect_cycles();
+        gc_mem_caches();
         // Room for one copy of the pixels, but not for all that unpacking takes.
         ini_set('memory_limit', (string) (memory_get_usage(true) + $side * $side * $copies));
+        try {
+            $this->expectException(PapyrusException::class);
+            $this->expectExceptionMessage('memory_limit');
+            Budget::run(60, static fn () => PdfImage::fromBytes($png));
+        } finally {
+            ini_set('memory_limit', (string) $before);
+        }
+    }
+
+    /** An opaque image goes into the PDF as it is, but its data is still copied. */
+    public function testReadingALargeImageAsksForMemoryFirst(): void
+    {
+        $data = str_repeat('x', 12_000_000);
+        $png = "\x89PNG\r\n\x1a\n".pack('N', 13).'IHDR'.pack('NNCCCCC', 2000, 2000, 8, 2, 0, 0, 0).'crc.'
+            .pack('N', strlen($data)).'IDAT'.$data.'crc.'.pack('N', 0).'IENDcrc.';
+        unset($data);
+        gc_mem_caches();
+        $before = ini_get('memory_limit');
+        ini_set('memory_limit', (string) (memory_get_usage(true) + 16_000_000));
         try {
             $this->expectException(PapyrusException::class);
             $this->expectExceptionMessage('memory_limit');
