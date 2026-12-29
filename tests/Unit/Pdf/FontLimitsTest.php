@@ -50,6 +50,48 @@ final class FontLimitsTest extends TestCase
         self::assertGreaterThanOrEqual(20_000, count($glyphs));
     }
 
+    public function testArabicFontsThatMultiplyGlyphsAreStopped(): void
+    {
+        $file = dirname(self::BENGALI).'/NotoNaskhArabic-Regular.ttf';
+        $glyph = TtfFile::fromFile($file)->glyphIdForChar(0x0628);
+        $multiple = pack('n*', 1, 8, 1, 14, 1, 1, $glyph, 16, ...array_fill(0, 16, $glyph));
+        $font = self::font(['GSUB' => self::layout('ccmp', 'arab', pack('n*', 2, 0, 1, 8).$multiple)], base: $file);
+
+        $glyphs = (new Shaper($font))->shape(str_repeat('ب', 20_000));
+
+        self::assertLessThan(20_000 * 5 / 4 + 25_000, count($glyphs));
+        self::assertGreaterThanOrEqual(20_000, count($glyphs));
+    }
+
+    public function testDamagedArabicFontsOnlyShapeBadly(): void
+    {
+        $file = (string) file_get_contents(dirname(self::BENGALI).'/NotoNastaliqUrdu-Regular.ttf');
+        $tables = [];
+        for ($i = 0, $count = self::u16($file, 4); $i < $count; $i++) {
+            [, $offset, $length] = array_values((array) unpack('N3', substr($file, 16 + 16 * $i, 12)));
+            $tables[substr($file, 12 + 16 * $i, 4)] = [$offset, $length];
+        }
+        mt_srand(7);
+        $start = microtime(true);
+        $text = str_repeat('نستعلیق مُحَمَّدٌ ہندوستان (۱۲۳) ', 40);
+        for ($round = 0; $round < 24; $round++) {
+            $bytes = $file;
+            [$offset, $length] = $tables[['GSUB', 'GPOS', 'GDEF'][$round % 3]];
+            // Much of the damage goes near the start, where the lists of the other parts are.
+            for ($i = 0; $i < 200; $i++) {
+                $at = $offset + mt_rand(0, $i < 40 ? min($length, 600) - 1 : $length - 1);
+                $bytes[$at] = chr(mt_rand(0, 255));
+            }
+            foreach ((new Shaper($bytes, new FontBudget()))->shape($text) as $glyph) {
+                self::assertGreaterThanOrEqual(0, $glyph->cluster);
+                self::assertLessThan(strlen($text), $glyph->cluster);
+            }
+        }
+        mt_srand();
+
+        self::assertLessThan(60.0, microtime(true) - $start);
+    }
+
     public function testFontsOfOneDocumentShareAMemoryBudget(): void
     {
         $font = self::wideCharacterMap();
@@ -110,9 +152,9 @@ final class FontLimitsTest extends TestCase
      *
      * @param array<string, string> $replace
      */
-    private static function font(array $replace, ?string $twice = null): string
+    private static function font(array $replace, ?string $twice = null, string $base = self::BENGALI): string
     {
-        $bytes = (string) file_get_contents(self::BENGALI);
+        $bytes = (string) file_get_contents($base);
         $tables = [];
         for ($i = 0, $count = self::u16($bytes, 4); $i < $count; $i++) {
             /** @var array{tag: string, offset: int, length: int} $record */

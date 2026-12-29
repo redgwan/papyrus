@@ -9,6 +9,12 @@ use Papyrus\Text\Font;
 /** One step of a block's inline content, in logical order. */
 final class InlinePiece
 {
+    /** Embedding level of the bidirectional algorithm; null where all runs left to right */
+    public ?int $level = null;
+
+    /** Level of the paragraph, where $level is set */
+    public int $base = 0;
+
     /** While measuring: the width depends on the block's, so it may shrink to nothing. */
     public bool $flexible = false;
 

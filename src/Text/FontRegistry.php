@@ -37,6 +37,9 @@ final class FontRegistry implements FontProvider
         'noto sans mono' => ['NotoSansMono', ['Regular' => [400, false], 'Bold' => [700, false]]],
         'noto sans bengali' => ['NotoSansBengali', ['Regular' => [400, false], 'Bold' => [700, false]]],
         'noto serif bengali' => ['NotoSerifBengali', ['Regular' => [400, false], 'Bold' => [700, false]]],
+        'noto naskh arabic' => ['NotoNaskhArabic', ['Regular' => [400, false], 'Bold' => [700, false]]],
+        'noto sans hebrew' => ['NotoSansHebrew', ['Regular' => [400, false], 'Bold' => [700, false]]],
+        'noto nastaliq urdu' => ['NotoNastaliqUrdu', ['Regular' => [400, false], 'Bold' => [700, false]]],
         'noto sans devanagari' => ['NotoSansDevanagari', ['Regular' => [400, false], 'Bold' => [700, false]]],
         'noto serif devanagari' => ['NotoSerifDevanagari', ['Regular' => [400, false], 'Bold' => [700, false]]],
     ];

@@ -81,6 +81,24 @@ final class BlockLayoutTest extends TestCase
         self::assertSame($expected, array_map(static fn (Fragment $f): array => self::words($f), self::pages($root, $height)));
     }
 
+    /** Pages are laid out without the collector, so what a cycle holds would pile up page after page. */
+    #[Test]
+    public function layoutLeavesNoReferenceCycles(): void
+    {
+        $root = self::div([], self::p('a'), self::p('b'));
+        gc_collect_cycles();
+        $collects = gc_enabled();
+        gc_disable();
+        try {
+            self::pages($root);
+            self::assertSame(0, gc_collect_cycles());
+        } finally {
+            if ($collects) {
+                gc_enable();
+            }
+        }
+    }
+
     #[Test]
     public function siblingMarginsCollapse(): void
     {

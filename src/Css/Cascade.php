@@ -166,7 +166,7 @@ final class Cascade
     {
         $rule = $this->compiler->rule($declarations, RuleSet::AUTHOR);
 
-        return $this->builder->build(array_replace($rule->normal, $rule->important), [], $parent, false);
+        return $this->builder->build(self::over($rule->normal, $rule->important), [], $parent, false);
     }
 
     /**
@@ -179,13 +179,28 @@ final class Cascade
     {
         [$normal, $important, $agentNormal, $agentImportant, $authorNormal] = $this->merged["$pseudo$signature"] ?? $this->merge($signature, $pseudo);
         if ($hints !== null) {
-            $normal = array_replace($normal, $hints->normal, $authorNormal);
+            $normal = self::over(self::over($normal, $hints->normal), $authorNormal);
         }
 
         return [
-            array_replace($normal, $inline->normal ?? [], $important, $inline->important ?? [], $agentImportant),
-            array_replace($agentNormal, $agentImportant),
+            self::over(self::over(self::over(self::over($normal, $inline->normal ?? []), $important), $inline->important ?? []), $agentImportant),
+            self::over($agentNormal, $agentImportant),
         ];
+    }
+
+    /**
+     * The declarations of $over put on those of $under. Sided properties move to the end, as
+     * array_replace() alone would leave each where its name first stood.
+     *
+     * @param  array<string, Entry>  $under
+     * @param  array<string, Entry>  $over
+     * @return array<string, Entry>
+     */
+    private static function over(array $under, array $over): array
+    {
+        $moved = array_intersect_key($over, Properties::SIDED);
+
+        return array_replace($moved === [] ? $under : array_diff_key($under, $moved), $over);
     }
 
     /**
@@ -211,13 +226,13 @@ final class Cascade
 
         $result = [[], [], [], [], []];
         foreach ($normal as $rule) {
-            $result[0] = array_replace($result[0], $rule->normal);
+            $result[0] = self::over($result[0], $rule->normal);
             $at = $rule->origin === RuleSet::USER_AGENT ? 2 : 4;
-            $result[$at] = array_replace($result[$at], $rule->normal);
+            $result[$at] = self::over($result[$at], $rule->normal);
         }
         foreach ($important as $rule) {
             $at = $rule->origin === RuleSet::USER_AGENT ? 3 : 1;
-            $result[$at] = array_replace($result[$at], $rule->important);
+            $result[$at] = self::over($result[$at], $rule->important);
         }
 
         $size = 1 + count($result[0]) + count($result[1]) + count($result[2]) + count($result[3]) + count($result[4]);

@@ -309,16 +309,18 @@ final class TableModels
             $this->warnings?->add('A table is wider than the space it has; part of it may be cut off');
         }
 
+        // From right to left the columns are the same, counted from the other edge.
+        $rtl = $style->direction === 'rtl';
         $x = [];
-        $at = $edges[3] + $spacing[0];
+        $at = $edges[$rtl ? 1 : 3] + $spacing[0];
         foreach ($widths as $columnWidth) {
-            $x[] = $at;
+            $x[] = $rtl ? $width - $at - $columnWidth : $at;
             $at += $columnWidth + $spacing[0];
         }
         $borders = $this->borders($table);
         $box = $borders === null ? $table : $table->withStyle($this->withBorders($style, $borders->outside(count($grid->rows), $grid->columns), true));
 
-        return new TableShape($box, $width, $x, $widths, $edges, $spacing);
+        return new TableShape($box, $width, $x, $widths, $edges, $spacing, $rtl);
     }
 
     /**
