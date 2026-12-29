@@ -50,9 +50,9 @@ final class LineComposer
 
         $this->above = $this->below = -INF;
         $this->extend($this->style, 0.0);
-        $levelled = array_find($pieces, static fn (InlinePiece $piece): bool => $piece->level !== null);
-        if ($levelled !== null) {
-            return $this->reordered($pieces, $indent, $justify, $levelled->base);
+        $first = $pieces[0] ?? null;
+        if ($first !== null && $first->level !== null) {
+            return $this->reordered($pieces, $indent, $justify, $first->base);
         }
         // Positions are kept as a natural x and the number of spaces before it, for justification.
         /** @var list<array{box: Box, shift: float, x: float, spaces: int, isFirst: bool}> $areas */

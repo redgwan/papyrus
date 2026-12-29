@@ -222,7 +222,7 @@ final class LinePainter
         $style = $item->box->style;
         if ($item->text !== '' && $item->font !== null && $style->visible && $style->color->alpha > 0 && $style->fontSize > 0) {
             $baseline = $y + $line->baseline - $item->baselineShift;
-            $spacing = TextMeasurer::spacing($item->text, $style->letterSpacing);
+            $spacing = $style->letterSpacing === 0.0 ? 0.0 : TextMeasurer::spacing($item->text, $style->letterSpacing);
             $page->add(new DrawText($x + $item->x, $baseline, $item->text, $item->font, $style->fontSize, $style->color, $spacing, $item->rtl));
         }
     }

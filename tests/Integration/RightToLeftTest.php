@@ -25,7 +25,7 @@ final class RightToLeftTest extends TestCase
             ->created(new \DateTimeImmutable('2026-01-01T00:00:00Z'))->render();
     }
 
-    /** @return array<string, array{float, float}> Word => left and right edge */
+    /** @return array<int|string, array{float, float}> Word => left and right edge */
     private static function words(PdfResult $result): array
     {
         if (! PdfInspector::has('pdftotext')) {

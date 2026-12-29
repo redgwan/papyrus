@@ -62,7 +62,7 @@ final class TextMeasurer
             return $cached;
         }
         $width = $font->width($text, $style->fontSize);
-        $spacing = self::spacing($text, $style->letterSpacing);
+        $spacing = $style->letterSpacing === 0.0 ? 0.0 : self::spacing($text, $style->letterSpacing);
         if ($spacing !== 0.0) {
             // The backend spaces every character it draws, and never draws soft hyphens
             // or (see WordSplitter) variation selectors.

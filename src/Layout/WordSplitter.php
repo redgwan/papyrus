@@ -282,7 +282,10 @@ final class WordSplitter
                     $visible = preg_replace('/[\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}]/u', '', $visible) ?? $visible;
                 }
                 $width = $visible === '' ? 0.0 : $this->measurer->width($visible, $run['font'], $style);
-                $last = $this->at($whole, new InlinePiece(InlinePieceKind::Text, $box, $visible, $width, $run['font']));
+                $last = new InlinePiece(InlinePieceKind::Text, $box, $visible, $width, $run['font']);
+                if ($whole->level !== null) {
+                    $this->at($whole, $last);
+                }
                 $word->add($last);
             }
             if ($last !== null && $last->font !== null && str_ends_with($body, "\u{00AD}")) {
@@ -294,7 +297,8 @@ final class WordSplitter
         if ($spaces !== '') {
             foreach ($this->measurer->runs($spaces, $style) as $run) {
                 $width = $this->measurer->width($run['text'], $run['font'], $style);
-                $word->add($this->at($whole, new InlinePiece(InlinePieceKind::Space, $box, $run['text'], $width, $run['font'])));
+                $space = new InlinePiece(InlinePieceKind::Space, $box, $run['text'], $width, $run['font']);
+                $word->add($whole->level === null ? $space : $this->at($whole, $space));
             }
         }
     }

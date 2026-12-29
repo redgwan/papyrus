@@ -23,7 +23,10 @@ What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php`
 | `font-style` | `normal`, `italic` |
 | `line-height` | number, length, percentage |
 | `vertical-align` | `baseline`, `sub`, `super`, lengths |
-| `text-align` | `left`, `right`, `start`, `end`, `center`, `justify` |
+| `text-align` | `left`, `right`, `start` (initial), `end`, `center`, `justify` |
+| `direction` | `ltr`, `rtl`. Text of either direction is reordered line by line; a list's padding and markers, the edges of inline boxes and narrow blocks move to the side the direction gives. `all` leaves it alone |
+| `unicode-bidi` | `normal`, `embed`, `isolate`, `bidi-override`, `isolate-override`, `plaintext` |
+| `margin-inline-start`, `margin-inline-end`, `padding-inline-start`, `padding-inline-end` | lengths, percentages; between one of these and its physical side in author CSS, the logical one wins |
 | `text-indent`, `letter-spacing` | lengths |
 | `text-decoration`, `text-decoration-line` | `underline`, `overline`, `line-through` |
 | `text-transform` | `uppercase`, `lowercase`, `capitalize` |
@@ -38,6 +41,10 @@ What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php`
 | `all`, custom properties | `var()` with fallbacks |
 
 All properties accept `inherit`, `initial`, `unset` and `revert`, and `!important`.
+
+## Right-to-left scripts
+
+Arabic, Urdu, Persian and Hebrew are shaped with the font's own rules. Noto Naskh Arabic and Noto Sans Hebrew are used where the chosen font has no glyph; Noto Nastaliq Urdu is bundled for `font-family: "Noto Nastaliq Urdu"`. `letter-spacing` does not apply to Arabic letters. Limits of this version: letters do not join across the edge of an element or where `overflow-wrap` cuts a word; tables are laid out as blocks, so their columns are not mirrored; a paragraph with right-to-left text holds at most 200,000 characters.
 
 ## Values
 
@@ -78,13 +85,14 @@ Every page has the same content width, so left and right margins must have the s
 | Lists | `ul`, `ol` (`start`, `reversed`, `type`), `li` (`value`) |
 | Text | `a` (web, `mailto`, `tel`, `#id` links), `b`, `strong`, `i`, `em`, `cite`, `var`, `dfn`, `u`, `ins`, `s`, `del`, `strike`, `small`, `big`, `sub`, `sup`, `mark`, `code`, `kbd`, `samp`, `br`, `wbr`, `font` |
 | Images | `img` with PNG or JPEG from a `data:` URL or a file under the base directory; `width`, `height` |
+| Direction | `dir` (`ltr`, `rtl`, `auto`), `bdi`, `bdo` |
 | Other | `style`, `link rel="stylesheet"` (a `data:` URL or a file named `.css`), `style=""`, `hidden`, `align`, `bgcolor` |
 
 ## Ignored with a warning
 
 | Input | What happens |
 |---|---|
-| `float`, `clear`, `position`, `top`, `z-index`, `overflow`, `opacity`, `transform`, `box-shadow`, `text-shadow`, `border-radius`, `word-spacing`, `font-variant`, `direction`, `hyphens`, `tab-size`, `column-count`, `flex-direction`, `gap`, `border-collapse`, `quotes`, `counter-reset`, `text-overflow` | the declaration is dropped |
+| `float`, `clear`, `position`, `top`, `z-index`, `overflow`, `opacity`, `transform`, `box-shadow`, `text-shadow`, `border-radius`, `word-spacing`, `font-variant`, `hyphens`, `tab-size`, `column-count`, `flex-direction`, `gap`, `border-collapse`, `quotes`, `counter-reset`, `text-overflow` | the declaration is dropped |
 | `display: flex`, `grid`, `flow-root` | laid out as a block |
 | `display: inline-block`, `inline-flex`, `inline-grid`, `contents` | laid out inline |
 | Tables | laid out as blocks |

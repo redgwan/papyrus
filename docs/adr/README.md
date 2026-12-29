@@ -23,5 +23,6 @@ Copy [template.md](template.md) to the next number. A **major** change gets an i
 | [0010 Treat every document as hostile](0010-hostile-input.md) | Accepted |
 | [0011 Independent review](0011-independent-review.md) | Accepted |
 | [0012 Table layout and tables across pages](0012-table-layout.md) | **Proposed**, waiting for review |
+| [0013 Right-to-left text](0013-right-to-left-text.md) | **Proposed**, waiting for review |
 
 ADRs 0001 to 0010 were written on 28 December 2026 for decisions already made in Phases 0 and 1.
