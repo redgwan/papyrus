@@ -21,6 +21,9 @@ final class ShapePlan
 
     public const PER_SYLLABLE = 4;
 
+    /** Only ZWJ counts as a glyph */
+    public const MANUAL_ZWJ = 8;
+
     private const POSITIONING = [
         'abvm' => 0, 'blwm' => 0, 'mark' => self::MANUAL_JOINERS, 'mkmk' => self::MANUAL_JOINERS,
         'curs' => 0, 'dist' => 0, 'kern' => 0,
@@ -33,6 +36,22 @@ final class ShapePlan
             'ltra' => 0, 'ltrm' => 0, 'locl' => 0, 'ccmp' => 0, 'rlig' => 0, 'calt' => 0, 'clig' => 0, 'liga' => 0,
             'rclt' => 0,
         ] + self::POSITIONING,
+    ];
+
+    private const JOINING_FORM = self::MANUAL_ZWJ | self::WHERE_ASKED;
+
+    /** For Arabic; each joining form is its own stage, as in HarfBuzz */
+    private const ARABIC = [
+        ['rvrn' => 0],
+        ['ltra' => 0, 'ltrm' => 0],
+        ['ccmp' => self::MANUAL_ZWJ, 'locl' => self::MANUAL_ZWJ],
+        ['isol' => self::JOINING_FORM],
+        ['fina' => self::JOINING_FORM],
+        ['medi' => self::JOINING_FORM],
+        ['init' => self::JOINING_FORM],
+        ['rlig' => self::MANUAL_ZWJ],
+        ['calt' => self::MANUAL_ZWJ],
+        ['rclt' => self::MANUAL_ZWJ, 'liga' => self::MANUAL_ZWJ, 'clig' => self::MANUAL_ZWJ, 'mset' => self::MANUAL_ZWJ] + self::POSITIONING,
     ];
 
     private const EVERY_SYLLABLE = self::MANUAL_JOINERS | self::PER_SYLLABLE;
@@ -72,6 +91,9 @@ final class ShapePlan
     /** @var array<string, int> */
     private array $stageOf = [];
 
+    /** Lookup steps per glyph that do not count against what the fonts of a document may use */
+    public int $stepsPerGlyph = 128;
+
     /** Whether words can be shaped one by one, because the space between them matches nothing */
     public bool $wordsAreIndependent = false;
 
@@ -80,14 +102,26 @@ final class ShapePlan
     /**
      * @param list<string> $tags   OpenType script tags, best first
      * @param bool         $indic  Whether the script needs the Indic shaper
+     * @param bool         $arabic Whether it has joining forms
+     * @param bool         $rtl    Whether it runs from right to left
      */
-    public static function create(LayoutTable $substitutions, LayoutTable $positioning, array $tags, bool $indic): self
+    public static function create(LayoutTable $substitutions, LayoutTable $positioning, array $tags, bool $indic, bool $arabic = false, bool $rtl = false): self
     {
         $script = $substitutions->script($tags);
         // A font that only has features for other scripts does not expect reordered text.
         $indic = $indic && !in_array($script, ['DFLT', 'latn'], true);
         $plan = new self($indic, $indic && !str_ends_with((string) $script, '2'));
-        $stages = $indic ? self::INDIC : self::SIMPLE;
+        $stages = $indic ? self::INDIC : ($arabic ? self::ARABIC : self::SIMPLE);
+        if ($rtl) {
+            // The features for one direction come where those for the other are; mirrored
+            // forms only where a character has no mirror image of its own.
+            foreach ($stages as $stage => $tagsOfStage) {
+                if (isset($tagsOfStage['ltra'])) {
+                    unset($tagsOfStage['ltra'], $tagsOfStage['ltrm']);
+                    $stages[$stage] = ['rtla' => 0, 'rtlm' => self::WHERE_ASKED] + $tagsOfStage;
+                }
+            }
+        }
         $features = $script === null ? [] : $substitutions->features($script);
         $positionScript = $positioning->script($tags);
         $positionFeatures = $positionScript === null ? [] : $positioning->features($positionScript);
@@ -104,6 +138,11 @@ final class ShapePlan
             $plan->substitutions[] = $plan->lookups($substitutions, $features, $tagsOfStage, $stage === 0);
         }
         $plan->positioning = $plan->lookups($positioning, $positionFeatures, array_merge(...$stages), true);
+        if ($arabic) {
+            // Nastaliq fonts have hundreds of lookups, and each is tried on every glyph.
+            $lookups = count($plan->positioning) + array_sum(array_map(count(...), $plan->substitutions));
+            $plan->stepsPerGlyph = min(1024, 128 + 4 * $lookups);
+        }
 
         return $plan;
     }
@@ -136,6 +175,7 @@ final class ShapePlan
         foreach ($wanted as $tag => $flags) {
             $mask = ($flags & self::WHERE_ASKED) !== 0 ? $this->masks[$tag] ?? 0 : self::EVERYWHERE;
             $skipJoiners = ($flags & self::MANUAL_JOINERS) === 0;
+            $skipZwj = $skipJoiners && ($flags & self::MANUAL_ZWJ) === 0;
             $perSyllable = ($flags & self::PER_SYLLABLE) !== 0;
             foreach ($features[$tag] ?? [] as $index) {
                 $lookup = $table->lookup($index);
@@ -144,11 +184,11 @@ final class ShapePlan
                 }
                 $known = $planned[$index] ?? null;
                 if ($known === null) {
-                    $planned[$index] = new PlannedLookup($lookup, $mask, $skipJoiners, $skipJoiners, $perSyllable);
+                    $planned[$index] = new PlannedLookup($lookup, $mask, $skipJoiners, $skipZwj, $perSyllable);
                 } else {
                     $known->mask |= $mask;
                     $known->skipZwnj = $known->skipZwnj && $skipJoiners;
-                    $known->skipZwj = $known->skipZwj && $skipJoiners;
+                    $known->skipZwj = $known->skipZwj && $skipZwj;
                     $known->perSyllable = $known->perSyllable || $perSyllable;
                 }
             }

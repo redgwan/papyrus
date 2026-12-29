@@ -35,7 +35,7 @@ The fonts in `resources/fonts/` are under the SIL Open Font License 1.1; see
 
 ## Unicode data
 
-`src/Text/Clusters.php` holds tables generated from the Unicode Character Database 18.0.0, and `tests/fixtures/GraphemeBreakTest.txt` is a copy of one of its files. They are used under the license below. The bundled fonts have their own license in `resources/fonts/OFL.txt`.
+`src/Text/Clusters.php` and `src/Text/Bidi/BidiData.php` hold tables generated from the Unicode Character Database 18.0.0, `tests/fixtures/GraphemeBreakTest.txt` is a copy of one of its files, and the files in `tests/fixtures/bidi/` are samples of two others. They are used under the license below. The bundled fonts have their own license in `resources/fonts/OFL.txt`.
 
 ```
 UNICODE LICENSE V3
@@ -92,6 +92,8 @@ Parts of the text shaping code in `src/Text/Shaping/` are ported from [HarfBuzz]
 | `Substitution.php` | `OT/Layout/GSUB/` |
 | `Positioning.php` | `OT/Layout/GPOS/` |
 | `Buffer.php`, `Glyph.php` | `hb-buffer.cc`, `hb-ot-layout.hh` |
+| `ArabicJoining.php` | `src/hb-ot-shaper-arabic.cc` |
+| `Normalizer.php` | `src/hb-ot-shape-normalize.cc`, `src/hb-ot-shaper-arabic.cc`, `src/hb-ot-shaper-hebrew.cc` |
 
 HarfBuzz is licensed under the "Old MIT" license:
 

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Papyrus\Text\Shaping;
 
+use Papyrus\Text\Bidi\Unicode;
 use Papyrus\Text\FontBudget;
 
 /**
  * Turns text into positioned glyphs with the OpenType features of one font. It is for text with
- * Bangla in it, which other scripts, digits and punctuation may surround.
+ * Bangla, Arabic or Hebrew in it, which other scripts, digits and punctuation may surround, and
+ * for any text drawn from right to left.
  *
  * The font is not trusted: a damaged table is ignored, and what its lookups may cost and how many
  * glyphs they may make is limited for all fonts that share a budget.
@@ -21,6 +23,8 @@ final class Shaper
     /** Characters of each script told apart, in ranges because what \p{Latin} means depends on the PCRE version */
     private const SCRIPTS = [
         'beng' => '\x{0980}-\x{09FF}',
+        'arab' => '\x{0600}-\x{06FF}\x{0750}-\x{077F}\x{0870}-\x{08FF}\x{FB50}-\x{FDFF}\x{FE70}-\x{FEFC}',
+        'hebr' => '\x{0590}-\x{05FF}\x{FB1D}-\x{FB4F}',
         'latn' => 'A-Za-z\x{AA}\x{BA}\x{C0}-\x{02B8}\x{1D00}-\x{1D25}\x{1D2C}-\x{1D5C}\x{1D62}-\x{1D65}\x{1D6B}-\x{1D77}\x{1D79}-\x{1DBE}'
             .'\x{1E00}-\x{1EFF}\x{2C60}-\x{2C7F}\x{A722}-\x{A7FF}\x{FB00}-\x{FB06}\x{FF21}-\x{FF3A}\x{FF41}-\x{FF5A}',
         'grek' => '\x{0370}-\x{03FF}\x{1F00}-\x{1FFF}',
@@ -34,8 +38,6 @@ final class Shaper
 
     /** What the dotted circles and split vowels of a short word may add */
     private const SMALL_SURPLUS = 8;
-
-    private const STEPS_PER_GLYPH = 128;
 
     /** Matches a stretch of one script. Neutral text joins the one before it, or the one after it at the start. */
     private static string $stretches = '';
@@ -85,35 +87,73 @@ final class Shaper
     /** Whether the text has letters or signs that need this shaper. */
     public static function handles(string $text): bool
     {
-        // U+0980 to U+09FF
-        return preg_match('/\xE0[\xA6\xA7][\x80-\xBF]/', $text) === 1;
+        // U+0590 to U+06FF, U+0750 to U+077F, U+0870 to U+09FF, U+FB1D to U+FDFF and U+FE70 to U+FEFC
+        return preg_match(
+            '/\xD6[\x90-\xBF]|[\xD7-\xDB][\x80-\xBF]|\xDD[\x90-\xBF]|\xE0(?>\xA1[\xB0-\xBF]|[\xA2\xA3\xA6\xA7][\x80-\xBF])'
+                .'|\xEF(?>\xAC[\x9D-\xBF]|[\xAD-\xB7]|\xB9[\xB0-\xBF]|\xBA|\xBB[\x80-\xBC])/',
+            $text,
+        ) === 1;
     }
 
     /**
      * The glyphs from left to right. Bytes that are not UTF-8 count as question marks.
      *
+     * @param bool|null $rtl Direction the text is drawn in; null for that of its first script
+     *
      * @return list<ShapedGlyph>
      */
-    public function shape(string $text): array
+    public function shape(string $text, ?bool $rtl = null): array
     {
         if (!mb_check_encoding($text, 'UTF-8')) {
             $text = $this->repair($text);
         }
-        $glyphs = [];
+        $stretches = $this->stretches($text);
+        $first = $stretches[0][0] ?? 'DFLT';
+        $rtl ??= $first === 'arab' || $first === 'hebr';
+        $runs = [];
         $offset = 0;
-        foreach ($this->stretches($text) as [$script, $stretch]) {
-            $plan = $this->plan($script);
+        foreach ($stretches as [$script, $stretch]) {
+            // A script is shaped in its own direction, whichever way it is then drawn.
+            $native = $script === 'arab' || $script === 'hebr' || ($script === 'DFLT' && $rtl);
+            $plan = $this->plan($script, $native);
+            $glyphs = [];
             foreach ($plan->wordsAreIndependent ? $this->words($stretch) : $this->pieces($stretch) as $word) {
-                foreach ($this->shapeWord($plan, $script, $word) as $glyph) {
+                foreach ($this->shapeWord($plan, $script, $word, $native, $rtl) as $glyph) {
                     $glyphs[] = $offset === 0
                         ? $glyph
                         : new ShapedGlyph($glyph->gid, $glyph->advance, $glyph->xOffset, $glyph->yOffset, $offset + $glyph->cluster);
                 }
                 $offset += strlen($word);
             }
+            if ($native) {
+                $glyphs = array_reverse($glyphs);
+            }
+            $runs[] = $native === $rtl ? $glyphs : $this->reverseClusters($glyphs);
         }
 
-        return $glyphs;
+        return array_merge(...($rtl ? array_reverse($runs) : $runs));
+    }
+
+    /**
+     * Reverses the order of the clusters, not of the glyphs within one.
+     *
+     * @param list<ShapedGlyph> $glyphs
+     *
+     * @return list<ShapedGlyph>
+     */
+    private function reverseClusters(array $glyphs): array
+    {
+        $clusters = [];
+        foreach ($glyphs as $glyph) {
+            $last = count($clusters) - 1;
+            if ($last >= 0 && $clusters[$last][0]->cluster === $glyph->cluster) {
+                $clusters[$last][] = $glyph;
+            } else {
+                $clusters[] = [$glyph];
+            }
+        }
+
+        return array_merge(...array_reverse($clusters));
     }
 
     private function repair(string $text): string
@@ -172,27 +212,28 @@ final class Shaper
         return $pieces[0];
     }
 
-    private function plan(string $script): ShapePlan
+    private function plan(string $script, bool $rtl): ShapePlan
     {
-        if (!isset($this->plans[$script])) {
+        $key = $rtl ? $script.' rtl' : $script;
+        if (!isset($this->plans[$key])) {
             $isBengali = $script === 'beng';
             $tags = match ($script) {
                 'beng' => ['bng2', 'beng'],
                 'DFLT' => [],
                 default => [$script],
             };
-            $plan = ShapePlan::create($this->gsub, $this->gpos, $tags, $isBengali);
+            $plan = ShapePlan::create($this->gsub, $this->gpos, $tags, $isBengali, $script === 'arab', $rtl);
             $plan->wordsAreIndependent = SpaceCheck::wordsAreIndependent($plan, $this->font, $this->sets, $this->classes, $this->budget);
-            $this->plans[$script] = $plan;
+            $this->plans[$key] = $plan;
         }
 
-        return $this->plans[$script];
+        return $this->plans[$key];
     }
 
-    /** @return list<ShapedGlyph> With clusters counted from the start of the word */
-    private function shapeWord(ShapePlan $plan, string $script, string $word): array
+    /** @return list<ShapedGlyph> In logical order, with clusters counted from the start of the word */
+    private function shapeWord(ShapePlan $plan, string $script, string $word, bool $native, bool $rtl): array
     {
-        $key = $script.$word;
+        $key = $script.($native ? '<' : '>').($rtl ? '<' : '>').$word;
         if (isset($this->words[$key])) {
             $surplus = $this->surplus[$key] ?? 0;
             // A repeated word takes as much memory as a new one. One that was multiplied while
@@ -203,7 +244,7 @@ final class Shaper
                 return $this->words[$key];
             }
         }
-        $glyphs = $this->shapeAnew($plan, $word);
+        $glyphs = $this->shapeAnew($plan, $script, $word, $native, $rtl);
         $length = mb_strlen($word, 'UTF-8');
         $surplus = count($glyphs) - $length - ($length >> 2);
         if ($surplus > 0) {
@@ -226,11 +267,23 @@ final class Shaper
     }
 
     /** @return list<ShapedGlyph> */
-    private function shapeAnew(ShapePlan $plan, string $text): array
+    private function shapeAnew(ShapePlan $plan, string $script, string $text, bool $native, bool $rtl): array
     {
         // Once an allowance is used up, a word gets no more than real fonts need of it.
-        $buffer = new Buffer($this->characters($text), $this->budget->glyphs >= 0, $this->budget->steps >= 0);
+        // Twice what a plan may use for free, for the words that need more than the average.
+        $needed = $plan->stepsPerGlyph > 128 && $this->budget->steps >= 0 ? 2 * $plan->stepsPerGlyph : 0;
+        $buffer = new Buffer($this->characters($text), $this->budget->glyphs >= 0, $this->budget->steps >= 0, $needed);
         $length = count($buffer->glyphs);
+        $buffer->rtl = $native;
+        if ($script === 'arab' || $script === 'hebr') {
+            Normalizer::apply($this->font, $buffer);
+        }
+        if ($rtl) {
+            $this->mirror($plan, $buffer);
+        }
+        if ($script === 'arab') {
+            ArabicJoining::apply($buffer, $plan->masks);
+        }
         $indic = null;
         if ($plan->isIndic) {
             $indic = $this->indic ??= new IndicShaper($this->font, $this->substitution, $plan);
@@ -258,7 +311,7 @@ final class Shaper
         }
         $this->position($plan, $buffer);
         $used = $buffer->stepsUsed();
-        $earned = self::STEPS_PER_GLYPH * $length;
+        $earned = $plan->stepsPerGlyph * $length;
         $this->budget->steps += $earned - $used;
         // Another font may have used up the allowance, so only one that needs more than usual stops.
         if ($this->budget->steps < 0 && $used > $earned) {
@@ -268,6 +321,22 @@ final class Shaper
         }
 
         return $this->finish($buffer);
+    }
+
+    /** Brackets and the like face the other way when drawn from right to left (rule L4). */
+    private function mirror(ShapePlan $plan, Buffer $buffer): void
+    {
+        foreach ($buffer->glyphs as $glyph) {
+            $mirrored = Unicode::mirror($glyph->character);
+            if ($mirrored === $glyph->character) {
+                continue;
+            }
+            if ($this->font->glyph($mirrored) !== 0) {
+                $glyph->character = $mirrored;
+            } else {
+                $glyph->mask |= $plan->masks['rtlm'] ?? 0;
+            }
+        }
     }
 
     /** @return list<Glyph> */
