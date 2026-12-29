@@ -97,11 +97,7 @@ final class BoxBuilder
     /** @var array<string, true>|null every id and anchor name in the document, once a link asks */
     private ?array $targets = null;
 
-    /** Content height of the block around the current element, if it is set. Percentage heights refer to it. */
-    private ?float $containerHeight = null;
-
-    /** @var \WeakMap<ComputedStyle, array{float, ComputedStyle}> container height and the style with heights in pixels */
-    private \WeakMap $heights;
+    private readonly PercentageHeights $heights;
 
     private int $elements = 0;
 
@@ -130,6 +126,7 @@ final class BoxBuilder
             throw new PapyrusException('The base URL must be an absolute http or https URL.');
         }
         $this->blockDeclarations = (new Parser($warnings))->parseInline('display: block');
+        $this->heights = new PercentageHeights($this->restyle(...), $this->isBlank(...));
         $this->tables = new TableFixup(
             fn (string $css, ComputedStyle $parent): ComputedStyle => $this->cascade->compute((new Parser($this->warnings))->parseInline($css), $parent),
             $this->restyle(...),
@@ -147,8 +144,6 @@ final class BoxBuilder
         $this->cascade = $cascade;
         $this->anonymous = new \WeakMap();
         $this->unindented = new \WeakMap();
-        $this->heights = new \WeakMap();
-        $this->containerHeight = null;
         $this->ids = [];
         $this->targets = null;
         $this->elements = $this->number = 0;
@@ -180,7 +175,8 @@ final class BoxBuilder
             $notes->needs = new PageNeeds($numbers, $this->marks > 0);
         }
 
-        return $root;
+        // Last, as it replaces boxes: the steps above look for some of them.
+        return $this->heights->resolve($root);
     }
 
     /** @param list<Box> $out receives the element's boxes: none, one, or the parts of a split inline */
@@ -247,9 +243,9 @@ final class BoxBuilder
             $this->anchor($element, $style, $out);
             $out[] = $name === 'br' ? new Box(BoxKind::LineBreak, $style) : $this->text("\u{200B}", $style);
         } elseif ($name === 'img' && $isHtml) {
-            $this->image($element, $this->withHeights($style), $parent ?? $style, $out);
+            $this->image($element, $style, $parent ?? $style, $out);
         } elseif ($name === 'barcode' && $isHtml) {
-            $this->barcode($element, $this->withHeights($style), $parent ?? $style, $out);
+            $this->barcode($element, $style, $parent ?? $style, $out);
         } else {
             $this->container($element, $style, $depth, $out, $parent->direction ?? $style->direction);
         }
@@ -276,6 +272,7 @@ final class BoxBuilder
             $holder = new Box(BoxKind::Block, $this->anonymous($parent));
             $holder->children = $this->normalize($parent, $boxes);
         }
+        $holder = $this->heights->apart($holder);
 
         // The running element repeats on pages, so links lead to where it stood.
         $marks = [];
@@ -381,12 +378,6 @@ final class BoxBuilder
 
         // Taken before the children, so that the first occurrence wins.
         $id = $this->id($element);
-        // Children inherit from $style, where a percentage is still one.
-        $sized = $isBlock ? $this->withHeights($style) : $style;
-        $outerHeight = $this->containerHeight;
-        if ($isBlock) {
-            $this->containerHeight = self::contentHeight($sized);
-        }
         $children = [];
         $this->pseudo($element, 'before', $style, $depth + 1, $children);
         // ::before often counts the element itself, so targets read the counters after it.
@@ -417,7 +408,6 @@ final class BoxBuilder
             }
         }
         $this->pseudo($element, 'after', $style, $depth + 1, $children);
-        $this->containerHeight = $outerHeight;
         $marks = [];
         if ($style->stringSet !== []) {
             $marks = $this->strings($element, $style, $children, $counters);
@@ -442,7 +432,7 @@ final class BoxBuilder
         }
 
         if ($isBlock || ! array_any($children, static fn (Box $child): bool => $child->kind === BoxKind::Block)) {
-            $box = new Box($isBlock ? BoxKind::Block : BoxKind::Inline, $sized);
+            $box = new Box($isBlock ? BoxKind::Block : BoxKind::Inline, $style);
             $box->id = $id;
             $box->link = $link;
             $box->marker = $marker;
@@ -501,7 +491,10 @@ final class BoxBuilder
 
     private function style(Element $element, ?ComputedStyle $parent): ComputedStyle
     {
-        return $this->cascade->style($element, $parent, PresentationalHints::of($element));
+        $style = $this->cascade->style($element, $parent, PresentationalHints::of($element));
+        $this->heights->note($style);
+
+        return $style;
     }
 
     private function summary(Element $details): ?Element
@@ -557,7 +550,8 @@ final class BoxBuilder
             return;
         }
         ['style' => $style, 'content' => $content] = $pseudo;
-        $box = new Box($style->display === 'inline' ? BoxKind::Inline : BoxKind::Block, $this->withHeights($style));
+        $this->heights->note($style);
+        $box = new Box($style->display === 'inline' ? BoxKind::Inline : BoxKind::Block, $style);
         $notes = $box->notes = new BoxNotes;
         $notes->pseudo = $which;
         if (is_array($content)) {
@@ -595,7 +589,7 @@ final class BoxBuilder
                     $notes = $wrapper->notes = new BoxNotes;
                     $notes->loose = true;
                 }
-                $result[] = $wrapper;
+                $result[] = $this->heights->lookThrough($wrapper);
             }
             $run = [];
         };
@@ -807,52 +801,6 @@ final class BoxBuilder
         return $this->unindented[$style] ??= $this->restyle($style, ['textIndent' => new Length(0)]);
     }
 
-    /**
-     * The style with percentage heights in pixels, where the block around the element has a set
-     * height. Others stay and count as auto, as do those of table parts.
-     */
-    private function withHeights(ComputedStyle $style): ComputedStyle
-    {
-        $base = $this->containerHeight;
-        if ($base === null || str_starts_with($style->display, 'table-')) {
-            return $style;
-        }
-        $known = $this->heights[$style] ?? null;
-        if ($known === null || $known[0] !== $base) {
-            $changes = [];
-            foreach (['height', 'minHeight', 'maxHeight'] as $name) {
-                $length = $style->$name;
-                if ($length instanceof Length && $length->percent !== 0.0) {
-                    $changes[$name] = new Length(max(0.0, $length->resolve($base)));
-                }
-            }
-            if ($changes === []) {
-                return $style;
-            }
-            $known = [$base, $this->restyle($style, $changes)];
-            $this->heights[$style] = $known;
-        }
-
-        return $known[1];
-    }
-
-    /** The height that percentages in a block refer to, or null when it depends on the content or on the width. */
-    private static function contentHeight(ComputedStyle $style): ?float
-    {
-        $pixels = static fn (?Length $length): ?float => $length === null || $length->percent !== 0.0 ? null : $length->px;
-        $height = $pixels($style->height);
-        if ($height === null || str_starts_with($style->display, 'table')
-            || ($style->borderBox && ($style->paddingTop->percent !== 0.0 || $style->paddingBottom->percent !== 0.0))) {
-            return null;
-        }
-        $height = max(min($height, $pixels($style->maxHeight) ?? INF), $pixels($style->minHeight) ?? 0.0);
-        $edges = $style->borderBox
-            ? $style->borderTopWidth + $style->borderBottomWidth + $style->paddingTop->px + $style->paddingBottom->px
-            : 0.0;
-
-        return max(0.0, $height - $edges);
-    }
-
     /** @param array<string, mixed> $changes */
     private function restyle(ComputedStyle $style, array $changes): ComputedStyle
     {
@@ -1020,7 +968,7 @@ final class BoxBuilder
         ]));
         $wrapper->id = $id;
         $wrapper->children = [$inner];
-        $out[] = $wrapper;
+        $out[] = $this->heights->lookThrough($wrapper);
     }
 
     private function id(Element $element): ?string

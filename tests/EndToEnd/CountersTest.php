@@ -332,6 +332,28 @@ final class CountersTest extends TestCase
         yield 'one inside another element' => ['<div class="r"><p id="x">R</p><p id="y">S</p></div><p>a</p>', ['x', 'y']];
     }
 
+    #[Test]
+    public function percentage_heights_work_inside_running_elements(): void
+    {
+        $css = '.r { position: running(h); height: 40px } @page { margin: 80px; @top-left { content: element(h) } }';
+        $image = static fn (string $height): string => '<img style="display:block;height:'.$height.'" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=">';
+        $bytes = static fn (string $height): string => self::render($css, '<div class="r">'.$image($height).'</div><p>x</p>')->bytes();
+
+        self::assertSame($bytes('20px'), $bytes('50%'));
+        self::assertNotSame($bytes('20px'), $bytes('auto'));
+    }
+
+    #[Test]
+    public function the_contents_find_headings_in_boxes_of_percentage_heights(): void
+    {
+        $page = static fn (string $title): string => '<div style="height:900px;break-after:page"><p>top</p><div style="height:100%"><h1>'.$title.'</h1></div><p>foot</p></div>';
+        $result = Papyrus::html($page('One').$page('Two'))->tableOfContents(1)->render();
+        $words = array_column(PdfInspector::pages($result->bytes())[0]['words'], 'text');
+
+        self::assertSame(3, $result->pageCount());
+        self::assertSame(['One', '2', 'Two', '3'], array_values(array_filter($words, static fn (string $word): bool => trim($word, '. ') !== '')));
+    }
+
     /** @param list<string> $ids */
     #[Test]
     #[DataProvider('runningIds')]
