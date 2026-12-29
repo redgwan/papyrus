@@ -60,7 +60,10 @@ final class BanglaInkTest extends TestCase
         foreach ($files as $file) {
             preg_match_all('/[\x{980}-\x{9FF}\x{200C}\x{200D}]+/u', (string) file_get_contents($file), $matches);
             foreach ($matches[0] as $word) {
-                $words[$word] = true;
+                // Joiners stand in Persian words too, on their own as far as this pattern goes.
+                if (preg_match('/[\x{980}-\x{9FF}]/u', $word) === 1) {
+                    $words[$word] = true;
+                }
             }
         }
 
