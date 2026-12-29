@@ -364,6 +364,6 @@ final class RightToLeftTest extends TestCase
         unset($words['x']);
 
         self::assertCount(4, $words);
-        self::assertEqualsWithDelta($end, min(array_column($words, 0)), 0.5);
+        self::assertEqualsWithDelta($end, min(PHP_INT_MAX, ...array_column($words, 0)), 0.5);
     }
 }
