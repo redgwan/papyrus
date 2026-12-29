@@ -286,7 +286,8 @@ final class TableModels
 
         if ($style->tableFixed && $wanted !== null) {
             $set = $this->firstRow($table);
-            $pixels = array_sum(array_map(static fn (?array $value): float => $value[0] ?? 0.0, $set));
+            // Columns with a percentage shrink, their edges included.
+            $pixels = array_sum(array_map(static fn (?array $value): float => $value === null || $value[1] !== 0.0 ? 0.0 : $value[0], $set));
             $width = max($this->withinLimits($table, $wanted, $container), $extra + $pixels);
             $widths = TableColumns::fixed($set, $width - $extra);
         } else {
