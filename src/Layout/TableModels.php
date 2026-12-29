@@ -324,7 +324,7 @@ final class TableModels
     /**
      * The columns' widths as set by <col> or the first row, for fixed layout.
      *
-     * @return list<array{float, float}|null> pixels and percentage, which add up
+     * @return list<array{float, float}|null> pixels and percentage
      */
     private function firstRow(Box $table): array
     {
@@ -349,8 +349,7 @@ final class TableModels
                 : $borders->around($cell)[1] + $borders->around($cell)[3] + $style->paddingLeft->px + $style->paddingRight->px;
             $width = $wanted->percent === 0.0
                 ? [max(0.0, self::content($style, $wanted, $edges) + $edges - $gap * ($cell->colSpan - 1)) / $cell->colSpan, 0.0]
-                // The percentage is that of the content box. Like Chromium, spans leave out the edges.
-                : [$style->borderBox || $cell->colSpan > 1 ? 0.0 : $edges, $wanted->percent / $cell->colSpan];
+                : [0.0, $wanted->percent / $cell->colSpan];
             for ($c = $cell->column; $c < $cell->column + $cell->colSpan; $c++) {
                 $set[$c] ??= $width;
             }

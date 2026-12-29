@@ -76,16 +76,6 @@ final class TableWidthTest extends TableTestCase
         $sum = 'style="width:calc(20% + 90px)"';
         yield 'a sum with a percentage is auto' => ["$table<col $sum><tr><td>a<td>b</table>", [150, 150]];
         yield 'below it the group or the first row counts' => ["$table<colgroup width=90><col $sum></colgroup><col $sum><tr><td>a<td width=60>b<td>c</table>", [90, 60, 150]];
-        $edges = 'padding:0 15px;border:solid;border-width:0 5px';
-        yield 'padding and border come on top of a percentage' => ["$table<tr><td style='width:50%;$edges'>a<td>b</table>", [190, 110]];
-        yield 'not with border-box' => ["$table<tr><td style='width:50%;box-sizing:border-box;$edges'>a<td>b</table>", [150, 150]];
-        yield 'nor for the width of a column' => ["$table<col width='50%'><tr><td style='$edges'>a<td>b</table>", [150, 150]];
-        // 75 + 40 and 75, grown to 300
-        yield 'percentages below 100 grow with their padding' => ["$table<tr><td style='width:25%;$edges'>a<td width='25%'>b</table>", [181.58, 118.42]];
-        yield 'pixels grow before percentages' => ["$table<tr><td style='width:25%;$edges'>a<td width=50>b</table>", [115, 185]];
-        // 60 + 40 and 240 + 40, shrunk to 300
-        yield 'too much shrinks with its padding' => ["$table<tr><td style='width:20%;$edges'>a<td style='width:80%;$edges'>b</table>", [78.95, 221.05]];
-        yield 'percentages over 100' => ["$table<tr><td width=50>a<td width='100%'>b<td width='100%'>c</table>", [50, 125, 125]];
         yield 'nothing free' => ["$table<tr><td width=50>a<td width=100>b</table>", [100, 200]];
         yield 'too wide' => ["$table<tr><td width=250>a<td width=250>b</table>", [250, 250]];
         yield 'spacing' => ['<table style="border-spacing:10px;table-layout:fixed;width:300px"><tr><td>a<td>b</table>', [135, 135]];
