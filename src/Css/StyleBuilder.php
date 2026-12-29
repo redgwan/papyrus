@@ -147,7 +147,12 @@ final class StyleBuilder
         // Percentages of a normal line height cannot wait for the font, so they take a typical one.
         $context->lineHeight = $fields['lineHeight'] ?? min(self::MAX_LENGTH, 1.2 * $fontSize);
 
-        unset($winners['font-size'], $winners['color'], $winners['line-height'], $winners['content']);
+        $this->apply('direction', $fields, $from, $winners, $userAgent, $variables, $context);
+        // Each by itself: "revert" looks a side up among the default declarations whatever
+        // the author wrote there.
+        $winners = self::physical($winners, $fields['direction'] === 'rtl');
+        $userAgent = self::physical($userAgent, $fields['direction'] === 'rtl');
+        unset($winners['font-size'], $winners['color'], $winners['line-height'], $winners['content'], $winners['direction']);
         // overflow-wrap; word-break, which also breaks overlong words, inherits apart from it.
         $wrapping = $parent === null ? false : $this->wrapping[$parent] ?? $parent->breakWords;
         foreach ($winners as $name => $entry) {
@@ -183,6 +188,38 @@ final class StyleBuilder
         $this->wrapping[$style] = $wrapping;
 
         return $style;
+    }
+
+    /**
+     * Puts logical properties in place of the physical ones they stand for. Of a logical and a
+     * physical declaration for one side, the one the cascade applied later is the stronger.
+     *
+     * @param  array<string, Entry>  $winners  in the order applied, as far as sided names go
+     * @return array<string, Entry>
+     */
+    private static function physical(array $winners, bool $rtl): array
+    {
+        $order = null;
+        foreach (Properties::LOGICAL as $logical => [$ltr, $other]) {
+            $entry = $winners[$logical] ?? null;
+            if ($entry === null) {
+                continue;
+            }
+            $order ??= array_flip(array_keys($winners));
+            $name = $rtl ? $other : $ltr;
+            if (! isset($winners[$name]) || $order[$logical] > $order[$name]) {
+                // A value with var() is expanded later: from its own name, or from a shorthand,
+                // which then has to be asked for the logical longhand.
+                $winners[$name] = [$entry[0], match ($entry[1]) {
+                    null => null,
+                    $logical => $name,
+                    default => "$entry[1] $logical",
+                }];
+            }
+            unset($winners[$logical]);
+        }
+
+        return $winners;
     }
 
     /** var() lookups as seen by an element with this style. */
@@ -258,6 +295,11 @@ final class StyleBuilder
             return [null, null];
         }
         [$value, $source] = $entry;
+        // The longhand to take from a shorthand is this one, unless a logical one stood here.
+        $longhand = $name;
+        if ($source !== null && str_contains($source, ' ')) {
+            [$source, $longhand] = explode(' ', $source, 2);
+        }
         if ($source !== null) {
             $substituted = $variables->substitute($value);
             if ($substituted === null) {
@@ -269,7 +311,7 @@ final class StyleBuilder
         }
         try {
             if ($source !== null && $source !== $name && ! Compiler::isKeyword(Values::keyword($value))) {
-                $value = Shorthands::expand($source, $value, $this->warnings)[$name] ?? throw new InvalidValue();
+                $value = Shorthands::expand($source, $value, $this->warnings)[$longhand] ?? throw new InvalidValue();
             }
             $keyword = Values::keyword($value);
             if ($keyword === 'revert-layer') {

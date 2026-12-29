@@ -23,6 +23,7 @@ Copy [template.md](template.md) to the next number. A **major** change gets an i
 | [0010 Treat every document as hostile](0010-hostile-input.md) | Accepted |
 | [0011 Independent review](0011-independent-review.md) | Accepted |
 | [0012 Table layout and tables across pages](0012-table-layout.md) | **Proposed**, waiting for review |
+| [0013 Right-to-left text](0013-right-to-left-text.md) | **Proposed**, waiting for review |
 | [0015 Importing existing PDFs](0015-pdf-import.md) | **Proposed**, waiting for review |
 | [0019 Floats](0019-floats.md) | **Proposed**, waiting for review before it is built |
 | [0024 CFF subsetting, font collections and CJK line breaking](0024-cjk-fonts-and-line-breaking.md) | **Proposed**, waiting for review |
