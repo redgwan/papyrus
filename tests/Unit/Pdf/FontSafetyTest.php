@@ -128,6 +128,12 @@ final class FontSafetyTest extends TestCase
         }
     }
 
+    public function testAFontFileThatIsGoneDoesNotShowItsPath(): void
+    {
+        $this->expectExceptionObject(new PapyrusException('The font could not be processed: the file could not be read'));
+        PhpPdfFont::load('/srv/private/fonts/gone.ttc');
+    }
+
     public function testFontFileIsReadOnceHoweverItsUrlIsSpelled(): void
     {
         $directory = sys_get_temp_dir().'/papyrus-faces-'.getmypid();

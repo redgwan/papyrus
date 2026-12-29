@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Papyrus\Tests\Unit\Css;
 
+use Papyrus\Budget;
 use Papyrus\Css\Token;
 use Papyrus\Css\Tokenizer;
+use Papyrus\PapyrusException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -84,6 +86,24 @@ final class TokenizerTest extends TestCase
         $tokens = Tokenizer::tokenize("'$long' url(".str_repeat('\\)', 300_000).') '.str_repeat('n', 500_000));
 
         self::assertSame(['string', 'ws', 'url', 'ws', 'ident'], array_map(static fn (Token $t): string => $t->type, $tokens));
+    }
+
+    public function testALongStylesheetAsksForMemoryFirst(): void
+    {
+        $css = '@font-face{src:url(data:font/otf;base64,'.str_repeat('QUJD', 2_000_000).')}';
+        $before = ini_get('memory_limit');
+        // What earlier tests freed would otherwise count as room.
+        gc_collect_cycles();
+        gc_mem_caches();
+        // Room for a copy or two, but not for all that one long token takes.
+        ini_set('memory_limit', (string) (memory_get_usage(true) + 24_000_000));
+        try {
+            $this->expectException(PapyrusException::class);
+            $this->expectExceptionMessage('memory_limit');
+            Budget::run(60, static fn () => Tokenizer::tokenize($css));
+        } finally {
+            ini_set('memory_limit', (string) $before);
+        }
     }
 
     /** @return list<string> */

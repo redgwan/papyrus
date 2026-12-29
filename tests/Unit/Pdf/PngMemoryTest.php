@@ -27,6 +27,9 @@ final class PngMemoryTest extends TestCase
         $side = 1500;
         $png = self::png($type, $depth, $side);
         $before = ini_get('memory_limit');
+        // What earlier tests freed would otherwise count as room.
+        gc_collect_cycles();
+        gc_mem_caches();
         // Room for one copy of the pixels, but not for all that unpacking takes.
         ini_set('memory_limit', (string) (memory_get_usage(true) + $side * $side * $copies));
         try {
