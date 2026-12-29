@@ -35,11 +35,12 @@ Models: **H** = Haiku, **S** = Sonnet, **O** = Opus 5.6. Fable is not used.
 |---|---|---|---|---|---|
 | 2.1 | Table column sizing, spans, `border-collapse` | 1.13 | S | Well-documented algorithm | Width and border-conflict tests pass |
 | 2.2 | Tables across pages: repeated headers, split rows, rowspans | 2.1 | O | Interacts with every breaking rule | Long and nested tables lose no rows |
-| 2.3 | Floats and `clear` | 1.13 | O | Changes block, inline and breaking logic together | Text wraps beside and below floats, across pages |
+| 2.3 | Floats and `clear` | 1.13 | O | Changes block, inline and breaking logic together | ADR first: line widths that depend on the position ([review](review/reports/2026-12-29-first-review.md)). Text wraps beside and below floats, across pages |
 | 2.4 | Positioning and `inline-block` | 2.3 | S | Contained feature | Position tests pass |
 | 2.5 | Browser-test runner (web-platform-tests) | 1.13 | S | Tooling with some design | Runs a chosen list and reports a pass rate |
 | 2.6 | Generated CSS support table | 2.5 | H | Formats existing results | Table regenerates from test output |
 | 2.7 | Sample invoice and report templates | 2.2 | H | Simple HTML | Both render without warnings |
+| 2.8 | Memory and time for many shapes of document | 2.2 | S | A measuring script with judgement about the results | Each shape ends in a complete PDF or a Papyrus exception within 128 MB; results are in `docs/testing.md` |
 
 ## Phase 3: flex and grid
 
