@@ -29,8 +29,11 @@ final class References
     /** @var array<string, string> target-text() by part and id */
     private array $texts = [];
 
-    /** @var array<string, Box>|null */
+    /** @var array<int|string, Box>|null */
     private ?array $boxes = null;
+
+    /** @var array<int|string, Box> */
+    private array $aside = [];
 
     /** Bytes of the text filled in */
     private int $filled = 0;
@@ -47,10 +50,13 @@ final class References
      * @param  array<int|string, int>  $ids  by id: the state of the counters at that element
      * @param  \Closure(string): ?string  $target  the id an address points to
      * @param  array<int|string, true>  $left  ids of headings left out of the table of contents
+     * @param  array<int|string, Box>  $aside  boxes with an id that are not in the tree: running elements
      * @return list<array{Box, list<string|PageNumberRef>}> the boxes that still wait for page numbers
      */
-    public function resolve(Box $root, array $deferred, array $ids, \Closure $target, array $left = []): array
+    public function resolve(Box $root, array $deferred, array $ids, \Closure $target, array $left = [], array $aside = []): array
     {
+        $this->boxes = null;
+        $this->aside = $aside;
         $pages = [];
         foreach ($deferred as [$box, $parts]) {
             Budget::check();
@@ -106,7 +112,7 @@ final class References
     private function textOf(Box $root, string $id, string $what): string
     {
         if ($this->boxes === null) {
-            $this->boxes = [];
+            $this->boxes = $this->aside;
             $stack = [$root];
             while (($box = array_pop($stack)) !== null) {
                 if ($box->id !== null) {

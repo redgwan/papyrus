@@ -15,11 +15,8 @@ use Papyrus\Layout\BoxNotes;
  */
 final class LooseMarks
 {
-    /** @var list<array{'string', string, string}|array{'running', string, Box}> */
+    /** @var list<array{'string', string, string}|array{'running', string, Box}|array{'id', string, string}> */
     private array $marks = [];
-
-    /** @var list<string> */
-    private array $ids = [];
 
     private ?Box $last = null;
 
@@ -27,14 +24,20 @@ final class LooseMarks
     {
         $pass = new self;
         $pass->walk($root);
-        foreach ($pass->ids as $id) {
-            if ($pass->last !== null) {
-                $pass->last->id ??= $id;
-            }
+        if ($pass->marks === []) {
+            return;
         }
-        if ($pass->marks !== []) {
-            $notes = $root->notes ??= new BoxNotes;
-            $notes->endMarks = $pass->marks;
+        $notes = $root->notes ??= new BoxNotes;
+        foreach ($pass->marks as $mark) {
+            // A link to the end leads to the last block; strings count on the last page.
+            if ($mark[0] !== 'id') {
+                $notes->endMarks[] = $mark;
+            } elseif ($pass->last === null) {
+                $notes->marks[] = $mark;
+            } else {
+                $last = $pass->last->notes ??= new BoxNotes;
+                $last->marks[] = $mark;
+            }
         }
     }
 
@@ -56,10 +59,6 @@ final class LooseMarks
                 $notes->marks = [...$this->marks, ...$notes->marks];
                 $this->marks = [];
             }
-            // A link target goes along when the block has none of its own; else it waits.
-            if ($this->ids !== [] && $child->id === null) {
-                $child->id = array_shift($this->ids);
-            }
             $this->last = $child;
             $this->walk($child);
             $kept[] = $child;
@@ -70,9 +69,6 @@ final class LooseMarks
     private function collect(Box $box): void
     {
         array_push($this->marks, ...($box->notes->marks ?? []));
-        if ($box->id !== null) {
-            $this->ids[] = $box->id;
-        }
         foreach ($box->children as $child) {
             $this->collect($child);
         }

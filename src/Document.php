@@ -15,6 +15,7 @@ use Papyrus\Diagnostics\Warnings;
 use Papyrus\EInvoice\FacturX;
 use Papyrus\EInvoice\FacturXProfile;
 use Papyrus\Html\BoxBuilder;
+use Papyrus\Html\Contents;
 use Papyrus\Html\FontFaces;
 use Papyrus\Html\HtmlLoader;
 use Papyrus\Html\LoadedDocument;
@@ -536,6 +537,7 @@ final class Document
 
         $doc = (new HtmlLoader($assets, $warnings, $this->limits, $media))->load($this->html, $this->css);
         $documentUa = $ua;
+        $contents = null;
         if ($this->tocDepth !== null) {
             // Its own stylesheet, so that headers and footers keep the plain one.
             $documentUa = new StyleSheet();
@@ -543,7 +545,7 @@ final class Document
             foreach (['ua', 'toc'] as $name) {
                 $parser->parse((string) file_get_contents(dirname(__DIR__)."/resources/$name.css"), $documentUa);
             }
-            TableOfContents::insert($doc->document, $this->tocDepth, $warnings, $this->limits);
+            $contents = TableOfContents::insert($doc->document, $this->tocDepth, $warnings, $this->limits);
         }
         // Before any layout, so that the header and footer can use the same faces.
         (new FontFaces($doc->styles, $assets, $fonts, $warnings, $this->limits))->register();
@@ -559,13 +561,13 @@ final class Document
         $first = $styles->page(1);
         $width = $styles->contentWidth();
         $height = $first->height - $first->marginTop - $first->marginBottom;
-        $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height);
+        $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height, $contents);
 
         // Root style: @page margins may use var() and em, so the page is set up again from it.
         $checked = (new PageStyles($this->setup($doc->styles->pages, $box->style), new Warnings()))->contentWidth();
         if (abs($checked - $width) > 0.01) {
             $width = $checked;
-            $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height);
+            $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height, $contents);
         }
 
         $header = $this->band($this->header, $ua, $assets, $warnings, $width, $height);
@@ -684,11 +686,11 @@ final class Document
         return new MediaContext($this->width, $this->height);
     }
 
-    private function box(LoadedDocument $loaded, StyleSheet $ua, AssetLoader $assets, Warnings $warnings, float $width, float $height): Box
+    private function box(LoadedDocument $loaded, StyleSheet $ua, AssetLoader $assets, Warnings $warnings, float $width, float $height, ?Contents $contents = null): Box
     {
         $cascade = new Cascade($loaded->document, $ua, $loaded->styles, $warnings, $width, $height, $this->limits);
 
-        return (new BoxBuilder($assets, $warnings, $this->limits, $this->baseUrl))->build($loaded->document, $cascade);
+        return (new BoxBuilder($assets, $warnings, $this->limits, $this->baseUrl))->build($loaded->document, $cascade, $contents);
     }
 
     private function band(?string $html, StyleSheet $ua, AssetLoader $assets, Warnings $warnings, float $width, float $height): ?Box

@@ -18,9 +18,6 @@ use Papyrus\Limits;
  */
 final class TableOfContents
 {
-    /** On a row: the id of its heading. Empty on contents that added their own page break. */
-    public const string TARGET = 'data-papyrus-toc';
-
     /** On a heading that cannot be linked by its id attribute: the id to use instead */
     public const string ID = 'data-papyrus-id';
 
@@ -28,11 +25,12 @@ final class TableOfContents
      * Fills the first <toc> element, or else a new one at the start of the body that is
      * followed by a page break. Headings with data-toc="none" are left out.
      */
-    public static function insert(HTMLDocument $document, int $depth, Warnings $warnings, Limits $limits): void
+    public static function insert(HTMLDocument $document, int $depth, Warnings $warnings, Limits $limits): Contents
     {
+        $contents = new Contents;
         $body = $document->body;
         if ($body === null) {
-            return;
+            return $contents;
         }
         $place = $document->querySelector('toc');
         if ($place !== null) {
@@ -46,8 +44,15 @@ final class TableOfContents
         $names = implode(',', array_map(static fn (int $level): string => "h$level", range(1, $depth)));
         // Collected once: looking each id up in the document would be quadratic.
         $owners = [];
-        foreach ($document->querySelectorAll('[id]') as $element) {
-            $owners[(string) $element->getAttribute('id')] ??= $element;
+        // An <a name> is a link target too.
+        foreach ($document->querySelectorAll('[id], a[name]') as $element) {
+            $id = $element->getAttribute('id') ?? '';
+            if ($id === '' && $element->localName === 'a') {
+                $id = $element->getAttribute('name') ?? '';
+            }
+            if ($id !== '') {
+                $owners[$id] ??= $element;
+            }
         }
         $rows = [];
         $number = 0;
@@ -67,7 +72,7 @@ final class TableOfContents
                     $id = 'papyrus-toc-'.++$number;
                 } while (isset($owners[$id]));
                 // The id attribute stays, for the author's selectors.
-                $heading->setAttribute(self::ID, $id);
+                $contents->ids[$heading] = $id;
                 $owners[$id] = $heading;
             }
             $rows[] = [$id, (int) $heading->localName[1]];
@@ -78,7 +83,7 @@ final class TableOfContents
         $container->appendChild($table);
         foreach ($rows as [$id, $level]) {
             $row = self::element($document, 'tr', "papyrus-toc-level-$level");
-            $row->setAttribute(self::TARGET, $id);
+            $contents->rows[$row] = $id;
             foreach (['papyrus-toc-title', 'papyrus-toc-page'] as $class) {
                 $cell = self::element($document, 'td', $class);
                 $link = self::element($document, 'a', '');
@@ -93,20 +98,23 @@ final class TableOfContents
             $place->appendChild($container);
         } elseif ($rows !== []) {
             $container->setAttribute('class', 'papyrus-toc papyrus-toc-first');
-            $container->setAttribute(self::TARGET, '');
+            $contents->rows[$container] = '';
             $body->insertBefore($container, $body->firstChild);
         }
+
+        return $contents;
     }
 
     /**
      * Takes out the rows of headings that have no box, being hidden in one way or another, or
      * no text. Contents on pages of their own that lose every row go as a whole.
      *
+     * @param  array<int|string, Box>  $aside  headings that are running elements, by id
      * @return array<int|string, true> the ids left out
      */
-    public static function prune(Box $root): array
+    public static function prune(Box $root, array $aside = []): array
     {
-        $headings = [];
+        $headings = $aside;
         $stack = [$root];
         while (($box = array_pop($stack)) !== null) {
             if ($box->id !== null) {

@@ -130,10 +130,15 @@ final class PageMarks
         $this->marks($marks);
     }
 
-    /** @param list<array{'string', string, string}|array{'running', string, Box}> $marks */
+    /** @param list<array{'string', string, string}|array{'running', string, Box}|array{'id', string, string}> $marks */
     private function marks(array $marks): void
     {
         foreach ($marks as [$kind, $name, $value]) {
+            if ($kind === 'id') {
+                $this->ids[$name] ??= $this->number;
+
+                continue;
+            }
             [$first, $top] = $this->page[$kind][$name] ?? [$value, null];
             $this->page[$kind][$name] = [$first, $this->hasContent ? $top : $value, $value];
         }

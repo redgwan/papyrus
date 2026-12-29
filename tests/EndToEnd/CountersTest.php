@@ -283,6 +283,124 @@ final class CountersTest extends TestCase
         self::assertMatchesRegularExpression('/טו|וט/u', $text);
     }
 
+    /** @return iterable<string, array{string, string}> */
+    public static function alignments(): iterable
+    {
+        yield 'centred' => ['body { text-align: center }', '<div class="r">Left</div>'];
+        yield 'right' => ['body { text-align: right }', '<div class="r">Left</div>'];
+        yield 'right to left' => ['', '<div dir="rtl"><div class="r">Left</div></div>'];
+        yield 'blocks inside' => ['body { text-align: center }', '<div class="r"><p>Left</p><p>L</p></div>'];
+    }
+
+    #[Test]
+    #[DataProvider('alignments')]
+    public function an_aligned_running_element_takes_only_its_own_width(string $css, string $body): void
+    {
+        $page = '.r { position: running(h) } @page { @top-left { content: element(h) } @top-right { content: "Right hand title" } }';
+        $result = self::render("$css $page", $body.'<p>x</p>');
+
+        // The title keeps to one line: there is room for both.
+        $lines = array_column(PdfInspector::pages($result->bytes())[0]['words'], 'y0', 'text');
+        self::assertEqualsWithDelta($lines['Right'], $lines['title'], 0.1);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function namedAnchors(): iterable
+    {
+        yield 'the id of the heading' => ['<a name="intro"></a><h1 id="intro">Introduction</h1><h1>Two</h1>', 'Introduction 2 Two 2'];
+        yield 'a generated id' => ['<p><a name="papyrus-toc-1">anchor</a></p><h1>Introduction</h1><h1>Two</h1>', 'Introduction 2 Two 2'];
+    }
+
+    /** @param non-empty-string $rows */
+    #[Test]
+    #[DataProvider('namedAnchors')]
+    public function a_named_anchor_does_not_take_the_row_of_a_heading(string $body, string $rows): void
+    {
+        $result = self::document('', $body)->tableOfContents()->render();
+
+        self::assertSame([], $result->warnings());
+        self::assertStringStartsWith($rows, self::text($result)[0]);
+    }
+
+    /** @return iterable<string, array{string, list<string>}> */
+    public static function runningIds(): iterable
+    {
+        yield 'in a table' => ['<table><tr><td>a</td></tr><tr><td><div class="r" id="x">R</div></td></tr></table>', ['x']];
+        yield 'between rows' => ['<table><tr><td>a</td></tr><tr class="r" id="x"><td>R</td></tr></table>', ['x']];
+        yield 'two at the end' => ['<p>a</p><div class="r" id="x">R</div><div class="r" id="y">S</div>', ['x', 'y']];
+        yield 'nothing but them' => ['<div class="r" id="x">R</div>', ['x']];
+        yield 'one inside another element' => ['<div class="r"><p id="x">R</p><p id="y">S</p></div><p>a</p>', ['x', 'y']];
+    }
+
+    /** @param list<string> $ids */
+    #[Test]
+    #[DataProvider('runningIds')]
+    public function links_to_the_ids_of_running_elements_work(string $body, array $ids): void
+    {
+        $links = implode('', array_map(static fn (string $id): string => "<a href=\"#$id\">to $id</a> ", $ids));
+        $result = self::render('.r { position: running(h) }', "<p>$links</p>$body");
+
+        self::assertSame([], $result->warnings());
+        self::assertSame($ids, PdfInspector::links($result->bytes())['targets']);
+    }
+
+    #[Test]
+    public function target_text_of_a_running_element_is_its_own_text(): void
+    {
+        $result = self::render(
+            '.r { position: running(h) } a::after { content: "[" target-text(attr(href)) "]" }',
+            '<p><a href="#x"></a></p><div class="r" id="x">Running</div><p>Following</p>',
+        );
+
+        self::assertStringContainsString('[Running]', self::text($result)[0]);
+    }
+
+    #[Test]
+    public function a_running_heading_has_its_own_title_in_the_contents(): void
+    {
+        $result = self::document('h1 { position: running(h) }', '<h1>Running</h1><p>Following</p>')->tableOfContents()->render();
+
+        self::assertSame([], $result->warnings());
+        self::assertStringStartsWith('Running 2', self::text($result)[0]);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function tablesWithColumns(): iterable
+    {
+        yield 'column' => ['<div style="display:table">%s<div style="display:table-column"></div>'
+            .'<div style="display:table-row"><div style="display:table-cell">c</div></div></div>'];
+        yield 'column group' => ['<div style="display:table">%s<div style="display:table-column-group"></div>'
+            .'<div style="display:table-row"><div style="display:table-cell">c</div></div></div>'];
+        yield 'inside a column group' => ['<div style="display:table"><div style="display:table-column-group">%s'
+            .'<div style="display:table-column"></div></div><div style="display:table-row"><div style="display:table-cell">c</div></div></div>'];
+        yield 'alone in a row group' => ['<table><tbody>%s</tbody><tbody><tr><td>c</td></tr></tbody></table>'];
+        yield 'alone in the table' => ['<table>%s</table><p>c</p>'];
+        yield 'before a caption' => ['<table>%s<caption>c</caption><tr><td>d</td></tr></table>'];
+    }
+
+    #[Test]
+    #[DataProvider('tablesWithColumns')]
+    public function a_running_element_beside_empty_table_parts_is_not_lost(string $table): void
+    {
+        $result = self::render(
+            '.r { position: running(h) } @page { @top-center { content: element(h) } }',
+            sprintf($table, str_starts_with($table, '<table') ? '<tr class="r"><td>Head</td></tr>' : '<div class="r">Head</div>'),
+        );
+
+        self::assertStringContainsString('Head', self::text($result)[0]);
+    }
+
+    #[Test]
+    public function a_document_cannot_pose_as_the_table_of_contents(): void
+    {
+        $body = '<p data-papyrus-toc="x">kept</p><p data-papyrus-toc="">also</p><h1 data-papyrus-id="y" id="h">t</h1><a href="#h">go</a>';
+        $result = self::render('', $body);
+
+        self::assertSame([], $result->warnings());
+        self::assertSame('kept also t go', self::text($result)[0]);
+        self::assertSame(['h'], PdfInspector::links($result->bytes())['targets']);
+    }
+
     #[Test]
     public function css_cannot_change_the_list_item_counter(): void
     {

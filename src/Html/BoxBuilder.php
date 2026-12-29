@@ -66,6 +66,11 @@ final class BoxBuilder
 
     private Generator $generator;
 
+    private ?Contents $toc = null;
+
+    /** @var array<int|string, Box> boxes of running elements that had an id, which are not in the tree */
+    private array $aside = [];
+
     /** Whether a table of contents has rows, which may have to go */
     private bool $contents = false;
 
@@ -122,8 +127,10 @@ final class BoxBuilder
     }
 
     /** The box of the root element. */
-    public function build(HTMLDocument $document, Cascade $cascade): Box
+    public function build(HTMLDocument $document, Cascade $cascade, ?Contents $contents = null): Box
     {
+        $this->toc = $contents;
+        $this->aside = [];
         $this->document = $document;
         $this->cascade = $cascade;
         $this->anonymous = new \WeakMap();
@@ -147,12 +154,12 @@ final class BoxBuilder
 
         // The root is always a block, so there is no box only when it is not displayed.
         $root = $boxes[0] ?? new Box(BoxKind::Block, new ComputedStyle(display: 'block'));
-        $left = $this->contents ? TableOfContents::prune($root) : [];
+        $left = $this->contents ? TableOfContents::prune($root, $this->aside) : [];
         if ($this->marks > 0) {
             LooseMarks::place($root);
         }
         $numbers = (new References($this->generator->counters, $this->warnings, $this->limits))
-            ->resolve($root, $this->deferred, $this->ids, $this->target(...), $left);
+            ->resolve($root, $this->deferred, $this->ids, $this->target(...), $left, $this->aside);
         if ($numbers !== [] || $this->marks > 0) {
             $notes = $root->notes ??= new BoxNotes;
             $notes->needs = new PageNeeds($numbers, $this->marks > 0);
@@ -256,11 +263,14 @@ final class BoxBuilder
         }
 
         // The running element repeats on pages, so links lead to where it stood.
-        $id = null;
+        $marks = [];
         $count = 0;
         $stack = [$holder];
         while (($box = array_pop($stack)) !== null) {
-            $id ??= $box->id;
+            if ($box->id !== null) {
+                $this->aside[$box->id] = $box;
+                $marks[] = ['id', $box->id, ''];
+            }
             $box->id = $box->bookmarkLevel = null;
             if ($box->notes !== null) {
                 $box->notes->marks = [];
@@ -268,19 +278,19 @@ final class BoxBuilder
             $count++;
             array_push($stack, ...$box->children);
         }
+        $many = ++$this->marks > $this->limits->maxStringSets;
         if ($count > $this->limits->maxRunningBoxes) {
             $this->warnings->add('Left out a running element with too much in it (Limits::$maxRunningBoxes)');
+        } elseif ($many) {
+            $this->warnings->add('Ignored running elements and strings: too many (Limits::$maxStringSets)');
         }
-        if ($count > $this->limits->maxRunningBoxes || ++$this->marks > $this->limits->maxStringSets) {
-            if ($this->marks > $this->limits->maxStringSets) {
-                $this->warnings->add('Ignored running elements and strings: too many (Limits::$maxStringSets)');
-            }
-            $holder = null;
+        if ($count <= $this->limits->maxRunningBoxes && ! $many) {
+            $marks[] = ['running', $name, $holder];
         }
-        if ($holder !== null || $id !== null) {
-            $anchor = $this->emptyAnchor($id, $parent);
+        if ($marks !== []) {
+            $anchor = $this->emptyAnchor(null, $parent);
             $notes = $anchor->notes = new BoxNotes;
-            $notes->marks = $holder === null ? [] : [['running', $name, $holder]];
+            $notes->marks = $marks;
             $notes->loose = true;
             $out[] = $anchor;
         }
@@ -442,7 +452,7 @@ final class BoxBuilder
             $notes = $boxes[0]->notes ??= new BoxNotes;
             $notes->marks = [...$marks, ...$notes->marks];
         }
-        $row = $element->getAttribute(TableOfContents::TARGET);
+        $row = $this->toc !== null && isset($this->toc->rows[$element]) ? $this->toc->rows[$element] : null;
         if ($row !== null && $boxes !== []) {
             $notes = $boxes[0]->notes ??= new BoxNotes;
             $notes->contentsRow = $row;
@@ -585,7 +595,7 @@ final class BoxBuilder
      * to the next part, or else the one before.
      *
      * @param  list<Box>  $children
-     * @return array{list<Box>, list<array{'string', string, string}|array{'running', string, Box}>}
+     * @return array{list<Box>, list<array{'string', string, string}|array{'running', string, Box}|array{'id', string, string}>}
      *                                                  the children, and marks with no part to take them
      */
     private function unhook(array $children): array
@@ -599,7 +609,15 @@ final class BoxBuilder
 
                 continue;
             }
-            if ($child->kind === BoxKind::Block) {
+            // Columns and row groups without rows get no place on a page, so they cannot hold marks.
+            $display = $child->style->display;
+            if ($display === 'table-column' || $display === 'table-column-group'
+                || ($child->children === [] && in_array($display, ['table-row-group', 'table-header-group', 'table-footer-group'], true))) {
+                if ($child->notes !== null) {
+                    array_push($marks, ...$child->notes->marks);
+                    $child->notes->marks = [];
+                }
+            } elseif ($child->kind === BoxKind::Block) {
                 if ($marks !== []) {
                     $notes = $child->notes ??= new BoxNotes;
                     $notes->marks = [...$marks, ...$notes->marks];
@@ -930,7 +948,7 @@ final class BoxBuilder
 
     private function id(Element $element): ?string
     {
-        $id = $element->getAttribute(TableOfContents::ID) ?? $element->getAttribute('id') ?? '';
+        $id = $this->toc !== null && isset($this->toc->ids[$element]) ? $this->toc->ids[$element] : $element->getAttribute('id') ?? '';
         if ($id === '' && $element->localName === 'a') {
             $id = $element->getAttribute('name') ?? '';
         }

@@ -13,16 +13,21 @@ final class BoxNotes
     /** Set on the box of a ::before or ::after pseudo-element */
     public ?string $pseudo = null;
 
-    /** @var list<array{'string', string, string}|array{'running', string, Box}> What page margin boxes learn from the page this box starts on */
+    /**
+     * What page margin boxes learn from the page this box starts on, and further ids that
+     * lead to it
+     *
+     * @var list<array{'string', string, string}|array{'running', string, Box}|array{'id', string, string}>
+     */
     public array $marks = [];
 
-    /** @var list<array{'string', string, string}|array{'running', string, Box}> On the root box: marks that nothing follows */
+    /** @var list<array{'string', string, string}|array{'running', string, Box}|array{'id', string, string}> On the root box: marks that nothing follows */
     public array $endMarks = [];
 
     /** On the root box: what needs to know about pages */
     public ?PageNeeds $needs = null;
 
-    /** Only there for marks, or for the id of a running element: it gives them to a neighbour */
+    /** Only there for the marks of a running element: it gives them to a neighbour */
     public bool $loose = false;
 
     /** The id a row of the table of contents leads to; empty for the contents as a whole */

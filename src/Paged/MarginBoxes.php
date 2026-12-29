@@ -402,30 +402,25 @@ final class MarginBoxes
             return [$size + $margins, $size + $margins, $size + $margins];
         }
         $block = $this->box(self::with($this->inner($spec['style'], $across, $margin), ['textAlign' => 'left']), $text);
-        $extent = fn (float $width): float => $this->extent($block, $width, $across);
+        $extent = fn (bool $narrow): float => $this->extent($block, $narrow, $across);
         // Rounded up a little, so that the text does not wrap in a box of exactly its own width.
         $extra = $margins + $edges + 0.02;
 
-        return [$extent(0.0) + $extra, $extent(1e7) + $extra, null];
+        return [$extent(true) + $extra, $extent(false) + $extra, null];
     }
 
     /**
-     * How wide the content of a block is when it is given this width: its widest line, or for
-     * the blocks of a running element the widest of them. A table takes all there is.
+     * How wide the content of a block is, as narrow or as wide as it can be: its widest line,
+     * or for the blocks of a running element the widest of them. A table takes all there is.
+     * Laid out lines are not measured, as their alignment moves them away from the edge.
      */
-    private function extent(Box $block, float $width, float $across): float
+    private function extent(Box $block, bool $narrow, float $across): float
     {
         Budget::check();
-        $widest = 0.0;
         if ($block->children !== [] && $block->hasInlineChildren()) {
-            foreach ($this->inline->lines($block, $width) as $line) {
-                foreach ($line->items as $item) {
-                    $widest = max($widest, $item->x + $item->width);
-                }
-            }
-
-            return $widest;
+            return $this->inline->widths($block, true)[$narrow ? 0 : 1];
         }
+        $widest = 0.0;
         foreach ($block->children as $child) {
             $style = $child->style;
             if (str_starts_with($style->display, 'table')) {
@@ -434,7 +429,7 @@ final class MarginBoxes
             $edges = ($style->marginLeft?->resolve($across) ?? 0.0) + ($style->marginRight?->resolve($across) ?? 0.0)
                 + $style->borderLeftWidth + $style->borderRightWidth
                 + $style->paddingLeft->resolve($across) + $style->paddingRight->resolve($across);
-            $widest = max($widest, $edges + ($style->width?->resolve($across) ?? $this->extent($child, $width, $across)));
+            $widest = max($widest, $edges + ($style->width?->resolve($across) ?? $this->extent($child, $narrow, $across)));
         }
 
         return $widest;
