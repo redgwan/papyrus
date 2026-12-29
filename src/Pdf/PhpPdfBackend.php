@@ -23,6 +23,7 @@ use Papyrus\Paint\TileImage;
 use Papyrus\PapyrusException;
 use Papyrus\Pdf\Engine\Document;
 use Papyrus\Pdf\Engine\Image\PdfImage;
+use Papyrus\Pdf\Engine\PdfAConfig;
 use Papyrus\Pdf\Engine\Page as PdfPage;
 use Papyrus\Pdf\Engine\PdfFont;
 use Papyrus\Style\Color;
@@ -52,7 +53,10 @@ final class PhpPdfBackend implements PdfBackend
     /** @var array{PdfPage, float}|null The first page and its height in points */
     private ?array $top = null;
 
-    public function __construct(private readonly Warnings $warnings)
+    /** The longest string that PDF/A allows (ISO 19005-2 §6.1.13) */
+    private const PDFA_STRING = 32767;
+
+    public function __construct(private readonly Warnings $warnings, private readonly Archive $archive = new Archive())
     {
         $this->document = Document::new();
         $this->fonts = new \WeakMap();
@@ -62,6 +66,9 @@ final class PhpPdfBackend implements PdfBackend
     public function addPage(Page $page): void
     {
         $height = $page->height * self::PT_PER_PX;
+        if ($this->archive->level !== null && min($page->width * self::PT_PER_PX, $height) < 3) {
+            throw new PapyrusException('PDF/A needs pages of at least 3pt in each direction.');
+        }
         $pdf = $this->document->addPage(customDimensionsPt: [$page->width * self::PT_PER_PX, $height]);
 
         $this->top ??= [$pdf, $height];
@@ -96,17 +103,59 @@ final class PhpPdfBackend implements PdfBackend
             }
         }
 
-        $clean = static fn (?string $value): ?string => $value === null ? null : mb_scrub($value, 'UTF-8');
+        $level = $this->archive->level;
+        $clean = static function (?string $value) use ($level): ?string {
+            if ($value === null) {
+                return null;
+            }
+            $value = mb_scrub($value, 'UTF-8');
+            if ($level === null) {
+                return $value;
+            }
+            // The XMP copy must say the same as /Info, and XML cannot hold these.
+            $value = trim((string) preg_replace('/[\p{Cc}\x{FFFE}\x{FFFF}]+/u', ' ', $value));
+            if (strlen($value) > self::PDFA_STRING >> 2) {
+                throw new PapyrusException('A title, author, subject or keyword list is too long for PDF/A.');
+            }
+
+            return $value === '' ? null : $value;
+        };
         $this->document->metadata(
             title: $clean($metadata->title),
             author: $clean($metadata->author),
             subject: $clean($metadata->subject),
             keywords: $clean($metadata->keywords),
             producer: 'Papyrus',
-            creationDate: $metadata->created ?? new \DateTimeImmutable(),
+            creationDate: $created = $metadata->created ?? new \DateTimeImmutable(),
         );
         if ($metadata->language !== null && $metadata->language !== '') {
             $this->document->setLang($metadata->language);
+        }
+        foreach ($this->archive->attachments as $file) {
+            $this->document->attachFile(
+                $file->name,
+                $file->contents,
+                $file->mimeType,
+                $file->description,
+                $file->relationship->value,
+                $file->modified ?? $created,
+            );
+        }
+        if ($level !== null) {
+            foreach (array_keys($destinations) as $name) {
+                if (strlen((string) $name) > self::PDFA_STRING) {
+                    throw new PapyrusException('An element id is too long for PDF/A.');
+                }
+            }
+            $utc = $created->setTimezone(new \DateTimeZone('UTC'));
+            $this->document->metadata(custom: ['ModDate' => 'D:'.$utc->format('YmdHis').'+00\'00\'']);
+            $this->document->enablePdfA(new PdfAConfig(
+                iccProfilePath: dirname(__DIR__, 2).'/resources/icc/sRGB.icc',
+                lang: $clean($metadata->language) ?? '',
+                part: $level->part(),
+                conformance: $level->conformance(),
+                xmpExtra: $this->archive->xmp,
+            ));
         }
 
         return PhpPdfFont::guarded(fn (): string => $this->document->toBytes());
@@ -266,8 +315,15 @@ final class PhpPdfBackend implements PdfBackend
                 throw new \LogicException("The font has no glyph {$glyph->gid}.");
             }
         }
-        $pdfFont = $this->fonts[$font] ??= $font->createPdfFont();
+        $pdfFont = $this->fonts[$font] ??= $this->createFont($font);
         $color = $command->color;
+        if ($this->archive->level !== null) {
+            foreach ($command->run->glyphs as $glyph) {
+                if ($glyph->gid === 0) {
+                    throw $this->missingGlyph($command->run->text);
+                }
+            }
+        }
         PhpPdfFont::guarded(fn () => $this->withAlpha($pdf, $color, static fn () => $pdf->showGlyphs(
             $command->run,
             $x,
@@ -312,9 +368,14 @@ final class PhpPdfBackend implements PdfBackend
             return;
         }
         $spacing = $command->letterSpacing * self::PT_PER_PX;
-        $pdfFont = $this->fonts[$font] ??= $font->createPdfFont();
+        $pdfFont = $this->fonts[$font] ??= $this->createFont($font);
         $color = $command->color;
-        $show = static function (string $text, float $at, float $tracking) use ($pdf, $pdfFont, $baseline, $size, $color): void {
+        $archival = $this->archive->level !== null;
+        $show = function (string $text, float $at, float $tracking) use ($pdf, $pdfFont, $baseline, $size, $color, $archival): void {
+            // PDF/A forbids the missing-glyph box (ISO 19005-2 §6.2.11.8).
+            if ($archival && in_array(0, array_column($pdfFont->decodeUtf8($text), 'gid'), true)) {
+                throw $this->missingGlyph($text);
+            }
             $write = static fn (string $shown) => $pdf->showEmbeddedText(
                 $shown,
                 $at,
@@ -360,6 +421,23 @@ final class PhpPdfBackend implements PdfBackend
         });
     }
 
+    private function createFont(PhpPdfFont $font): PdfFont
+    {
+        $pdfFont = $font->createPdfFont();
+        // A PDF name has room for 127 bytes, and the subset tag takes seven.
+        if ($this->archive->level !== null && strlen($pdfFont->ttf()->postScriptName()) > 120) {
+            throw new PapyrusException('A font has a PostScript name too long for PDF/A.');
+        }
+
+        return $pdfFont;
+    }
+
+    private function missingGlyph(string $text): PapyrusException
+    {
+        return new PapyrusException('PDF/A needs a glyph for every character, and no font has one in "'
+            .mb_strcut($text, 0, 80).'". Add a font that has it with Document::font().');
+    }
+
     private function link(PdfPage $pdf, Link $link, float $x, float $bottom): void
     {
         $width = $link->width * self::PT_PER_PX;
@@ -382,6 +460,11 @@ final class PhpPdfBackend implements PdfBackend
         } elseif (preg_match('/^(https?|mailto|tel):/i', $bare) === 1) {
             // A URI in a PDF is ASCII.
             $uri = preg_replace_callback('/[^\x21-\x7E]+/', static fn (array $m): string => rawurlencode($m[0]), $target);
+            if ($this->archive->level !== null && strlen((string) $uri) > self::PDFA_STRING) {
+                $this->warnings->add('A link was dropped, PDF/A allows addresses of at most '.self::PDFA_STRING.' bytes.');
+
+                return;
+            }
             $pdf->addExternalLink($x, $bottom, $width, $height, (string) $uri);
         } elseif ($bare !== '') {
             $this->warnings->add('A link was dropped, only http, https, mailto, tel and #name are allowed: '.$target);
@@ -391,7 +474,15 @@ final class PhpPdfBackend implements PdfBackend
     private function decode(Image $image): PdfImage|false
     {
         try {
-            return PhpPdfFont::guarded(static fn (): PdfImage => PdfImage::fromBytes($image->bytes));
+            $decoded = PhpPdfFont::guarded(static fn (): PdfImage => PdfImage::fromBytes($image->bytes));
+            // The output intent is RGB, so PDF/A forbids CMYK samples.
+            if ($this->archive->level !== null && $decoded->colorSpace === '/DeviceCMYK') {
+                $this->warnings->add('A CMYK image was left out: PDF/A output here is RGB. Convert it to RGB.');
+
+                return false;
+            }
+
+            return $decoded;
         } catch (PapyrusException $error) {
             $this->warnings->add('An image could not be embedded: '.$error->getPrevious()?->getMessage());
 

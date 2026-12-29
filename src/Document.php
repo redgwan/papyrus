@@ -12,6 +12,8 @@ use Papyrus\Css\Parser;
 use Papyrus\Css\StyleSheet;
 use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
+use Papyrus\EInvoice\FacturX;
+use Papyrus\EInvoice\FacturXProfile;
 use Papyrus\Html\BoxBuilder;
 use Papyrus\Html\FontFaces;
 use Papyrus\Html\HtmlLoader;
@@ -21,6 +23,7 @@ use Papyrus\Paged\PageRenderer;
 use Papyrus\Paged\PageSetup;
 use Papyrus\Paged\PageStyles;
 use Papyrus\Paged\Stamp;
+use Papyrus\Pdf\Archive;
 use Papyrus\Pdf\Metadata;
 use Papyrus\Pdf\PhpPdfBackend;
 use Papyrus\Pdf\PhpPdfFont;
@@ -83,6 +86,13 @@ final class Document
     private ?string $baseUrl = null;
 
     private Limits $limits;
+
+    private ?PdfA $pdfA = null;
+
+    /** @var list<Attachment> */
+    private array $attachments = [];
+
+    private ?FacturX $invoice = null;
 
     public function __construct(private readonly string $html, private readonly ?string $baseDir = null)
     {
@@ -228,6 +238,40 @@ final class Document
         return $this;
     }
 
+    /**
+     * Makes a PDF/A file for long-term archives. Rendering throws where PDF/A cannot hold what
+     * the document asks for, such as a character that no font has.
+     */
+    public function pdfA(PdfA $level = PdfA::A2b): self
+    {
+        $this->pdfA = $level;
+
+        return $this;
+    }
+
+    /** Stores a file inside the PDF. A PDF/A document with one must be part 3. */
+    public function attach(Attachment $file): self
+    {
+        $this->attachments[] = $file;
+
+        return $this;
+    }
+
+    /**
+     * Makes a Factur-X / ZUGFeRD invoice: PDF/A-3b unless pdfA() says otherwise, with the XML
+     * attached. Papyrus does not make the XML from the HTML: both must say the same, and the
+     * caller sees to that.
+     *
+     * @param  string  $xml  The invoice as UN/CEFACT Cross Industry Invoice XML
+     * @param  AfRelationship|null  $relationship  By default what the profile calls for
+     */
+    public function facturX(string $xml, FacturXProfile $profile, ?AfRelationship $relationship = null): self
+    {
+        $this->invoice = new FacturX($xml, $profile, $relationship);
+
+        return $this;
+    }
+
     public function render(): PdfResult
     {
         return Budget::run($this->limits->maxSeconds, $this->produce(...));
@@ -235,6 +279,8 @@ final class Document
 
     private function produce(): PdfResult
     {
+        // Before the layout, so that a wrong invoice or file fails at once.
+        $archive = $this->archive();
         $warnings = new Warnings();
         $budget = new FontBudget();
         $fonts = new FontRegistry($warnings, static fn (string $source, bool $isBytes): PhpPdfFont => PhpPdfFont::load($source, $isBytes, $budget));
@@ -268,7 +314,7 @@ final class Document
         $footer = $this->band($this->footer, $ua, $assets, $warnings, $width, $height);
         $setup = $this->setup($doc->styles->pages, $box->style, $header, $footer);
 
-        $backend = new PhpPdfBackend($warnings);
+        $backend = new PhpPdfBackend($warnings, $archive);
         $pages = (new PageRenderer($fonts, $warnings, $assets))->render($box, $setup, $backend);
         $bytes = $backend->finish(new Metadata(
             title: $this->title ?? self::nonEmpty($doc->title),
@@ -280,6 +326,38 @@ final class Document
         ));
 
         return new PdfResult($bytes, $pages, $warnings->all());
+    }
+
+    private function archive(): Archive
+    {
+        $level = $this->pdfA;
+        $attachments = $this->attachments;
+        $xmp = '';
+        if ($this->invoice !== null) {
+            $level ??= PdfA::A3b;
+            array_unshift($attachments, $this->invoice->attachment($this->limits));
+            $xmp = $this->invoice->xmp();
+        }
+        if ($attachments !== [] && $level !== null && $level->part() !== 3) {
+            throw new PapyrusException('PDF/A-2 cannot hold attachments or an e-invoice; use PdfA::A3b or PdfA::A3u.');
+        }
+        if (count($attachments) > $this->limits->maxAttachments) {
+            throw new PapyrusException('The document has more than '.$this->limits->maxAttachments.' attachments (Limits::$maxAttachments).');
+        }
+        $names = [];
+        $bytes = 0;
+        foreach ($attachments as $file) {
+            if (isset($names[$file->name])) {
+                throw new PapyrusException("Two attachments are named \"{$file->name}\".");
+            }
+            $names[$file->name] = true;
+            $bytes += strlen($file->contents);
+        }
+        if ($bytes > $this->limits->maxAttachmentBytes) {
+            throw new PapyrusException('The attachments are larger than '.$this->limits->maxAttachmentBytes.' bytes together (Limits::$maxAttachmentBytes).');
+        }
+
+        return new Archive($level, $attachments, $xmp);
     }
 
     /** @param list<PageRule> $pageRules */
