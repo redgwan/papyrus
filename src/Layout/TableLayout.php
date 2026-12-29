@@ -324,9 +324,12 @@ final class TableLayout
 
             $spans = array_any($own, static fn (OpenCell $cell): bool => $cell->cell->lastRow() > $r)
                 || array_any($open, static fn (OpenCell $cell): bool => $cell->cell->lastRow() > $r);
-            $isKept = ! $isResumed && ($grid->rows[$r]->style->breakInside === 'avoid'
-                ? $height <= ($atPageTop ? $limit - $gap : $this->page[1])
-                : ! $spans && $height <= min($this->page) / 2);
+            // What must not be broken moves even if it is too high for any page, as blocks do. An
+            // endless height stands for a forced break inside, which moving would not avoid.
+            [$group, $first] = $grid->groups[$grid->groupOf[$r]];
+            $isKept = ! $isResumed && $height < INF && ($grid->rows[$r]->style->breakInside === 'avoid'
+                || ($group->style->breakInside === 'avoid' && ($first > $start || ($first === $start && ! $atPageTop)))
+                || (! $spans && $height <= min($this->page) / 2));
             if (! $atTop && ($isKept || $room <= self::EPSILON)) {
                 return $this->backUp($part, $grid, $shape, $r, $start, $open, $atPageTop);
             }

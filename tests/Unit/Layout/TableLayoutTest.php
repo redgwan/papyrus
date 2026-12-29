@@ -206,6 +206,30 @@ final class TableLayoutTest extends TableTestCase
     }
 
     #[Test]
+    public function rows_and_groups_to_be_kept_whole_move_even_if_higher_than_a_page(): void
+    {
+        $lines = static fn (string $letter, int $count): string => implode('<br>', array_fill(0, $count, $letter));
+        $row = '<tr style="break-inside:avoid"><td>'.$lines('b', 4).'</table>';
+        $moved = [['a 0'], ['b 0', 'b 10', 'b 20'], ['b 0']];
+
+        self::assertSame($moved, self::lines($this->pages("<table><tr><td>a$row", 400, 30)));
+        self::assertSame($moved, self::lines($this->pages("a<table>$row", 400, 30)));
+        self::assertSame(
+            [['h 0', 'a 10'], ['h 0', 'b 10', 'b 20', 'b 30'], ['h 0', 'b 10']],
+            self::lines($this->pages("<table><thead><tr><td>h</thead><tr><td>a$row", 400, 40)),
+        );
+        self::assertSame(
+            [['a 0'], ['b 0', 'b 10', 'c 20'], ['c 0']],
+            self::lines($this->pages('a<table><tbody style="break-inside:avoid"><tr><td>b<br>b<tr><td>c<br>c</table>', 400, 30)),
+        );
+        // A forced break inside leaves nothing to keep whole.
+        self::assertSame(
+            [['a 0', 'b 10'], ['c 0']],
+            self::lines($this->pages('<table><tr><td>a<tr style="break-inside:avoid"><td><p>b</p><p style="break-before:page">c</p></table>', 400, 30)),
+        );
+    }
+
+    #[Test]
     public function a_break_goes_through_a_rowspan(): void
     {
         $html = '<table><tr><td rowspan=4>a<br>b<br>c<br>d<td>1</tr><tr><td>2</tr><tr><td>3</tr><tr><td>4</table>';
