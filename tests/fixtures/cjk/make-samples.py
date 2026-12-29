@@ -1,6 +1,6 @@
 from fontTools.ttLib import TTFont, TTCollection
 from fontTools import subset
-text = "中文排版很好测试引号日本語の組版直骨，。、（）「」“”ー々っゃ！？…・〜한국어조판ABCabc 123漢字"
+text = "中文排版很好测试引号日本語の組版直骨，。、（）「」“”ー々っゃ！？…・〜한국어조판ABCabc 123漢字しっ"
 def sub(font, out_text):
     o = subset.Options(); o.layout_features=[]; o.name_IDs=['*']; o.name_languages=[0x409]; o.drop_tables+=['GPOS','GSUB','GDEF','BASE','VORG','vhea','vmtx']
     o.notdef_outline=True; o.recalc_timestamp=False

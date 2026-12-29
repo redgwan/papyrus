@@ -44,9 +44,9 @@ final class StyleBuilder
     private \WeakMap $scopes;
 
     /**
-     * overflow-wrap and word-break, which share one ComputedStyle field but inherit apart.
+     * The inherited overflow-wrap, which shares a field with what word-break adds to it.
      *
-     * @var \WeakMap<ComputedStyle, array{bool, bool}>
+     * @var \WeakMap<ComputedStyle, bool>
      */
     private \WeakMap $wrapping;
 
@@ -148,18 +148,17 @@ final class StyleBuilder
         $context->lineHeight = $fields['lineHeight'] ?? min(self::MAX_LENGTH, 1.2 * $fontSize);
 
         unset($winners['font-size'], $winners['color'], $winners['line-height'], $winners['content']);
-        $wrapping = $parent === null ? [false, false] : $this->wrapping[$parent] ?? [$parent->breakWords, false];
+        // overflow-wrap; word-break, which also breaks overlong words, inherits apart from it.
+        $wrapping = $parent === null ? false : $this->wrapping[$parent] ?? $parent->breakWords;
         foreach ($winners as $name => $entry) {
-            if (isset(Properties::FIELDS[$name]) && $name !== 'overflow-wrap' && $name !== 'word-break') {
+            if (isset(Properties::FIELDS[$name]) && $name !== 'overflow-wrap') {
                 $this->apply($name, $fields, $from, $winners, $userAgent, $variables, $context);
             }
         }
-        foreach (['overflow-wrap', 'word-break'] as $i => $name) {
-            $fields['breakWords'] = $wrapping[$i];
-            $this->apply($name, $fields, ['breakWords' => $wrapping[$i]] + $from, $winners, $userAgent, $variables, $context);
-            $wrapping[$i] = $fields['breakWords'] === true;
-        }
-        $fields['breakWords'] = $wrapping[0] || $wrapping[1];
+        $fields['breakWords'] = $wrapping;
+        $this->apply('overflow-wrap', $fields, ['breakWords' => $wrapping] + $from, $winners, $userAgent, $variables, $context);
+        $wrapping = $fields['breakWords'] === true;
+        $fields['breakWords'] = $wrapping || $fields['wordBreak'] === 'break-all' || $fields['wordBreak'] === 'break-word';
         if ($fields['textAlign'] === '-internal-center') {
             $fields['textAlign'] = $from['textAlign'] === 'start' ? 'center' : $from['textAlign'];
         }

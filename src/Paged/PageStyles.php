@@ -34,7 +34,7 @@ final class PageStyles
     private const array SIDES = ['top', 'right', 'bottom', 'left'];
 
     private const string CONTEXT_PROPERTIES = '/^(?:--|color$|font|line-height$|letter-spacing$|text-|white-space$|visibility$'
-        .'|background(?:-(?:color|image|position|size|repeat|attachment|origin|clip))?$|overflow-wrap$|word-|orphans$|widows$)/';
+        .'|background(?:-(?:color|image|position|size|repeat|attachment|origin|clip))?$|overflow-wrap$|line-break$|word-|orphans$|widows$)/';
 
     /** @var array{PageStyle, PageStyle, PageStyle} first, other left, other right */
     private array $pages;

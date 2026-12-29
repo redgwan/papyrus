@@ -106,6 +106,30 @@ final class CjkFontTest extends TestCase
         self::assertStringContainsString("+$name-Regular", $result->bytes());
     }
 
+    /** @return iterable<string, array{string, list<string>}> */
+    public static function wrapping(): iterable
+    {
+        yield 'between any two ideographs' => ['', ['中文，排版', '很好']];
+        yield 'keep-all, inherited' => ['word-break:keep-all', ['中文，', '排版很好']];
+        yield 'anywhere' => ['line-break:anywhere', ['中文，排版', '很好']];
+        yield 'small kana stay' => ['text:しっ', ['中文，排', 'しっ']];
+        yield 'small kana may start a line' => ['line-break:normal;text:しっ', ['中文，排し', 'っ']];
+    }
+
+    /** @param list<string> $lines */
+    #[DataProvider('wrapping')]
+    public function testLineBreakAndWordBreakAreApplied(string $css, array $lines): void
+    {
+        [$css, $text] = explode('text:', $css) + [1 => null];
+        $text = $text === null ? '中文，排版很好' : '中文，排'.$text;
+        $result = self::render(
+            (new Document("<div style='$css'><p style='font:16px cjk;width:5.2em'>$text</p></div>"))
+                ->font('cjk', self::font('NotoSansCJKsc-sample.otf')),
+        );
+
+        self::assertSame(implode(' ', $lines), self::text($result));
+    }
+
     public function testAFaceThatIsNotThereGivesAWarning(): void
     {
         $result = self::render((new Document('<p style="font-family:cjk">A</p>'))->font('cjk', self::font('NotoSansCJK-sample.ttc'), 400, false, 7));
