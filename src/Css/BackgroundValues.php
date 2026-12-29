@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Css;
 
+use Papyrus\Diagnostics\Warnings;
 use Papyrus\Style\BackgroundImage;
 use Papyrus\Style\Gradient;
 use Papyrus\Style\Length;
@@ -24,7 +25,7 @@ final class BackgroundValues
 
     private const array Y = ['top' => 0.0, 'center' => 50.0, 'bottom' => 100.0];
 
-    /** @var array<string, Gradient> Computed before, as many elements take one rule's value */
+    /** @var array<string, array{Gradient, list<string>}> Computed before, as many elements take one rule's value */
     private static array $gradients = [];
 
     /**
@@ -145,15 +146,30 @@ final class BackgroundValues
         if (strlen($key) > self::MAX_KEY) {
             return GradientValues::parse($part, $context);
         }
-        if (isset(self::$gradients[$key])) {
-            return self::$gradients[$key];
+        if (! isset(self::$gradients[$key])) {
+            // Its warnings are kept with it, as every render has to report them.
+            $found = new Warnings;
+            $own = clone $context;
+            $own->warnings = $found;
+            self::remember($key, GradientValues::parse($part, $own), $found->all());
         }
+        [$gradient, $warnings] = self::$gradients[$key];
+        foreach ($warnings as $warning) {
+            $context->warnings->add($warning);
+        }
+
+        return $gradient;
+    }
+
+    /** @param list<string> $warnings */
+    private static function remember(string $key, Gradient $gradient, array $warnings): void
+    {
         // Forgotten as a whole now and then, which bounds what a long-running process keeps.
         if (count(self::$gradients) >= 256) {
             self::$gradients = [];
         }
 
-        return self::$gradients[$key] = GradientValues::parse($part, $context);
+        self::$gradients[$key] = [$gradient, $warnings];
     }
 
     /**

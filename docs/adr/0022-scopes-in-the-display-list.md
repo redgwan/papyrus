@@ -27,5 +27,6 @@
 ## Consequences
 
 - Whatever copies commands must keep pairs together.
-- Limits bound what a viewer must hold: `maxGroupDepth`, `maxGroups`, and `maxTransformDepth`, as PDF/A allows 28 saved graphics states.
+- Limits bound what a viewer must hold: `maxGroupDepth`, `maxGroups` and `maxTransformDepth`. PDF/A allows 28 saved graphics states, so groups (counted twice, for the form) and transforms together take at most 20.
+- Destinations and bookmarks are added in tree order, already moved by the transforms, as layers are painted late.
 - Inline elements are not layers, because their pieces are painted between other text. `opacity` and `mix-blend-mode` on them warn.

@@ -39,7 +39,7 @@ final class Shadows
         foreach ($this->shadows($style, false) as $shadow) {
             $box = $area->shape('border-box') ?? new RoundedRect(...$area->rectangle('border-box'));
             $spread = self::bounded($shadow->spread);
-            $solid = $box->inset(-$spread, -$spread, -$spread, -$spread)->moved(self::bounded($shadow->x), self::bounded($shadow->y));
+            $solid = self::spread($box, $spread)->moved(self::bounded($shadow->x), self::bounded($shadow->y));
             if ($box->width <= 0 || $box->height <= 0 || $solid->width <= 0 || $solid->height <= 0) {
                 continue;
             }
@@ -72,7 +72,10 @@ final class Shadows
             $margin = abs($x) + abs($y) + abs($spread) + 2 * min(self::FAR, $shadow->blur) + 1;
             // The hole that stays light; past a cut edge it goes on.
             [$top, $right, $bottom, $left] = array_map(static fn (bool $kept): float => $kept ? $spread : -$margin, $area->edges);
-            $hole = $box->inset($top, $right, $bottom, $left)->moved($x, $y);
+            // A negative spread makes the hole larger.
+            $hole = ($spread < 0 && $top === $spread && $right === $spread && $bottom === $spread && $left === $spread
+                ? self::spread($box, -$spread)
+                : $box->inset($top, $right, $bottom, $left))->moved($x, $y);
             $around = new RoundedRect($box->x - $margin, $box->y - $margin, $box->width + 2 * $margin, $box->height + 2 * $margin);
             $page->add(new BeginClip([$box]));
             foreach ($this->steps($shadow) as [$offset, $color]) {
@@ -86,7 +89,13 @@ final class Shadows
     /** @return list<BoxShadow> The visible ones of a kind, the bottom one first */
     private function shadows(ComputedStyle $style, bool $inset): array
     {
-        if ($style->boxShadow === [] || ($style->borderCollapse && $style->display === 'table-cell')) {
+        if ($style->boxShadow === []) {
+            return [];
+        }
+        // Collapsed borders are drawn over all cells together.
+        if ($style->borderCollapse && $style->display === 'table-cell') {
+            $this->warnings->add('"box-shadow" on cells of tables with collapsed borders is not supported');
+
             return [];
         }
 
@@ -142,6 +151,25 @@ final class Shadows
             * $t * (0.319381530 + $t * (-0.356563782 + $t * (1.781477937 + $t * (-1.821255978 + $t * 1.330274429))));
 
         return $x >= 0 ? 1 - $tail : $tail;
+    }
+
+    /**
+     * Larger on every side by the spread. A radius smaller than it grows by less, so that
+     * a nearly square corner stays one (CSS Backgrounds 3).
+     */
+    private static function spread(RoundedRect $rect, float $by): RoundedRect
+    {
+        $grow = static fn (float $radius): float => $by > 0 && $radius < $by
+            ? $radius + $by * (1 + ($radius / $by - 1) ** 3)
+            : max(0.0, $radius + $by);
+        $radii = $rect->radii;
+        foreach ($radii as $i => [$rx, $ry]) {
+            if ($rx > 0) {
+                $radii[$i] = [$grow($rx), $grow($ry)];
+            }
+        }
+
+        return new RoundedRect($rect->x - $by, $rect->y - $by, $rect->width + 2 * $by, $rect->height + 2 * $by, $radii);
     }
 
     /** Larger by $by on every side, with no corner sharper than $least, as a blur rounds them all. */

@@ -8,14 +8,13 @@ use Papyrus\Budget;
 use Papyrus\Paint\BeginClip;
 use Papyrus\Paint\BeginGroup;
 use Papyrus\Paint\BeginTransform;
-use Papyrus\Paint\Bookmark;
-use Papyrus\Paint\Destination;
 use Papyrus\Paint\Command;
 use Papyrus\Paint\EndClip;
 use Papyrus\Paint\EndGroup;
 use Papyrus\Paint\EndTransform;
 use Papyrus\Paint\FillGradient;
 use Papyrus\Paint\FillShape;
+use Papyrus\Paint\GradientFill;
 use Papyrus\Paint\Link;
 use Papyrus\Paint\Matrix;
 use Papyrus\Paint\Polygon;
@@ -51,8 +50,11 @@ final class EffectDrawer
     /** @var list<BeginGroup> */
     private array $groups = [];
 
-    /** @param float $pageHeight In points */
-    public function __construct(private readonly PdfPage $pdf, private readonly float $pageHeight)
+    /**
+     * @param  float  $pageHeight  In points
+     * @param  \WeakMap<GradientFill, array{PdfShading, PdfExtGState|null}|null>  $gradients  What was made of each gradient, for all pages
+     */
+    public function __construct(private readonly PdfPage $pdf, private readonly float $pageHeight, private readonly \WeakMap $gradients)
     {
     }
 
@@ -137,7 +139,13 @@ final class EffectDrawer
         return false;
     }
 
-    private function gradient(FillGradient $command): void
+    /**
+     * The shading of a gradient and the state that gives it its alpha; null when nothing of
+     * it would be seen. Neither depends on where the tiles are.
+     *
+     * @return array{PdfShading, PdfExtGState|null}|null
+     */
+    private static function prepare(FillGradient $command): ?array
     {
         $fill = $command->gradient;
         $shading = static function (\Closure $rgb) use ($fill): PdfShading {
@@ -166,21 +174,39 @@ final class EffectDrawer
         $low = min($alphas);
         $high = max($alphas);
         if ($high <= 0) {
-            return;
+            return null;
         }
-        $name = $this->pdf->registerShading($shading(static fn (Color $c): array => [$c->red, $c->green, $c->blue]));
         $mask = $low === $high ? null : $shading(static fn (Color $c): array => [$c->alpha, $c->alpha, $c->alpha]);
         $cy = $fill->coords[1];
         $stretch = $fill->isRadial() ? $fill->stretch : 1.0;
         $state = null;
         if ($mask !== null) {
             // The mask is drawn in the space of the shading: the tile, with the ellipse made round.
-            $state = $this->pdf->registerExtGState(new PdfExtGState(mask: $mask, maskBox: [
+            $state = new PdfExtGState(mask: $mask, maskBox: [
                 0.0, $cy - $cy / $stretch, $command->width, $cy + ($command->height - $cy) / $stretch,
-            ]));
+            ]);
         } elseif ($high < 1) {
-            $state = $this->pdf->registerExtGState(new PdfExtGState(fillOpacity: $high, strokeOpacity: $high));
+            $state = new PdfExtGState(fillOpacity: $high, strokeOpacity: $high);
         }
+
+        return [$shading(static fn (Color $c): array => [$c->red, $c->green, $c->blue]), $state];
+    }
+
+    private function gradient(FillGradient $command): void
+    {
+        $fill = $command->gradient;
+        if (! $this->gradients->offsetExists($fill)) {
+            $this->gradients[$fill] = self::prepare($command);
+        }
+        $prepared = $this->gradients[$fill];
+        if ($prepared === null) {
+            return;
+        }
+        [$shading, $alpha] = $prepared;
+        $name = $this->pdf->registerShading($shading);
+        $state = $alpha === null ? null : $this->pdf->registerExtGState($alpha);
+        $cy = $fill->coords[1];
+        $stretch = $fill->isRadial() ? $fill->stretch : 1.0;
 
         $stream = $this->pdf->rawContentStream();
         for ($row = 0; $row < $command->rows; $row++) {
@@ -204,33 +230,23 @@ final class EffectDrawer
         }
     }
 
-    /** Links and anchors are not part of the drawing, so they are moved here to where it goes. */
+    /** Links are not part of the drawing, so they are moved here to where it goes. */
     public function place(Command $command): Command
     {
-        if ($this->matrices === []) {
+        if ($this->matrices === [] || ! $command instanceof Link) {
             return $command;
         }
         $matrix = $this->matrices[count($this->matrices) - 1];
-        if ($command instanceof Link) {
-            $right = $command->x + $command->width;
-            $bottom = $command->y + $command->height;
-            $corners = [
-                $matrix->apply($command->x, $command->y), $matrix->apply($right, $command->y),
-                $matrix->apply($command->x, $bottom), $matrix->apply($right, $bottom),
-            ];
-            $across = array_column($corners, 0);
-            $down = array_column($corners, 1);
+        $right = $command->x + $command->width;
+        $bottom = $command->y + $command->height;
+        $corners = [
+            $matrix->apply($command->x, $command->y), $matrix->apply($right, $command->y),
+            $matrix->apply($command->x, $bottom), $matrix->apply($right, $bottom),
+        ];
+        $across = array_column($corners, 0);
+        $down = array_column($corners, 1);
 
-            return new Link(min($across), min($down), max($across) - min($across), max($down) - min($down), $command->target);
-        }
-        if ($command instanceof Destination) {
-            return new Destination($command->name, ...$matrix->apply($command->x, $command->y));
-        }
-        if ($command instanceof Bookmark) {
-            return new Bookmark($command->level, $command->title, ...$matrix->apply($command->x, $command->y));
-        }
-
-        return $command;
+        return new Link(min($across), min($down), max($across) - min($across), max($down) - min($down), $command->target);
     }
 
     private static function precise(float $value): string

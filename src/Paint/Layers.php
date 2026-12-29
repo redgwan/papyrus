@@ -14,6 +14,12 @@ use Papyrus\Style\ComputedStyle;
  */
 final class Layers
 {
+    /**
+     * PDF/A allows 28 graphics states saved inside one another. A group takes two, its own
+     * and the form's, and a transform one. The rest is for what is drawn innermost.
+     */
+    private const int MAX_SCOPES = 20;
+
     private int $depth = 0;
 
     private int $groups = 0;
@@ -68,14 +74,11 @@ final class Layers
 
                 return null;
             }
-            if (count($this->matrices) >= $this->limits->maxTransformDepth) {
-                $this->warnings->add('Too many transforms inside one another (Limits::$maxTransformDepth); some boxes are drawn without theirs');
-                $total = null;
-            }
         }
         $close = [];
         if (self::groups($style)) {
-            if ($this->depth >= $this->limits->maxGroupDepth || $this->groups >= $this->limits->maxGroups) {
+            if ($this->depth >= $this->limits->maxGroupDepth || $this->groups >= $this->limits->maxGroups
+                || $this->scopes() + 2 > self::MAX_SCOPES) {
                 $this->warnings->add('Too many groups for "opacity" and "mix-blend-mode" (Limits::$maxGroupDepth, $maxGroups); some boxes are drawn without them');
             } else {
                 $this->depth++;
@@ -84,8 +87,13 @@ final class Layers
                 $close[] = new EndGroup;
             }
         }
+        if ($total !== null && (count($this->matrices) >= $this->limits->maxTransformDepth || $this->scopes() + 1 > self::MAX_SCOPES)) {
+            $this->warnings->add('Too many transforms inside one another (Limits::$maxTransformDepth); some boxes are drawn without theirs');
+            $total = null;
+        }
         if ($total !== null) {
             $this->matrices[] = $total;
+            $page->matrix = $total;
             $page->transformed++;
             $page->add(new BeginTransform($transform));
             array_unshift($close, new EndTransform);
@@ -102,10 +110,17 @@ final class Layers
                 $this->depth--;
             } elseif ($command instanceof EndTransform) {
                 array_pop($this->matrices);
+                $page->matrix = $this->matrices === [] ? null : $this->matrices[count($this->matrices) - 1];
                 $page->transformed--;
             }
             $page->add($command);
         }
+    }
+
+    /** Graphics states saved inside one another by the effects in force */
+    private function scopes(): int
+    {
+        return 2 * $this->depth + count($this->matrices);
     }
 
     private static function groups(ComputedStyle $style): bool

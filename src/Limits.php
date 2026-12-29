@@ -45,13 +45,16 @@ final readonly class Limits
          * A gradient that needs more is filled with its average colour.
          */
         public int $maxGradientStops = 1000,
-        /** The same, summed over all boxes and pages of one document; later gradients are filled with one colour. */
-        public int $maxTotalGradientStops = 200_000,
+        /**
+         * The same, summed over the gradients of one document that differ in what they say or in
+         * their size; each counts four more for itself. Later ones are filled with one colour.
+         */
+        public int $maxTotalGradientStops = 20_000,
         /**
          * Groups for opacity and blend modes inside one another. Each costs a viewer a picture
          * of the page, so deeper ones are drawn without their effect.
          */
-        public int $maxGroupDepth = 32,
+        public int $maxGroupDepth = 10,
         /** Such groups in one document */
         public int $maxGroups = 10_000,
         /** Shapes drawn for blurred shadows in one document; later ones are drawn sharp */

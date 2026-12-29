@@ -85,11 +85,11 @@ final class GradientTest extends EffectsTestCase
     #[Test]
     public function theStopsOfADocumentAreLimited(): void
     {
-        $gradients = new Gradients(new Warnings, new Limits(maxTotalGradientStops: 1));
+        $gradients = new Gradients(new Warnings, new Limits(maxTotalGradientStops: 8));
         $gradient = new Gradient([[self::red(), null], [self::blue(), null]]);
 
         self::assertInstanceOf(GradientFill::class, $gradients->fill($gradient, 10, 10));
-        self::assertInstanceOf(Color::class, $gradients->fill($gradient, 10, 10));
+        self::assertInstanceOf(Color::class, $gradients->fill($gradient, 20, 10));
     }
 
     #[Test]
@@ -153,6 +153,68 @@ final class GradientTest extends EffectsTestCase
         foreach (['linear-gradient(red)', 'linear-gradient(10px, red, blue)', 'linear-gradient(red, 10%)',
             'radial-gradient(circle 10px 20px, red, blue)', 'conic-gradient(red, blue)'] as $value) {
             self::assertNotSame([], self::render("div { height: 9px; background-image: $value }")->warnings(), $value);
+        }
+    }
+
+    #[Test]
+    public function coloursOfDifferentAlphaAreGradedPremultiplied(): void
+    {
+        $fill = (new Gradients)->fill(new Gradient([[self::red(), null], [self::blue(0.05), null]], angle: 90), 100, 10);
+        self::assertInstanceOf(GradientFill::class, $fill);
+
+        foreach ([0.25, 0.5, 0.75, 0.9] as $at) {
+            foreach ($fill->segments as [$from, $to, $before, $after]) {
+                if ($at >= $from && $at <= $to) {
+                    break;
+                }
+            }
+            $f = ($at - $from) / ($to - $from);
+            $mix = static fn (float $a, float $b): float => $a + ($b - $a) * $f;
+            $alpha = $mix($before->alpha, $after->alpha);
+            self::assertEqualsWithDelta(1 - 0.95 * $at, $alpha, 0.001);
+            // Over white, against what CSS shows.
+            self::assertEqualsWithDelta((1 - $at) + 1 - $alpha, $mix($before->red, $after->red) * $alpha + 1 - $alpha, 2 / 255, "red at $at");
+            self::assertEqualsWithDelta(0.05 * $at + 1 - $alpha, $mix($before->blue, $after->blue) * $alpha + 1 - $alpha, 2 / 255, "blue at $at");
+        }
+    }
+
+    #[Test]
+    public function equalGradientsOfEqualSizeAreWrittenOnce(): void
+    {
+        $result = self::render(
+            'div { width: 100px; height: 20px; background: linear-gradient(red, rgba(0, 0, 255, .5)) } .end { break-before: page }',
+            '<div></div><div></div><div class="end"></div>',
+        );
+
+        self::assertSame(2, $result->pageCount());
+        // The colours and the alphas.
+        self::assertSame(2, substr_count($result->bytes(), '/ShadingType'));
+        self::assertSame(1, substr_count($result->bytes(), '/SMask'));
+    }
+
+    #[Test]
+    public function manyDifferentStatesAreRegisteredFast(): void
+    {
+        $page = new \Papyrus\Pdf\Engine\Page(\Papyrus\Pdf\Engine\Style\PaperSize::A4);
+        $start = hrtime(true);
+        for ($i = 0; $i < 6000; $i++) {
+            $function = new \Papyrus\Pdf\Engine\PdfFunction([0.0, 0.0, 0.0], [$i / 6000, 0.0, 0.0]);
+            $mask = new \Papyrus\Pdf\Engine\PdfShading(2, [0.0, 0.0, 1.0, 0.0], $function);
+            $page->registerExtGState(new \Papyrus\Pdf\Engine\PdfExtGState(mask: $mask, maskBox: [0.0, 0.0, 1.0, 1.0]));
+        }
+
+        self::assertCount(6000, $page->extGStates());
+        // Comparing each with all before it takes minutes.
+        self::assertLessThan(10.0, (hrtime(true) - $start) / 1e9);
+    }
+
+    #[Test]
+    public function warningsDoNotDependOnEarlierRenders(): void
+    {
+        $css = 'div { height: 9px; background: linear-gradient('.str_repeat('#010203, ', 101).'blue) }';
+
+        foreach ([1, 2] as $render) {
+            self::assertStringContainsString('colour stops', implode(' ', self::render($css)->warnings()), "render $render");
         }
     }
 }

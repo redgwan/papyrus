@@ -87,4 +87,38 @@ final class ShadowTest extends EffectsTestCase
             self::assertNotSame([], self::render("div { box-shadow: $value }")->warnings(), $value);
         }
     }
+
+    #[Test]
+    public function aSpreadGrowsSmallRadiiLess(): void
+    {
+        $radius = static fn (float $r): array => [new \Papyrus\Style\Length($r), new \Papyrus\Style\Length($r)];
+        $style = new ComputedStyle(
+            boxShadow: [new BoxShadow(0, 0, 0, 20, new Color(0, 0, 0))],
+            borderTopLeftRadius: $radius(4),
+            borderTopRightRadius: $radius(30),
+        );
+        $page = new Page(200, 200);
+        $box = RoundedRect::of($style, 50, 50, 100, 100);
+        self::assertNotNull($box);
+        (new Shadows)->outer($page, $style, new BoxArea(50, 50, 100, 100, rounded: $box));
+        $fills = array_values(array_filter($page->commands, static fn ($c): bool => $c instanceof FillShape));
+        $shape = $fills[0]->shapes[0];
+        self::assertInstanceOf(RoundedRect::class, $shape);
+
+        // 4 + 20 * (1 + (4 / 20 - 1)^3); a radius beyond the spread grows by all of it; square stays.
+        self::assertEqualsWithDelta(13.76, $shape->radii[0][0], 1e-9);
+        self::assertSame(50.0, $shape->radii[1][0]);
+        self::assertSame(0.0, $shape->radii[2][0]);
+    }
+
+    #[Test]
+    public function collapsedCellsWarn(): void
+    {
+        $result = self::render(
+            'table { border-collapse: collapse } td { box-shadow: 1px 1px red }',
+            '<table><tr><td>a</td></tr></table>',
+        );
+
+        self::assertStringContainsString('"box-shadow" on cells', implode(' ', $result->warnings()));
+    }
 }

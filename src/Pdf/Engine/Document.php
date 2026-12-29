@@ -918,6 +918,10 @@ final class Document
             }
         }
         $drawn = [...$this->pages, ...array_values($canvases)];
+        // What pages share is written once.
+        $this->shadingIds = new \SplObjectStorage;
+        $this->stateIds = new \SplObjectStorage;
+        $this->functionIds = [];
         /** @var \SplObjectStorage<FormXObject, int> */
         $formIds = new \SplObjectStorage;
         /** @var array<string, int> opacity → ExtGState object */
@@ -1040,8 +1044,11 @@ final class Document
             // separate PDF object, referenced from page /Resources.
             $resourcesExtGState = $resourcesOpacity;
             foreach ($page->extGStates() as $name => $gs) {
-                $maskForm = $gs->mask === null ? null : $this->maskForm($writer, $gs->mask, $gs->maskBox ?? [0.0, 0.0, 0.0, 0.0]);
-                $gsId = $writer->addObject($gs->toDictBody($maskForm));
+                if (! isset($this->stateIds[$gs])) {
+                    $maskForm = $gs->mask === null ? null : $this->maskForm($writer, $gs->mask, $gs->maskBox ?? [0.0, 0.0, 0.0, 0.0]);
+                    $this->stateIds[$gs] = $writer->addObject($gs->toDictBody($maskForm));
+                }
+                $gsId = $this->stateIds[$gs];
                 $resourcesExtGState .= sprintf(' /%s %d 0 R', $name, $gsId);
             }
             $resourcesShading = '';
@@ -1681,23 +1688,35 @@ final class Document
         return $entries;
     }
 
-    /** Writes a shading and its functions; equal functions are written once. Added by Papyrus. */
+    /** @var \SplObjectStorage<PdfShading, int> Objects written by the current buildWriter() */
+    private \SplObjectStorage $shadingIds;
+
+    /** @var \SplObjectStorage<PdfExtGState, int> */
+    private \SplObjectStorage $stateIds;
+
+    /** @var array<string, int> body of a function → its object */
+    private array $functionIds = [];
+
+    /** Writes a shading and its functions, each of them once. Added by Papyrus. */
     private function shading(Writer $writer, PdfShading $shading): int
     {
+        if (isset($this->shadingIds[$shading])) {
+            return $this->shadingIds[$shading];
+        }
         $function = $shading->function;
         if ($function instanceof PdfStitchingFunction) {
-            $written = [];
             $ids = [];
             foreach ($function->subFunctions as $sub) {
                 $body = $sub->toDictBody();
-                $ids[] = $written[$body] ??= $writer->addObject($body);
+                $ids[] = $this->functionIds[$body] ??= $writer->addObject($body);
             }
-            $functionId = $writer->addObject($function->toDictBody($ids));
+            $body = $function->toDictBody($ids);
         } else {
-            $functionId = $writer->addObject($function->toDictBody());
+            $body = $function->toDictBody();
         }
+        $functionId = $this->functionIds[$body] ??= $writer->addObject($body);
 
-        return $writer->addObject($shading->toDictBody($functionId));
+        return $this->shadingIds[$shading] = $writer->addObject($shading->toDictBody($functionId));
     }
 
     /**

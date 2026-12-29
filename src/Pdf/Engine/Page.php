@@ -444,16 +444,30 @@ final class Page
     /** @var array<string, PdfShading> name → shading that the sh operator paints */
     private array $shadings = [];
 
+    /** @var array<int, string> spl_object_id of a shading → its name */
+    private array $shadingNames = [];
+
+    /** @var array<string, string> hash of key() → name, so that each key is made once */
+    private array $extGStateKeys = [];
+
+    /** @var array<int, string> spl_object_id of a state in $extGStates → its name */
+    private array $extGStateNames = [];
+
     /** Set when the page draws with soft masks, blend modes or groups, which need a group colour space */
     private bool $blends = false;
 
     /** Registers a shading for the sh operator, which follows the matrix in force; added by Papyrus. */
     public function registerShading(PdfShading $shading): string
     {
-        $name = 'Sh'.(count($this->shadings) + 1);
-        $this->shadings[$name] = $shading;
+        // The object is kept in $shadings, so its id stands for it as long as the page lives.
+        $id = spl_object_id($shading);
+        if (! isset($this->shadingNames[$id])) {
+            $name = 'Sh'.(count($this->shadings) + 1);
+            $this->shadings[$name] = $shading;
+            $this->shadingNames[$id] = $name;
+        }
 
-        return $name;
+        return $this->shadingNames[$id];
     }
 
     /**
@@ -1109,16 +1123,19 @@ final class Page
     public function registerExtGState(PdfExtGState $state): string
     {
         $this->blends = $this->blends || $state->mask !== null || $state->blendMode !== null;
-        $key = $state->key();
-        foreach ($this->extGStates as $name => $existing) {
-            if ($existing->key() === $key) {
-                return $name;
-            }
+        $known = $this->extGStateNames[spl_object_id($state)] ?? null;
+        if ($known !== null) {
+            return $known;
+        }
+        $key = hash('xxh128', $state->key());
+        if (isset($this->extGStateKeys[$key])) {
+            return $this->extGStateKeys[$key];
         }
         $name = 'Gs'.(++$this->extGStateCounter);
         $this->extGStates[$name] = $state;
+        $this->extGStateNames[spl_object_id($state)] = $name;
 
-        return $name;
+        return $this->extGStateKeys[$key] = $name;
     }
 
     /**

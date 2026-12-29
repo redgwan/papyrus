@@ -16,12 +16,22 @@ use Papyrus\Style\Gradient;
  */
 final class Gradients
 {
+    /** What a gradient costs besides its stops, counted as that many of them */
+    private const int OWN_COST = 4;
+
     private int $stops = 0;
+
+    /** @var array<string, GradientFill|Color> Equal gradients of equal size are one and the same */
+    private array $fills = [];
+
+    /** @var \WeakMap<Gradient, string> What each gradient says, hashed */
+    private \WeakMap $hashes;
 
     public function __construct(
         private readonly Warnings $warnings = new Warnings,
         private readonly Limits $limits = new Limits,
     ) {
+        $this->hashes = new \WeakMap;
     }
 
     /** What fills a tile of this size: a gradient, or one colour when there is nothing to grade. */
@@ -31,6 +41,15 @@ final class Gradients
         if ($width <= 0 || $height <= 0 || ! is_finite($width) || ! is_finite($height)) {
             return new Color(0, 0, 0, 0);
         }
+        $this->hashes[$gradient] ??= hash('xxh128', serialize($gradient));
+        // Sizes that differ by less than a PDF number shows are one size.
+        $key = $this->hashes[$gradient].sprintf(' %.3F %.3F', $width, $height);
+
+        return $this->fills[$key] ??= $this->fit($gradient, $width, $height);
+    }
+
+    private function fit(Gradient $gradient, float $width, float $height): GradientFill|Color
+    {
         [$coords, $length, $reach, $stretch] = $gradient->radial
             ? self::radial($gradient, $width, $height)
             : self::linear($gradient, $width, $height);
@@ -84,12 +103,14 @@ final class Gradients
                 $segments[] = [$end, $end + $size, $last[0], $last[0], 1.0];
             }
         }
-        if ($this->stops + count($segments) > $this->limits->maxTotalGradientStops) {
+        $segments = $this->premultiplied($segments);
+        $cost = self::OWN_COST + count($segments);
+        if ($this->stops + $cost > $this->limits->maxTotalGradientStops) {
             $this->warnings->add('The gradients have too many colour stops together (Limits::$maxTotalGradientStops); the rest are filled with one colour');
 
             return self::average($segments, $last[0]);
         }
-        $this->stops += count($segments);
+        $this->stops += $cost;
 
         return $this->normalized($coords, $segments, $stretch, $last[0]);
     }
@@ -220,6 +241,75 @@ final class Gradients
         }
 
         return $segments;
+    }
+
+    /**
+     * CSS grades colours premultiplied by their alpha, a PDF does not. Where that shows, a
+     * stretch is cut into pieces short enough for the difference to be invisible.
+     *
+     * @param  non-empty-list<array{float, float, Color, Color, float}>  $segments
+     * @return non-empty-list<array{float, float, Color, Color, float}>
+     */
+    private function premultiplied(array $segments): array
+    {
+        // How often one stretch may be halved without passing the limit on stops.
+        $halvings = 0;
+        while ($halvings < 6 && count($segments) * 2 ** ($halvings + 1) <= $this->limits->maxGradientStops) {
+            $halvings++;
+        }
+        $result = [];
+        foreach ($segments as $segment) {
+            [$from, $to, $before, $after, $exponent] = $segment;
+            if ($before->alpha === $after->alpha || $before->alpha <= 0 || $after->alpha <= 0
+                || ($before->red === $after->red && $before->green === $after->green && $before->blue === $after->blue)) {
+                $result[] = $segment;
+
+                continue;
+            }
+            Budget::check();
+            /** The colour CSS has a fraction $s of the way */
+            $at = static function (float $s) use ($before, $after, $exponent): Color {
+                if ($s <= 0 || $s >= 1) {
+                    return $s <= 0 ? $before : $after;
+                }
+                $f = $s ** $exponent;
+                $alpha = $before->alpha + ($after->alpha - $before->alpha) * $f;
+                $mix = static fn (float $a, float $b): float => min(1.0, ($a * $before->alpha * (1 - $f) + $b * $after->alpha * $f) / $alpha);
+
+                return new Color($mix($before->red, $after->red), $mix($before->green, $after->green), $mix($before->blue, $after->blue), $alpha);
+            };
+            $pieces = [[0.0, 1.0, $halvings]];
+            while (($piece = array_pop($pieces)) !== null) {
+                [$low, $high, $left] = $piece;
+                $middle = ($low + $high) / 2;
+                [$a, $b, $true] = [$at($low), $at($high), $at($middle)];
+                if ($left > 0 && self::differs($a, $b, $true)) {
+                    $pieces[] = [$middle, $high, $left - 1];
+                    $pieces[] = [$low, $middle, $left - 1];
+
+                    continue;
+                }
+                $result[] = [$from + ($to - $from) * $low, $from + ($to - $from) * $high, $a, $b, 1.0];
+            }
+        }
+
+        return $result === [] ? $segments : $result;
+    }
+
+    /** Whether an even transition from $a to $b would be seen to miss $middle, over black or white. */
+    private static function differs(Color $a, Color $b, Color $middle): bool
+    {
+        $alpha = ($a->alpha + $b->alpha) / 2;
+        foreach ([[$a->red, $b->red, $middle->red], [$a->green, $b->green, $middle->green], [$a->blue, $b->blue, $middle->blue]] as [$from, $to, $true]) {
+            $black = $alpha * ($from + $to) / 2 - $middle->alpha * $true;
+            // Over white, what is not covered shows through as well.
+            $white = $black - $alpha + $middle->alpha;
+            if (max(abs($black), abs($white)) > 1.5 / 255) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static function looksAlike(Color $a, Color $b): bool

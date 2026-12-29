@@ -10,8 +10,8 @@ What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php`
 | `margin`, `padding` and their sides | lengths, percentages; `auto` margins centre a box with a width |
 | `border` and its sides, `border-width`, `border-style`, `border-color` | widths (`thin`, `medium`, `thick`); `none`, `solid`, `dashed`, `dotted`, `double`; colours |
 | `border-radius` and the four `border-*-radius` | circular and elliptical, lengths and percentages; rounds borders, backgrounds and images. Cut edges of split boxes are square; collapsed table borders ignore it |
-| `opacity` | numbers and percentages, on blocks, tables, cells and images; the box and its content are composited as one, up to 32 deep. Not on inline elements, table rows or cells with collapsed borders (warned) |
-| `box-shadow` | up to 16 shadows, outer and `inset`, with offset, blur, spread and colour; vectors, a blur as nested shapes that fade. Cut edges of split boxes have none; none on cells with collapsed borders, table rows or the page background |
+| `opacity` | numbers and percentages, on blocks, tables, cells and images; the box and its content are composited as one, up to 10 deep and fewer inside transforms (PDF/A limits how deep a viewer goes). Not on inline elements, table rows or cells with collapsed borders (warned) |
+| `box-shadow` | up to 16 shadows, outer and `inset`, with offset, blur, spread and colour; vectors, a blur as nested shapes that fade. Cut edges of split boxes have none; none on cells with collapsed borders (warned), table rows or the page background |
 | `transform`, `transform-origin` | `translate`, `scale`, `rotate`, `skew` (with their `X` and `Y` forms) and `matrix`, on blocks, tables, cells and images; 3D functions are refused. Layout and page breaks stay as they were; links and anchors move along. A box split over pages transforms each part about its own box; a flattened one is not shown |
 | `mix-blend-mode` | the sixteen modes of PDF, from `multiply` to `luminosity`; on the same boxes as `opacity`. Blank paper is no backdrop to blend with |
 | `width`, `height`, `min-*`, `max-*` | lengths, percentages |

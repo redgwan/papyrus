@@ -107,4 +107,40 @@ final class RadiusTest extends EffectsTestCase
         return "\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NN', 1, 1)."\x08\x02\0\0\0")
             .$chunk('IDAT', (string) gzcompress("\0\xFF\0\0")).$chunk('IEND', '');
     }
+
+    /** @return iterable<string, array{string, list<array{int, int}>}> CSS, pixels that must stay white */
+    public static function missingSides(): iterable
+    {
+        $left = [[0, 45], [0, 50], [0, 55], [1, 50]];
+        $right = [[99, 45], [99, 50], [99, 55], [100, 50]];
+        $bottom = [[45, 99], [50, 99], [55, 99], [50, 100]];
+        $top = [[45, 0], [50, 0], [55, 0], [50, 1]];
+        yield 'top only' => ['border-top: 10px solid red', [...$left, ...$right, ...$bottom]];
+        yield 'top only, dashed' => ['border-top: 4px dashed red', [...$left, ...$right, ...$bottom]];
+        yield 'left only' => ['border-left: 10px solid red', [...$top, ...$right, ...$bottom]];
+        yield 'all but the bottom' => ['border: 10px solid red; border-bottom: 0', $bottom];
+        yield 'two colours, none across' => ['border-top: 10px solid red; border-bottom: 10px solid blue', [...$left, ...$right]];
+    }
+
+    /** @param list<array{int, int}> $white */
+    #[Test]
+    #[\PHPUnit\Framework\Attributes\DataProvider('missingSides')]
+    public function sidesWithoutWidthPaintNothing(string $border, array $white): void
+    {
+        if (trim((string) shell_exec('command -v pdftoppm')) === '') {
+            self::markTestSkipped('pdftoppm is not installed.');
+        }
+        $result = self::render("div { box-sizing: border-box; width: 100px; height: 100px; border-radius: 30px; $border }");
+        $file = (string) tempnam(sys_get_temp_dir(), 'papyrus');
+        file_put_contents($file, $result->bytes());
+        // At 96 dpi a CSS pixel is a pixel.
+        $image = (string) shell_exec('pdftoppm -r 96 '.escapeshellarg($file));
+        unlink($file);
+        self::assertStringStartsWith("P6\n400 400\n255\n", $image);
+        $start = strlen("P6\n400 400\n255\n");
+
+        foreach ($white as [$x, $y]) {
+            self::assertSame('ffffff', bin2hex(substr($image, $start + 3 * (400 * $y + $x), 3)), "at $x, $y");
+        }
+    }
 }

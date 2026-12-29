@@ -55,7 +55,7 @@ final class OpacityTest extends EffectsTestCase
     {
         $result = self::render('div { opacity: .99 }', str_repeat('<div>', 150).'x'.str_repeat('</div>', 150));
 
-        self::assertSame(32, preg_match_all('/\/Subtype \/Form/', $result->bytes()));
+        self::assertSame(10, preg_match_all('/\/Subtype \/Form/', $result->bytes()));
         self::assertStringContainsString('maxGroupDepth', implode(' ', $result->warnings()));
     }
 
@@ -71,5 +71,46 @@ final class OpacityTest extends EffectsTestCase
     public function fullOpacityChangesNothing(): void
     {
         self::assertSame(self::render(self::BOX)->bytes(), self::render(self::BOX.'div { opacity: 1.5 }')->bytes());
+    }
+
+    #[Test]
+    public function effectsNestNoDeeperThanPdfALetsStatesBeSaved(): void
+    {
+        $result = self::render(
+            'div { opacity: .99; transform: rotate(1deg) } p { margin: 0; height: 30px; border-top: 3px solid; border-radius: 9px;'
+            .' background: linear-gradient(red, rgba(0, 0, 0, .5)); box-shadow: 0 0 4px rgba(0, 0, 0, .5) }',
+            str_repeat('<div>', 40).'<p>x</p>'.str_repeat('</div>', 40),
+        );
+        preg_match_all('/^(\d+) 0 obj\n(.*?)\nendobj/ms', $result->bytes(), $found);
+        $objects = array_combine($found[1], $found[2]);
+        preg_match_all('~/(Grp\d+) (\d+) 0 R~', $result->bytes(), $named);
+        $forms = array_combine($named[1], $named[2]);
+        $stream = static function (string $object): string {
+            preg_match('/stream\n(.*)\nendstream/s', $object, $data);
+            $plain = @gzuncompress($data[1] ?? '');
+
+            return $plain === false ? $data[1] ?? '' : $plain;
+        };
+        // A form saves the state of its own, as q does.
+        $depth = static function (string $content) use (&$depth, $forms, $objects, $stream): int {
+            $now = $most = 0;
+            preg_match_all('~(?<=^|\s)(q|Q|/(Grp\d+) Do)(?=\s|$)~m', $content, $operators, PREG_SET_ORDER);
+            foreach ($operators as $operator) {
+                if (isset($operator[2])) {
+                    $most = max($most, $now + 1 + $depth($stream($objects[$forms[$operator[2]]])));
+                } else {
+                    $now += $operator[1] === 'q' ? 1 : -1;
+                    $most = max($most, $now);
+                }
+            }
+
+            return $most;
+        };
+        $pages = array_filter($objects, static fn (string $o): bool => ! str_contains($o, '/Subtype /Form') && str_contains($o, 'stream'));
+        $deepest = max([0, ...array_map(static fn (string $o): int => $depth($stream($o)), array_values($pages))]);
+
+        self::assertGreaterThan(20, $deepest);
+        self::assertLessThanOrEqual(28, $deepest);
+        self::assertNotSame([], $result->warnings());
     }
 }
