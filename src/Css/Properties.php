@@ -229,7 +229,9 @@ final class Properties
             $token = count($part) === 1 ? $part[0] : throw new InvalidValue();
             if ($token->type === 'number' && ! $numbered && preg_match('/^[+-]?\d+$/D', $token->raw) === 1) {
                 // At least 32 bits, as CSS Lists asks; larger numbers stop at the ends.
-                $result[count($result) - 1][1] = (int) max(-2147483648.0, min(2147483647.0, $token->number));
+                $name = $result[count($result) - 1][0];
+                array_pop($result);
+                $result[] = [$name, (int) max(-2147483648.0, min(2147483647.0, $token->number))];
                 $numbered = true;
             } elseif ($token->type === 'ident' && strtolower($token->value) !== 'none' && count($result) < self::MAX_NAMES) {
                 $result[] = [$token->value, $default];

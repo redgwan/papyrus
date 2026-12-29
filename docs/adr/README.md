@@ -25,5 +25,6 @@ Copy [template.md](template.md) to the next number. A **major** change gets an i
 | [0012 Table layout and tables across pages](0012-table-layout.md) | **Proposed**, waiting for review |
 | [0015 Importing existing PDFs](0015-pdf-import.md) | **Proposed**, waiting for review |
 | [0019 Floats](0019-floats.md) | **Proposed**, waiting for review before it is built |
+| [0021 Counters, references to pages and running headers](0021-counters-and-page-values.md) | **Proposed**, waiting for review |
 
 ADRs 0001 to 0010 were written on 28 December 2026 for decisions already made in Phases 0 and 1.

@@ -65,7 +65,10 @@ final class BoxBuilder
 
     private Generator $generator;
 
-    /** @var list<array{Box, list<string|TargetReference>}> Text boxes of ::before and ::after that wait for targets */
+    /** @var array<int|string, Element>|null the first element with each id, once a table of contents asks */
+    private ?array $owners = null;
+
+    /** @var list<array{Box, list<string|object>}> Text boxes of ::before and ::after that wait for targets */
     private array $deferred = [];
 
     /** Strings and running elements set so far, and the bytes of the strings */
@@ -132,6 +135,7 @@ final class BoxBuilder
         $this->step = 1;
         $this->generator = new Generator(new Counters($this->warnings, $this->limits), $this->warnings);
         $this->deferred = [];
+        $this->owners = null;
         $this->marks = $this->strings = 0;
         $this->running = false;
 
@@ -330,7 +334,13 @@ final class BoxBuilder
     private function inFlow(string $id): bool
     {
         $chain = [];
-        for ($element = $this->document->getElementById($id); $element !== null; $element = $element->parentElement) {
+        if ($this->owners === null) {
+            $this->owners = [];
+            foreach ($this->document->querySelectorAll('[id]') as $element) {
+                $this->owners[(string) $element->getAttribute('id')] ??= $element;
+            }
+        }
+        for ($element = $this->owners[$id] ?? null; $element !== null; $element = $element->parentElement) {
             $chain[] = $element;
         }
         $style = null;

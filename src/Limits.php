@@ -86,7 +86,7 @@ final readonly class Limits
         /** Elements in one running element */
         public int $maxRunningBoxes = 1000,
         /** Headings in the table of contents */
-        public int $maxTocEntries = 5000,
+        public int $maxTocEntries = 3000,
     ) {
     }
 }

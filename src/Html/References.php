@@ -38,7 +38,7 @@ final class References
     }
 
     /**
-     * @param  list<array{Box, list<string|TargetReference>}>  $deferred
+     * @param  list<array{Box, list<string|object>}>  $deferred  objects are TargetReference
      * @param  array<int|string, int>  $ids  by id: the state of the counters at that element
      * @param  \Closure(string): ?string  $target  the id an address points to
      * @return list<array{Box, list<string|PageNumberRef>}> the boxes that still wait for page numbers
@@ -54,6 +54,9 @@ final class References
                 if (is_string($part)) {
                     $text .= $part;
 
+                    continue;
+                }
+                if (! $part instanceof TargetReference) {
                     continue;
                 }
                 $id = $target($part->href);
@@ -124,6 +127,7 @@ final class References
         $text = '';
         $read = 0;
         while (($box = array_pop($stack)) !== null && strlen($text) <= $max && $read++ < 4 * $max) {
+            Budget::check();
             if ($box->kind === BoxKind::Text) {
                 $text .= mb_strcut($box->text, 0, $max + 4, 'UTF-8');
             } elseif ($box->kind !== BoxKind::Inline) {

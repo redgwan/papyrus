@@ -32,6 +32,11 @@ final class TableOfContents
         }
         $place = $document->querySelector('toc');
         $names = implode(',', array_map(static fn (int $level): string => "h$level", range(1, $depth)));
+        // Collected once: looking each id up in the document would be quadratic.
+        $owners = [];
+        foreach ($document->querySelectorAll('[id]') as $element) {
+            $owners[(string) $element->getAttribute('id')] ??= $element;
+        }
         $rows = [];
         $number = 0;
         foreach ($body->querySelectorAll($names) as $heading) {
@@ -45,11 +50,12 @@ final class TableOfContents
             }
             $id = $heading->getAttribute('id') ?? '';
             // An id used before leads elsewhere.
-            if ($id === '' || $document->getElementById($id) !== $heading) {
+            if ($id === '' || ($owners[$id] ?? null) !== $heading) {
                 do {
                     $id = 'papyrus-toc-'.++$number;
-                } while ($document->getElementById($id) !== null);
+                } while (isset($owners[$id]));
                 $heading->setAttribute('id', $id);
+                $owners[$id] = $heading;
             }
             $rows[] = [$id, (int) $heading->localName[1]];
         }

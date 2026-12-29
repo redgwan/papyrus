@@ -89,7 +89,7 @@ final class PageRenderer
 
             return [$top, $style->height - $top - max($style->marginBottom, $footerHeight)];
         };
-        $numbers = ($root->needs->numbers ?? []) === [] ? null : new PageNumbers($root->needs->numbers);
+        $numbers = $root->needs === null || $root->needs->numbers === [] ? null : new PageNumbers($root->needs->numbers);
         // Lines and table columns depend on the numbers, so a new pass with numbers measures anew.
         $fresh = function () use (&$lines, &$tables, $setup): void {
             $lines = new LineCache(new LineBuilder($this->fonts));

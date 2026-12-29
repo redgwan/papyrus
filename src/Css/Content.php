@@ -35,7 +35,7 @@ final class Content
             return null;
         }
         $parts = [];
-        $components = Values::components($value);
+        $components = self::components($value);
         if ($components === []) {
             throw new InvalidValue();
         }
@@ -103,12 +103,13 @@ final class Content
             return null;
         }
         $text = '';
-        $components = Values::components($value) ?: throw new InvalidValue();
+        $components = self::components($value) ?: throw new InvalidValue();
         foreach ($components as $component) {
             $function = $component[0]->type === 'function' ? $component[0]->value : null;
             if ($function === 'counter' || $function === 'counters') {
-                [[, $name, $format]] = self::parse($component, $warnings) ?? [];
-                $text .= $counter($name, $format);
+                foreach (self::parse($component, $warnings) ?? [] as $part) {
+                    $text .= $part[0] === 'counter' ? $counter($part[1], $part[2]) : '';
+                }
             } elseif ($function === 'string' || $function === 'element') {
                 $arguments = self::arguments($component, 1, 2);
                 $name = self::identifier($arguments[0]);
@@ -129,6 +130,31 @@ final class Content
         }
 
         return $text;
+    }
+
+    /**
+     * Each string, name and function on its own: CSS needs no space between them.
+     *
+     * @param  list<Token>  $value
+     * @return list<non-empty-list<Token>>
+     */
+    private static function components(array $value): array
+    {
+        $result = [];
+        $depth = 0;
+        foreach ($value as $token) {
+            if ($depth === 0 && $token->type === 'ws') {
+                continue;
+            }
+            if ($depth === 0) {
+                $result[] = [$token];
+            } else {
+                $result[count($result) - 1][] = $token;
+            }
+            $depth += $token->type === 'function' || $token->type === '(' ? 1 : ($token->type === ')' && $depth > 0 ? -1 : 0);
+        }
+
+        return $result;
     }
 
     /**
@@ -191,7 +217,13 @@ final class Content
             return ['string', $first->value];
         }
         if ($first->type === 'function' && $first->value === 'attr') {
-            return ['attr', self::identifier(self::arguments($tokens, 1, 1)[0])];
+            // CSS also lets the type be named, as in attr(href url).
+            $words = array_values(array_filter(self::arguments($tokens, 1, 1)[0], static fn (Token $token): bool => $token->type !== 'ws'));
+            if (count($words) === 2 && $words[1]->type === 'ident' && in_array(strtolower($words[1]->value), ['url', 'string'], true)) {
+                array_pop($words);
+            }
+
+            return ['attr', self::identifier($words)];
         }
         if ($first->type === 'function' && $first->value === 'url') {
             $inside = self::arguments($tokens, 1, 1)[0];
