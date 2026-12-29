@@ -539,7 +539,7 @@ final class PhpPdfBackend implements PdfBackend
         $font = $command->font;
         assert($font instanceof PhpPdfFont);
         $size = $command->size * self::PT_PER_PX;
-        $run = $font->glyphs($text, $command->rtl ?: null, $command->language);
+        $run = $font->glyphs($text, $command->rtl, $command->language);
         if ($run !== null) {
             $this->drawGlyphs($pdf, new DrawGlyphs($command->x, $command->y, $run, $font, $command->size, $command->color, $command->letterSpacing), $x, $baseline);
 

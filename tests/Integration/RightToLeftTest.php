@@ -253,6 +253,27 @@ final class RightToLeftTest extends TestCase
     }
 
     #[Test]
+    public function justifyingWidensTheSpacesAndNothingElse(): void
+    {
+        $result = self::render('<p dir="rtl">אבג <b>דהו</b>, זחט חטי יכלמנסעפצקרשת</p>', 'p{text-align:justify;width:220px;font-size:20px}');
+
+        // The comma touches the bold word, so the two are read as one, and the space is after them.
+        $words = self::words($result);
+        self::assertArrayHasKey('דהו,', $words);
+        self::assertGreaterThan(14, $words['אבג'][0] - $words['דהו,'][1]);
+        self::assertEqualsWithDelta(self::LEFT, $words['חטי'][0], 0.5);
+    }
+
+    #[Test]
+    public function aLeftToRightOverrideDrawsHebrewInTheOrderItIsWritten(): void
+    {
+        // words() turns a Hebrew word round; drawn as written, the first letter is on the left.
+        $words = self::words(self::render('<p><bdo dir="ltr">שלום</bdo></p>'));
+
+        self::assertArrayHasKey('םולש', $words);
+    }
+
+    #[Test]
     public function marginBoxesTakeTheDirectionOfTheDocument(): void
     {
         $result = self::render('<html dir="rtl"><p>x</p></html>', '@page{@bottom-center{content:"עמוד 7"}}');

@@ -360,8 +360,10 @@ final class LineComposer
                         break;
                     }
                     $isSpace = $piece->kind === InlinePieceKind::Space;
+                    // A justified line grows its spaces on the right of a run. From right to left the
+                    // space after a word is drawn on its left, so there it is a run of its own.
                     if ($run !== null && ($run->box !== $piece->box || $run->font !== $piece->font || $run->level !== $level
-                        || ($justify && ! $isSpace && $run->spaces > 0))) {
+                        || ($justify && ($isSpace ? $run->spaces === 0 && ($level & 1) === 1 : $run->spaces > 0)))) {
                         $flush();
                     }
                     if ($run === null) {

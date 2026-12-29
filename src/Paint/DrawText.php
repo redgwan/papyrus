@@ -12,7 +12,7 @@ final readonly class DrawText implements Command
     /**
      * @param float $y    Baseline position
      * @param string $text In logical order
-     * @param bool   $rtl  Whether it is drawn from right to left
+     * @param bool|null $rtl  Whether it is drawn from right to left; null to go by its script
      */
     public function __construct(
         public float $x,
@@ -22,7 +22,7 @@ final readonly class DrawText implements Command
         public float $size,
         public Color $color,
         public float $letterSpacing = 0.0,
-        public bool $rtl = false,
+        public ?bool $rtl = null,
         public string $language = '',
     ) {
     }
