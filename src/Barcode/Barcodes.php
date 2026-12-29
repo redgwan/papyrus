@@ -17,10 +17,17 @@ final class Barcodes
 
     private const float QR_SIZE = 120.0;
 
-    /** Quiet zones in modules; the standards ask for at least 10 for linear codes and 4 for QR. */
-    private const int LINEAR_QUIET = 10;
+    /** A large QR code grows, so that a module stays about 0.4 mm. */
+    private const float QR_MODULE = 1.5;
 
+    /** Quiet zones in modules, as the standards ask. */
     private const int QR_QUIET = 4;
+
+    private const int CODE128_QUIET = 10;
+
+    private const int EAN13_QUIET_LEFT = 11;
+
+    private const int EAN13_QUIET_RIGHT = 7;
 
     public static function make(string $type, string $value, string $errorLevel): Symbol
     {
@@ -41,15 +48,14 @@ final class Barcodes
         if ($level === null) {
             throw new \InvalidArgumentException('QR error must be L, M, Q or H');
         }
-        // Readers take bytes of a QR code as ISO 8859-1 unless ECI 26 says UTF-8.
-        $utf8 = preg_match('/[^\x00-\x7F]/', $value) === 1;
         try {
-            $code = new QrEncoder($value, $level, eciDesignator: $utf8 ? 26 : null);
+            $code = new QrEncoder($value, $level);
         } catch (\InvalidArgumentException $e) {
             throw new \InvalidArgumentException('QR '.$e->getMessage(), 0, $e);
         }
+        $side = max(self::QR_SIZE, ($code->size + 2 * self::QR_QUIET) * self::QR_MODULE);
 
-        return self::fromRows($code->modules(), self::QR_QUIET, self::QR_QUIET, true, self::QR_SIZE, self::QR_SIZE);
+        return new Symbol($code->rows, self::QR_QUIET, self::QR_QUIET, self::QR_QUIET, true, $side, $side);
     }
 
     private static function code128(string $value): Symbol
@@ -57,82 +63,29 @@ final class Barcodes
         if ($value === '') {
             throw new \InvalidArgumentException('Code 128 needs a value');
         }
-        if (preg_match('/[^\x20-\x7E]/', $value) === 1) {
-            throw new \InvalidArgumentException('Code 128 takes printable ASCII only');
-        }
 
-        return self::linear((new Code128Encoder($value))->modules());
+        return self::linear(Code128Encoder::modules($value), self::CODE128_QUIET, self::CODE128_QUIET, $value);
     }
 
     private static function ean13(string $value): Symbol
     {
-        if (preg_match('/^\d{12,13}$/D', $value) !== 1) {
-            throw new \InvalidArgumentException('EAN-13 takes 12 digits, or 13 with a correct check digit');
-        }
+        $code = new Ean13Encoder($value);
+        $label = $code->digits[0].' '.substr($code->digits, 1, 6).' '.substr($code->digits, 7);
 
-        return self::linear((new Ean13Encoder($value))->modules());
+        return self::linear($code->modules, self::EAN13_QUIET_LEFT, self::EAN13_QUIET_RIGHT, $label);
     }
 
-    /** @param list<bool> $modules */
-    private static function linear(array $modules): Symbol
+    private static function linear(string $modules, int $quietLeft, int $quietRight, string $label): Symbol
     {
-        return self::fromRows(
+        return new Symbol(
             [$modules],
-            self::LINEAR_QUIET,
+            $quietLeft,
+            $quietRight,
             0,
             false,
-            (count($modules) + 2 * self::LINEAR_QUIET) * self::LINEAR_MODULE,
+            (strlen($modules) + $quietLeft + $quietRight) * self::LINEAR_MODULE,
             self::LINEAR_HEIGHT,
-        );
-    }
-
-    /**
-     * Merges dark modules into runs: first along each row, then down the rows where
-     * a run has the same start and width. A run is then one rectangle, not one per module.
-     *
-     * @param  array<int, array<int, bool>>  $rows
-     */
-    private static function fromRows(array $rows, int $quietX, int $quietY, bool $square, float $naturalWidth, float $naturalHeight): Symbol
-    {
-        $runs = [];
-        $open = [];
-        foreach ($rows as $y => $row) {
-            $next = [];
-            $count = count($row);
-            $x = 0;
-            while ($x < $count) {
-                if (! $row[$x]) {
-                    $x++;
-
-                    continue;
-                }
-                $start = $x;
-                while ($x < $count && $row[$x]) {
-                    $x++;
-                }
-                $key = $start.':'.($x - $start);
-                if (isset($open[$key])) {
-                    $index = $open[$key];
-                    $runs[$index][3]++;
-                } else {
-                    $index = count($runs);
-                    $runs[] = [$start + $quietX, $y + $quietY, $x - $start, 1];
-                }
-                $next[$key] = $index;
-            }
-            $open = $next;
-        }
-
-        $columns = count($rows[0] ?? []);
-
-        return new Symbol(
-            columns: $columns + 2 * $quietX,
-            rows: count($rows) + 2 * $quietY,
-            runs: $runs,
-            square: $square,
-            naturalWidth: $naturalWidth,
-            naturalHeight: $naturalHeight,
-            cells: count($rows) * $columns,
+            $label,
         );
     }
 }

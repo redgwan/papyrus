@@ -5,50 +5,22 @@ declare(strict_types=1);
 namespace Papyrus\Tests\Unit\Paint;
 
 use Papyrus\Barcode\Barcodes;
-use Papyrus\Paint\BarcodePainter;
-use Papyrus\Paint\FillRect;
-use Papyrus\Paint\Page;
-use Papyrus\Style\Color;
+use Papyrus\Paint\DrawBarcode;
+use Papyrus\Papyrus;
+use Papyrus\Pdf\PhpPdfBackend;
 use PHPUnit\Framework\TestCase;
 
 final class BarcodePainterTest extends TestCase
 {
-    public function testASquareCodeIsCentredAndFittedToItsSmallerSide(): void
+    public function testASquareCodeIsCentredAndACodeIsOneFill(): void
     {
-        $page = new Page(300, 300);
-        BarcodePainter::paint($page, Barcodes::make('qr', 'HELLO WORLD', 'Q'), new Color(0, 0, 0), 10, 20, 200, 100);
+        $pdf = Papyrus::html('<barcode type="qr" value="HELLO WORLD" error="Q" style="width:200px;height:100px"></barcode>')->render()->bytes();
 
-        // 100 x 100 at x = 60, y = 20; the overlap of 0.05 may reach one pixel further.
-        foreach (self::rects($page) as $rect) {
-            self::assertGreaterThanOrEqual(60.0, $rect->x);
-            self::assertGreaterThanOrEqual(20.0, $rect->y);
-            self::assertLessThanOrEqual(160.05, $rect->x + $rect->width);
-            self::assertLessThanOrEqual(120.05, $rect->y + $rect->height);
-        }
-        // The finder pattern starts after the four-module quiet zone: 60 + 4 * 100 / 29.
-        /** @var non-empty-list<float> $lefts */
-        $lefts = array_map(static fn (FillRect $r): float => $r->x, self::rects($page));
-        $left = min($lefts);
-        self::assertEqualsWithDelta(60 + 4 * 100 / 29, $left, 0.01);
-    }
-
-    public function testALinearCodeFillsTheBoxAndUsesTheColour(): void
-    {
-        $page = new Page(300, 300);
-        $red = new Color(255, 0, 0);
-        BarcodePainter::paint($page, Barcodes::make('ean13', '4006381333931', 'M'), $red, 0, 0, 143.75, 60);
-
-        $rects = self::rects($page);
-        self::assertNotEmpty($rects);
-        foreach ($rects as $rect) {
-            self::assertEqualsWithDelta(60.0, $rect->height, 0.1);
-            self::assertSame($red, $rect->color);
-        }
-    }
-
-    /** @return list<FillRect> */
-    private static function rects(Page $page): array
-    {
-        return array_values(array_filter($page->commands, static fn (object $c): bool => $c instanceof FillRect));
+        preg_match_all('/stream\n(.*?)\nendstream/s', $pdf, $streams);
+        $content = implode('', array_map(static fn (string $s): string => (string) @gzuncompress($s), $streams[1]));
+        // 100 px in 29 modules, in pt, y downwards.
+        self::assertSame(1, preg_match('/^2\.5862 0 0 -2\.5862 [\d.]+ [\d.]+ cm\n(\d+ \d+ \d+ \d+ re\n)+f\n/m', $content));
+        // The top bar of the finder pattern, after the quiet zone of four modules.
+        self::assertStringContainsString("\n4 4 7 1 re\n", $content);
     }
 }

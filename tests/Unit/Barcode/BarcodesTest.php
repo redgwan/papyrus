@@ -24,21 +24,23 @@ final class BarcodesTest extends TestCase
         self::assertSame(29, $symbol->columns);
         self::assertSame(29, $symbol->rows);
         self::assertSame(441, $symbol->cells);
-        self::assertSame(self::expectedGrid($qr->modules(), 4, 4, 29, 29), self::grid($symbol));
+        self::assertSame(self::expectedGrid($qr->rows, 4, 4, 29, 29), self::grid($symbol));
     }
 
     public function testLinearRunsCoverExactlyTheBars(): void
     {
         $symbol = Barcodes::make('ean13', '4006381333931', 'M');
-        $modules = (new Ean13Encoder('4006381333931'))->modules();
+        $modules = (new Ean13Encoder('4006381333931'))->modules;
 
         self::assertFalse($symbol->square);
-        self::assertSame(115, $symbol->columns);
+        // Quiet zones of 11 and 7 modules.
+        self::assertSame(113, $symbol->columns);
         self::assertSame(1, $symbol->rows);
         self::assertSame(95, $symbol->cells);
-        self::assertSame(115 * 1.25, $symbol->naturalWidth);
+        self::assertSame(113 * 1.25, $symbol->naturalWidth);
         self::assertSame(60.0, $symbol->naturalHeight);
-        self::assertSame(self::expectedGrid([$modules], 10, 0, 115, 1), self::grid($symbol));
+        self::assertSame(self::expectedGrid([$modules], 11, 0, 113, 1), self::grid($symbol));
+        self::assertSame('4 006381 333931', $symbol->label);
     }
 
     public function testAdjacentModulesMergeIntoOneRunPerBar(): void
@@ -47,7 +49,7 @@ final class BarcodesTest extends TestCase
 
         // No two runs of one row touch: touching runs would have been merged.
         $byRow = [];
-        foreach ($symbol->runs as [$x, $y, $width]) {
+        foreach ($symbol->runs() as [$x, $y, $width]) {
             $byRow[$y][] = [$x, $x + $width];
         }
         foreach ($byRow as $spans) {
@@ -81,6 +83,7 @@ final class BarcodesTest extends TestCase
         yield 'wrong check digit' => ['ean13', '4006381333932', 'M', 'checksum mismatch'];
         yield 'EAN with letters' => ['ean13', '40063813339A', 'M', 'takes 12 digits'];
         yield 'EAN with eleven digits' => ['ean13', '40063813339', 'M', 'takes 12 digits'];
+        yield 'QR too long' => ['qr', str_repeat('1', 7090), 'L', 'too long'];
         yield 'Code 128 with a control character' => ['code128', "a\nb", 'M', 'printable ASCII'];
         yield 'Code 128 with accented letters' => ['code128', 'café', 'M', 'printable ASCII'];
         yield 'Code 128 empty' => ['code128', '', 'M', 'needs a value'];
@@ -93,7 +96,7 @@ final class BarcodesTest extends TestCase
     private static function grid(Symbol $symbol): array
     {
         $grid = array_fill(0, $symbol->rows, array_fill(0, $symbol->columns, false));
-        foreach ($symbol->runs as [$x, $y, $width, $height]) {
+        foreach ($symbol->runs() as [$x, $y, $width, $height]) {
             for ($j = 0; $j < $height; $j++) {
                 for ($i = 0; $i < $width; $i++) {
                     self::assertFalse($grid[$y + $j][$x + $i], 'a module is covered twice');
@@ -106,15 +109,15 @@ final class BarcodesTest extends TestCase
     }
 
     /**
-     * @param  array<int, array<int, bool>>  $modules
+     * @param  list<string>  $modules
      * @return array<int, array<int, bool>>
      */
     private static function expectedGrid(array $modules, int $quietX, int $quietY, int $columns, int $rows): array
     {
         $grid = array_fill(0, $rows, array_fill(0, $columns, false));
         foreach ($modules as $y => $row) {
-            foreach ($row as $x => $dark) {
-                $grid[$y + $quietY][$x + $quietX] = $dark;
+            foreach (str_split($row) as $x => $module) {
+                $grid[$y + $quietY][$x + $quietX] = $module === '1';
             }
         }
 

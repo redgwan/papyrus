@@ -23,7 +23,22 @@ final class BarcodeDecodeTest extends TestCase
         yield 'EAN-13 with its check digit' => ['ean13', '5901234123457', 'M', '5901234123457'];
     }
 
+    /** @return iterable<string, array{string, string, string, string}> */
+    public static function versions(): iterable
+    {
+        foreach (['L', 'M', 'Q', 'H'] as $level) {
+            // Lengths that give small, middle and the largest versions.
+            foreach ([10, 150, 1200] as $length) {
+                $value = str_repeat('Papyrus 2026. ', intdiv($length, 14) + 1);
+                yield "QR $level of $length bytes" => ['qr', substr($value, 0, $length), $level, substr($value, 0, $length)];
+            }
+        }
+        $digits = str_repeat('0123456789', 700);
+        yield 'QR of version 40' => ['qr', $digits, 'L', $digits];
+    }
+
     #[DataProvider('codes')]
+    #[DataProvider('versions')]
     public function testZbarReadsTheCodeAsWritten(string $type, string $value, string $errorLevel, string $expected): void
     {
         foreach (['pdftoppm', 'zbarimg'] as $tool) {

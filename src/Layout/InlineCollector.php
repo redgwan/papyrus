@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Layout;
 
+use Papyrus\Paint\BarcodePainter;
 use Papyrus\Budget;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Style\Length;
@@ -226,6 +227,9 @@ final class InlineCollector
         $style = $box->style;
         if ($box->barcode !== null) {
             [$naturalWidth, $naturalHeight] = [$box->barcode->naturalWidth, $box->barcode->naturalHeight];
+            if ($box->barcodeText) {
+                $naturalHeight += BarcodePainter::TEXT_LINE * $style->fontSize;
+            }
         } else {
             $naturalWidth = (float) ($box->image->width ?? 0);
             $naturalHeight = (float) ($box->image->height ?? 0);

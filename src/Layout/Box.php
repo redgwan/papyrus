@@ -21,6 +21,9 @@ final class Box
     /** A barcode, drawn where an image would be */
     public ?Symbol $barcode = null;
 
+    /** Whether the value of the barcode is printed under it */
+    public bool $barcodeText = false;
+
     /** List marker text, such as "•" or "3." */
     public ?string $marker = null;
 

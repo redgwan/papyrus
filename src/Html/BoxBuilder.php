@@ -75,6 +75,9 @@ final class BoxBuilder
 
     private int $barcodeModules = 0;
 
+    /** @var array<string, Symbol|string> Codes already made, or why one cannot be, by type, level and value */
+    private array $symbols = [];
+
     /** The number of the last list item, and what the next one adds */
     private int $number = 0;
 
@@ -103,6 +106,7 @@ final class BoxBuilder
         $this->elements = $this->number = 0;
         $this->titles = 0;
         $this->barcodes = $this->barcodeModules = 0;
+        $this->symbols = [];
         $this->step = 1;
 
         $boxes = [];
@@ -458,14 +462,7 @@ final class BoxBuilder
         $id = $this->id($element);
         $isBlock = $style->display !== 'inline';
         if ($image === null) {
-            $alt = $element->getAttribute('alt') ?? '';
-            if ($alt === '' && $id === null) {
-                return;
-            }
-            $box = new Box($isBlock ? BoxKind::Block : BoxKind::Inline, $style);
-            $box->id = $id;
-            $box->children = $alt === '' ? [] : [$this->text($alt, $style)];
-            $out[] = $box;
+            $this->alternative($element, $style, $id, $out);
 
             return;
         }
@@ -474,54 +471,94 @@ final class BoxBuilder
     }
 
     /**
-     * A <barcode> is a replaced box like an image; a value that cannot be drawn leaves nothing but its anchor.
+     * What stands for an image or barcode that cannot be drawn: its alt text and its anchor.
+     *
+     * @param  list<Box>  $out
+     */
+    private function alternative(Element $element, ComputedStyle $style, ?string $id, array &$out): void
+    {
+        $alt = $element->getAttribute('alt') ?? '';
+        if ($alt === '' && $id === null) {
+            return;
+        }
+        $box = new Box($style->display !== 'inline' ? BoxKind::Block : BoxKind::Inline, $style);
+        $box->id = $id;
+        $box->children = $alt === '' ? [] : [$this->text($alt, $style)];
+        $out[] = $box;
+    }
+
+    /**
+     * A <barcode> is a replaced box like an image.
      *
      * @param  list<Box>  $out
      */
     private function barcode(Element $element, ComputedStyle $style, ComputedStyle $parent, array &$out): void
     {
+        // The HTML parser ignores "/>" here, so what follows <barcode /> ends up inside it.
+        if ($element->firstElementChild !== null || trim($element->textContent ?? '') !== '') {
+            $this->warnings->add('Content inside <barcode> is not shown; close it with </barcode>');
+        }
         $symbol = $this->symbol($element);
+        $id = $this->id($element);
         if ($symbol === null) {
-            $this->anchor($element, $style, $out);
+            $this->alternative($element, $style, $id, $out);
 
             return;
         }
-        $this->replaced($style, $parent, $this->id($element), $out, null, $symbol);
+        $text = $element->hasAttribute('text');
+        if ($text && $symbol->label === '') {
+            $this->warnings->add('The text attribute of <barcode> applies to code128 and ean13 only');
+            $text = false;
+        }
+        $this->replaced($style, $parent, $id, $out, null, $symbol, $text);
     }
 
     /** The code of a <barcode>, or null after a warning when it cannot be drawn. */
     private function symbol(Element $element): ?Symbol
     {
         $limits = $this->limits;
-        $value = $element->getAttribute('value') ?? '';
-        if ($this->barcodes >= $limits->maxBarcodes) {
+        // Elements that fail count too, which bounds their encoding time and warnings.
+        if (++$this->barcodes > $limits->maxBarcodes) {
             $this->warnings->add("Barcode not drawn: the document has more than {$limits->maxBarcodes} (Limits::\$maxBarcodes)");
 
             return null;
         }
+        $value = $element->getAttribute('value') ?? '';
         if (strlen($value) > $limits->maxBarcodeBytes) {
             $this->warnings->add("Barcode not drawn: its value is longer than {$limits->maxBarcodeBytes} bytes (Limits::\$maxBarcodeBytes)");
 
             return null;
         }
-        try {
-            $symbol = Barcodes::make(
-                strtolower(trim($element->getAttribute('type') ?? '')),
-                $value,
-                $element->getAttribute('error') ?? 'M',
-            );
-        } catch (\InvalidArgumentException $e) {
-            $this->warnings->add("Barcode not drawn: {$e->getMessage()}");
+        $type = strtolower(trim($element->getAttribute('type') ?? ''));
+        $level = $type === 'qr' ? strtoupper(trim($element->getAttribute('error') ?? 'M')) : '';
+        $tooMany = 'Barcode not drawn: its modules exceed Limits::$maxBarcodeModules or Limits::$maxTotalBarcodeModules';
+        // Nothing more is encoded once the total is used up, so that refused codes cost no time.
+        if ($this->barcodeModules > $limits->maxTotalBarcodeModules) {
+            $this->warnings->add($tooMany);
 
             return null;
         }
-        if ($symbol->cells > $limits->maxBarcodeModules || $this->barcodeModules + $symbol->cells > $limits->maxTotalBarcodeModules) {
-            $this->warnings->add('Barcode not drawn: its modules exceed Limits::$maxBarcodeModules or Limits::$maxTotalBarcodeModules');
+        // Equal codes share one symbol. A digest, so that long values are not held twice.
+        $key = hash('sha256', serialize([$type, $level, $value]), true);
+        if (! isset($this->symbols[$key])) {
+            try {
+                $this->symbols[$key] = Barcodes::make($type, $value, $level);
+            } catch (\InvalidArgumentException $e) {
+                $this->symbols[$key] = $e->getMessage();
+            }
+        }
+        $symbol = $this->symbols[$key];
+        if (is_string($symbol)) {
+            $this->warnings->add("Barcode not drawn: $symbol");
 
             return null;
         }
-        $this->barcodes++;
         $this->barcodeModules += $symbol->cells;
+        if ($symbol->cells > $limits->maxBarcodeModules || $this->barcodeModules > $limits->maxTotalBarcodeModules) {
+            $this->warnings->add($tooMany);
+
+            return null;
+        }
 
         return $symbol;
     }
@@ -531,13 +568,14 @@ final class BoxBuilder
      *
      * @param  list<Box>  $out
      */
-    private function replaced(ComputedStyle $style, ComputedStyle $parent, ?string $id, array &$out, ?Image $image, ?Symbol $symbol): void
+    private function replaced(ComputedStyle $style, ComputedStyle $parent, ?string $id, array &$out, ?Image $image, ?Symbol $symbol, bool $text = false): void
     {
         $isBlock = $style->display !== 'inline';
         if (! $isBlock) {
             $box = new Box(BoxKind::Image, $style);
             $box->image = $image;
             $box->barcode = $symbol;
+            $box->barcodeText = $text;
             $box->id = $id;
             $out[] = $box;
 
@@ -552,6 +590,7 @@ final class BoxBuilder
         ]));
         $inner->image = $image;
         $inner->barcode = $symbol;
+        $inner->barcodeText = $text;
         $wrapper = new Box(BoxKind::Block, $this->restyle($this->anonymous($parent), [
             'marginTop' => $style->marginTop,
             'marginRight' => $style->marginRight ?? $zero,

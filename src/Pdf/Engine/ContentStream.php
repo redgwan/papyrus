@@ -303,6 +303,30 @@ final class ContentStream
     }
 
     /**
+     * Fills a path of `re` operators written in its own units, which the matrix
+     * [a 0 0 d e f] maps to pt. One fill, so that touching rectangles show no seam.
+     */
+    public function fillPath(
+        float $a,
+        float $d,
+        float $e,
+        float $f,
+        string $path,
+        float $r,
+        float $g,
+        float $b,
+    ): self {
+        $this->body .= 'q'."\n";
+        $this->body .= sprintf("%s %s %s rg\n", $this->formatNumber($r), $this->formatNumber($g), $this->formatNumber($b));
+        $this->body .= sprintf("%s 0 0 %s %s %s cm\n", $this->formatNumber($a), $this->formatNumber($d), $this->formatNumber($e), $this->formatNumber($f));
+        $this->body .= $path;
+        $this->body .= 'f'."\n";
+        $this->body .= 'Q'."\n";
+
+        return $this;
+    }
+
+    /**
      * Stroked rectangle (outline only, no fill). RGB stroke color
      * 0..1, line width in pt.
      */

@@ -8,6 +8,7 @@ use Papyrus\Barcode\Code128Encoder;
 use Papyrus\Barcode\Ean13Encoder;
 use Papyrus\Barcode\QrEccLevel;
 use Papyrus\Barcode\QrEncoder;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /** The encoders checked against published examples and the structure the standards give. */
@@ -15,15 +16,15 @@ final class EncodersTest extends TestCase
 {
     public function testEan13ComputesTheCheckDigitOfPublishedExamples(): void
     {
-        self::assertSame('4006381333931', (new Ean13Encoder('400638133393'))->canonical);
-        self::assertSame('5901234123457', (new Ean13Encoder('590123412345'))->canonical);
-        self::assertSame('4006381333931', (new Ean13Encoder('4006381333931'))->canonical);
+        self::assertSame('4006381333931', (new Ean13Encoder('400638133393'))->digits);
+        self::assertSame('5901234123457', (new Ean13Encoder('590123412345'))->digits);
+        self::assertSame('4006381333931', (new Ean13Encoder('4006381333931'))->digits);
     }
 
     public function testEan13ModulesFollowTheParityTableOfItsFirstDigit(): void
     {
         // First digit 4 selects L, G, L, L, G, G for the left digits 0 0 6 3 8 1.
-        $bits = self::bits((new Ean13Encoder('4006381333931'))->modules());
+        $bits = (new Ean13Encoder('4006381333931'))->modules;
 
         self::assertSame(95, strlen($bits));
         self::assertSame('101', substr($bits, 0, 3));
@@ -50,7 +51,7 @@ final class EncodersTest extends TestCase
     public function testCode128FramesTheDataWithStartAndStop(): void
     {
         // Start B and Stop, as ISO/IEC 15417 gives them.
-        $bits = self::bits((new Code128Encoder('PJJ123C'))->modules());
+        $bits = Code128Encoder::modules('PJJ123C');
 
         self::assertSame('11010010000', substr($bits, 0, 11));
         self::assertSame('1100011101011', substr($bits, -13));
@@ -60,7 +61,7 @@ final class EncodersTest extends TestCase
 
     public function testCode128ModuleStringsAreBarsOfAtLeastOneModule(): void
     {
-        $bits = self::bits((new Code128Encoder('Code 128 example 2026'))->modules());
+        $bits = Code128Encoder::modules('Code 128 example 2026');
 
         self::assertMatchesRegularExpression('/^1[01]+$/', $bits);
         self::assertStringNotContainsString('000000', $bits);
@@ -70,7 +71,7 @@ final class EncodersTest extends TestCase
     {
         // "HELLO WORLD" at level Q fits version 1, which is 21 modules wide.
         $qr = new QrEncoder('HELLO WORLD', QrEccLevel::Q);
-        $m = $qr->modules();
+        $m = array_map(static fn (string $row): array => array_map(static fn (string $c): bool => $c === '1', str_split($row)), $qr->rows);
 
         self::assertSame(1, $qr->version);
         self::assertSame(21, $qr->size);
@@ -96,10 +97,10 @@ final class EncodersTest extends TestCase
 
     public function testQrEncodesUtf8BytesOfBangla(): void
     {
-        $qr = new QrEncoder('নমস্কার বিশ্ব', QrEccLevel::M, eciDesignator: 26);
+        $qr = new QrEncoder('নমস্কার বিশ্ব', QrEccLevel::M);
 
         self::assertGreaterThan(21, $qr->size);
-        self::assertSame($qr->size, count($qr->modules()));
+        self::assertSame($qr->size, count($qr->rows));
     }
 
     public function testQrRefusesTooLongInput(): void
@@ -110,9 +111,71 @@ final class EncodersTest extends TestCase
         new QrEncoder(str_repeat('a', 3000), QrEccLevel::H);
     }
 
-    /** @param list<bool> $modules */
-    private static function bits(array $modules): string
+    /**
+     * Matrices compared once with segno and qrcode, two other encoders; here as digests, with
+     * the version and mask they chose.
+     */
+    #[DataProvider('matrices')]
+    public function testQrMatrixIsUnchanged(string $value, string $level, int $version, string $digest): void
     {
-        return implode('', array_map(static fn (bool $dark): string => $dark ? '1' : '0', $modules));
+        $qr = new QrEncoder($value, QrEccLevel::from($level));
+
+        self::assertSame($version, $qr->version);
+        self::assertSame($digest, hash('sha256', implode("\n", $qr->rows)));
+    }
+
+    /** @return iterable<string, array{string, string, int, string}> */
+    public static function matrices(): iterable
+    {
+        yield '1 numeric' => ['01234567', 'M', 1, '60849ba798afd78ac74bba5d35470da20e0027742de341ed4c385752ac290abd'];
+        yield '1 alphanumeric' => ['HELLO WORLD', 'Q', 1, '7cb519f187a1f6d6294385b11fd9d65487509b897a600c9c5e6398297cd45222'];
+        yield '7 bytes' => [str_repeat('abcdefghij', 15), 'L', 7, 'a283614f333e5f3c1cb60e588ea72fe6526209ed9897eafe7e74810983f23894'];
+        yield '10 UTF-8' => [str_repeat('বাংলা ', 11), 'M', 9, 'd6d3355c40686bc6e583c4671cb526494b70a833d59ba24b4564963ef503f994'];
+        yield '14 bytes' => [str_repeat('Papyrus!', 31), 'Q', 14, 'a028fe8554111801f2f9de59cfa7bf8545a4701f27b4d94dc8d3e5116e5cc377'];
+        yield '27 digits' => [str_repeat('9876543210', 190), 'Q', 27, '326f90db466526fa6614d526a939b47a0a4e2e9a7966d33cc8cd6b11aa62b172'];
+        yield '32 alphanumeric' => [str_repeat('ABC 123-', 175), 'M', 25, '1e3e2a8794ee3444bca6a9eb92457de9a9d279cd9d3ecea5df404a53c42ef25a'];
+        yield '40 bytes' => [str_repeat('z', 1273), 'H', 40, '3bf19607518f123dbe7310fa18e6bc72e506f3cb8579949ee2a0036d3c658f31'];
+    }
+
+    /** Capacities of ISO/IEC 18004:2015, table 7: the most bytes and digits of a version. */
+    #[DataProvider('capacities')]
+    public function testQrPicksTheSmallestVersionThatHolds(string $level, int $version, int $bytes, int $digits): void
+    {
+        $ecc = QrEccLevel::from($level);
+
+        self::assertSame($version, (new QrEncoder(str_repeat('a', $bytes), $ecc))->version);
+        self::assertSame($version, (new QrEncoder(str_repeat('1', $digits), $ecc))->version);
+        if ($version < 40) {
+            self::assertSame($version + 1, (new QrEncoder(str_repeat('a', $bytes + 1), $ecc))->version);
+        }
+    }
+
+    /** @return iterable<string, array{string, int, int, int}> */
+    public static function capacities(): iterable
+    {
+        yield '1-L' => ['L', 1, 17, 41];
+        yield '10-M' => ['M', 10, 213, 513];
+        yield '27-Q' => ['Q', 27, 805, 1933];
+        yield '40-L' => ['L', 40, 2953, 7089];
+        yield '40-H' => ['H', 40, 1273, 3057];
+    }
+
+    public function testQrTakesDigitsWithANewLineAsBytes(): void
+    {
+        // 19 bytes need version 2; as digits they would fit version 1.
+        self::assertSame(2, (new QrEncoder(str_repeat('1', 18)."\n", QrEccLevel::L))->version);
+    }
+
+    public function testCode128UsesSetCWhereItIsShorter(): void
+    {
+        // Start, the symbols, check and stop: 11 modules each and 13 for the stop.
+        $symbols = static fn (string $value): int => intdiv(strlen(Code128Encoder::modules($value)) - 13, 11) - 2;
+
+        self::assertSame(3, $symbols('123456'));
+        self::assertSame(4, $symbols('12345'));
+        self::assertSame(1, $symbols('12'));
+        self::assertSame(5, $symbols('AB1234'));
+        self::assertSame(6, $symbols('A1234B'));
+        self::assertSame(7, $symbols('AB1234567'));
     }
 }
