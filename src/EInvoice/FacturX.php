@@ -67,11 +67,8 @@ final readonly class FacturX
     public function xmp(): string
     {
         $namespace = self::NS;
-        // The specification asks for 1.0, but for XRechnung for the version of XRechnung.
+        // The version of the hybrid format, for every profile; see docs/adr/0016.
         $version = '1.0';
-        if ($this->profile === FacturXProfile::XRechnung && preg_match('~xrechnung_(\d+)\.(\d+)~', $this->guideline($this->parse()), $m) === 1) {
-            $version = "{$m[1]}p{$m[2]}";
-        }
         $properties = '';
         foreach ([
             'DocumentType' => 'The type of the embedded document: INVOICE',
@@ -127,6 +124,9 @@ XMP;
             throw new PapyrusException('The invoice XML is not a UN/CEFACT Cross Industry Invoice: its root must be CrossIndustryInvoice in '.self::CII.'.');
         }
         $guideline = $this->guideline($document);
+        if ($this->profile === FacturXProfile::XRechnung && str_contains($guideline, ':kosit:extension:xrechnung_')) {
+            throw new PapyrusException('The XRechnung Extension is not supported as an embedded invoice: use plain XRechnung, or send the XML on its own.');
+        }
         if (! $this->profile->matches($guideline)) {
             throw new PapyrusException("The invoice XML does not have the profile {$this->profile->value}: its guideline identifier is \"".mb_strcut(mb_scrub($guideline, 'UTF-8'), 0, 200).'".');
         }
@@ -147,27 +147,25 @@ XMP;
     }
 
     /** Without entities, a DTD or the network. */
-    private function parse(?Limits $limits = null): \DOMDocument
+    private function parse(Limits $limits): \DOMDocument
     {
         $xml = $this->xml;
-        if ($limits !== null) {
-            if (strlen($xml) > $limits->maxInvoiceXmlBytes) {
-                throw new PapyrusException('The invoice XML is larger than '.$limits->maxInvoiceXmlBytes.' bytes (Limits::$maxInvoiceXmlBytes).');
-            }
-            // UTF-8 only, so that the checks on the bytes below see what the parser sees.
-            $declared = preg_match('~^(?:\xEF\xBB\xBF)?<\?xml\s[^>]*?\sencoding\s*=\s*["\']([^"\']*)~', $xml, $m) === 1 ? $m[1] : 'utf-8';
-            if (strcasecmp($declared, 'utf-8') !== 0 || str_contains($xml, "\0") || ! mb_check_encoding($xml, 'UTF-8')) {
-                throw new PapyrusException('The invoice XML must be in UTF-8.');
-            }
-            if (str_contains($xml, '<!DOCTYPE') || str_contains($xml, '<!ENTITY')) {
-                throw new PapyrusException('The invoice XML may not have a document type declaration.');
-            }
-            if (substr_count($xml, '<') > self::MAX_TAGS || substr_count($xml, '=') > self::MAX_EQUALS
-                || substr_count($xml, 'xmlns') > self::MAX_NAMESPACES) {
-                throw new PapyrusException('The invoice XML has too many elements, attributes or namespaces.');
-            }
-            Budget::need(2 * strlen($xml));
+        if (strlen($xml) > $limits->maxInvoiceXmlBytes) {
+            throw new PapyrusException('The invoice XML is larger than '.$limits->maxInvoiceXmlBytes.' bytes (Limits::$maxInvoiceXmlBytes).');
         }
+        // UTF-8 only, so that the checks on the bytes below see what the parser sees.
+        $declared = preg_match('~^(?:\xEF\xBB\xBF)?<\?xml\s[^>]*?\sencoding\s*=\s*["\']([^"\']*)~', $xml, $m) === 1 ? $m[1] : 'utf-8';
+        if (strcasecmp($declared, 'utf-8') !== 0 || str_contains($xml, "\0") || ! mb_check_encoding($xml, 'UTF-8')) {
+            throw new PapyrusException('The invoice XML must be in UTF-8.');
+        }
+        if (str_contains($xml, '<!DOCTYPE') || str_contains($xml, '<!ENTITY')) {
+            throw new PapyrusException('The invoice XML may not have a document type declaration.');
+        }
+        if (substr_count($xml, '<') > self::MAX_TAGS || substr_count($xml, '=') > self::MAX_EQUALS
+            || substr_count($xml, 'xmlns') > self::MAX_NAMESPACES) {
+            throw new PapyrusException('The invoice XML has too many elements, attributes or namespaces.');
+        }
+        Budget::need(2 * strlen($xml));
         $document = new \DOMDocument();
         $previous = libxml_use_internal_errors(true);
         try {

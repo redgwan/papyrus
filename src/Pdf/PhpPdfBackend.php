@@ -604,6 +604,7 @@ final class PhpPdfBackend implements PdfBackend
         if ($this->archive->level !== null && strlen($pdfFont->ttf()->postScriptName()) > 120) {
             throw new PapyrusException('A font has a PostScript name too long for PDF/A.');
         }
+        $pdfFont->restrictUnicode = $this->archive->level !== null;
 
         return $pdfFont;
     }

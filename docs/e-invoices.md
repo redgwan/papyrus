@@ -28,6 +28,8 @@ Where PDF/A cannot hold what the document asks for, you get an exception or a wa
 | A title, author, subject or keyword list of more than about 8,000 bytes, an `id` of more than 32,767 bytes | exception |
 | A link address of more than 32,767 bytes | the link is left out, with a warning |
 | A CMYK JPEG | the image is left out, with a warning; convert it to RGB |
+| `letterhead()`, or `prepend()` or `append()` of an existing PDF | exception; its pages cannot be checked. Watermarks and appended documents work |
+| A MIME type with `!`, `#`, `$`, `&` or `^` | exception |
 
 Papyrus does not check its own output when it renders. It is tested with [veraPDF](https://verapdf.org/), and you should validate the files that matter to you, above all with your own fonts: a damaged font, or one whose licence forbids embedding, is not detected. To run the veraPDF test here: `tools/install-verapdf.sh <folder>`, then set `PAPYRUS_VERAPDF=<folder>/verapdf`.
 
@@ -42,7 +44,7 @@ Papyrus::html($html)
     ->render();
 ```
 
-This works for normal PDFs and for PDF/A-3. The name is a plain file name without folders. Together, attachments may hold 16 MiB (`Limits::$maxAttachmentBytes`), and a document may have 100 (`Limits::$maxAttachments`). Each is dated `modified`, or else like the document.
+This works for normal PDFs and for PDF/A-3. The name is a plain file name without folders or invisible characters. Give attachments to the document you call `render()` on, not to one you append. Together, attachments may hold 16 MiB (`Limits::$maxAttachmentBytes`), and a document may have 100 (`Limits::$maxAttachments`). Each is dated `modified`, or else like the document.
 
 ## Factur-X / ZUGFeRD
 
@@ -65,6 +67,8 @@ The result is PDF/A-3b, or `A3u` if you call `pdfA(PdfA::A3u)`.
 | `Minimum`, `BasicWl` | `factur-x.xml` | `Data` |
 | `Basic`, `En16931`, `Extended` | `factur-x.xml` | `Alternative` |
 | `XRechnung` | `xrechnung.xml` | `Alternative` |
+
+No other attachment of an invoice may be named `factur-x.xml` or `xrechnung.xml`. The XRechnung Extension is not supported.
 
 For France, `Basic`, `En16931` and `Extended` also allow `Source` and `Data`, as the third argument of `facturX()`. Germany requires `Alternative`, and does not accept `Minimum` or `BasicWl` as an e-invoice.
 

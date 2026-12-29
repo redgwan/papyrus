@@ -32,8 +32,11 @@ final readonly class Attachment
         // Readers save an attachment under this name, so it must not lead out of a folder or
         // hide what it is with controls or characters that turn the text around.
         if (! mb_check_encoding($name, 'UTF-8') || in_array($name, ['', '.', '..'], true)
-            || preg_match('~[/\\\\\p{Cc}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]~u', $name) !== 0) {
-            throw new PapyrusException('An attachment name must be a plain file name in UTF-8, without "/", "\\" or control characters.');
+            || preg_match('~[/\\\\\p{Cc}\x{AD}\x{61C}\x{180E}\x{200B}\x{200E}\x{200F}\x{2028}-\x{202E}\x{2060}-\x{2064}\x{2066}-\x{206F}\x{FEFF}]~u', $name) !== 0) {
+            throw new PapyrusException('An attachment name must be a plain file name in UTF-8, without "/", "\\", control or invisible characters.');
+        }
+        if ($modified !== null) {
+            self::checkYear($modified);
         }
         // RFC 6838 names; a PDF name has room for 127 bytes.
         if (strlen($mimeType) > 127 || preg_match('~^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$~iD', $mimeType) !== 1) {
@@ -41,6 +44,17 @@ final readonly class Attachment
         }
         if ($description !== null && (strlen($description) > self::MAX_DESCRIPTION_BYTES || ! mb_check_encoding($description, 'UTF-8'))) {
             throw new PapyrusException('An attachment description must be UTF-8 of at most '.self::MAX_DESCRIPTION_BYTES.' bytes.');
+        }
+    }
+
+    /** @internal PDF and XMP write a year in four digits. */
+    public static function checkYear(\DateTimeImmutable $date): void
+    {
+        foreach ([$date, $date->setTimezone(new \DateTimeZone('UTC'))] as $moment) {
+            $year = (int) $moment->format('Y');
+            if ($year < 1 || $year > 9999) {
+                throw new PapyrusException('A date needs a year from 1 to 9999.');
+            }
         }
     }
 }

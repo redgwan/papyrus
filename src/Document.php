@@ -231,6 +231,7 @@ final class Document
     /** The creation date. A fixed one makes the output identical from one render to the next. */
     public function created(\DateTimeImmutable $date): self
     {
+        Attachment::checkYear($date);
         $this->created = $date;
 
         return $this;
@@ -605,7 +606,15 @@ final class Document
         }
         $names = [];
         $bytes = 0;
-        foreach ($attachments as $file) {
+        foreach ($attachments as $index => $file) {
+            // Readers pick the invoice by its name, so no other file may carry such a name.
+            if ($this->invoice !== null && $index > 0 && in_array(strtolower($file->name), ['factur-x.xml', 'xrechnung.xml'], true)) {
+                throw new PapyrusException("The name \"{$file->name}\" is reserved for the invoice that facturX() attaches.");
+            }
+            // ISO 19005-3 §6.8 is checked with a narrower set of characters than RFC 6838 has.
+            if ($level !== null && preg_match('~[!#$&^]~', $file->mimeType) === 1) {
+                throw new PapyrusException("PDF/A does not allow the MIME type \"{$file->mimeType}\": use letters, digits, \"_\", \"-\", \"+\" and \".\".");
+            }
             if (isset($names[$file->name])) {
                 throw new PapyrusException("Two attachments are named \"{$file->name}\".");
             }
