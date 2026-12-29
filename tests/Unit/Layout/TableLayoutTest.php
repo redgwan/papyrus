@@ -234,6 +234,11 @@ final class TableLayoutTest extends TableTestCase
             [['a 0'], ['b 0', 'b 10', 'c 20'], ['c 0']],
             self::lines($this->pages('a<table><tbody style="break-inside:avoid"><tr><td>b<br>b<tr><td>c<br>c</table>', 400, 30)),
         );
+        // Rows tied to it are not left alone on a page.
+        self::assertSame(
+            [['i 0'], ['a 0', 'b 10', 'b 20'], ['b 0', 'b 10']],
+            self::lines($this->pages(str_replace('<table>', 'i<table>', "<table><tr style='break-after:avoid'><td>a$row"), 400, 30)),
+        );
         // A forced break inside leaves nothing to keep whole.
         self::assertSame(
             [['a 0', 'b 10'], ['c 0']],

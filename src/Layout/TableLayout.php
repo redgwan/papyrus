@@ -331,6 +331,14 @@ final class TableLayout
             $isKept = ! $isResumed && $height < INF && ($grid->rows[$r]->style->breakInside === 'avoid'
                 || ($group->style->breakInside === 'avoid' && ($first > $start || ($first === $start && ! $atPageTop)))
                 || (! $spans && $height <= min($this->page) / 2));
+            if ($isKept && $atPageTop && $height > $this->page[1] && $room > self::EPSILON) {
+                // Split in any case, so it does not leave rows that must stay with it alone on a page.
+                $tied = $r;
+                while ($tied > $start && $this->avoidBefore($grid, $tied)) {
+                    $tied--;
+                }
+                $isKept = $tied > $start;
+            }
             if (! $atTop && ($isKept || $room <= self::EPSILON)) {
                 return $this->backUp($part, $grid, $shape, $r, $start, $open, $atPageTop);
             }
