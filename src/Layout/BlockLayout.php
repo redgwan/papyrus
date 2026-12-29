@@ -125,7 +125,10 @@ final class BlockLayout
         $contentWidth = max(0.0, $width - $this->horizontalEdges($style, $constraints->width));
         $top = $token === null ? $style->borderTopWidth + $style->paddingTop->resolve($constraints->width) : 0.0;
         $bottom = $style->borderBottomWidth + $style->paddingBottom->resolve($constraints->width);
-        $reserve = $bottom + $constraints->reserve;
+        // A set height that ends on this page is not longer for what its content runs over it.
+        $endsHere = $cellWidth === null && $style->height !== null && $style->height->percent === 0.0
+            && $this->borderBoxHeight($style, $constraints->width, 0.0) - ($token->consumed ?? 0.0) <= $constraints->available - $constraints->reserve + self::EPSILON;
+        $reserve = $endsHere ? 0.0 : $bottom + $constraints->reserve;
         $inner = new Constraints($contentWidth, $constraints->available, $constraints->atPageTop, $reserve);
         if ($top > 0 && $constraints->atPageTop && $box->children !== [] && $constraints->available > self::EPSILON) {
             $least = $this->leastHeight($box, $constraints->width, $contentWidth);
@@ -143,7 +146,7 @@ final class BlockLayout
             $end = $this->placeLines($fragment, $inner, $top, $token);
         } else {
             $left = $style->borderLeftWidth + $style->paddingLeft->resolve($constraints->width);
-            $end = $this->placeChildren($fragment, $inner, $left, $top, $token, $isRoot);
+            $end = $this->placeChildren($fragment, $inner, $left, $top, $token, $isRoot, $endsHere);
         }
         if ($fragment->moveToNextPage) {
             return $fragment;
@@ -276,8 +279,12 @@ final class BlockLayout
         return $y;
     }
 
-    /** Returns the y at which the children end, before this box's bottom padding. */
-    private function placeChildren(Fragment $fragment, Constraints $constraints, float $left, float $top, ?BreakToken $token, bool $isRoot): float
+    /**
+     * Returns the y at which the children end, before this box's bottom padding.
+     *
+     * @param  bool  $endsHere  This box has a set height, which ends on this page
+     */
+    private function placeChildren(Fragment $fragment, Constraints $constraints, float $left, float $top, ?BreakToken $token, bool $isRoot, bool $endsHere): float
     {
         $box = $fragment->box;
         $width = $constraints->width;
@@ -333,6 +340,10 @@ final class BlockLayout
             $placed->x = $left + $this->offsetX($child->style, $width, $placed->width, $centre, $box->style->direction === 'rtl');
             $placed->y = $childY;
             $fragment->children[] = $placed;
+            if ($endsHere && $i >= $last && $placed->breakToken !== null && self::isEmptyRest($child, $placed->breakToken)) {
+                // The empty end of a child that is higher than this box needs no page of its own.
+                $placed->breakToken = null;
+            }
             if ($placed->breakToken !== null) {
                 $fragment->breakToken = new BreakToken($i, $placed->breakToken, 0.0, $placed->breakToken->forced);
 
@@ -354,6 +365,20 @@ final class BlockLayout
 
         // Margins are cut off at the end of the page.
         return $y + min($pending->sum(), max(0.0, $limit - $constraints->reserve - $y));
+    }
+
+    /** Whether nothing but height is left of a box that was split. */
+    private static function isEmptyRest(Box $box, BreakToken $token): bool
+    {
+        while ($token->remaining === null) {
+            if ($token->inner === null || $token->marker || $token->child !== count($box->children) - 1) {
+                return false;
+            }
+            $box = $box->children[$token->child];
+            $token = $token->inner;
+        }
+
+        return true;
     }
 
     /** Index of the last child that has a height, or 0 */
