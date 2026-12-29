@@ -7,7 +7,7 @@ namespace Papyrus\Layout;
 use Papyrus\Budget;
 use Papyrus\Text\FontProvider;
 
-/** Breaks inline content into lines, filling each as far as it goes. Text stays in logical order. */
+/** Breaks inline content into lines, filling each as far as it goes. Text stays in logical order until a line is composed. */
 final class LineBuilder implements InlineLayout
 {
     /** Absorbs rounding, so content that fits exactly stays on its line. */
@@ -57,7 +57,7 @@ final class LineBuilder implements InlineLayout
             $hasContent = $hasContent || $word->hasContent;
         };
 
-        foreach ($splitter->words(InlineCollector::collect($block, $width), $block) as $word) {
+        foreach ($splitter->words(BidiParagraphs::apply(InlineCollector::collect($block, $width), $block), $block) as $word) {
             Budget::check();
             $fit = $word->fit();
             if ($hasContent && $fit > 0 && $used + $fit > $width + self::EPSILON) {

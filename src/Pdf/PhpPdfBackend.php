@@ -271,7 +271,9 @@ final class PhpPdfBackend implements PdfBackend
         if ($command->text === '' || $size <= 0) {
             return;
         }
-        foreach (Clusters::chunks($command->text) as $chunk) {
+        $chunks = Clusters::chunks($command->text);
+        // The first chunk of right-to-left text is the rightmost.
+        foreach ($command->rtl ? array_reverse(iterator_to_array($chunks, false)) : $chunks as $chunk) {
             Budget::check();
             $this->drawChunk($pdf, $command, $chunk, $x, $baseline);
             if ($chunk !== $command->text) {
@@ -285,7 +287,7 @@ final class PhpPdfBackend implements PdfBackend
         $font = $command->font;
         assert($font instanceof PhpPdfFont);
         $size = $command->size * self::PT_PER_PX;
-        $run = $font->glyphs($text);
+        $run = $font->glyphs($text, $command->rtl ?: null);
         if ($run !== null) {
             $this->drawGlyphs($pdf, new DrawGlyphs($command->x, $command->y, $run, $font, $command->size, $command->color, $command->letterSpacing), $x, $baseline);
 

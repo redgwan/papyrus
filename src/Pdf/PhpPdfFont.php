@@ -120,21 +120,24 @@ final class PhpPdfFont implements Font
     }
 
     /**
-     * The glyphs of text in a script that needs shaping; null for text php-pdf can lay out.
+     * The glyphs of text in a script that needs shaping, and of any text drawn from right to
+     * left; null for text php-pdf can lay out.
      *
      * @internal
+     *
+     * @param bool|null $rtl Direction the text is drawn in; null for that of its script
      */
-    public function glyphs(string $text): ?GlyphRun
+    public function glyphs(string $text, ?bool $rtl = null): ?GlyphRun
     {
-        if (!Shaper::handles($text)) {
+        if ($rtl !== true && !Shaper::handles($text)) {
             return null;
         }
         $text = implode('', $this->segments($text));
 
-        return self::guarded(function () use ($text): GlyphRun {
+        return self::guarded(function () use ($text, $rtl): GlyphRun {
             $this->shaper ??= new Shaper($this->ttf->bytes(), $this->budget);
 
-            return new GlyphRun($text, $this->shaper->shape($text));
+            return new GlyphRun($text, $this->shaper->shape($text, $rtl));
         });
     }
 

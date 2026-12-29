@@ -68,7 +68,7 @@ final readonly class ComputedStyle
         public bool $italic = false,
         public float $lineHeight = 19.2,
         public float $baselineShift = 0.0,
-        public string $textAlign = 'left',
+        public string $textAlign = 'start',
         public Length $textIndent = new Length(0),
         public array $textDecoration = [],
         public string $textTransform = 'none',
@@ -90,6 +90,8 @@ final readonly class ComputedStyle
         public string $backgroundAttachment = 'scroll',
         public array $backgroundOrigin = ['padding-box'],
         public array $backgroundClip = ['border-box'],
+        public string $direction = 'ltr',
+        public string $unicodeBidi = 'normal',
     ) {
     }
 

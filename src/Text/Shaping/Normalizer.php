@@ -164,6 +164,6 @@ final class Normalizer
             $result[] = $glyph;
         }
 
-        return $result;
+        return array_values($result);
     }
 }

@@ -92,8 +92,8 @@ Parts of the text shaping code in `src/Text/Shaping/` are ported from [HarfBuzz]
 | `Substitution.php` | `OT/Layout/GSUB/` |
 | `Positioning.php` | `OT/Layout/GPOS/` |
 | `Buffer.php`, `Glyph.php` | `hb-buffer.cc`, `hb-ot-layout.hh` |
-| `ArabicJoining.php` | `src/hb-ot-shaper-arabic.cc` |
-| `Normalizer.php` | `src/hb-ot-shape-normalize.cc`, `src/hb-ot-shaper-arabic.cc`, `src/hb-ot-shaper-hebrew.cc` |
+| `ArabicJoining.php` | `hb-ot-shaper-arabic.cc` |
+| `Normalizer.php` | `hb-ot-shape-normalize.cc`, `hb-ot-shaper-arabic.cc`, `hb-ot-shaper-hebrew.cc` |
 
 HarfBuzz is licensed under the "Old MIT" license:
 

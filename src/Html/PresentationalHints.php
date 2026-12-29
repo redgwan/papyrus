@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Papyrus\Html;
 
 use Dom\Element;
+use Dom\Text;
+use Papyrus\Budget;
+use Papyrus\Text\Bidi\Unicode;
 
 /**
  * The CSS that an element's old presentational attributes stand for, as declarations for
@@ -32,8 +35,14 @@ final class PresentationalHints
             // Scripts never run, so their fallback shows.
             $css[] = 'display:inline';
         }
-        if (! $element->hasAttributes()) {
+        if (! $element->hasAttributes() && $name !== 'bdi') {
             return implode(';', $css);
+        }
+        $direction = strtolower($element->getAttribute('dir') ?? '');
+        if ($direction === 'ltr' || $direction === 'rtl') {
+            $css[] = "direction:$direction";
+        } elseif ($direction === 'auto' || $name === 'bdi') {
+            $css[] = 'direction:'.(self::startsRightToLeft($element) ? 'rtl' : 'ltr');
         }
         if ($name === 'img') {
             foreach (['width', 'height'] as $side) {
@@ -62,6 +71,47 @@ final class PresentationalHints
         }
 
         return implode(';', $css);
+    }
+
+    /**
+     * Whether the first letter in the element's text is of a right-to-left script, as dir=auto
+     * asks. Elements with a direction of their own are not looked into, so that each text is
+     * read for one element only.
+     */
+    private static function startsRightToLeft(Element $element): bool
+    {
+        $isolates = 0;
+        $node = $element->firstChild;
+        while ($node !== null) {
+            Budget::check();
+            if ($node instanceof Text) {
+                $data = mb_scrub($node->data, 'UTF-8');
+                // Text before the first letter or control says nothing; skip it in one step.
+                for ($offset = 0, $length = strlen($data); preg_match('/[\p{L}\p{Mc}\x{200E}\x{200F}\x{2066}-\x{2069}]/u', $data, $match, PREG_OFFSET_CAPTURE, $offset) === 1; $offset = $match[0][1] + strlen($match[0][0])) {
+                    $class = Unicode::bidiClass((int) mb_ord($match[0][0], 'UTF-8'));
+                    if ($class === '6' || $class === '7' || $class === '8') {
+                        $isolates++;
+                    } elseif ($class === '9') {
+                        $isolates = max(0, $isolates - 1);
+                    } elseif ($isolates === 0 && ($class === 'L' || $class === 'R' || $class === 'A')) {
+                        return $class !== 'L';
+                    }
+                }
+            }
+            $enter = $node instanceof Element && ! $node->hasAttribute('dir')
+                && ! in_array($node->localName, ['bdi', 'script', 'style', 'textarea'], true);
+            $next = $enter ? $node->firstChild : null;
+            while ($next === null && $node !== null && $node !== $element) {
+                $next = $node->nextSibling;
+                $node = $node->parentNode;
+                if ($next !== null || $node === $element) {
+                    break;
+                }
+            }
+            $node = $next;
+        }
+
+        return false;
     }
 
     /** @return list<string> */

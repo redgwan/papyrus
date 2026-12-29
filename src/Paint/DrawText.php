@@ -9,7 +9,11 @@ use Papyrus\Text\Font;
 
 final readonly class DrawText implements Command
 {
-    /** @param float $y Baseline position */
+    /**
+     * @param float $y    Baseline position
+     * @param string $text In logical order
+     * @param bool   $rtl  Whether it is drawn from right to left
+     */
     public function __construct(
         public float $x,
         public float $y,
@@ -18,6 +22,7 @@ final readonly class DrawText implements Command
         public float $size,
         public Color $color,
         public float $letterSpacing = 0.0,
+        public bool $rtl = false,
     ) {
     }
 }

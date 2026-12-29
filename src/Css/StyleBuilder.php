@@ -145,7 +145,9 @@ final class StyleBuilder
         $fields['lineHeight'] = min(self::MAX_LENGTH, $fields['lineHeight']);
         $context->lineHeight = $fields['lineHeight'];
 
-        unset($winners['font-size'], $winners['color'], $winners['line-height'], $winners['content']);
+        $this->apply('direction', $fields, $from, $winners, $userAgent, $variables, $context);
+        [$winners, $userAgent] = self::physical($winners, $userAgent, $fields['direction'] === 'rtl');
+        unset($winners['font-size'], $winners['color'], $winners['line-height'], $winners['content'], $winners['direction']);
         $wrapping = $parent === null ? [false, false] : $this->wrapping[$parent] ?? [$parent->breakWords, false];
         foreach ($winners as $name => $entry) {
             if (isset(Properties::FIELDS[$name]) && $name !== 'overflow-wrap' && $name !== 'word-break') {
@@ -173,6 +175,37 @@ final class StyleBuilder
         $this->wrapping[$style] = $wrapping;
 
         return $style;
+    }
+
+    /**
+     * Puts logical properties in place of the physical ones they stand for. The order of rules
+     * between the two is not kept: an author's declaration beats the default stylesheet's, and
+     * between two of the author's the logical one wins.
+     *
+     * @param  array<string, Entry>  $winners
+     * @param  array<string, Entry>  $userAgent
+     * @return array{array<string, Entry>, array<string, Entry>}
+     */
+    private static function physical(array $winners, array $userAgent, bool $rtl): array
+    {
+        foreach (Properties::LOGICAL as $logical => [$ltr, $other]) {
+            $entry = $winners[$logical] ?? null;
+            if ($entry === null) {
+                continue;
+            }
+            $name = $rtl ? $other : $ltr;
+            $byDefault = $entry === ($userAgent[$logical] ?? null);
+            if (! $byDefault || ! isset($winners[$name]) || $winners[$name] === ($userAgent[$name] ?? null)) {
+                $rename = static fn (array $e): array => [$e[0], $e[1] === null ? null : $name];
+                $winners[$name] = $rename($entry);
+                if (isset($userAgent[$logical])) {
+                    $userAgent[$name] = $byDefault ? $winners[$name] : $rename($userAgent[$logical]);
+                }
+            }
+            unset($winners[$logical]);
+        }
+
+        return [$winners, $userAgent];
     }
 
     /** var() lookups as seen by an element with this style. */

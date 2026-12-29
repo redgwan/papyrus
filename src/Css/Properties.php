@@ -71,6 +71,16 @@ final class Properties
         'break-inside' => ['breakInside', false],
         'orphans' => ['orphans', true],
         'widows' => ['widows', true],
+        'direction' => ['direction', true],
+        'unicode-bidi' => ['unicodeBidi', false],
+    ];
+
+    /** Logical properties => the physical one they stand for, when text runs left to right and right to left */
+    public const array LOGICAL = [
+        'margin-inline-start' => ['margin-left', 'margin-right'],
+        'margin-inline-end' => ['margin-right', 'margin-left'],
+        'padding-inline-start' => ['padding-left', 'padding-right'],
+        'padding-inline-end' => ['padding-right', 'padding-left'],
     ];
 
     private const array FONT_SIZES = [
@@ -83,15 +93,15 @@ final class Properties
         'lower-latin', 'upper-latin', 'lower-roman', 'upper-roman', 'lower-greek', 'bengali',
     ];
 
-    /** @return list<string> every longhand that "all" resets */
+    /** @return list<string> every longhand that "all" resets, which leaves the direction alone */
     public static function names(): array
     {
-        return array_keys(self::FIELDS);
+        return array_keys(array_diff_key(self::FIELDS, ['direction' => true, 'unicode-bidi' => true]));
     }
 
     public static function has(string $name): bool
     {
-        return isset(self::FIELDS[$name]) || $name === 'content';
+        return isset(self::FIELDS[$name]) || isset(self::LOGICAL[$name]) || $name === 'content';
     }
 
     /**
@@ -123,7 +133,12 @@ final class Properties
         $keyword = Values::keyword($part);
         $values = $context->values;
 
+        // Which side a logical property is does not change what values it takes.
+        $name = self::LOGICAL[$name][0] ?? $name;
+
         return match ($name) {
+            'direction' => self::oneOf($keyword, ['ltr', 'rtl']),
+            'unicode-bidi' => self::oneOf($keyword, ['normal', 'embed', 'isolate', 'bidi-override', 'isolate-override', 'plaintext']),
             'display' => self::display($keyword, $context),
             'margin-top', 'margin-right', 'margin-bottom', 'margin-left' => $keyword === 'auto' ? null : Values::length($part, $values),
             'padding-top', 'padding-right', 'padding-bottom', 'padding-left' => Values::length($part, $values, true, false),
@@ -146,10 +161,8 @@ final class Properties
             'line-height' => self::lineHeight($part, $keyword, $values),
             'vertical-align' => self::verticalAlign($part, $keyword, $context),
             'text-align' => match ($keyword) {
-                'left', 'start' => 'left',
-                'right', 'end' => 'right',
                 // -webkit-center also centres child blocks, as <center> and align=center do.
-                'center', 'justify', '-webkit-center' => $keyword,
+                'left', 'right', 'start', 'end', 'center', 'justify', '-webkit-center' => $keyword,
                 default => throw new InvalidValue(),
             },
             'text-indent' => Values::length($part, $values),

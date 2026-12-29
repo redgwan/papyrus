@@ -73,7 +73,7 @@ final class Bidi
             }
         }
 
-        return $levels;
+        return array_values($levels);
     }
 
     /**
@@ -103,7 +103,7 @@ final class Bidi
             }
         }
 
-        return $line;
+        return array_values($line);
     }
 
     /**
@@ -143,7 +143,7 @@ final class Bidi
             }
         }
 
-        return $order;
+        return array_values($order);
     }
 
     /**

@@ -6,6 +6,7 @@ namespace Papyrus\Layout;
 
 use Papyrus\Budget;
 use Papyrus\Style\ComputedStyle;
+use Papyrus\Text\Bidi\Bidi;
 use Papyrus\Text\Font;
 
 /**
@@ -49,6 +50,10 @@ final class LineComposer
 
         $this->above = $this->below = -INF;
         $this->extend($this->style, 0.0);
+        $levelled = array_find($pieces, static fn (InlinePiece $piece): bool => $piece->level !== null);
+        if ($levelled !== null) {
+            return $this->reordered($pieces, $indent, $justify, $levelled->base);
+        }
         // Positions are kept as a natural x and the number of spaces before it, for justification.
         /** @var list<array{box: Box, shift: float, x: float, spaces: int, isFirst: bool}> $areas */
         $areas = [];
@@ -136,11 +141,7 @@ final class LineComposer
 
         $free = $this->width - $indent - $x;
         $stretch = $justify && $spaces > 0 && $free > 0 ? $free / $spaces : 0.0;
-        $offset = $indent + match ($this->style->textAlign) {
-            'right' => max(0.0, $free),
-            'center', '-webkit-center' => max(0.0, $free / 2),
-            default => 0.0,
-        };
+        $offset = $this->offset($free, $indent, $this->style->direction === 'rtl');
         $baseline = $this->above;
 
         return new Line(
@@ -169,6 +170,233 @@ final class LineComposer
             $this->above + $this->below,
             $baseline,
         );
+    }
+
+    /**
+     * Where a line with $free room left starts. The text indent is at the start of the line, and
+     * a line that is too long sticks out at its end.
+     */
+    private function offset(float $free, float $indent, bool $rtl): float
+    {
+        $align = $this->style->textAlign;
+        $side = match ($align) {
+            'center', '-webkit-center' => 'center',
+            'left', 'right' => $align,
+            'end' => $rtl ? 'left' : 'right',
+            default => $rtl ? 'right' : 'left',
+        };
+        $from = $rtl ? 0.0 : $indent;
+
+        return $from + match ($side) {
+            'right' => $rtl ? $free : max(0.0, $free),
+            'center' => $rtl && $free < 0 ? $free : max(0.0, $free / 2),
+            default => $rtl ? min(0.0, $free) : 0.0,
+        };
+    }
+
+    /**
+     * A line with right-to-left content: its runs are put in visual order (rule L2), and an
+     * inline element whose content no longer stays together gets a box for each part.
+     *
+     * @param  list<InlinePiece>  $pieces
+     * @param  int  $base  Level of the paragraph
+     */
+    private function reordered(array $pieces, float $indent, bool $justify, int $base): Line
+    {
+        // Trailing white space goes to the level of the paragraph (rule L1).
+        for ($i = count($pieces) - 1; $i >= 0; $i--) {
+            $kind = $pieces[$i]->kind;
+            if ($kind === InlinePieceKind::Image || ($kind === InlinePieceKind::Text && $pieces[$i]->text !== '')) {
+                break;
+            }
+            if ($kind === InlinePieceKind::Space) {
+                $pieces[$i]->level = $base;
+            }
+        }
+
+        [$runs, $elements] = $this->visualRuns($pieces, $justify, $base);
+        $levels = [];
+        $x = 0.0;
+        $spaces = 0;
+        foreach ($runs as $run) {
+            $levels[] = $run->level;
+            $x += $run->width;
+            $spaces += $run->spaces;
+        }
+        /** @var list<VisualRun> $ordered */
+        $ordered = array_map(static fn (int $i): VisualRun => $runs[$i], Bidi::order($levels));
+        // An element may be in several places now. Count them, to know the first and the last.
+        $previous = [];
+        foreach ($ordered as $run) {
+            foreach ($run->chain as $depth => $element) {
+                if (($previous[$depth] ?? null) !== $element) {
+                    $element->parts++;
+                }
+            }
+            $previous = $run->chain;
+        }
+        foreach ($elements as $element) {
+            $x += ($element->start->width ?? 0.0) + ($element->end->width ?? 0.0);
+        }
+        $free = $this->width - $indent - $x;
+        $stretch = $justify && $spaces > 0 && $free > 0 ? $free / $spaces : 0.0;
+        $x = $this->offset($stretch > 0.0 ? 0.0 : $free, $indent, ($base & 1) === 1);
+        $baseline = $this->above;
+
+        $items = [];
+        /** @var list<array{VisualElement, float, float, bool, bool}> $areas element, left, right, left edge, right edge */
+        $areas = [];
+        /** @var list<int> $current Areas of the elements around the position, outermost first */
+        $current = [];
+        $previous = [];
+        foreach ([...$ordered, null] as $run) {
+            Budget::check();
+            $next = $run === null ? [] : $run->chain;
+            for ($common = 0; isset($previous[$common], $next[$common]) && $previous[$common] === $next[$common]; $common++);
+            for ($depth = count($previous) - 1; $depth >= $common; $depth--) {
+                $element = $previous[$depth];
+                $area = (int) array_pop($current);
+                $side = $element->placed === $element->parts ? $element->side(true) : null;
+                $areas[$area] = [$element, $areas[$area][1], $x + ($side[1] ?? 0.0), $areas[$area][3], $side !== null];
+                $x += ($side[0] ?? 0.0) + ($side[1] ?? 0.0);
+            }
+            for ($depth = $common, $deepest = count($next); $depth < $deepest; $depth++) {
+                $element = $next[$depth];
+                $side = ++$element->placed === 1 ? $element->side(false) : null;
+                $x += $side[0] ?? 0.0;
+                $current[] = count($areas);
+                $areas[] = [$element, $x, $x, $side !== null, false];
+                $x += $side[1] ?? 0.0;
+            }
+            $previous = $next;
+            if ($run === null) {
+                break;
+            }
+            $width = $run->width + $stretch * $run->spaces;
+            $image = $run->image;
+            if ($image !== null) {
+                $items[] = new LineItem($run->box, $x + $image->before, $width - $image->before - $image->after, $run->shift, '', null, $image->height);
+            } elseif ($run->font !== null) {
+                $items[] = new LineItem($run->box, $x, $width, $run->shift, $run->text, $run->font, 0.0, ($run->level & 1) === 1);
+            }
+            $x += $width;
+        }
+
+        $boxes = [];
+        foreach ($areas as [$element, $from, $to, $left, $right]) {
+            $rtl = $element->box->style->direction === 'rtl';
+            $boxes[] = $this->area(
+                $element->box,
+                $from,
+                $to - $from,
+                $baseline - $element->shift,
+                $rtl ? $right : $left,
+                $rtl ? $left : $right,
+                $left,
+                $right,
+                $element->parts > 1,
+            );
+        }
+
+        return new Line($items, $boxes, $this->above + $this->below, $baseline);
+    }
+
+    /**
+     * The content of a line in logical order, and the inline elements on it. Also finds the
+     * height of the line and which elements stay open for the next one.
+     *
+     * @param  list<InlinePiece>  $pieces
+     * @return array{list<VisualRun>, list<VisualElement>}
+     */
+    private function visualRuns(array $pieces, bool $justify, int $base): array
+    {
+        $elements = [];
+        /** @var list<VisualElement> $chain */
+        $chain = [];
+        foreach ($this->open as ['box' => $box, 'shift' => $shift]) {
+            $this->extend($box->style, $shift);
+            $elements[] = $chain[] = new VisualElement($box, $shift);
+        }
+
+        $runs = [];
+        $run = null;
+        $add = function (VisualRun $new) use (&$runs): void {
+            $runs[] = $new;
+            foreach ($new->chain as $element) {
+                $element->used = true;
+            }
+        };
+        $flush = function () use (&$run, $add): void {
+            /** @var VisualRun|null $run */
+            if ($run !== null && $run->font !== null) {
+                $run->width = $this->measurer->width($run->text, $run->font, $run->box->style);
+                $add($run);
+            }
+            $run = null;
+        };
+        foreach ($pieces as $piece) {
+            Budget::check();
+            $last = $chain === [] ? null : $chain[count($chain) - 1];
+            $shift = $last->shift ?? 0.0;
+            $level = $piece->level ?? $base;
+            switch ($piece->kind) {
+                case InlinePieceKind::Text:
+                case InlinePieceKind::Space:
+                    if ($piece->text === '' || $piece->font === null) {
+                        break;
+                    }
+                    $isSpace = $piece->kind === InlinePieceKind::Space;
+                    if ($run !== null && ($run->box !== $piece->box || $run->font !== $piece->font || $run->level !== $level
+                        || ($justify && ! $isSpace && $run->spaces > 0))) {
+                        $flush();
+                    }
+                    if ($run === null) {
+                        $this->extend($piece->box->style, $shift);
+                        $run = new VisualRun($piece->box, $chain, $level, $shift, $piece->font);
+                    }
+                    $run->text .= $piece->text;
+                    $run->spaces += $isSpace ? strlen($piece->text) : 0;
+                    break;
+                case InlinePieceKind::Open:
+                    $flush();
+                    $shift += $piece->box->style->baselineShift;
+                    $this->open[] = ['box' => $piece->box, 'shift' => $shift];
+                    $this->extend($piece->box->style, $shift);
+                    $elements[] = $chain[] = new VisualElement($piece->box, $shift, $piece);
+                    break;
+                case InlinePieceKind::Close:
+                    $flush();
+                    if ($last !== null) {
+                        // Content, if only of no width, keeps the element's edges in place.
+                        if (! $last->used) {
+                            $add(new VisualRun($last->box, $chain, $level));
+                        }
+                        $last->end = $piece;
+                        array_pop($chain);
+                        array_pop($this->open);
+                    }
+                    break;
+                case InlinePieceKind::Image:
+                    $flush();
+                    $shift += $piece->box->style->baselineShift;
+                    $this->above = max($this->above, $shift + $piece->marginBottom + $piece->height + $piece->marginTop);
+                    $this->below = max($this->below, -$shift);
+                    $image = new VisualRun($piece->box, $chain, $level, $shift + $piece->marginBottom, image: $piece);
+                    $image->width = $piece->width;
+                    $add($image);
+                    break;
+                case InlinePieceKind::Break:
+                    break;
+            }
+        }
+        $flush();
+        // Elements that go on to the next line without content on this one.
+        $last = $chain === [] ? null : $chain[count($chain) - 1];
+        if ($last !== null && ! $last->used) {
+            $add(new VisualRun($last->box, $chain, $base));
+        }
+
+        return [$runs, $elements];
     }
 
     /**
@@ -202,13 +430,22 @@ final class LineComposer
         $this->below = max($this->below, $descent + $leading - $shift);
     }
 
-    private function area(Box $box, float $x, float $width, float $baseline, bool $isFirst, bool $isLast): InlineBoxArea
-    {
+    private function area(
+        Box $box,
+        float $x,
+        float $width,
+        float $baseline,
+        bool $isFirst,
+        bool $isLast,
+        ?bool $leftEdge = null,
+        ?bool $rightEdge = null,
+        bool $split = false,
+    ): InlineBoxArea {
         $style = $box->style;
         [$ascent, $descent] = $this->measurer->metrics($style);
         $top = $style->borderTopWidth + $style->paddingTop->resolve($this->width);
         $bottom = $style->borderBottomWidth + $style->paddingBottom->resolve($this->width);
 
-        return new InlineBoxArea($box, $x, $baseline - $ascent - $top, $width, $top + $ascent + $descent + $bottom, $isFirst, $isLast);
+        return new InlineBoxArea($box, $x, $baseline - $ascent - $top, $width, $top + $ascent + $descent + $bottom, $isFirst, $isLast, $leftEdge, $rightEdge, $split);
     }
 }

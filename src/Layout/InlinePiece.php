@@ -9,6 +9,12 @@ use Papyrus\Text\Font;
 /** One step of a block's inline content, in logical order. */
 final class InlinePiece
 {
+    /** Embedding level of the bidirectional algorithm; null where all runs left to right */
+    public ?int $level = null;
+
+    /** Level of the paragraph, where $level is set */
+    public int $base = 0;
+
     /**
      * @param  float  $width  Total advance, margins included
      * @param  float  $before  Left margin of an opening edge or image

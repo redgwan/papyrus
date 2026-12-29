@@ -342,7 +342,7 @@ final class BoxBuilderTest extends HtmlTestCase
     {
         $body = $this->body('<p align=right>a</p><p align=center>b</p><p>c</p>');
 
-        self::assertSame(['right', '-webkit-center', 'left'], array_map(static fn (Box $p): string => $p->style->textAlign, $body->children));
+        self::assertSame(['right', '-webkit-center', 'start'], array_map(static fn (Box $p): string => $p->style->textAlign, $body->children));
     }
 
     #[Test]
