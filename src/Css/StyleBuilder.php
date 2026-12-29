@@ -148,7 +148,10 @@ final class StyleBuilder
         $context->lineHeight = $fields['lineHeight'] ?? min(self::MAX_LENGTH, 1.2 * $fontSize);
 
         $this->apply('direction', $fields, $from, $winners, $userAgent, $variables, $context);
-        [$winners, $userAgent] = self::physical($winners, $userAgent, $fields['direction'] === 'rtl');
+        // Each by itself: "revert" looks a side up among the default declarations whatever
+        // the author wrote there.
+        $winners = self::physical($winners, $fields['direction'] === 'rtl');
+        $userAgent = self::physical($userAgent, $fields['direction'] === 'rtl');
         unset($winners['font-size'], $winners['color'], $winners['line-height'], $winners['content'], $winners['direction']);
         $wrapping = $parent === null ? [false, false] : $this->wrapping[$parent] ?? [$parent->breakWords, false];
         foreach ($winners as $name => $entry) {
@@ -182,40 +185,35 @@ final class StyleBuilder
     }
 
     /**
-     * Puts logical properties in place of the physical ones they stand for. The order of rules
-     * between the two is not kept: an author's declaration beats the default stylesheet's, and
-     * between two of the author's the logical one wins.
+     * Puts logical properties in place of the physical ones they stand for. Of a logical and a
+     * physical declaration for one side, the one the cascade applied later is the stronger.
      *
-     * @param  array<string, Entry>  $winners
-     * @param  array<string, Entry>  $userAgent
-     * @return array{array<string, Entry>, array<string, Entry>}
+     * @param  array<string, Entry>  $winners  in the order applied, as far as sided names go
+     * @return array<string, Entry>
      */
-    private static function physical(array $winners, array $userAgent, bool $rtl): array
+    private static function physical(array $winners, bool $rtl): array
     {
+        $order = null;
         foreach (Properties::LOGICAL as $logical => [$ltr, $other]) {
             $entry = $winners[$logical] ?? null;
             if ($entry === null) {
                 continue;
             }
+            $order ??= array_flip(array_keys($winners));
             $name = $rtl ? $other : $ltr;
-            $byDefault = $entry === ($userAgent[$logical] ?? null);
-            if (! $byDefault || ! isset($winners[$name]) || $winners[$name] === ($userAgent[$name] ?? null)) {
+            if (! isset($winners[$name]) || $order[$logical] > $order[$name]) {
                 // A value with var() is expanded later: from its own name, or from a shorthand,
                 // which then has to be asked for the logical longhand.
-                $rename = static fn (array $e): array => [$e[0], match ($e[1]) {
+                $winners[$name] = [$entry[0], match ($entry[1]) {
                     null => null,
                     $logical => $name,
-                    default => "$e[1] $logical",
+                    default => "$entry[1] $logical",
                 }];
-                $winners[$name] = $rename($entry);
-                if (isset($userAgent[$logical])) {
-                    $userAgent[$name] = $byDefault ? $winners[$name] : $rename($userAgent[$logical]);
-                }
             }
             unset($winners[$logical]);
         }
 
-        return [$winners, $userAgent];
+        return $winners;
     }
 
     /** var() lookups as seen by an element with this style. */

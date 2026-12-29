@@ -91,6 +91,17 @@ final class Properties
         'border-inline-end-color' => ['border-right-color', 'border-left-color'],
     ];
 
+    /**
+     * The logical names and the physical sides they can stand for. Which of two declarations is
+     * the stronger can be asked only once the direction is known, so the cascade keeps these in
+     * the order it applied them.
+     */
+    public const array SIDED = self::LOGICAL + [
+        'margin-left' => true, 'margin-right' => true, 'padding-left' => true, 'padding-right' => true,
+        'border-left-width' => true, 'border-right-width' => true, 'border-left-style' => true,
+        'border-right-style' => true, 'border-left-color' => true, 'border-right-color' => true,
+    ];
+
     private const array FONT_SIZES = [
         'xx-small' => 9.0, 'x-small' => 10.0, 'small' => 13.0, 'medium' => 16.0,
         'large' => 18.0, 'x-large' => 24.0, 'xx-large' => 32.0, 'xxx-large' => 48.0,

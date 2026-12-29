@@ -30,9 +30,12 @@ final class Compiler
         $important = [];
         foreach ($declarations as $declaration) {
             foreach ($this->declaration($declaration) as $name => $entry) {
+                // Taken out first, so that the order is that of the declarations that count.
                 if ($declaration->important) {
+                    unset($important[$name]);
                     $important[$name] = $entry;
                 } else {
+                    unset($normal[$name]);
                     $normal[$name] = $entry;
                 }
             }

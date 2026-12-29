@@ -246,6 +246,10 @@ final class RightToLeftTest extends TestCase
                 'border-inline:2px solid; border-inline-style:var(--x, dashed)' => 'border-left:2px dashed; border-right:2px dashed',
                 // Physical and logical block sides are the same sides, so the later one wins.
                 'margin-block-start:30px; margin-top:4px' => 'margin-top:4px',
+                "margin-inline-start:100px; margin:0" => 'margin:0',
+                "margin:0; margin-inline-start:100px; margin-$start:3px" => "margin:0; margin-$start:3px",
+                "margin-$start:3px !important; margin-inline-start:100px" => "margin-$start:3px",
+                "margin-inline-start:100px; margin-$start:1px; margin-inline-start:20px" => "margin-$start:20px",
             ] as $logical => $physical) {
                 self::assertSame($page($direction, $physical), $page($direction, $logical), "$direction $logical");
             }
@@ -271,6 +275,31 @@ final class RightToLeftTest extends TestCase
         $words = self::words(self::render('<p><bdo dir="ltr">שלום</bdo></p>'));
 
         self::assertArrayHasKey('םולש', $words);
+    }
+
+    #[Test]
+    public function logicalAndPhysicalSidesShareOneCascade(): void
+    {
+        $page = static fn (string $css, string $style = ''): array => PdfInspector::contents(
+            self::render("<p dir=\"rtl\"$style>אבג</p>", $css)->bytes(),
+        );
+        $none = $page('');
+
+        self::assertSame($none, $page('p{margin-inline-start:100px} p{margin-right:0}'));
+        self::assertSame($none, $page('p{margin-inline-start:100px}', ' style="margin:0"'));
+        self::assertSame($none, $page('p{margin:0 !important} p.x, p{margin-inline-start:100px}'));
+        self::assertSame($page('p{margin-right:7px}'), $page('p{margin-inline-start:7px !important}', ' style="margin-right:100px"'));
+    }
+
+    #[Test]
+    public function revertGivesBackTheIndentOfAList(): void
+    {
+        $x = static fn (string $css): float => self::words(self::render('<ul><li>X</li></ul>', "ul{list-style:none} $css"))['X'][0];
+
+        // 40px
+        foreach (['padding-left:revert', 'padding:revert', 'all:revert;list-style:none', 'padding-inline-start:revert'] as $revert) {
+            self::assertEqualsWithDelta(self::LEFT + 30, $x("ul{padding:0} ul{{$revert}}"), 0.5, $revert);
+        }
     }
 
     #[Test]
