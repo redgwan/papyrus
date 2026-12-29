@@ -80,7 +80,7 @@ final class TableLayout
         $footGap = $borders === null || $foot === null || $last === null ? 0.0 : self::jointGap($borders, $grid, $end, $last + 1, $body->endsInRow);
         $height = $top + $body->height + $footGap + ($foot->height ?? 0.0) + $shape->edges[2];
         if ($count === 0 && $token === null) {
-            $height = max($height, min($this->wantedHeight($table->style, $shape), $constraints->atPageTop ? $constraints->available - $constraints->reserve : $this->page[1]));
+            $height = max($height, min($this->wantedHeight($table->style, $shape, true), $constraints->atPageTop ? $constraints->available - $constraints->reserve : $this->page[1]));
         }
         if ($next === null || ($start === $end && ! $constraints->atPageTop && $height + $constraints->reserve > $constraints->available + self::EPSILON)) {
             $fragment->moveToNextPage = true;
@@ -207,7 +207,7 @@ final class TableLayout
             return null;
         }
         $part = new TablePart;
-        if ($this->fill($part, $table, $shape, $from, $to, null, $limit, 0.0, true) === true && $part->height <= $limit) {
+        if (self::pixels($group->style->height) <= $limit && $this->fill($part, $table, $shape, $from, $to, null, $limit, 0.0, true) === true && $part->height <= $limit) {
             return $part;
         }
         $this->models->unrepeatable[$group] = [$shape, $limit];
@@ -424,12 +424,20 @@ final class TableLayout
             return $y;
         }
         [$top, $height] = $part->rows[$r - 1];
-        $bottom = $part->spread($first, $r - 1, min($wanted, $top + $height - $part->rows[$first][0] + max(0.0, $limit - $extra - $y)));
+        $has = $top + $height - $part->rows[$first][0];
+        $missing = min($wanted - $has, $limit - $extra - $y);
+        $free = array_filter(array_slice($part->rows, -($r - $first), null, true), static fn (int $i): bool => ! $part->isSet[$i], ARRAY_FILTER_USE_KEY);
+        if ($missing > 0 && $free !== [] && array_sum(array_column($free, 1)) <= 0) {
+            // Rows without a set height come first even if they are empty.
+            $part->stretch($missing / count($free), array_fill_keys(array_keys($free), true));
+        } elseif ($missing > 0) {
+            $part->height += $part->spread($first, $r - 1, $has + $missing) - $top - $height;
+        }
         for ($i = $first; $i < $r; $i++) {
             $part->isSet[$i] = true;
         }
 
-        return $part->height = $y + $bottom - $top - $height;
+        return $part->height;
     }
 
     /**
@@ -545,7 +553,7 @@ final class TableLayout
 
     /**
      * The rows that take a table's extra height: those between header and footer, if there are any,
-     * of these the ones with cells, and of these the ones without a set height, if there are any.
+     * of these the ones without a set height, and of these the ones with cells, if there are any.
      *
      * @return non-empty-array<int, true>
      */
@@ -554,17 +562,22 @@ final class TableLayout
         $all = array_fill_keys(array_keys($part->rows), true);
         $end = count($grid->rows) - $grid->footRows;
         $between = array_filter($all, static fn (int $r): bool => $r >= $grid->headRows && $r < $end, ARRAY_FILTER_USE_KEY) ?: $all;
-        $between = array_filter($between, static fn (int $r): bool => $grid->cells[$r] !== [], ARRAY_FILTER_USE_KEY) ?: $between;
         $rows = array_filter($between, static fn (int $r): bool => ! $part->isSet[$r], ARRAY_FILTER_USE_KEY) ?: $between;
+        $rows = array_filter($rows, static fn (int $r): bool => $grid->cells[$r] !== [], ARRAY_FILTER_USE_KEY) ?: $rows;
 
         return $rows === [] ? throw new \LogicException('A table without rows cannot be stretched.') : $rows;
     }
 
-    private function wantedHeight(ComputedStyle $style, TableShape $shape): float
+    /** @param bool $isEmpty Then max-height counts, as there are no rows that need more. */
+    private function wantedHeight(ComputedStyle $style, TableShape $shape, bool $isEmpty = false): float
     {
         $edges = $style->borderBox ? 0.0 : $shape->edges[0] + $shape->edges[2];
+        $height = self::pixels($style->height);
+        if ($isEmpty && $style->maxHeight !== null && $style->maxHeight->percent === 0.0) {
+            $height = min($height, $style->maxHeight->px);
+        }
 
-        return max(self::pixels($style->height) + $edges, self::pixels($style->minHeight) + $edges);
+        return max($height, self::pixels($style->minHeight)) + $edges;
     }
 
     private static function pixels(?\Papyrus\Style\Length $length): float

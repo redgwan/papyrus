@@ -84,6 +84,12 @@ final class TableLayoutTest extends TableTestCase
         yield 'table height goes to row groups without a set height' => [
             '<table style="height:200px"><tbody style="height:120px"><tr><td>a<tbody><tr><td>b</table>', ['a 0,0 10×120', 'b 0,120 10×80'],
         ];
+        yield 'also if they are empty' => [
+            '<table><tbody style="height:100px"><tr></tr><tr><td><tr style="height:30px"><td>a</table>', [' 0,35 10×35', 'a 0,70 10×30'],
+        ];
+        yield 'table height goes to a row without cells before one with a set height' => [
+            '<table style="height:100px"><tr></tr><tr style="height:30px"><td>a</table>', ['a 0,70 10×30'],
+        ];
         yield 'a header group has a height too' => [
             '<table><thead style="height:40px"><tr><td>h</thead><tr><td>a</table>', ['h 0,0 10×40', 'a 0,40 10×10'],
         ];
@@ -152,6 +158,8 @@ final class TableLayoutTest extends TableTestCase
         self::assertSame([[1, 0.0, 100.0, 50.0], [1, 50.0, 100.0, 50.0]], $sizes($table.$collapsed));
         self::assertSame([[1, 0.0, 100.0, 50.0], [2, 0.0, 100.0, 50.0]], $sizes($table.$collapsed, 80));
         self::assertSame([[1, 0.0, 100.0, 30.0]], $sizes($table, 30));
+        self::assertSame([[1, 0.0, 100.0, 40.0]], $sizes(str_replace('height:50px', 'height:50px;max-height:40px', $table)));
+        self::assertSame([[1, 0.0, 100.0, 60.0]], $sizes(str_replace('height:50px', 'height:50px;max-height:40px;min-height:60px', $table)));
         self::assertSame([[1, 0.0, 100.0, 50.0]], $sizes(str_replace('<tbody></tbody>', '<col>', $collapsed)));
     }
 
@@ -252,6 +260,11 @@ final class TableLayoutTest extends TableTestCase
         $table = '<table><tbody style="height:80px"><tr><td>a<tr><td>b</tbody></table>';
 
         self::assertSame([['a 0,0 10×25', 'b 0,25 10×25']], array_map(self::cells(...), $this->pages($table, 400, 50)));
+        // A header whose set height is above a quarter of the page does not repeat, rather than being cut.
+        self::assertSame(
+            [['h 0,0 10×40', 'a 0,40 10×10'], ['b 0,0 10×10']],
+            array_map(self::cells(...), $this->pages('<table><thead style="height:40px"><tr><td>h</thead><tr><td>a<tr style="break-before:page"><td>b</table>', 400, 100)),
+        );
         // Cut by the page, it does not count.
         self::assertSame([['a 0,0 10×10'], ['b 0,0 10×10']], array_map(self::cells(...), $this->pages($table, 400, 15)));
     }
