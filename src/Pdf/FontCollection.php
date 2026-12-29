@@ -21,6 +21,11 @@ final class FontCollection
 
     private const MAX_NAMES = 1000;
 
+    /** Far more than finding a face by name takes, in a collection of many large faces */
+    private const MAX_READS = 100_000;
+
+    private int $reads = 0;
+
     public static function is(string $bytes): bool
     {
         return str_starts_with($bytes, 'ttcf');
@@ -35,8 +40,9 @@ final class FontCollection
     public static function extract(string $bytes, int|string $face = 0, ?\Closure $admit = null): string
     {
         $read = static fn (int $offset, int $length): string => substr($bytes, $offset, $length);
+        $collection = new self($read, strlen($bytes));
 
-        return (new self($read, strlen($bytes)))->face($face, $admit);
+        return $collection->build($collection->directory($face), $admit);
     }
 
     /**
@@ -48,7 +54,28 @@ final class FontCollection
      */
     public static function extractFile(string $path, int|string $face = 0, ?\Closure $admit = null): string
     {
-        $handle = fopen($path, 'rb');
+        return self::open($path, static fn (self $collection): string => $collection->build($collection->directory($face), $admit));
+    }
+
+    /**
+     * How large the face is as a font of its own, from the table directory alone.
+     *
+     * @throws \RuntimeException
+     */
+    public static function sizeInFile(string $path, int|string $face = 0): int
+    {
+        return self::open($path, static fn (self $collection): int => self::size($collection->tables($collection->directory($face))));
+    }
+
+    /**
+     * @template T
+     *
+     * @param  \Closure(self): T  $work
+     * @return T
+     */
+    private static function open(string $path, \Closure $work): mixed
+    {
+        $handle = @fopen($path, 'rb');
         if ($handle === false) {
             throw new \RuntimeException('The font collection cannot be opened');
         }
@@ -58,10 +85,9 @@ final class FontCollection
 
                 return $length > 0 ? (string) stream_get_contents($handle, $length) : '';
             };
-
             $status = fstat($handle);
 
-            return (new self($read, $status === false ? 0 : $status['size']))->face($face, $admit);
+            return $work(new self($read, $status === false ? 0 : $status['size']));
         } finally {
             fclose($handle);
         }
@@ -72,8 +98,8 @@ final class FontCollection
     {
     }
 
-    /** @param (\Closure(int): void)|null $admit */
-    private function face(int|string $face, ?\Closure $admit): string
+    /** Where the table directory of the face begins */
+    private function directory(int|string $face): int
     {
         self::require($this->size >= 12 && self::is($this->bytes(0, 4)), 'not a font collection');
         $faces = $this->u32(8);
@@ -81,13 +107,13 @@ final class FontCollection
         if (is_int($face)) {
             self::require($face >= 0 && $face < $faces, "the collection has no face $face");
 
-            return $this->build($this->u32(12 + 4 * $face), $admit);
+            return $this->u32(12 + 4 * $face);
         }
         for ($i = 0; $i < $faces; $i++) {
             Budget::check();
             $offset = $this->u32(12 + 4 * $i);
             if ($this->postScriptName($offset) === $face) {
-                return $this->build($offset, $admit);
+                return $offset;
             }
         }
         // The name comes from a style sheet and goes into a message.
@@ -103,13 +129,14 @@ final class FontCollection
         self::require($count > 0 && $count <= self::MAX_TABLES, 'bad table count');
         $tables = [];
         $total = 0;
-        for ($i = 0; $i < $count; $i++) {
-            $record = $directory + 12 + 16 * $i;
-            $offset = $this->u32($record + 8);
-            $length = $this->u32($record + 12);
-            self::require($offset + $length <= $this->size, 'table out of bounds');
-            $tables[$this->bytes($record, 4)] = [$offset, $length];
-            $total += $length;
+        $records = $this->bytes($directory + 12, 16 * $count);
+        self::require(strlen($records) === 16 * $count, 'table directory out of bounds');
+        foreach (str_split($records, 16) as $record) {
+            /** @var array{offset: int, length: int} $at */
+            $at = unpack('Noffset/Nlength', $record, 8);
+            self::require($at['offset'] + $at['length'] <= $this->size, 'table out of bounds');
+            $tables[substr($record, 0, 4)] = [$at['offset'], $at['length']];
+            $total += $at['length'];
         }
         // Tables that overlap would be copied many times over.
         self::require($total <= $this->size, 'tables overlap');
@@ -117,18 +144,29 @@ final class FontCollection
         return $tables;
     }
 
+    /** @param array<array{int, int}> $tables */
+    private static function size(array $tables): int
+    {
+        $size = 12 + 16 * count($tables);
+        foreach ($tables as [, $length]) {
+            $size += $length + (4 - $length % 4) % 4;
+        }
+
+        return $size;
+    }
+
     /** @param (\Closure(int): void)|null $admit */
     private function build(int $directory, ?\Closure $admit): string
     {
         $tables = $this->tables($directory);
+        if ($admit !== null) {
+            $admit(self::size($tables));
+        }
         $offset = 12 + 16 * count($tables);
         $records = '';
         foreach ($tables as $tag => [, $length]) {
             $records .= str_pad((string) $tag, 4).pack('NNN', 0, $offset, $length);
             $offset += $length + (4 - $length % 4) % 4;
-        }
-        if ($admit !== null) {
-            $admit($offset);
         }
         $font = $this->bytes($directory, 4).pack('nnnn', count($tables), 0, 0, 0).$records;
         foreach ($tables as [$at, $length]) {
@@ -165,6 +203,11 @@ final class FontCollection
 
     private function bytes(int $offset, int $length): string
     {
+        self::require(++$this->reads <= self::MAX_READS, 'the collection takes too long to read');
+        if ($this->reads % 1000 === 0) {
+            Budget::check();
+        }
+
         return ($this->read)($offset, $length);
     }
 

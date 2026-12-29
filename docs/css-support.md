@@ -79,7 +79,7 @@ Arabic, Urdu, Persian and Hebrew are shaped with the font's own rules. Noto Nask
 |---|---|
 | `@media` | `print`, `screen` (never matches), size features such as `min-width` |
 | `@layer` | yes |
-| `@font-face` | TrueType and OpenType files (`.ttf`, `.otf`), and collections (`.ttc`, `.otc`) with the face as a fragment of the URL, by number from 0 or by PostScript name: `url(cjk.ttc#2)`, `url(cjk.ttc#NotoSansCJKsc-Regular)` |
+| `@font-face` | TrueType and OpenType files (`.ttf`, `.otf`), and collections (`.ttc`, `.otc`) with the face as a fragment of the URL, by number from 0 or by PostScript name: `url(cjk.ttc#2)`, `url(cjk.ttc#NotoSansCJKsc-Regular)`; see the limits below |
 | `@page` | `size`, `margin`, `:first`, `:left`, `:right` |
 | Margin boxes | all sixteen, with `counter(page)` and `counter(pages)` in any list style |
 
@@ -90,6 +90,14 @@ Every page has the same content width, so left and right margins must have the s
 No font for these scripts is bundled, as one is larger than the package may be. Supply one with `@font-face` or `Document::font()`, whose last argument chooses the face of a collection; without one, each character that cannot be drawn is reported (`No font has a glyph for U+4E2D`). Only the glyphs used are written to the PDF. Variable fonts with CFF outlines (CFF2) cannot be used.
 
 Lines break by [UAX #14](https://www.unicode.org/reports/tr14/), so punctuation does not start or end a line where it may not (kinsoku). A justified line also widens the gaps between Chinese and Japanese characters. Not supported: that widening on lines with right-to-left text, a line end in the HTML source between two of these characters (Hangul excepted) is removed only within one text, not where an element starts or ends there, which leaves a space, variation sequences do not choose another glyph, punctuation does not hang, and there is no vertical writing.
+
+The limits on fonts from collections, with `memory_limit` at 128 MB:
+
+- The faces used in one document may have 52 MB together, wherever they come from. A face beyond that is reported (`the fonts of this document would take too much memory`) and another font is used.
+- Through `@font-face`, `Limits::$maxFontBytes` (50 MiB) applies as well, as with `url(cjk.ttc#2)`: it counts the faces named in a collection file, but all of a `data:` URL, and every other font file whole.
+- Noto Sans CJK regular and bold are 33 MB, and Noto Serif CJK regular and bold 50 MB: both pairs load. A third face of Noto CJK does not fit beside the serif pair; beside the sans pair, one face of up to 18 MB would.
+
+Korean text breaks between any two syllables, also without styles; `word-break: keep-all` breaks at spaces only, as before.
 
 ## HTML
 

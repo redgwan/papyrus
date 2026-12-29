@@ -11,6 +11,7 @@ use Papyrus\Css\StyleSheet;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Html\FontFaces;
 use Papyrus\Limits;
+use Papyrus\Papyrus;
 use Papyrus\PapyrusException;
 use Papyrus\Pdf\Engine\Font\Ttf\CffSubsetter;
 use Papyrus\Pdf\Engine\Font\Ttf\TtfFile;
@@ -167,6 +168,53 @@ final class FontSafetyTest extends TestCase
 
         self::assertStringContainsString('maxFontBytes', implode("\n", $warnings->all()));
         self::assertStringNotContainsString('maxAssetBytes', implode("\n", $warnings->all()));
+    }
+
+    /** @return iterable<string, array{int, int}> Faces that fit, and warnings */
+    public static function faceLimits(): iterable
+    {
+        yield 'both fit' => [2, 0];
+        yield 'one fits' => [1, 1];
+    }
+
+    #[DataProvider('faceLimits')]
+    public function testLimitOfFontsCountsTheFacesOfACollectionNotItsFile(int $fit, int $refused): void
+    {
+        $fixture = self::FIXTURES.'NotoSansCJK-sample.ttc';
+        $regular = FontCollection::sizeInFile($fixture, 0);
+        $limit = $fit === 2 ? $regular + FontCollection::sizeInFile($fixture, 1) : $regular;
+        self::assertSame(strlen(FontCollection::extractFile($fixture, 0)), $regular);
+        $directory = sys_get_temp_dir().'/papyrus-collection-'.getmypid();
+        mkdir($directory);
+        // A file far larger than the limit, of which the faces are a small part.
+        file_put_contents("$directory/a.ttc", file_get_contents($fixture).str_repeat("\0", 2_000_000));
+        $css = '@font-face { font-family: a; src: url(a.ttc#0) } @font-face { font-family: a; font-weight: bold; src: url(a.ttc#1) }'
+            .' @font-face { font-family: b; src: url(a.ttc#0) } p { font-family: a }';
+        try {
+            $result = Papyrus::html("<style>$css</style><p>中<b>中</b></p>", $directory)->limits(new Limits(maxFontBytes: $limit))->render();
+        } finally {
+            unlink("$directory/a.ttc");
+            rmdir($directory);
+        }
+
+        self::assertCount($refused, preg_grep('/maxFontBytes/', $result->warnings()) ?: []);
+        self::assertSame([], preg_grep('/glyph|could not be read/', $result->warnings()));
+    }
+
+    public function testCollectionOfEndlessNamesIsGivenUp(): void
+    {
+        // 200 faces that share a table of 1000 names, none of them the one asked for.
+        $faces = 200;
+        $records = str_repeat(pack('n6', 3, 1, 0x409, 1, 0, 0), 1000);
+        $name = pack('n3', 0, 1000, 6 + strlen($records)).$records;
+        $directory = 12 + 4 * $faces;
+        $at = $directory + 12 + 16;
+        $font = 'ttcf'.pack('NN', 0x10000, $faces).str_repeat(pack('N', $directory), $faces)
+            ."\0\1\0\0".pack('n4', 1, 0, 0, 0).'name'.pack('NNN', 0, $at, strlen($name)).$name;
+
+        $this->expectExceptionMessage('takes too long to read');
+
+        FontCollection::extract($font, 'Missing');
     }
 
     /**
