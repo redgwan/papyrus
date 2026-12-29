@@ -8,7 +8,7 @@ namespace Papyrus\Paint;
 final readonly class Path implements Shape
 {
     /**
-     * @param  non-empty-list<list<array{float, float}>>  $steps  Each leads on from the one
+     * @param  list<list<array{float, float}>>  $steps  Each leads on from the one
      *                                before: to a point, or by a curve with two control points and an
      *                                end. The first is the point to start at.
      */

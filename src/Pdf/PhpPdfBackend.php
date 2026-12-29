@@ -672,7 +672,7 @@ final class PhpPdfBackend implements PdfBackend
 
             return $decoded;
         } catch (PapyrusException $error) {
-            $this->warnings->add('An image could not be embedded: '.$error->getPrevious()?->getMessage());
+            $this->warnings->add('An image could not be embedded: '.($error->getPrevious() ?? $error)->getMessage());
 
             return false;
         }

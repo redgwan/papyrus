@@ -115,7 +115,7 @@ final readonly class RoundedRect implements Shape
      * The outline clockwise along neighbouring sides, counted from the top: from where the
      * corner before the first of them begins to where the corner after the last one ends.
      *
-     * @return non-empty-list<list<array{float, float}>> Steps as Path takes them
+     * @return list<list<array{float, float}>> Steps as Path takes them
      */
     public function along(int $first, int $sides): array
     {

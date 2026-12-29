@@ -126,6 +126,14 @@ final class Painter
             if ($isItem) {
                 $stack[] = [$fragment, 0.0, 0.0, null, $repeated];
             }
+            // Ids that nothing follows lead to the end of the document.
+            if ($fragment === $root && $fragment->isLast) {
+                foreach ($box->notes->endMarks ?? [] as [$kind, $name]) {
+                    if ($kind === 'id') {
+                        $page->add(new Destination($name, $left, $top + $fragment->height));
+                    }
+                }
+            }
             foreach ($this->anchors->of($fragment) as $anchor) {
                 $this->anchor($anchor, $page, $left, $top);
             }
@@ -225,6 +233,11 @@ final class Painter
     {
         if ($box->id !== null) {
             $page->add(new Destination($box->id, $x, $y));
+        }
+        foreach ($box->notes->marks ?? [] as [$kind, $name]) {
+            if ($kind === 'id') {
+                $page->add(new Destination($name, $x, $y));
+            }
         }
         if ($box->bookmarkLevel !== null) {
             $page->add(new Bookmark($box->bookmarkLevel, $box->bookmarkTitle, $x, $y));

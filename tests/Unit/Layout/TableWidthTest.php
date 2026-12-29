@@ -26,6 +26,11 @@ final class TableWidthTest extends TableTestCase
         yield 'percentage of a set width' => ['<table width=200><tr><td width="25%">aaaa<td>bb cc</table>', [50, 150]];
         // 40 is a quarter of 160
         yield 'percentage in an automatic table' => ['<table><tr><td width="25%">aaaa<td>bb cc</table>', [40, 120]];
+        $sum = 'style="width:calc(20% + 80px)"';
+        yield 'a sum with a percentage is auto' => ["<table width=400><col $sum><tr><td>aa<td>bb</table>", [200, 200]];
+        yield 'also on a cell' => ["<table width=400><tr><td $sum>aa<td>bb</table>", [200, 200]];
+        yield 'another cell may set the width' => ["<table width=400><tr><td $sum>aa<td>bb<tr><td width=100>a<td>b</table>", [100, 300]];
+        yield 'a sum without pixels is a percentage' => ['<table width=400><tr><td style="width:calc(20% + 0px)">aa<td>bb</table>', [80, 320]];
         yield 'percentages over 100' => ['<table width=200><tr><td width="80%">a<td width="80%">b</table>', [160, 40]];
         yield 'the free column takes the rest' => ['<table width=300><tr><td width=100>aaaa<td>bb cc</table>', [100, 200]];
         yield 'set columns share when none is free' => ['<table width=300><tr><td width=50>a<td width=100>b</table>', [100, 200]];
@@ -68,10 +73,35 @@ final class TableWidthTest extends TableTestCase
         yield 'later rows do not count' => ["$table<tr><td>a<td>b</tr><tr><td width=200>c<td>d</table>", [150, 150]];
         yield 'a span shares its width' => ["$table<tr><td colspan=2 width=100>a<td>b</table>", [50, 50, 200]];
         yield 'col beats the first row' => ["$table<col width=80><tr><td width=50>a<td>b</table>", [80, 220]];
+        $sum = 'style="width:calc(20% + 90px)"';
+        yield 'a sum with a percentage is auto' => ["$table<col $sum><tr><td>a<td>b</table>", [150, 150]];
+        yield 'below it the group or the first row counts' => ["$table<colgroup width=90><col $sum></colgroup><col $sum><tr><td>a<td width=60>b<td>c</table>", [90, 60, 150]];
+        $edges = 'padding:0 15px;border:solid;border-width:0 5px';
+        yield 'padding and border come on top of a percentage' => ["$table<tr><td style='width:50%;$edges'>a<td>b</table>", [190, 110]];
+        yield 'not with border-box' => ["$table<tr><td style='width:50%;box-sizing:border-box;$edges'>a<td>b</table>", [150, 150]];
+        yield 'nor for the width of a column' => ["$table<col width='50%'><tr><td style='$edges'>a<td>b</table>", [150, 150]];
+        // 75 + 40 and 75, grown to 300
+        yield 'percentages below 100 grow with their padding' => ["$table<tr><td style='width:25%;$edges'>a<td width='25%'>b</table>", [181.58, 118.42]];
+        yield 'pixels grow before percentages' => ["$table<tr><td style='width:25%;$edges'>a<td width=50>b</table>", [115, 185]];
+        // 60 + 40 and 240 + 40, shrunk to 300
+        yield 'too much shrinks with its padding' => ["$table<tr><td style='width:20%;$edges'>a<td style='width:80%;$edges'>b</table>", [78.95, 221.05]];
+        yield 'padding of a percentage does not widen the table' => [
+            "$table<tr><td style='width:30%;padding:10px;border:3px solid'>a<td style='width:260px;padding:10px;border:3px solid'>b</table>", [14, 286],
+        ];
+        yield 'percentages over 100' => ["$table<tr><td width=50>a<td width='100%'>b<td width='100%'>c</table>", [50, 125, 125]];
         yield 'nothing free' => ["$table<tr><td width=50>a<td width=100>b</table>", [100, 200]];
         yield 'too wide' => ["$table<tr><td width=250>a<td width=250>b</table>", [250, 250]];
         yield 'spacing' => ['<table style="border-spacing:10px;table-layout:fixed;width:300px"><tr><td>a<td>b</table>', [135, 135]];
         yield 'needs a width' => ['<table style="table-layout:fixed"><tr><td>aaaa<td>b</table>', [40, 10]];
+        // Values measured in Chromium 147 with a 300 px table. A percentage is of the content width; a cell's padding or border comes on top.
+        yield 'padding adds to a percentage' => ['<table style="table-layout:fixed;width:300px"><tr><td style="width:50%;padding:0 5px">a<td>b</table>', [160, 140]];
+        yield 'padding and spacing' => ['<table style="border-spacing:2px;table-layout:fixed;width:300px"><tr><td style="width:50%;padding:0 5px">a<td>b</table>', [157, 137]];
+        yield 'padding; the rest goes to the pixel column' => ['<table style="table-layout:fixed;width:300px"><tr><td style="width:30%;padding:0 5px">a<td style="width:40px;padding:0">b</table>', [100, 200]];
+        yield 'border and spacing' => ['<table style="border-spacing:2px;table-layout:fixed;width:300px"><tr><td style="width:30%;padding:0;border:2px solid">a<td style="width:40px;padding:0;border:2px solid">b</table>', [92.2, 201.8]];
+        yield 'three columns, padding 1px' => ['<table style="border-spacing:2px;table-layout:fixed;width:300px"><tr><td style="width:20%;padding:1px">a<td style="width:30%;padding:1px">b<td style="padding:1px">c</table>', [60.4, 89.6, 142]];
+        yield 'border-collapse' => ['<table style="border-collapse:collapse;table-layout:fixed;width:300px"><tr><td style="width:30%;padding:0;border:2px solid">a<td style="width:40px;padding:0;border:2px solid">b</table>', [91.4, 206.6]];
+        // With border-box the percentage already includes the padding.
+        yield 'border-box is unchanged' => ['<table style="table-layout:fixed;width:300px"><tr><td style="width:50%;padding:0 5px;box-sizing:border-box">a<td>b</table>', [150, 150]];
     }
 
     /** @param  list<float>  $expected */

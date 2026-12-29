@@ -57,23 +57,45 @@ final class PhpPdfFont implements Font, KernsAcrossSpaces
 
     private const MAX_CHECKED = 256;
 
+    /** Reading a font takes the file and, for a moment, a copy of its outlines. */
+    private const COPIES = 2;
+
     /** @var array<string, int> Files that passed FontGuard, with what it estimated */
     private static array $checked = [];
 
     /**
      * @param string     $source A file path, or the font file itself when $isBytes is true
      * @param FontBudget $budget Shared by the fonts of one document
+     * @param int|string $face   Which face of a collection: its number from 0, or its PostScript name
      *
      * @throws PapyrusException when the font is unreadable, damaged or out of proportion
      */
-    public static function load(string $source, bool $isBytes = false, ?FontBudget $budget = null): self
+    public static function load(string $source, bool $isBytes = false, ?FontBudget $budget = null, int|string $face = 0): self
     {
-        return self::guarded(static function () use ($source, $isBytes, $budget): self {
-            if ($isBytes) {
+        return self::guarded(static function () use ($source, $isBytes, $budget, $face): self {
+            if (self::isCollection($source, $isBytes)) {
+                // Before the face is read, as the file may hold far more than memory can.
+                $admit = static function (int $size) use ($budget): void {
+                    if ($budget !== null && $size > $budget->faceBytes) {
+                        throw new \RuntimeException('the fonts of this document would take too much memory');
+                    }
+                    Budget::need(self::COPIES * $size);
+                    if ($budget !== null) {
+                        $budget->faceBytes -= $size;
+                    }
+                };
+                $bytes = $isBytes ? FontCollection::extract($source, $face, $admit) : FontCollection::extractFile($source, $face, $admit);
+                self::charge($budget, FontGuard::check($bytes));
+                $ttf = new TtfFile($bytes);
+            } elseif ($face !== 0) {
+                throw new \RuntimeException('a face was asked for, but the file is not a font collection');
+            } elseif ($isBytes) {
+                Budget::need(self::COPIES * strlen($source));
                 self::charge($budget, FontGuard::check($source));
                 $ttf = new TtfFile($source);
             } else {
                 $key = $source.'@'.filemtime($source).':'.filesize($source);
+                Budget::need(self::COPIES * (int) filesize($source));
                 if (!isset(self::$checked[$key])) {
                     if (count(self::$checked) >= self::MAX_CHECKED) {
                         self::$checked = [];
@@ -93,6 +115,17 @@ final class PhpPdfFont implements Font, KernsAcrossSpaces
 
             return new self($ttf, $budget);
         });
+    }
+
+    private static function isCollection(string $source, bool $isBytes): bool
+    {
+        if ($isBytes) {
+            return FontCollection::is($source);
+        }
+        // PHP's own message would show the server's path in a warning.
+        $start = @file_get_contents($source, false, null, 0, 4);
+
+        return FontCollection::is($start === false ? throw new \RuntimeException('the file could not be read') : $start);
     }
 
     private static function charge(?FontBudget $budget, int $memory): void
@@ -119,7 +152,8 @@ final class PhpPdfFont implements Font, KernsAcrossSpaces
     public static function guarded(\Closure $work): mixed
     {
         set_error_handler(
-            static fn (int $level, string $message): never => throw new \ErrorException($message, 0, $level),
+            // False hands a call silenced with @ back to PHP.
+            static fn (int $level, string $message): bool => (error_reporting() & $level) !== 0 ? throw new \ErrorException($message, 0, $level) : false,
             E_WARNING | E_NOTICE,
         );
         try {

@@ -5,6 +5,7 @@
 | Unit | `tests/Unit`, `tests/Integration` | Single classes and the joins between them | `vendor/bin/phpunit --testsuite unit,integration` |
 | End-to-end | `tests/EndToEnd` | Whole documents: text, links, bookmarks, page count, sound PDF | `vendor/bin/phpunit --testsuite end-to-end` |
 | Visual | `tests/Visual` | What the pages look like | `composer visual` |
+| Web-platform-tests | `tests/Wpt` | A sample of the browsers' own tests, against the outcomes listed ([ADR 0020](adr/0020-web-platform-tests.md)) | `vendor/bin/phpunit --testsuite wpt` |
 | Benchmark | `tests/Performance` | Time and memory budgets | `composer bench` |
 | Shapes | `tests/Performance/measure-shapes.php` | Many shapes of document within 128 MB, see below | `php tests/Performance/measure-shapes.php` |
 | Static analysis | `phpstan.neon.dist` | Types and dead or impossible code | `composer analyse` |
@@ -86,6 +87,16 @@ What the results say about the size of document that fits in 128 MB:
 - About 48,000 short paragraphs, 8,000 to 9,000 table rows of 6 short cells, 30,000 styled blocks, or 20,000 headings with anchors. Above that the render ends in an exception that names `memory_limit`.
 - The finished PDF is put together in memory, so large different images count several times: 40 photos of 0.9 MB each do not fit.
 - Layout runs with the garbage collector off, so it must leave no reference cycles. A cycle between `BlockLayout` and `TableLayout` once kept every page's layout alive; a unit test guards this.
+
+## Web-platform-tests
+
+`tests/Wpt/tests.txt` says what each chosen test gives today. The suite fails when a test that passed
+no longer does, or when a test newly ends in an error; every other change is only printed. CI runs it
+once, on PHP 8.4. The list and [wpt-results.md](wpt-results.md) may lag behind after a merge, so
+after merges the lead runs `php tools/wpt.php --update`, which writes both and prints every change. It
+refuses to write when a pass was lost, unless `--allow-lost` says that this is intended.
+`php tools/wpt.php --details` says why the others do not pass. They need `pdftoppm`;
+`tools/wpt-import.php` says how to renew the copies from a new commit.
 
 ## Visual tests
 

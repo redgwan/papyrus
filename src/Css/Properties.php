@@ -14,6 +14,11 @@ final class Properties
     /** @var array<string, array{string, bool}> longhand => [field, inherited] */
     public const array FIELDS = [
         'display' => ['display', false],
+        'counter-reset' => ['counterReset', false],
+        'counter-increment' => ['counterIncrement', false],
+        'counter-set' => ['counterSet', false],
+        'string-set' => ['stringSet', false],
+        'position' => ['running', false],
         'margin-top' => ['marginTop', false],
         'margin-right' => ['marginRight', false],
         'margin-bottom' => ['marginBottom', false],
@@ -71,7 +76,8 @@ final class Properties
         'text-transform' => ['textTransform', true],
         'white-space' => ['whiteSpace', true],
         'overflow-wrap' => ['breakWords', true],
-        'word-break' => ['breakWords', true],
+        'word-break' => ['wordBreak', true],
+        'line-break' => ['lineBreak', true],
         'letter-spacing' => ['letterSpacing', true],
         'list-style-type' => ['listStyleType', true],
         'visibility' => ['visible', true],
@@ -138,6 +144,9 @@ final class Properties
         'devanagari', 'gurmukhi', 'gujarati', 'oriya', 'tamil', 'telugu', 'kannada', 'malayalam',
     ];
 
+    /** Counters or strings that one declaration may name, and parts that one string may have */
+    private const int MAX_NAMES = 100;
+
     /** @return list<string> every longhand that "all" resets, which leaves the direction alone */
     public static function names(): array
     {
@@ -179,6 +188,15 @@ final class Properties
         }
         if ($name === 'box-shadow') {
             return ShadowValues::parse($value, $context);
+        }
+        if (str_starts_with($name, 'counter-')) {
+            return self::counters($value, $name === 'counter-increment' ? 1 : 0);
+        }
+        if ($name === 'string-set') {
+            return self::strings($value, $context);
+        }
+        if ($name === 'position') {
+            return self::position($value);
         }
         $parts = Values::components($value);
         if (str_ends_with($name, '-radius')) {
@@ -236,7 +254,8 @@ final class Properties
             'text-transform' => self::oneOf($keyword, ['none', 'uppercase', 'lowercase', 'capitalize']),
             'white-space' => self::oneOf($keyword, ['normal', 'nowrap', 'pre', 'pre-wrap', 'pre-line']),
             'overflow-wrap' => self::oneOf($keyword, ['normal', 'break-word', 'anywhere']) !== 'normal',
-            'word-break' => in_array(self::oneOf($keyword, ['normal', 'keep-all', 'break-all', 'break-word']), ['break-all', 'break-word'], true),
+            'word-break' => self::oneOf($keyword, ['normal', 'keep-all', 'break-all', 'break-word']),
+            'line-break' => self::oneOf($keyword, ['auto', 'loose', 'normal', 'strict', 'anywhere']),
             'letter-spacing' => $keyword === 'normal' ? 0.0 : Values::length($part, $values, false)->px,
             'list-style-type' => self::oneOf($keyword, self::LIST_TYPES),
             'visibility' => self::visibility($keyword, $context),
@@ -274,6 +293,91 @@ final class Properties
         $radii = array_map(static fn (array $part): Length => Values::length($part, $values, true, false), $parts);
 
         return [$radii[0], $radii[1] ?? $radii[0]];
+    }
+
+    /**
+     * Names, each with an optional whole number.
+     *
+     * @param  list<Token>  $value
+     * @return list<array{string, int}>
+     */
+    private static function counters(array $value, int $default): array
+    {
+        if (Values::keyword($value) === 'none') {
+            return [];
+        }
+        $result = [];
+        $numbered = true;
+        foreach (Values::components($value) ?: throw new InvalidValue() as $part) {
+            $token = count($part) === 1 ? $part[0] : throw new InvalidValue();
+            if ($token->type === 'number' && ! $numbered && preg_match('/^[+-]?\d+$/D', $token->raw) === 1) {
+                // At least 32 bits, as CSS Lists asks; larger numbers stop at the ends.
+                $name = $result[count($result) - 1][0];
+                array_pop($result);
+                $result[] = [$name, (int) max(-2147483648.0, min(2147483647.0, $token->number))];
+                $numbered = true;
+            } elseif ($token->type === 'ident' && strtolower($token->value) !== 'none' && count($result) < self::MAX_NAMES) {
+                $result[] = [$token->value, $default];
+                $numbered = false;
+            } else {
+                throw new InvalidValue();
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * "name content-list", more than once if wanted.
+     *
+     * @param  list<Token>  $value
+     * @return list<array{string, list<mixed>}>
+     */
+    private static function strings(array $value, PropertyContext $context): array
+    {
+        if (Values::keyword($value) === 'none') {
+            return [];
+        }
+        $result = [];
+        $name = null;
+        $content = [];
+        foreach ([...Values::components($value), [new Token(',', ',')]] as $part) {
+            if ($part[0]->type === ',') {
+                if ($name === null || $content === [] || count($result) >= self::MAX_NAMES) {
+                    throw new InvalidValue();
+                }
+                $parts = array_merge(...array_map(
+                    static fn (array $item): array => Content::parse($item, $context->warnings, true) ?? [],
+                    $content,
+                ));
+                // Every part costs time at every element, also one that adds no text.
+                $result[] = count($parts) <= self::MAX_NAMES ? [$name, $parts] : throw new InvalidValue();
+                [$name, $content] = [null, []];
+            } elseif ($name === null) {
+                $name = count($part) === 1 && $part[0]->type === 'ident' ? $part[0]->value : throw new InvalidValue();
+            } else {
+                $content[] = $part;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * "static", or "running(name)", which takes the element out of the flow for element().
+     *
+     * @param  list<Token>  $value
+     */
+    private static function position(array $value): ?string
+    {
+        if (Values::keyword($value) === 'static') {
+            return null;
+        }
+        $words = array_values(array_filter($value, static fn (Token $token): bool => $token->type !== 'ws'));
+        $running = count($words) === 3 && $words[0]->type === 'function' && $words[0]->value === 'running'
+            && $words[1]->type === 'ident' && $words[2]->type === ')';
+
+        return $running ? $words[1]->value : throw new InvalidValue();
     }
 
     /** A string holding a language tag, or nothing where the language is not known. */

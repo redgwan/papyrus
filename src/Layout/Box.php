@@ -47,6 +47,8 @@ final class Box
     /** Rows that a table cell covers; 0 is all to the end of the row group */
     public int $rowSpan = 1;
 
+    public ?BoxNotes $notes = null;
+
     public function __construct(public readonly BoxKind $kind, public readonly ComputedStyle $style)
     {
     }

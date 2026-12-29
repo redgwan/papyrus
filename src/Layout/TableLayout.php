@@ -79,6 +79,9 @@ final class TableLayout
         $last = array_key_last($body->rows);
         $footGap = $borders === null || $foot === null || $last === null ? 0.0 : self::jointGap($borders, $grid, $end, $last + 1, $body->endsInRow);
         $height = $top + $body->height + $footGap + ($foot->height ?? 0.0) + $shape->edges[2];
+        if ($count === 0 && $token === null) {
+            $height = max($height, min($this->wantedHeight($table->style, $shape, true), $constraints->atPageTop ? $constraints->available - $constraints->reserve : $this->page[1]));
+        }
         if ($next === null || ($start === $end && ! $constraints->atPageTop && $height + $constraints->reserve > $constraints->available + self::EPSILON)) {
             $fragment->moveToNextPage = true;
 
@@ -204,7 +207,7 @@ final class TableLayout
             return null;
         }
         $part = new TablePart;
-        if ($this->fill($part, $table, $shape, $from, $to, null, $limit, 0.0, true) === true && $part->height <= $limit) {
+        if (self::pixels($group->style->height) <= $limit && $this->fill($part, $table, $shape, $from, $to, null, $limit, 0.0, true) === true && $part->height <= $limit) {
             return $part;
         }
         $this->models->unrepeatable[$group] = [$shape, $limit];
@@ -233,6 +236,7 @@ final class TableLayout
         $y = 0.0;
         for ($r = $start; $r < $end; $r++) {
             Budget::check();
+            $y = $this->fillGroup($part, $grid, $r, $start, $y, $limit, 0.0);
             if ($r > $start && $this->forcedBefore($grid, $r)) {
                 return $this->breakBefore($part, $shape, $r, $open, true);
             }
@@ -321,9 +325,20 @@ final class TableLayout
 
             $spans = array_any($own, static fn (OpenCell $cell): bool => $cell->cell->lastRow() > $r)
                 || array_any($open, static fn (OpenCell $cell): bool => $cell->cell->lastRow() > $r);
-            $isKept = ! $isResumed && ($grid->rows[$r]->style->breakInside === 'avoid'
-                ? $height <= ($atPageTop ? $limit - $gap : $this->page[1])
-                : ! $spans && $height <= min($this->page) / 2);
+            // What must not be broken moves even if it is too high for any page, as blocks do. An
+            // endless height stands for a forced break inside, which moving would not avoid.
+            [$group, $first] = $grid->groups[$grid->groupOf[$r]];
+            $isKept = ! $isResumed && $height < INF && ($grid->rows[$r]->style->breakInside === 'avoid'
+                || ($group->style->breakInside === 'avoid' && ($first > $start || ($first === $start && ! $atPageTop)))
+                || (! $spans && $height <= min($this->page) / 2));
+            if ($isKept && $atPageTop && $height > $this->page[1] && $room > self::EPSILON) {
+                // Split in any case, so it does not leave rows that must stay with it alone on a page.
+                $tied = $r;
+                while ($tied > $start && $this->avoidBefore($grid, $tied)) {
+                    $tied--;
+                }
+                $isKept = $tied > $start;
+            }
             if (! $atTop && ($isKept || $room <= self::EPSILON)) {
                 return $this->backUp($part, $grid, $shape, $r, $start, $open, $atPageTop);
             }
@@ -387,8 +402,39 @@ final class TableLayout
 
             return new TableBreakToken($r, $states, true, $consumed + $height, 0.0, $isForced);
         }
+        $this->fillGroup($part, $grid, $end, $start, $y, $limit, $extra);
 
         return true;
+    }
+
+    /**
+     * If a row group with a set height ends above row $r, its rows share what it lacks, as far as
+     * the page has room. Like a table's height it counts only when the whole group is on one page.
+     *
+     * @return float The y at which row $r begins
+     */
+    private function fillGroup(TablePart $part, TableGrid $grid, int $r, int $start, float $y, float $limit, float $extra): float
+    {
+        if ($r === $start) {
+            return $y;
+        }
+        [$group, $first, $end] = $grid->groups[$grid->groupOf[$r - 1]];
+        $wanted = self::pixels($group->style->height);
+        if ($end !== $r || $wanted <= 0 || $first < $start || ($first === $start && $part->startsInRow)) {
+            return $y;
+        }
+        [$top, $height] = $part->rows[$r - 1];
+        $has = $top + $height - $part->rows[$first][0];
+        $missing = min($wanted - $has, $limit - $extra - $y);
+        $free = array_filter(array_slice($part->rows, -($r - $first), null, true), static fn (int $i): bool => ! $part->isSet[$i], ARRAY_FILTER_USE_KEY);
+        if ($missing > 0 && $free !== [] && array_sum(array_column($free, 1)) <= 0) {
+            // Rows without a set height come first even if they are empty.
+            $part->stretch($missing / count($free), array_fill_keys(array_keys($free), true));
+        } elseif ($missing > 0) {
+            $part->height += $part->spread($first, $r - 1, $has + $missing) - $top - $height;
+        }
+
+        return $part->height;
     }
 
     /**
@@ -504,7 +550,8 @@ final class TableLayout
 
     /**
      * The rows that take a table's extra height: those between header and footer, if there are any,
-     * and of these the ones without a set height, if there are any.
+     * of these the ones in groups without a set height, of these the ones without a set height, and
+     * of these the ones with cells, always if there are any.
      *
      * @return non-empty-array<int, true>
      */
@@ -513,16 +560,23 @@ final class TableLayout
         $all = array_fill_keys(array_keys($part->rows), true);
         $end = count($grid->rows) - $grid->footRows;
         $between = array_filter($all, static fn (int $r): bool => $r >= $grid->headRows && $r < $end, ARRAY_FILTER_USE_KEY) ?: $all;
-        $rows = array_filter($between, static fn (int $r): bool => ! $part->isSet[$r], ARRAY_FILTER_USE_KEY) ?: $between;
+        $free = array_filter($between, static fn (int $r): bool => self::pixels($grid->groups[$grid->groupOf[$r]][0]->style->height) <= 0, ARRAY_FILTER_USE_KEY) ?: $between;
+        $rows = array_filter($free, static fn (int $r): bool => ! $part->isSet[$r], ARRAY_FILTER_USE_KEY) ?: $free;
+        $rows = array_filter($rows, static fn (int $r): bool => $grid->cells[$r] !== [], ARRAY_FILTER_USE_KEY) ?: $rows;
 
         return $rows === [] ? throw new \LogicException('A table without rows cannot be stretched.') : $rows;
     }
 
-    private function wantedHeight(ComputedStyle $style, TableShape $shape): float
+    /** @param bool $isEmpty Then max-height counts, as there are no rows that need more. */
+    private function wantedHeight(ComputedStyle $style, TableShape $shape, bool $isEmpty = false): float
     {
         $edges = $style->borderBox ? 0.0 : $shape->edges[0] + $shape->edges[2];
+        $height = self::pixels($style->height);
+        if ($isEmpty && $style->maxHeight !== null && $style->maxHeight->percent === 0.0) {
+            $height = min($height, $style->maxHeight->px);
+        }
 
-        return max(self::pixels($style->height) + $edges, self::pixels($style->minHeight) + $edges);
+        return max($height, self::pixels($style->minHeight)) + $edges;
     }
 
     private static function pixels(?\Papyrus\Style\Length $length): float
@@ -630,10 +684,11 @@ final class TableLayout
             $isStart = $r !== array_key_first($part->rows) || ! $part->startsInRow;
             $group = $grid->groups[$grid->groupOf[$r]];
             foreach ($isStart ? ($r === $group[1] ? [$group[0], $grid->rows[$r]] : [$grid->rows[$r]]) : [] as $box) {
-                if ($box->id !== null) {
+                if ($box->id !== null || ($box->notes->marks ?? []) !== []) {
                     // Rows have no fragment of their own, but links may lead to them.
                     $target = new Box(BoxKind::Block, new ComputedStyle(display: 'block'));
                     $target->id = $box->id;
+                    $target->notes = $box->notes;
                     $holder->children[] = new Fragment($target, y: $y + $top, width: $shape->contentWidth());
                 }
             }
@@ -659,11 +714,12 @@ final class TableLayout
                 });
             }
             if (! $style->emptyCells && ! $style->borderCollapse && $fragment->box->children === []) {
-                if ($fragment->box->id === null) {
+                if ($fragment->box->id === null && ($fragment->box->notes->marks ?? []) === []) {
                     continue;
                 }
                 $target = new Box(BoxKind::Block, new ComputedStyle(display: 'block'));
                 $target->id = $fragment->box->id;
+                $target->notes = $fragment->box->notes;
                 $cells[] = new Fragment($target, $fragment->x, $fragment->y, $fragment->width, isFirst: $fragment->isFirst);
 
                 continue;
@@ -758,7 +814,7 @@ final class TableLayout
      */
     private function lines(TableBorders $borders, TableGrid $grid, TableShape $shape, array $parts): array
     {
-        if ($grid->columns === 0) {
+        if ($grid->columns === 0 || $parts === []) {
             return [];
         }
         /** @var array<int, array{int, float, float}> $rows number, top and bottom */

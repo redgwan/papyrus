@@ -76,6 +76,31 @@ final class TableLayoutTest extends TableTestCase
             '<table style="height:120px"><thead><tr><td>h</thead><tr><td>a</tr><tfoot><tr><td>f</tfoot></table>',
             ['h 0,0 10×10', 'a 0,10 10×100', 'f 0,110 10×10'],
         ];
+        yield 'table height leaves out rows without cells' => ['<table style="height:100px"><tr></tr><tr><td>a</table>', ['a 0,0 10×100']];
+        yield 'a row group shares its height, spacing included, among rows without a set height' => [
+            '<table style="border-spacing:0 10px"><tbody style="height:100px"><tr><td>a<tr style="height:30px"><td>b<tbody><tr><td>c</table>',
+            ['a 0,10 10×60', 'b 0,80 10×30', 'c 0,120 10×10'],
+        ];
+        yield 'table height goes to row groups without a set height' => [
+            '<table style="height:200px"><tbody style="height:120px"><tr><td>a<tbody><tr><td>b</table>', ['a 0,0 10×120', 'b 0,120 10×80'],
+        ];
+        yield 'also if they are empty' => [
+            '<table><tbody style="height:100px"><tr></tr><tr><td><tr style="height:30px"><td>a</table>', [' 0,35 10×35', 'a 0,70 10×30'],
+        ];
+        yield 'table height goes to a row without cells before one with a set height' => [
+            '<table style="height:100px"><tr></tr><tr style="height:30px"><td>a</table>', ['a 0,70 10×30'],
+        ];
+        yield 'a table higher than its only group gives the rest to a row without a set height' => [
+            '<table style="height:400px"><tbody style="height:200px"><tr><td>a<tr style="height:50px"><td>b</table>',
+            ['a 0,0 10×350', 'b 0,350 10×50'],
+        ];
+        yield 'or to a group without a set height' => [
+            '<table style="height:400px"><tbody style="height:200px"><tr><td>a<tr style="height:50px"><td>b</tbody><tbody><tr style="height:30px"><td>c</table>',
+            ['a 0,0 10×150', 'b 0,150 10×50', 'c 0,200 10×200'],
+        ];
+        yield 'a header group has a height too' => [
+            '<table><thead style="height:40px"><tr><td>h</thead><tr><td>a</table>', ['h 0,0 10×40', 'a 0,40 10×10'],
+        ];
         yield 'rowspan=0 reaches the end of the group' => [
             '<table><tr><td rowspan=0>a<td>b</tr><tr><td>c</tr><tr><td>d</tr><tbody><tr><td>e<td>f</table>',
             ['b 10,0 10×10', 'c 10,10 10×10', 'a 0,0 10×30', 'd 10,20 10×10', 'e 0,30 10×10', 'f 10,30 10×10'],
@@ -118,6 +143,32 @@ final class TableLayoutTest extends TableTestCase
 
         self::assertCount(1, $pages);
         self::assertSame($expected, $cells);
+    }
+
+    #[Test]
+    public function a_table_without_rows_has_the_size_it_asks_for(): void
+    {
+        $sizes = function (string $html, float $height = 1000): array {
+            $sizes = [];
+            foreach ($this->pages($html, 400, $height) as $number => $page) {
+                self::visit($page, 0, 0, static function (Fragment $fragment, float $x, float $y) use (&$sizes, $number): void {
+                    if ($fragment->box->style->display === 'table') {
+                        $sizes[] = [$number + 1, $y, $fragment->width, $fragment->height];
+                    }
+                });
+            }
+
+            return $sizes;
+        };
+        $table = '<table style="width:100px;height:50px;border:3px solid;border-spacing:4px"></table>';
+        $collapsed = '<table style="width:100px;min-height:50px;border:6px solid;border-collapse:collapse"><tbody></tbody></table>';
+
+        self::assertSame([[1, 0.0, 100.0, 50.0], [1, 50.0, 100.0, 50.0]], $sizes($table.$collapsed));
+        self::assertSame([[1, 0.0, 100.0, 50.0], [2, 0.0, 100.0, 50.0]], $sizes($table.$collapsed, 80));
+        self::assertSame([[1, 0.0, 100.0, 30.0]], $sizes($table, 30));
+        self::assertSame([[1, 0.0, 100.0, 40.0]], $sizes(str_replace('height:50px', 'height:50px;max-height:40px', $table)));
+        self::assertSame([[1, 0.0, 100.0, 60.0]], $sizes(str_replace('height:50px', 'height:50px;max-height:40px;min-height:60px', $table)));
+        self::assertSame([[1, 0.0, 100.0, 50.0]], $sizes(str_replace('<tbody></tbody>', '<col>', $collapsed)));
     }
 
     #[Test]
@@ -183,6 +234,50 @@ final class TableLayoutTest extends TableTestCase
     }
 
     #[Test]
+    public function rows_and_groups_to_be_kept_whole_move_even_if_higher_than_a_page(): void
+    {
+        $lines = static fn (string $letter, int $count): string => implode('<br>', array_fill(0, $count, $letter));
+        $row = '<tr style="break-inside:avoid"><td>'.$lines('b', 4).'</table>';
+        $moved = [['a 0'], ['b 0', 'b 10', 'b 20'], ['b 0']];
+
+        self::assertSame($moved, self::lines($this->pages("<table><tr><td>a$row", 400, 30)));
+        self::assertSame($moved, self::lines($this->pages("a<table>$row", 400, 30)));
+        self::assertSame(
+            [['h 0', 'a 10'], ['h 0', 'b 10', 'b 20', 'b 30'], ['h 0', 'b 10']],
+            self::lines($this->pages("<table><thead><tr><td>h</thead><tr><td>a$row", 400, 40)),
+        );
+        self::assertSame(
+            [['a 0'], ['b 0', 'b 10', 'c 20'], ['c 0']],
+            self::lines($this->pages('a<table><tbody style="break-inside:avoid"><tr><td>b<br>b<tr><td>c<br>c</table>', 400, 30)),
+        );
+        // Rows tied to it are not left alone on a page.
+        self::assertSame(
+            [['i 0'], ['a 0', 'b 10', 'b 20'], ['b 0', 'b 10']],
+            self::lines($this->pages(str_replace('<table>', 'i<table>', "<table><tr style='break-after:avoid'><td>a$row"), 400, 30)),
+        );
+        // A forced break inside leaves nothing to keep whole.
+        self::assertSame(
+            [['a 0', 'b 10'], ['c 0']],
+            self::lines($this->pages('<table><tr><td>a<tr style="break-inside:avoid"><td><p>b</p><p style="break-before:page">c</p></table>', 400, 30)),
+        );
+    }
+
+    #[Test]
+    public function a_row_groups_height_ends_with_the_page(): void
+    {
+        $table = '<table><tbody style="height:80px"><tr><td>a<tr><td>b</tbody></table>';
+
+        self::assertSame([['a 0,0 10×25', 'b 0,25 10×25']], array_map(self::cells(...), $this->pages($table, 400, 50)));
+        // A header whose set height is above a quarter of the page does not repeat, rather than being cut.
+        self::assertSame(
+            [['h 0,0 10×40', 'a 0,40 10×10'], ['b 0,0 10×10']],
+            array_map(self::cells(...), $this->pages('<table><thead style="height:40px"><tr><td>h</thead><tr><td>a<tr style="break-before:page"><td>b</table>', 400, 100)),
+        );
+        // Cut by the page, it does not count.
+        self::assertSame([['a 0,0 10×10'], ['b 0,0 10×10']], array_map(self::cells(...), $this->pages($table, 400, 15)));
+    }
+
+    #[Test]
     public function a_break_goes_through_a_rowspan(): void
     {
         $html = '<table><tr><td rowspan=4>a<br>b<br>c<br>d<td>1</tr><tr><td>2</tr><tr><td>3</tr><tr><td>4</table>';
@@ -216,6 +311,33 @@ final class TableLayoutTest extends TableTestCase
             [['x 0', 'x 10'], ['t 0', '1 10', '2 20']],
             self::lines($this->pages('x<br>x<table><caption>t</caption><tr><td>1<tr><td>2</table>', 400, 35)),
         );
+    }
+
+    /** @return iterable<string, array{string, list<string>}> */
+    public static function captionMargins(): iterable
+    {
+        $row = '<tr><td>a</table>x';
+        yield 'its content keeps its margins inside' => [
+            "<table><caption style='margin:7px 0'><p style='margin:10px 0'>t</p></caption>$row", ['t 17', 'a 44', 'x 54'],
+        ];
+        yield 'also margins of an empty box' => ["<table><caption><div style='margin:8px 0'></div></caption>$row", ['a 8', 'x 18']];
+        yield 'below the table' => [
+            "<table><caption align=bottom><p style='margin:10px 0'>t</p></caption>$row", ['a 0', 't 20', 'x 40'],
+        ];
+        yield 'its own margins stay apart from the table\'s' => [
+            "<p>y</p><table style='margin:9px 0'><caption style='margin:7px 0 6px'>t</caption>$row", ['y 0', 't 26', 'a 42', 'x 61'],
+        ];
+        yield 'and from each other' => [
+            "<p>y</p><table style='margin:9px 0'><caption style='margin:7px 0 6px'></caption>$row", ['y 0', 'a 32', 'x 51'],
+        ];
+    }
+
+    /** @param  list<string>  $expected */
+    #[Test]
+    #[DataProvider('captionMargins')]
+    public function margins_stay_inside_captions(string $html, array $expected): void
+    {
+        self::assertSame([$expected], self::lines($this->pages($html)));
     }
 
     #[Test]

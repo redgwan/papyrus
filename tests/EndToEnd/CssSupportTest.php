@@ -48,6 +48,11 @@ final class CssSupportTest extends TestCase
         yield 'max-height' => $on('max-height: 10px', '.t { background-color: #ccc; height: 200px }');
         yield 'box-sizing' => $on('box-sizing: border-box', '.t { background-color: #ccc; width: 100px; padding: 10px }');
 
+        yield 'counter()' => $on('counter-reset: n 4', '.t::before { content: counter(n) }');
+        yield 'counters()' => $on('counter-increment: n', '.t::before { content: counters(n, ".") }');
+        yield 'counter-set' => $on('counter-set: n 7', '.t::before { content: counter(n) }');
+        yield 'position: running()' => $on('position: running(r)');
+
         yield 'display: inline' => $on('display: inline', '.t { background-color: #ccc }');
 
         // Text
@@ -252,7 +257,7 @@ final class CssSupportTest extends TestCase
         foreach (['float: left', 'clear: both', 'position: absolute', 'top: 0', 'z-index: 1', 'overflow: hidden',
             'text-shadow: none', 'word-spacing: 2px', 'font-variant: small-caps', 'hyphens: auto', 'tab-size: 4',
             'column-count: 2', 'flex-direction: column', 'gap: 4px', 'quotes: none',
-            'counter-reset: a', 'text-overflow: ellipsis'] as $declaration) {
+            'text-overflow: ellipsis'] as $declaration) {
             $name = strstr($declaration, ':', true);
             yield $declaration => [".t { $declaration }", "Ignored unsupported CSS property \"$name\""];
         }
@@ -269,7 +274,8 @@ final class CssSupportTest extends TestCase
         yield 'size on one side' => ['@page :left { size: A4 }', 'Ignored "size" in @page :left'];
         yield 'mixed min()' => ['.t { width: min(50%, 100px) }', 'mixing lengths and percentages'];
         yield 'color-mix()' => ['.t { color: color-mix(in srgb, red, blue) }', 'unsupported colour function'];
-        yield 'counter() in ::before' => ['.t::before { content: counter(x) }', 'Ignored unsupported function counter()'];
+        yield 'counter(page) in ::before' => ['.t::before { content: counter(page) }', 'counter(page) works in page margin boxes only'];
+        yield 'string() in ::before' => ['.t::before { content: string(x) }', 'Ignored unsupported function string()'];
         foreach (['first-line', 'first-letter', 'marker'] as $pseudo) {
             yield "::$pseudo" => [".t::$pseudo { color: red }", "Ignored unsupported pseudo-element \"::$pseudo\""];
         }

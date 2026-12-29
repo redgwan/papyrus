@@ -88,6 +88,8 @@ final readonly class ComputedStyle
         public string $textTransform = 'none',
         public string $whiteSpace = 'normal',
         public bool $breakWords = false,
+        public string $wordBreak = 'normal',
+        public string $lineBreak = 'auto',
         public float $letterSpacing = 0.0,
         public string $listStyleType = 'disc',
         public bool $visible = true,
@@ -121,6 +123,16 @@ final readonly class ComputedStyle
         public array $boxShadow = [],
         public array $transform = [],
         public array $transformOrigin = [new Length(0, 50), new Length(0, 50)],
+        /** @var list<array{string, int}> */
+        public array $counterReset = [],
+        /** @var list<array{string, int}> */
+        public array $counterIncrement = [],
+        /** @var list<array{string, int}> */
+        public array $counterSet = [],
+        /** @var list<array{string, list<mixed>}> Name and content parts of each "string-set" */
+        public array $stringSet = [],
+        /** The name under which position: running() takes the element out of the flow */
+        public ?string $running = null,
     ) {
     }
 

@@ -17,6 +17,8 @@ use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
+use Papyrus\Layout\BoxNotes;
+use Papyrus\Layout\PageNeeds;
 use Papyrus\Limits;
 use Papyrus\Paint\Image;
 use Papyrus\PapyrusException;
@@ -57,16 +59,45 @@ final class BoxBuilder
     /** @var \WeakMap<ComputedStyle, ComputedStyle> parent style => style of its anonymous blocks */
     private \WeakMap $anonymous;
 
+    /** @var \WeakMap<ComputedStyle, ComputedStyle> style of an anonymous block => the same without text-indent */
+    private \WeakMap $unindented;
+
     /** @var list<Declaration> */
     private readonly array $blockDeclarations;
 
     private readonly TableFixup $tables;
 
-    /** @var array<string, true> ids already given to a box */
+    private Generator $generator;
+
+    private ?Contents $toc = null;
+
+    /** @var array<int|string, Box> boxes of running elements that had an id, which are not in the tree */
+    private array $aside = [];
+
+    /** @var array<int|string, true> ids that went to the headings the table of contents lists */
+    private array $claimed = [];
+
+    /** Whether a table of contents has rows, which may have to go */
+    private bool $contents = false;
+
+    /** @var list<array{Box, list<string|object>}> Text boxes of ::before and ::after that wait for targets */
+    private array $deferred = [];
+
+    /** Strings and running elements set so far, and the bytes of the strings */
+    private int $marks = 0;
+
+    private int $strings = 0;
+
+    /** Whether the boxes being built are those of a running element */
+    private bool $running = false;
+
+    /** @var array<string, int> ids already given to a box, with the state of the counters there */
     private array $ids = [];
 
     /** @var array<string, true>|null every id and anchor name in the document, once a link asks */
     private ?array $targets = null;
+
+    private readonly PercentageHeights $heights;
 
     private int $elements = 0;
 
@@ -95,6 +126,7 @@ final class BoxBuilder
             throw new PapyrusException('The base URL must be an absolute http or https URL.');
         }
         $this->blockDeclarations = (new Parser($warnings))->parseInline('display: block');
+        $this->heights = new PercentageHeights($this->restyle(...), $this->isBlank(...));
         $this->tables = new TableFixup(
             fn (string $css, ComputedStyle $parent): ComputedStyle => $this->cascade->compute((new Parser($this->warnings))->parseInline($css), $parent),
             $this->restyle(...),
@@ -104,11 +136,14 @@ final class BoxBuilder
     }
 
     /** The box of the root element. */
-    public function build(HTMLDocument $document, Cascade $cascade): Box
+    public function build(HTMLDocument $document, Cascade $cascade, ?Contents $contents = null): Box
     {
+        $this->toc = $contents;
+        $this->aside = $this->claimed = [];
         $this->document = $document;
         $this->cascade = $cascade;
         $this->anonymous = new \WeakMap();
+        $this->unindented = new \WeakMap();
         $this->ids = [];
         $this->targets = null;
         $this->elements = $this->number = 0;
@@ -116,6 +151,11 @@ final class BoxBuilder
         $this->barcodes = $this->barcodeModules = 0;
         $this->symbols = [];
         $this->step = 1;
+        $this->generator = new Generator(new Counters($this->warnings, $this->limits), $this->warnings);
+        $this->deferred = [];
+        $this->contents = false;
+        $this->marks = $this->strings = 0;
+        $this->running = false;
 
         $boxes = [];
         if ($document->documentElement !== null) {
@@ -123,7 +163,20 @@ final class BoxBuilder
         }
 
         // The root is always a block, so there is no box only when it is not displayed.
-        return $boxes[0] ?? new Box(BoxKind::Block, new ComputedStyle(display: 'block'));
+        $root = $boxes[0] ?? new Box(BoxKind::Block, new ComputedStyle(display: 'block'));
+        $left = $this->contents ? TableOfContents::prune($root, $this->aside, $this->ids, $this->claimed) : [];
+        if ($this->marks > 0) {
+            LooseMarks::place($root);
+        }
+        $numbers = (new References($this->generator->counters, $this->warnings, $this->limits))
+            ->resolve($root, $this->deferred, $this->ids, $this->target(...), $left, $this->aside);
+        if ($numbers !== [] || $this->marks > 0) {
+            $notes = $root->notes ??= new BoxNotes;
+            $notes->needs = new PageNeeds($numbers, $this->marks > 0);
+        }
+
+        // Last, as it replaces boxes: the steps above look for some of them.
+        return $this->heights->resolve($root);
     }
 
     /** @param list<Box> $out receives the element's boxes: none, one, or the parts of a split inline */
@@ -145,6 +198,29 @@ final class BoxBuilder
         if ($style->display === 'none' || ($name === 'dialog' && ! $element->hasAttribute('open'))) {
             return;
         }
+        if ($style->running !== null && ! $this->running && $parent !== null && $name !== 'body') {
+            $this->running($element, $style, $parent, $depth, $out);
+
+            return;
+        }
+        $this->generator->counters->apply($style, $depth);
+        $start = count($out);
+        $this->generate($element, $style, $parent, $depth, $out);
+        // Elements without content still set their strings.
+        if ($style->stringSet !== [] && $isHtml && in_array($name, ['img', 'br', 'wbr', 'barcode'], true)) {
+            $anchor = $this->emptyAnchor(null, $style);
+            $notes = $anchor->notes = new BoxNotes;
+            $notes->marks = $this->strings($element, $style, []);
+            array_splice($out, $start, 0, [$anchor]);
+        }
+        $this->generator->counters->leave($depth);
+    }
+
+    /** @param list<Box> $out */
+    private function generate(Element $element, ComputedStyle $style, ?ComputedStyle $parent, int $depth, array &$out): void
+    {
+        $name = $element->localName;
+        $isHtml = $element->namespaceURI === self::HTML;
         if (! $isHtml && ($name === 'svg' || $name === 'math')) {
             $this->warnings->add("Unsupported element <$name>");
             if ($name === 'svg') {
@@ -175,6 +251,115 @@ final class BoxBuilder
         }
     }
 
+    /**
+     * position: running() leaves only a mark in the flow, from which element() takes the box.
+     *
+     * @param  list<Box>  $out
+     */
+    private function running(Element $element, ComputedStyle $style, ComputedStyle $parent, int $depth, array &$out): void
+    {
+        $name = (string) $style->running;
+        $display = $style->display === 'table' ? 'table' : 'block';
+        $boxes = [];
+        $this->running = true;
+        $this->generator->counters->apply($style, $depth);
+        $this->generate($element, $this->restyle($style, ['display' => $display, 'running' => null]), $parent, $depth, $boxes);
+        $this->generator->counters->leave($depth);
+        $this->running = false;
+        if (count($boxes) === 1 && $boxes[0]->kind === BoxKind::Block) {
+            $holder = $boxes[0];
+        } else {
+            $holder = new Box(BoxKind::Block, $this->anonymous($parent));
+            $holder->children = $this->normalize($parent, $boxes);
+        }
+        $holder = $this->heights->apart($holder);
+
+        // The running element repeats on pages, so links lead to where it stood.
+        $marks = [];
+        $count = 0;
+        $stack = [$holder];
+        while (($box = array_pop($stack)) !== null) {
+            if ($box->id !== null) {
+                $this->aside[$box->id] = $box;
+                $marks[] = ['id', $box->id, ''];
+            }
+            $box->id = $box->bookmarkLevel = null;
+            if ($box->notes !== null) {
+                $box->notes->marks = [];
+            }
+            $count++;
+            array_push($stack, ...$box->children);
+        }
+        $many = ++$this->marks > $this->limits->maxStringSets;
+        if ($count > $this->limits->maxRunningBoxes) {
+            $this->warnings->add('Left out a running element with too much in it (Limits::$maxRunningBoxes)');
+        } elseif ($many) {
+            $this->warnings->add('Ignored running elements and strings: too many (Limits::$maxStringSets)');
+        }
+        if ($count <= $this->limits->maxRunningBoxes && ! $many) {
+            $marks[] = ['running', $name, $holder];
+        }
+        if ($marks !== []) {
+            $anchor = $this->emptyAnchor(null, $parent);
+            $notes = $anchor->notes = new BoxNotes;
+            $notes->marks = $marks;
+            $notes->loose = true;
+            $out[] = $anchor;
+        }
+    }
+
+    /**
+     * The values of "string-set", read where the element's content begins.
+     *
+     * @param  list<Box>  $children
+     * @return list<array{'string', string, string}>
+     */
+    private function strings(Element $element, ComputedStyle $style, array $children, ?int $counters = null): array
+    {
+        if ($this->running) {
+            return [];
+        }
+        $marks = [];
+        foreach ($style->stringSet as [$name, $parts]) {
+            Budget::check();
+            if (++$this->marks > $this->limits->maxStringSets) {
+                $this->warnings->add('Ignored running elements and strings: too many (Limits::$maxStringSets)');
+                break;
+            }
+            $max = $this->limits->maxMarginContent;
+            $value = '';
+            foreach ($parts as $part) {
+                Budget::check();
+                $value .= match ($part[0]) {
+                    'string' => $part[1],
+                    'attr' => $element->getAttribute($part[1]) ?? '',
+                    'counter' => $this->generator->counters->text($part[1], $part[2], $part[3], $counters),
+                    'content' => References::text($children, $part[1], $max, true),
+                    default => '',
+                };
+                if (strlen($value) > $max) {
+                    break;
+                }
+            }
+            if (strlen($value) > $max || $this->strings + strlen($value) > $this->limits->maxGeneratedContent) {
+                $this->warnings->add('Cut a "string-set" value that is too long (Limits::$maxMarginContent, $maxGeneratedContent)');
+                $value = mb_strcut($value, 0, max(0, min($max, $this->limits->maxGeneratedContent - $this->strings)), 'UTF-8');
+            }
+            $this->strings += strlen($value);
+            $marks[] = ['string', $name, $value];
+        }
+
+        return $marks;
+    }
+
+    /** The id an address inside the document points to: empty for its top, null for elsewhere. */
+    private function target(string $href): ?string
+    {
+        $href = trim(mb_scrub($href, 'UTF-8'), "\x00..\x20");
+
+        return str_starts_with($href, '#') ? substr($this->fragment(substr($href, 1)), 1) : null;
+    }
+
     /** @param list<Box> $out */
     private function container(Element $element, ComputedStyle $style, int $depth, array &$out, string $around): void
     {
@@ -193,12 +378,23 @@ final class BoxBuilder
         $outer = [$this->number, $this->step];
         if ($list) {
             $this->startList($element, $style);
+            $this->generator->counters->openList($this->number, $depth + 1);
+        } elseif ($marker !== null || $style->display === 'list-item') {
+            $this->generator->counters->item($this->number, $depth);
         }
 
         // Taken before the children, so that the first occurrence wins.
         $id = $this->id($element);
         $children = [];
-        $this->pseudo($element, 'before', $style, $children);
+        $this->pseudo($element, 'before', $style, $depth + 1, $children);
+        // ::before often counts the element itself, so targets read the counters after it.
+        if ($id !== null || $style->stringSet !== []) {
+            $this->generator->counters->keep();
+        }
+        $counters = $this->generator->counters->now();
+        if ($id !== null) {
+            $this->ids[$id] = $counters;
+        }
         // A closed <details> shows its summary only.
         $closed = $name === 'details' && ! $element->hasAttribute('open');
         $first = $closed ? $this->summary($element) : null;
@@ -218,7 +414,16 @@ final class BoxBuilder
                 }
             }
         }
-        $this->pseudo($element, 'after', $style, $children);
+        $this->pseudo($element, 'after', $style, $depth + 1, $children);
+        $marks = [];
+        if ($style->stringSet !== []) {
+            $marks = $this->strings($element, $style, $children, $counters);
+        }
+        // Between the parts of a table, a loose mark would get a row or cell of its own.
+        if ($this->marks > 0 && $this->tables->holdsParts($style)) {
+            [$children, $kept] = $this->unhook($children);
+            array_push($marks, ...$kept);
+        }
         $children = $this->tables->children($style, $children);
 
         if ($list) {
@@ -262,6 +467,16 @@ final class BoxBuilder
             $boxes[0]->bookmarkLevel = $level;
             $boxes[0]->bookmarkTitle = $title;
         }
+        if ($marks !== [] && $boxes !== []) {
+            $notes = $boxes[0]->notes ??= new BoxNotes;
+            $notes->marks = [...$marks, ...$notes->marks];
+        }
+        $row = $this->toc !== null && isset($this->toc->rows[$element]) ? $this->toc->rows[$element] : null;
+        if ($row !== null && $boxes !== []) {
+            $notes = $boxes[0]->notes ??= new BoxNotes;
+            $notes->contentsRow = $row;
+            $this->contents = true;
+        }
         array_push($out, ...$boxes);
     }
 
@@ -283,7 +498,10 @@ final class BoxBuilder
 
     private function style(Element $element, ?ComputedStyle $parent): ComputedStyle
     {
-        return $this->cascade->style($element, $parent, PresentationalHints::of($element));
+        $style = $this->cascade->style($element, $parent, PresentationalHints::of($element));
+        $this->heights->note($style);
+
+        return $style;
     }
 
     private function summary(Element $details): ?Element
@@ -310,7 +528,7 @@ final class BoxBuilder
         }
     }
 
-    private function emptyAnchor(string $id, ComputedStyle $style): Box
+    private function emptyAnchor(?string $id, ComputedStyle $style): Box
     {
         $zero = new Length(0);
         $box = new Box(BoxKind::Inline, $this->restyle($style, [
@@ -331,15 +549,26 @@ final class BoxBuilder
     }
 
     /** @param list<Box> $out */
-    private function pseudo(Element $element, string $which, ComputedStyle $parent, array &$out): void
+    private function pseudo(Element $element, string $which, ComputedStyle $parent, int $depth, array &$out): void
     {
-        $pseudo = $this->cascade->pseudo($element, $which, $parent);
+        $this->generator->depth = $depth;
+        $pseudo = $this->cascade->pseudo($element, $which, $parent, $this->generator);
         if ($pseudo === null) {
             return;
         }
         ['style' => $style, 'content' => $content] = $pseudo;
+        $this->heights->note($style);
         $box = new Box($style->display === 'inline' ? BoxKind::Inline : BoxKind::Block, $style);
-        $box->children = $content === '' ? [] : [$this->text($content, $style)];
+        $notes = $box->notes = new BoxNotes;
+        $notes->pseudo = $which;
+        if (is_array($content)) {
+            // A placeholder that is not blank, so that the box stays.
+            $text = $this->text("\u{200B}", $style);
+            $this->deferred[] = [$text, $content];
+            $box->children = [$text];
+        } else {
+            $box->children = $content === '' ? [] : [$this->text($content, $style)];
+        }
         if ($this->tables->holdsParts($style)) {
             $box->children = $this->tables->children($style, $box->children);
         }
@@ -361,9 +590,13 @@ final class BoxBuilder
         $run = [];
         $wrap = function () use ($style, &$result, &$run): void {
             if ($this->matters($run)) {
-                $wrapper = new Box(BoxKind::Block, $this->anonymous($style));
+                $wrapper = new Box(BoxKind::Block, $result === [] ? $this->anonymous($style) : $this->laterAnonymous($style));
                 $wrapper->children = $run;
-                $result[] = $wrapper;
+                if ($this->marks > 0 && $this->onlyMarks($run)) {
+                    $notes = $wrapper->notes = new BoxNotes;
+                    $notes->loose = true;
+                }
+                $result[] = $this->heights->lookThrough($wrapper);
             }
             $run = [];
         };
@@ -378,6 +611,79 @@ final class BoxBuilder
         $wrap();
 
         return $result;
+    }
+
+    /**
+     * Takes the loose marks out of the children of a table or one of its parts, and gives them
+     * to the next part, or else the one before.
+     *
+     * @param  list<Box>  $children
+     * @return array{list<Box>, list<array{'string', string, string}|array{'running', string, Box}|array{'id', string, string}>}
+     *                                                  the children, and marks with no part to take them
+     */
+    private function unhook(array $children): array
+    {
+        $result = [];
+        $marks = [];
+        $part = null;
+        foreach ($children as $child) {
+            if ($child->notes?->loose) {
+                array_push($marks, ...$child->notes->marks);
+
+                continue;
+            }
+            // Columns and row groups without rows get no place on a page, so they cannot hold marks.
+            if (LooseMarks::placeless($child)) {
+                if ($child->notes !== null) {
+                    array_push($marks, ...$child->notes->marks);
+                    $child->notes->marks = [];
+                }
+            } elseif ($child->kind === BoxKind::Block) {
+                if ($marks !== []) {
+                    $notes = $child->notes ??= new BoxNotes;
+                    $notes->marks = [...$marks, ...$notes->marks];
+                    $marks = [];
+                }
+                $part = $child;
+            }
+            $result[] = $child;
+        }
+        if ($marks !== [] && $part !== null) {
+            $notes = $part->notes ??= new BoxNotes;
+            array_push($notes->marks, ...$marks);
+            $marks = [];
+        }
+
+        return [$result, $marks];
+    }
+
+    /**
+     * Whether the boxes are there for marks, or for running elements, and nothing else.
+     *
+     * @param  list<Box>  $run
+     */
+    private function onlyMarks(array $run): bool
+    {
+        return $this->isBlank($run) && $this->marked($run) > 0;
+    }
+
+    /**
+     * @param  list<Box>  $boxes
+     * @return int The number of boxes with marks, or -1 when one has an id that links need here
+     */
+    private function marked(array $boxes): int
+    {
+        $count = 0;
+        foreach ($boxes as $box) {
+            $loose = $box->notes->loose ?? false;
+            $inside = $this->marked($box->children);
+            if (($box->id !== null && ! $loose) || $inside < 0) {
+                return -1;
+            }
+            $count += $inside + ($loose || ($box->notes->marks ?? []) !== [] ? 1 : 0);
+        }
+
+        return $count;
     }
 
     /**
@@ -427,7 +733,7 @@ final class BoxBuilder
     /** @param list<Box> $boxes */
     private function hasAnchor(array $boxes): bool
     {
-        return array_any($boxes, fn (Box $box): bool => $box->id !== null || $this->hasAnchor($box->children));
+        return array_any($boxes, fn (Box $box): bool => $box->id !== null || ($box->notes->marks ?? []) !== [] || $this->hasAnchor($box->children));
     }
 
     /**
@@ -489,6 +795,17 @@ final class BoxBuilder
     private function anonymous(ComputedStyle $parent): ComputedStyle
     {
         return $this->anonymous[$parent] ??= $this->cascade->compute($this->blockDeclarations, $parent);
+    }
+
+    /** For runs after a block: only the first line of the whole element is indented (CSS Text 3, 8.1). */
+    private function laterAnonymous(ComputedStyle $parent): ComputedStyle
+    {
+        $style = $this->anonymous($parent);
+        if ($style->textIndent->px === 0.0 && $style->textIndent->percent === 0.0) {
+            return $style;
+        }
+
+        return $this->unindented[$style] ??= $this->restyle($style, ['textIndent' => new Length(0)]);
     }
 
     /** @param array<string, mixed> $changes */
@@ -658,19 +975,23 @@ final class BoxBuilder
         ]));
         $wrapper->id = $id;
         $wrapper->children = [$inner];
-        $out[] = $wrapper;
+        $out[] = $this->heights->lookThrough($wrapper);
     }
 
     private function id(Element $element): ?string
     {
-        $id = $element->getAttribute('id') ?? '';
+        $id = $this->toc !== null && isset($this->toc->ids[$element]) ? $this->toc->ids[$element] : $element->getAttribute('id') ?? '';
         if ($id === '' && $element->localName === 'a') {
             $id = $element->getAttribute('name') ?? '';
         }
         if ($id === '' || isset($this->ids[$id])) {
             return null;
         }
-        $this->ids[$id] = true;
+        $this->generator->counters->keep();
+        $this->ids[$id] = $this->generator->counters->now();
+        if ($this->toc !== null && isset($this->toc->ids[$element])) {
+            $this->claimed[$id] = true;
+        }
 
         return $id;
     }

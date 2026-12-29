@@ -81,6 +81,12 @@ final class AssetLoader implements ImageSource
         return $this->images[$key];
     }
 
+    /** The file a URL reads, or null when it names none that may be read. */
+    public function path(string $url, string $directory = ''): ?string
+    {
+        return $this->isData($url) ? null : $this->resolve($url, $directory);
+    }
+
     /** The folder, relative to the base directory, that URLs inside the file at $url start from. */
     public function directoryOf(string $url, string $directory = ''): string
     {
