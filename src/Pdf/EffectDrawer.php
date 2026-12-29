@@ -17,6 +17,7 @@ use Papyrus\Paint\FillShape;
 use Papyrus\Paint\GradientFill;
 use Papyrus\Paint\Link;
 use Papyrus\Paint\Matrix;
+use Papyrus\Paint\Path;
 use Papyrus\Paint\Polygon;
 use Papyrus\Paint\RoundedRect;
 use Papyrus\Paint\Shape;
@@ -37,9 +38,6 @@ use Papyrus\Style\Color;
 final class EffectDrawer
 {
     private const float PT_PER_PX = 0.75;
-
-    /** How far from an end of a quarter ellipse the control point of its Bezier curve lies */
-    private const float ARC = 0.5522847498;
 
     /** @var list<array<string, mixed>> */
     private array $scopes = [];
@@ -290,6 +288,12 @@ final class EffectDrawer
                     $path .= $this->point($x, $y).($i === 0 ? " m\n" : " l\n");
                 }
                 $path .= "h\n";
+            } elseif ($shape instanceof Path) {
+                foreach ($shape->steps as $i => $step) {
+                    $points = implode(' ', array_map(fn (array $at): string => $this->point(...$at), $step));
+                    $path .= $points.($i === 0 ? " m\n" : (count($step) === 3 ? " c\n" : " l\n"));
+                }
+                $path .= "h\n";
             } elseif ($shape instanceof RoundedRect) {
                 $path .= $this->rounded($shape);
             } else {
@@ -307,7 +311,7 @@ final class EffectDrawer
         $x2 = $x1 + $rect->width;
         $y2 = $y1 + $rect->height;
         [$tl, $tr, $br, $bl] = $rect->radii;
-        $k = 1 - self::ARC;
+        $k = 1 - RoundedRect::ARC;
         $curve = fn (float $ax, float $ay, float $bx, float $by, float $cx, float $cy): string => $this->point($ax, $ay).' '
             .$this->point($bx, $by).' '.$this->point($cx, $cy)." c\n";
 

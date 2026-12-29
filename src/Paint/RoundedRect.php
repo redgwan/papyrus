@@ -14,6 +14,9 @@ use Papyrus\Style\Length;
  */
 final readonly class RoundedRect implements Shape
 {
+    /** How far from an end of a quarter ellipse the control point of its Bezier curve lies */
+    public const float ARC = 0.5522847498;
+
     /** @var array{array{float, float}, array{float, float}, array{float, float}, array{float, float}} */
     public array $radii;
 
@@ -106,6 +109,37 @@ final readonly class RoundedRect implements Shape
     public function moved(float $x, float $y): self
     {
         return new self($this->x + $x, $this->y + $y, $this->width, $this->height, $this->radii);
+    }
+
+    /**
+     * The outline clockwise along neighbouring sides, counted from the top: from where the
+     * corner before the first of them begins to where the corner after the last one ends.
+     *
+     * @return non-empty-list<list<array{float, float}>> Steps as Path takes them
+     */
+    public function along(int $first, int $sides): array
+    {
+        $steps = [];
+        for ($i = $first; $i <= $first + $sides; $i++) {
+            $corner = $i % 4;
+            [$rx, $ry] = $this->radii[$corner];
+            $x = $corner === 1 || $corner === 2 ? $this->x + $this->width : $this->x;
+            $y = $corner >= 2 ? $this->y + $this->height : $this->y;
+            // Inwards from the corner, across and down.
+            $across = $corner === 1 || $corner === 2 ? -1 : 1;
+            $down = $corner >= 2 ? -1 : 1;
+            $near = [$x, $y + $down * $ry];
+            $far = [$x + $across * $rx, $y];
+            // Clockwise, the top left and bottom right corners start on an upright side.
+            [$from, $to] = $corner % 2 === 0 ? [$near, $far] : [$far, $near];
+            $steps[] = [$from];
+            if ($rx > 0) {
+                $control = static fn (array $end): array => [$end[0] + self::ARC * ($x - $end[0]), $end[1] + self::ARC * ($y - $end[1])];
+                $steps[] = [$control($from), $control($to), $to];
+            }
+        }
+
+        return $steps;
     }
 
     /** The length of the outline. */

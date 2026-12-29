@@ -20,6 +20,8 @@ final class Layers
      */
     private const int MAX_SCOPES = 20;
 
+    private const string TOO_DEEP = 'Effects are nested too deep for PDF/A (transforms count once, "opacity" and "mix-blend-mode" twice, at most 20 together); some boxes are drawn without theirs';
+
     private int $depth = 0;
 
     private int $groups = 0;
@@ -77,9 +79,10 @@ final class Layers
         }
         $close = [];
         if (self::groups($style)) {
-            if ($this->depth >= $this->limits->maxGroupDepth || $this->groups >= $this->limits->maxGroups
-                || $this->scopes() + 2 > self::MAX_SCOPES) {
+            if ($this->depth >= $this->limits->maxGroupDepth || $this->groups >= $this->limits->maxGroups) {
                 $this->warnings->add('Too many groups for "opacity" and "mix-blend-mode" (Limits::$maxGroupDepth, $maxGroups); some boxes are drawn without them');
+            } elseif ($this->scopes() + 2 > self::MAX_SCOPES) {
+                $this->warnings->add(self::TOO_DEEP);
             } else {
                 $this->depth++;
                 $this->groups++;
@@ -87,9 +90,14 @@ final class Layers
                 $close[] = new EndGroup;
             }
         }
-        if ($total !== null && (count($this->matrices) >= $this->limits->maxTransformDepth || $this->scopes() + 1 > self::MAX_SCOPES)) {
-            $this->warnings->add('Too many transforms inside one another (Limits::$maxTransformDepth); some boxes are drawn without theirs');
-            $total = null;
+        if ($total !== null) {
+            if (count($this->matrices) >= $this->limits->maxTransformDepth) {
+                $this->warnings->add('Too many transforms inside one another (Limits::$maxTransformDepth); some boxes are drawn without theirs');
+                $total = null;
+            } elseif ($this->scopes() + 1 > self::MAX_SCOPES) {
+                $this->warnings->add(self::TOO_DEEP);
+                $total = null;
+            }
         }
         if ($total !== null) {
             $this->matrices[] = $total;

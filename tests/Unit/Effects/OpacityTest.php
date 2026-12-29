@@ -113,4 +113,15 @@ final class OpacityTest extends EffectsTestCase
         self::assertLessThanOrEqual(28, $deepest);
         self::assertNotSame([], $result->warnings());
     }
+
+    #[Test]
+    public function theTotalOfTwentyIsNamedWhenItIsTheReason(): void
+    {
+        $result = self::render('div { opacity: .99; transform: rotate(1deg) }', str_repeat('<div>', 12).'x'.str_repeat('</div>', 12));
+        $warnings = implode(' ', $result->warnings());
+
+        self::assertStringContainsString('at most 20 together', $warnings);
+        self::assertStringNotContainsString('maxGroupDepth', $warnings);
+        self::assertStringNotContainsString('maxTransformDepth', $warnings);
+    }
 }

@@ -108,29 +108,65 @@ final class RadiusTest extends EffectsTestCase
             .$chunk('IDAT', (string) gzcompress("\0\xFF\0\0")).$chunk('IEND', '');
     }
 
-    /** @return iterable<string, array{string, list<array{int, int}>}> CSS, pixels that must stay white */
+    /**
+     * @return iterable<string, array{string, list<array{int, int}>, list<array{int, int}>}> CSS, pixels
+     *                                              that must stay white and pixels that must be painted
+     */
     public static function missingSides(): iterable
     {
+        $square = 'width: 100px; height: 100px; border-radius: 30px;';
         $left = [[0, 45], [0, 50], [0, 55], [1, 50]];
         $right = [[99, 45], [99, 50], [99, 55], [100, 50]];
         $bottom = [[45, 99], [50, 99], [55, 99], [50, 100]];
         $top = [[45, 0], [50, 0], [55, 0], [50, 1]];
-        yield 'top only' => ['border-top: 10px solid red', [...$left, ...$right, ...$bottom]];
-        yield 'top only, dashed' => ['border-top: 4px dashed red', [...$left, ...$right, ...$bottom]];
-        yield 'left only' => ['border-left: 10px solid red', [...$top, ...$right, ...$bottom]];
-        yield 'all but the bottom' => ['border: 10px solid red; border-bottom: 0', $bottom];
-        yield 'two colours, none across' => ['border-top: 10px solid red; border-bottom: 10px solid blue', [...$left, ...$right]];
+        yield 'top only' => ["$square border-top: 10px solid red", [...$left, ...$right, ...$bottom], [[50, 4], [30, 4], [70, 4]]];
+        yield 'top only, dashed' => ["$square border-top: 4px dashed red", [...$left, ...$right, ...$bottom], []];
+        yield 'left only' => ["$square border-left: 10px solid red", [...$top, ...$right, ...$bottom], [[4, 30], [4, 50], [4, 70]]];
+        yield 'all but the bottom' => ["$square border: 10px solid red; border-bottom: 0", $bottom, [[4, 50], [50, 4], [95, 50]]];
+        yield 'two colours, none across' => [
+            "$square border-top: 10px solid red; border-bottom: 10px solid blue", [...$left, ...$right], [[50, 4], [50, 95]],
+        ];
+        yield 'underline below rounded corners' => [
+            'width: 200px; height: 18px; border-bottom: 3px solid red; border-radius: 24px 24px 0 0',
+            [[100, 8]], [[0, 16], [5, 16], [23, 16], [100, 16], [177, 16], [194, 16], [199, 16]],
+        ];
+        yield 'line above rounded corners' => [
+            'width: 200px; height: 18px; border-top: 3px solid red; border-radius: 0 0 24px 24px',
+            [[100, 8]], [[0, 1], [5, 1], [23, 1], [177, 1], [194, 1], [199, 1]],
+        ];
+        yield 'one large corner away from the side' => [
+            'width: 100px; height: 40px; border-bottom: 6px solid red; border-radius: 60px 0 0 0',
+            [[50, 10]], [[5, 36], [20, 36], [50, 36], [99, 36]],
+        ];
+        yield 'thick top, thin left' => [
+            'width: 80px; height: 80px; border-top: 30px solid red; border-left: 4px solid red; border-radius: 100px 0 0 0',
+            [[60, 70]], [[50, 20], [70, 5], [70, 28], [2, 70]],
+        ];
+        yield 'two colours, a side wider than half' => [
+            'width: 32px; height: 140px; border-right: 30px solid red; border-bottom: 30px solid blue; border-radius: 0 100px 30px 4px',
+            [[0, 60]], [[8, 25], [12, 49], [16, 70], [15, 119]],
+        ];
     }
 
-    /** @param list<array{int, int}> $white */
     #[Test]
-    #[\PHPUnit\Framework\Attributes\DataProvider('missingSides')]
-    public function sidesWithoutWidthPaintNothing(string $border, array $white): void
+    public function dotsBesideALargeCornerAreAllThere(): void
+    {
+        $image = self::pixels('width: 80px; height: 80px; border-bottom: 6px dotted red; border-radius: 100px 0 0 0');
+        $painted = 0;
+        for ($x = 0; $x < 80; $x++) {
+            $painted += (int) ($image($x, 77) !== 'ffffff');
+        }
+
+        self::assertGreaterThan(20, $painted);
+    }
+
+    /** @return \Closure(int, int): string the colour of a CSS pixel of a box at the top left */
+    private static function pixels(string $css): \Closure
     {
         if (trim((string) shell_exec('command -v pdftoppm')) === '') {
             self::markTestSkipped('pdftoppm is not installed.');
         }
-        $result = self::render("div { box-sizing: border-box; width: 100px; height: 100px; border-radius: 30px; $border }");
+        $result = self::render("div { box-sizing: border-box; $css }");
         $file = (string) tempnam(sys_get_temp_dir(), 'papyrus');
         file_put_contents($file, $result->bytes());
         // At 96 dpi a CSS pixel is a pixel.
@@ -139,8 +175,24 @@ final class RadiusTest extends EffectsTestCase
         self::assertStringStartsWith("P6\n400 400\n255\n", $image);
         $start = strlen("P6\n400 400\n255\n");
 
+        return static fn (int $x, int $y): string => bin2hex(substr($image, $start + 3 * (400 * $y + $x), 3));
+    }
+
+    /**
+     * @param  list<array{int, int}>  $white
+     * @param  list<array{int, int}>  $painted
+     */
+    #[Test]
+    #[\PHPUnit\Framework\Attributes\DataProvider('missingSides')]
+    public function sidesWithoutWidthPaintNothingAndTheOthersAllOfTheirs(string $css, array $white, array $painted): void
+    {
+        $image = self::pixels($css);
+
         foreach ($white as [$x, $y]) {
-            self::assertSame('ffffff', bin2hex(substr($image, $start + 3 * (400 * $y + $x), 3)), "at $x, $y");
+            self::assertSame('ffffff', $image($x, $y), "at $x, $y");
+        }
+        foreach ($painted as [$x, $y]) {
+            self::assertNotSame('ffffff', $image($x, $y), "at $x, $y");
         }
     }
 }

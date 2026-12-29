@@ -49,7 +49,7 @@ final readonly class Limits
          * The same, summed over the gradients of one document that differ in what they say or in
          * their size; each counts four more for itself. Later ones are filled with one colour.
          */
-        public int $maxTotalGradientStops = 20_000,
+        public int $maxTotalGradientStops = 40_000,
         /**
          * Groups for opacity and blend modes inside one another. Each costs a viewer a picture
          * of the page, so deeper ones are drawn without their effect.

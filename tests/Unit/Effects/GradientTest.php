@@ -217,4 +217,31 @@ final class GradientTest extends EffectsTestCase
             self::assertStringContainsString('colour stops', implode(' ', self::render($css)->warnings()), "render $render");
         }
     }
+
+    #[Test]
+    public function theOneColourPastTheLimitCountsWhatEachCovers(): void
+    {
+        $gradients = new Gradients(new Warnings, new Limits(maxTotalGradientStops: 0));
+        $at = static function (float $percent) use ($gradients): Color {
+            $solid = $gradients->fill(new Gradient([[self::red(), new Length(0, $percent)], [self::blue(), new Length(0)]]), 100, 100);
+            self::assertInstanceOf(Color::class, $solid);
+
+            return $solid;
+        };
+
+        // A hard edge: red before it and blue after it.
+        self::assertEqualsWithDelta(0.05, $at(5)->red, 1e-9);
+        self::assertEqualsWithDelta(0.95, $at(5)->blue, 1e-9);
+        self::assertEqualsWithDelta(0.95, $at(95)->red, 1e-9);
+    }
+
+    #[Test]
+    public function tooManyStopsToGradeByAlphaAreReported(): void
+    {
+        $warnings = new Warnings;
+        $gradient = new Gradient([[self::red(), null], [self::blue(0.5), null], [self::red(), null]]);
+        (new Gradients($warnings, new Limits(maxGradientStops: 3)))->fill($gradient, 10, 10);
+
+        self::assertStringContainsString('graded by alpha', implode(' ', $warnings->all()));
+    }
 }

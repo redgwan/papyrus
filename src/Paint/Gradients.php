@@ -59,7 +59,11 @@ final class Gradients
             return $last[0];
         }
         $segments = self::segments($stops);
+        // What is shown in one colour is averaged over the ray as far as the tile reaches.
+        $whole = $segments;
+        $span = [0.0, $reach];
         if ($gradient->repeating) {
+            $span = [$stops[0][1], $last[1]];
             $first = $stops[0][1];
             $period = $last[1] - $first;
             $from = $period > 0 ? floor((0 - $first) / $period) : 0.0;
@@ -69,7 +73,7 @@ final class Gradients
                     $this->warnings->add('A repeating gradient repeats too often (Limits::$maxGradientStops); its average colour is shown');
                 }
 
-                return self::average($segments, $last[0]);
+                return self::average($segments, $stops, ...$span);
             }
             $one = $segments;
             $segments = [];
@@ -108,7 +112,7 @@ final class Gradients
         if ($this->stops + $cost > $this->limits->maxTotalGradientStops) {
             $this->warnings->add('The gradients have too many colour stops together (Limits::$maxTotalGradientStops); the rest are filled with one colour');
 
-            return self::average($segments, $last[0]);
+            return self::average($whole, $stops, ...$span);
         }
         $this->stops += $cost;
 
@@ -267,6 +271,12 @@ final class Gradients
                 continue;
             }
             Budget::check();
+            if ($halvings === 0) {
+                $this->warnings->add('A gradient has too many colour stops to be graded by alpha as CSS does (Limits::$maxGradientStops)');
+                $result[] = $segment;
+
+                continue;
+            }
             /** The colour CSS has a fraction $s of the way */
             $at = static function (float $s) use ($before, $after, $exponent): Color {
                 if ($s <= 0 || $s >= 1) {
@@ -348,23 +358,46 @@ final class Gradients
         return $result;
     }
 
-    /** @param list<array{float, float, Color, Color, float}> $segments */
-    private static function average(array $segments, Color $default): Color
+    /**
+     * The one colour that stands for a gradient between two places on its ray: each colour
+     * counts for the length it covers, premultiplied, the outer ones also beyond their stops.
+     *
+     * @param  list<array{float, float, Color, Color, float}>  $segments
+     * @param  non-empty-list<array{Color, float, float|null}>  $stops
+     */
+    private static function average(array $segments, array $stops, float $from, float $to): Color
     {
+        [$first, $start] = $stops[0];
+        [$last, $end] = $stops[count($stops) - 1];
+        $parts = [[$from, $start, $first, $first, 1.0], ...$segments, [$end, $to, $last, $last, 1.0]];
         $sum = [0.0, 0.0, 0.0, 0.0];
         $total = 0.0;
-        foreach ($segments as [$from, $to, $before, $after]) {
-            $weight = ($to - $from) / 2;
-            foreach ([$before, $after] as $color) {
-                $alpha = $color->alpha * $weight;
-                $sum = [$sum[0] + $color->red * $alpha, $sum[1] + $color->green * $alpha, $sum[2] + $color->blue * $alpha, $sum[3] + $alpha];
-                $total += $weight;
+        foreach ($parts as [$left, $right, $before, $after, $exponent]) {
+            $a = max($left, $from);
+            $b = min($right, $to);
+            if ($b <= $a) {
+                continue;
             }
+            // How far towards the second colour it is on average: all of a curve, or nearly.
+            $mean = $a === $left && $b === $right
+                ? 1 / ($exponent + 1)
+                : ((($a - $left) / ($right - $left)) ** $exponent + (($b - $left) / ($right - $left)) ** $exponent) / 2;
+            $weights = [($b - $a) * $before->alpha * (1 - $mean), ($b - $a) * $after->alpha * $mean];
+            foreach ([$before, $after] as $i => $color) {
+                $sum = [
+                    $sum[0] + $color->red * $weights[$i],
+                    $sum[1] + $color->green * $weights[$i],
+                    $sum[2] + $color->blue * $weights[$i],
+                    $sum[3] + $weights[$i],
+                ];
+            }
+            $total += $b - $a;
+        }
+        if (! is_finite($total) || $total <= 0 || ! is_finite($sum[3]) || $sum[3] <= 0) {
+            return $last;
         }
 
-        return $total <= 0 || $sum[3] <= 0
-            ? $default
-            : new Color(min(1.0, $sum[0] / $sum[3]), min(1.0, $sum[1] / $sum[3]), min(1.0, $sum[2] / $sum[3]), min(1.0, $sum[3] / $total));
+        return new Color(min(1.0, $sum[0] / $sum[3]), min(1.0, $sum[1] / $sum[3]), min(1.0, $sum[2] / $sum[3]), min(1.0, $sum[3] / $total));
     }
 
     /**
