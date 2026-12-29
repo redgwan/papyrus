@@ -53,6 +53,7 @@ No browser, no server process, no binaries. Made for shared hosting.
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Fonts | Noto Sans, Serif and Mono included; add your own with `font()` or `@font-face` |
 | <img src="docs/images/icons/image.svg" alt="" width="20" height="20"> | Images | PNG and JPEG, also as backgrounds that fill the page |
 | <img src="docs/images/icons/file-stack.svg" alt="" width="20" height="20"> | Existing PDFs | Letterhead, watermarks, and adding pages before or after |
+| <img src="docs/images/icons/badge-check.svg" alt="" width="20" height="20"> | Archiving and e-invoices | PDF/A-2 and 3, attachments, Factur-X / ZUGFeRD and XRechnung |
 | <img src="docs/images/icons/link.svg" alt="" width="20" height="20"> | Navigation | Links, anchors, and bookmarks from headings |
 | <img src="docs/images/icons/shield-check.svg" alt="" width="20" height="20"> | Safety | HTML can load files only from the folder you allow, never from the network |
 | <img src="docs/images/icons/triangle-alert.svg" alt="" width="20" height="20"> | Clear warnings | Tells you which CSS it ignored |
@@ -97,6 +98,19 @@ Papyrus::html('<h1>Offer</h1><p>Our terms are attached.</p>')
 
 The letterhead lies beneath your own pages, and the watermark covers every page, added ones included.
 
+### PDF/A and e-invoices
+
+```php
+use Papyrus\EInvoice\FacturXProfile;
+
+Papyrus::file('invoice.html')
+    ->facturX(file_get_contents('factur-x.xml'), FacturXProfile::En16931)
+    ->render()
+    ->save('invoice.pdf');
+```
+
+You supply the invoice XML, and Papyrus embeds it in a PDF/A-3 file. More in [docs/e-invoices.md](docs/e-invoices.md).
+
 ## Samples
 
 | <img src="docs/images/icons/file-text.svg" alt="" width="20" height="20"> | Document | Source |
@@ -121,7 +135,7 @@ The letterhead lies beneath your own pages, and the watermark covers every page,
 | <img src="docs/images/icons/file-stack.svg" alt="" width="20" height="20"> | Letterhead, watermarks, merging PDFs | Done |
 | <img src="docs/images/icons/scroll-text.svg" alt="" width="20" height="20"> | Table of contents, footnotes | Planned |
 | <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Barcodes: QR, Code 128, EAN-13 | Done |
-| <img src="docs/images/icons/badge-check.svg" alt="" width="20" height="20"> | PDF/A and e-invoices | Planned |
+| <img src="docs/images/icons/badge-check.svg" alt="" width="20" height="20"> | PDF/A and e-invoices | Done |
 | <img src="docs/images/icons/puzzle.svg" alt="" width="20" height="20"> | Adapter for moving existing projects over | Planned |
 
 ## Documentation
