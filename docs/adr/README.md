@@ -26,5 +26,6 @@ Copy [template.md](template.md) to the next number. A **major** change gets an i
 | [0013 Right-to-left text](0013-right-to-left-text.md) | **Proposed**, waiting for review |
 | [0015 Importing existing PDFs](0015-pdf-import.md) | **Proposed**, waiting for review |
 | [0019 Floats](0019-floats.md) | **Proposed**, waiting for review before it is built |
+| [0025 Footnotes](0025-footnotes.md) | **Proposed**, waiting for review before it is built |
 
 ADRs 0001 to 0010 were written on 28 December 2026 for decisions already made in Phases 0 and 1.
