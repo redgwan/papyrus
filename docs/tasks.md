@@ -4,7 +4,7 @@ Models: **H** = Haiku, **S** = Sonnet, **O** = Opus 5.6. Fable is not used.
 
 ## In progress
 
-More than one lead session works on Papyrus. Read this table on the working branch before you start a task, and add a row when you do. Fetch and merge before you push.
+One lead session hands out the tasks and merges, by the user's decision of 29 December 2026: the one that wrote this line. Any other lead session pushes its unfinished work to branches of its own (`claude/task-toc`, `claude/task-hardening`), starts nothing new and leaves this branch alone.
 
 | Task | Branch | State on 2026-12-29 |
 |---|---|---|
