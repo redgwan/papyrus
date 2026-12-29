@@ -177,7 +177,9 @@ final class Painter
         $style = $box->style;
         $font = $this->fonts->primary($style->fontFamily, $style->fontWeight, $style->italic);
         $ascent = $font->ascent($style->fontSize);
-        $leading = $style->lineHeight - $ascent - $font->descent($style->fontSize);
+        $leading = $style->lineHeight === null
+            ? $font->lineGap($style->fontSize)
+            : $style->lineHeight - $ascent - $font->descent($style->fontSize);
         $this->marker($box, $page, $contentLeft, $contentTop + $leading / 2 + $ascent);
     }
 

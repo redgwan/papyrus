@@ -16,7 +16,8 @@ final readonly class ComputedStyle
      * @param  Length|null  $width  null is auto, likewise $height
      * @param  Length|null  $maxWidth  null is none, likewise $maxHeight
      * @param  list<string>  $fontFamily  Lowercase names in order of preference
-     * @param  float  $lineHeight  Used line height in px, already multiplied out
+     * @param  ?float  $lineHeight  Used line height in px, already multiplied out; null is `normal`,
+     *                             which layout takes from the fonts
      * @param  float  $baselineShift  From vertical-align, relative to the parent, positive is up
      * @param  string  $verticalAlign  For table cells: baseline, top, middle or bottom
      * @param  string  $textAlign  start (the initial value, laid out as left), left, right, center, justify or -webkit-center
@@ -70,7 +71,7 @@ final readonly class ComputedStyle
         public float $fontSize = 16.0,
         public int $fontWeight = 400,
         public bool $italic = false,
-        public float $lineHeight = 19.2,
+        public ?float $lineHeight = null,
         public float $baselineShift = 0.0,
         public string $verticalAlign = 'baseline',
         public string $textAlign = 'start',

@@ -85,7 +85,32 @@ final class StyleBuilderTest extends CascadeTestCase
         self::assertSame(32.0, $this->style('#n')->lineHeight);
         self::assertSame(64.0, $this->style('#n p')->lineHeight);
         self::assertSame(24.0, $this->style('#l p')->lineHeight);
-        self::assertEqualsWithDelta(38.4, $this->style('#d p')->lineHeight, 1e-9);
+        self::assertNull($this->style('#d p')->lineHeight);
+    }
+
+    #[Test]
+    public function normalLineHeightStaysNormalUntilLayout(): void
+    {
+        $this->load(
+            '<div id="a"><p>x</p></div><div id="b"><p>x</p></div><div id="c"><p>x</p></div>',
+            'div { line-height: 30px } #a p { line-height: normal } #b { line-height: normal } #c p { font: 12px serif }',
+        );
+
+        self::assertNull($this->style('#a p')->lineHeight);
+        self::assertNull($this->style('#b p')->lineHeight);
+        self::assertNull($this->style('#c p')->lineHeight);
+    }
+
+    #[Test]
+    public function initialAndUnsetLineHeightDiffer(): void
+    {
+        $this->load(
+            '<div><p id="i">x</p><p id="u">x</p></div>',
+            'div { line-height: 30px } #i { line-height: initial } #u { line-height: unset }',
+        );
+
+        self::assertNull($this->style('#i')->lineHeight);
+        self::assertSame(30.0, $this->style('#u')->lineHeight);
     }
 
     #[Test]

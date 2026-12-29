@@ -29,6 +29,11 @@ final class FakeFont implements Font
         return 0.2 * $size;
     }
 
+    public function lineGap(float $size): float
+    {
+        return 0.0;
+    }
+
     public function supports(string $text): bool
     {
         return true;

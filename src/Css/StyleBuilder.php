@@ -117,7 +117,7 @@ final class StyleBuilder
             $parent->color ?? new Color(0, 0, 0),
         );
 
-        $factor = $parent === null ? 1.2 : $this->factor($parent);
+        $factor = $parent === null ? null : $this->factor($parent);
         $this->apply('font-size', $fields, $from, $winners, $userAgent, $variables, $context);
         $fontSize = $fields['fontSize'] = min(self::MAX_LENGTH, $fields['fontSize']);
         if ($root) {
@@ -136,14 +136,16 @@ final class StyleBuilder
         } elseif ($lineHeight[1] instanceof Length) {
             $factor = false;
             $fields['lineHeight'] = $lineHeight[1]->px;
-        } elseif ($lineHeight[0] === 'initial') {
-            $factor = 1.2;
+        } elseif ($lineHeight[0] === 'value' || $lineHeight[0] === 'initial') {
+            $factor = null;
         }
-        if ($factor !== false) {
-            $fields['lineHeight'] = $factor * $fontSize;
+        if ($factor === null) {
+            $fields['lineHeight'] = null;
+        } else {
+            $fields['lineHeight'] = min(self::MAX_LENGTH, $factor === false ? $fields['lineHeight'] : $factor * $fontSize);
         }
-        $fields['lineHeight'] = min(self::MAX_LENGTH, $fields['lineHeight']);
-        $context->lineHeight = $fields['lineHeight'];
+        // Percentages of a normal line height cannot wait for the font, so they take a typical one.
+        $context->lineHeight = $fields['lineHeight'] ?? min(self::MAX_LENGTH, 1.2 * $fontSize);
 
         unset($winners['font-size'], $winners['color'], $winners['line-height'], $winners['content']);
         $wrapping = $parent === null ? [false, false] : $this->wrapping[$parent] ?? [$parent->breakWords, false];
@@ -175,7 +177,9 @@ final class StyleBuilder
             $fields['display'] = 'block';
         }
         $style = new ComputedStyle(...$fields);
-        $this->factors[$style] = $factor;
+        if ($factor !== null) {
+            $this->factors[$style] = $factor;
+        }
         $this->scopes[$style] = $scope;
         $this->wrapping[$style] = $wrapping;
 
@@ -193,9 +197,12 @@ final class StyleBuilder
         return $this->scopes[$style] ?? new VariableScope($style->custom);
     }
 
-    /** The line-height factor, or false when the line height is a length. */
-    private function factor(ComputedStyle $style): float|false
+    /** The line-height factor, false when the line height is a length, or null when it is normal. */
+    private function factor(ComputedStyle $style): float|false|null
     {
+        if ($style->lineHeight === null) {
+            return null;
+        }
         if (isset($this->factors[$style])) {
             return $this->factors[$style];
         }

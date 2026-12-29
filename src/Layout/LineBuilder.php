@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Papyrus\Layout;
 
 use Papyrus\Budget;
+use Papyrus\Style\ComputedStyle;
 use Papyrus\Text\FontProvider;
 
 /** Breaks inline content into lines, filling each as far as it goes. Text stays in logical order. */
@@ -57,6 +58,11 @@ final class LineBuilder implements InlineLayout
         }
 
         return [$narrowest, max($narrowest, $widest, $line - $trailing)];
+    }
+
+    public function strutHeight(ComputedStyle $style): float
+    {
+        return $style->lineHeight ?? array_sum((new TextMeasurer($this->fonts))->metrics($style));
     }
 
     public function lines(Box $block, float $width): array

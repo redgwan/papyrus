@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus\Layout;
 
+use Papyrus\Style\ComputedStyle;
+
 interface InlineLayout
 {
     /**
@@ -22,4 +24,7 @@ interface InlineLayout
      * @return array{float, float}
      */
     public function widths(Box $block, bool $breakWords): array;
+
+    /** The height of a line that has nothing but the strut of this style. */
+    public function strutHeight(ComputedStyle $style): float;
 }

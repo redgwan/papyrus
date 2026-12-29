@@ -8,7 +8,7 @@
 | Benchmark | `tests/Performance` | Time and memory budgets | `composer bench` |
 | Static analysis | `phpstan.neon.dist` | Types and dead or impossible code | `composer analyse` |
 
-`composer test` runs everything except the benchmark. Some end-to-end tests need `poppler-utils` or `qpdf` and are skipped without them.
+`composer test` runs everything except the benchmark. Some end-to-end tests need `poppler-utils`, `qpdf` or `zbar-tools` (the barcode decoder) and are skipped without them.
 
 ## Visual tests
 

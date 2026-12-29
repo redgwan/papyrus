@@ -52,7 +52,7 @@ final class ReferenceTest extends TestCase
         self::assertNear($date, self::middle(self::word('letter', 1, 'February')));
         self::assertNear($date + 16.5 + 9, self::middle(self::word('letter', 1, 'Dear')));
         // A footer of one 9pt line with margins of 1em, ending halfway down the bottom margin.
-        $footer = (297 - 14) * self::MM - (9 + 9 * 1.2 + 9) / 2;
+        $footer = (297 - 14) * self::MM - (9 + 9 * 1.362 + 9) / 2;
         self::assertNear($footer, self::middle(self::word('letter', 1, 'Rowan')));
         self::assertNear($footer, self::middle(self::word('letter', 2, 'Rowan')));
     }
