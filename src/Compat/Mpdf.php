@@ -83,6 +83,17 @@ final class Mpdf
     private const string PAGE_BREAK = '<div style="display:block!important;break-before:page!important;'
         .'height:0!important;margin:0!important;padding:0!important;border:0!important"></div>';
 
+    /** Elements that show nothing by themselves */
+    private const array UNSEEN_TAGS = ['html', 'head', 'body', 'meta', 'link', 'base'];
+
+    private const array BARCODE_ATTRIBUTES = ['type', 'value', 'error', 'text', 'alt', 'id', 'class', 'style', 'title', 'lang', 'dir', 'hidden'];
+
+    /**
+     * For the boxes around headers and footers: no selector of the document's names their elements,
+     * and "all" takes away what "*" and the like would give them.
+     */
+    private const string BOX = 'all:unset!important;';
+
     /** Bytes of HTML and CSS that may be written; an image in a data: URL counts too */
     private const int MAX_WRITTEN = 48 * 1024 * 1024;
 
@@ -128,6 +139,14 @@ final class Mpdf
     private string $styles = '';
 
     private int $pageBreaks = 0;
+
+    private int $openTables = 0;
+
+    /** What the last WriteHTML() left open, so that it would swallow what follows */
+    private ?string $leftOpen = null;
+
+    /** @var array<string, true> Warnings of the render, such as about a watermark */
+    private array $renderNotes = [];
 
     /** @var array<string, true> Warnings of the adapter's own */
     private array $notes = [];
@@ -203,7 +222,7 @@ final class Mpdf
                 throw new PapyrusException("Mpdf: \"orientation\" does not apply to a named format; write \"$format-L\".");
             }
             $landscape = str_ends_with(strtoupper($format), '-L');
-            $this->size = $landscape ? substr($format, 0, -2) : $format;
+            $this->size = preg_replace('/-[LP]$/iD', '', $format) ?? $format;
         } elseif (is_array($format) && array_is_list($format) && count($format) === 2 && is_numeric($format[0]) && is_numeric($format[1])) {
             $this->size = [sprintf('%.4Fmm', $format[0]), sprintf('%.4Fmm', $format[1])];
         } else {
@@ -244,6 +263,7 @@ final class Mpdf
             }
         }
         $this->bounded(function (): void {
+            $this->checkPlace('AddPage', $this->openTables, $this->leftOpen);
             $this->countPageBreak();
             Budget::need(strlen($this->body) + strlen(self::PAGE_BREAK));
             $this->body .= self::PAGE_BREAK;
@@ -306,6 +326,7 @@ final class Mpdf
     {
         $alpha = $alpha === -1.0 ? null : self::opacity('SetWatermarkText', $alpha);
         if ($text !== '') {
+            $text = $this->utf8($text);
             (new Document(''))->watermark($text);
         }
         [$this->watermarkText, $this->textAlpha] = [$text, $alpha];
@@ -377,7 +398,9 @@ final class Mpdf
      */
     public function warnings(): array
     {
-        return [...array_keys($this->notes), ...$this->result()->warnings()];
+        $warnings = $this->result()->warnings();
+
+        return [...array_keys($this->notes + $this->renderNotes), ...$warnings];
     }
 
     /** @param array<mixed> $arguments */
@@ -405,7 +428,7 @@ final class Mpdf
 
     private function describe(string $field, string $value): void
     {
-        $this->metadata[$field] = self::utf8($value);
+        $this->metadata[$field] = $this->utf8($value);
         $this->result = null;
     }
 
@@ -427,13 +450,13 @@ final class Mpdf
         if (strlen($content) > $max) {
             throw new PapyrusException("Mpdf::$method(): the text is longer than $max bytes.");
         }
-        $content = self::utf8($content);
+        $content = $this->utf8($content);
         if (preg_match('/\{DATE [^{}]{'.(self::MAX_DATE_FORMAT + 1).',}+\}/', $content) === 1) {
             throw new PapyrusException("Mpdf::$method(): a {DATE} format is longer than ".self::MAX_DATE_FORMAT.' bytes.');
         }
         if ($isHtml) {
-            $this->bounded(fn () => self::scan($content, static function (array $match) use ($method): string {
-                self::refuseMpdfMarkup($match, $method);
+            $this->bounded(fn () => self::scan($content, function (array $match) use ($method): string {
+                $this->checkMpdfMarkup($match, $method);
                 if (strtolower($match['name'] ?? '') === 'pagebreak') {
                     throw new PapyrusException("Mpdf::$method(): a header or footer cannot hold <pagebreak>.");
                 }
@@ -449,7 +472,7 @@ final class Mpdf
         }
         $new = $content === '' ? null : [$isHtml, $content];
         // A header is printed when its page starts, a footer when it ends.
-        $late = $this->hasContent || ($write === null ? $this->addedPages > 1 : ! $write && $this->addedPages > 0);
+        $late = $this->hasContent || $this->addedPages > ($write === false ? 0 : 1);
         if ($late && $new !== $old) {
             throw new PapyrusException("Mpdf::$method(): every page has the same header and footer, so set them before the first WriteHTML() or AddPage().");
         }
@@ -472,20 +495,35 @@ final class Mpdf
         $this->checkSize(strlen($html));
         // The text, the copies that the patterns make, and the longer collected string.
         Budget::need(4 * strlen($html) + strlen($this->body) + strlen($this->styles));
-        $html = self::utf8($html);
+        $html = $this->utf8($html);
         if ($isCss) {
             // CSS may mention "<style>" in a comment or a string: only markup starts with "<".
             $styles = str_starts_with(ltrim($html), '<') ? self::stylesIn($html) : '';
             $html = $styles !== '' ? $styles : '<style>'.str_ireplace('</style', '<\/style', $html).'</style>';
             $styles = $html;
+            $this->checkPlace('WriteHTML', 0, $this->leftOpen);
         } else {
-            $html = $this->translate($html);
+            [$html, $openTables, $leftOpen, $seen] = $this->translate($html);
             $styles = self::stylesIn($html);
-            $this->hasContent = $this->hasContent || trim($html) !== '';
         }
         $this->checkSize(strlen($html));
         $this->body .= $html;
         $this->styles .= $styles;
+        if (! $isCss) {
+            [$this->openTables, $this->leftOpen] = [$openTables, $leftOpen];
+            $this->hasContent = $this->hasContent || $seen;
+        }
+    }
+
+    /** Refuses what would be lost or moved without notice where the next HTML lands. */
+    private function checkPlace(string $method, int $openTables, ?string $leftOpen): void
+    {
+        if ($leftOpen !== null) {
+            throw new PapyrusException("Mpdf::$method(): an earlier WriteHTML() left $leftOpen open, which would swallow what follows. Close it in the same call.");
+        }
+        if ($openTables > 0 && $method !== 'WriteHTML') {
+            throw new PapyrusException("Mpdf::$method(): a page cannot be broken inside an open table. Close the table first, or use CSS \"break-before: page\" on a row.");
+        }
     }
 
     private function checkSize(int $added): void
@@ -519,44 +557,87 @@ final class Mpdf
     }
 
     /** @param array<int|string, string> $match */
-    private static function refuseMpdfMarkup(array $match, string $method): void
+    private function checkMpdfMarkup(array $match, string $method): void
     {
         $tag = strtolower($match['name'] ?? '');
         if (in_array($tag, self::MPDF_TAGS, true)) {
             throw new PapyrusException("Mpdf::$method(): the mPDF tag <$tag> is not supported. See docs/migrating-from-mpdf.md.");
         }
-        if ($tag === 'barcode' && preg_match('/(?<![\w-])code\s*=/i', $match['attributes'] ?? '') === 1) {
-            throw new PapyrusException("Mpdf::$method(): write <barcode type=\"qr\" value=\"...\"></barcode>; the attribute \"code\" of mPDF is not supported.");
+        if ($tag !== 'barcode' || ($match['slash'] ?? '') !== '') {
+            return;
+        }
+        preg_match_all('~([^\s/>=]++)(?:\s*+=\s*+(?:"[^"]*+"?|\'[^\']*+\'?|[^\s>]++))?~', $match['attributes'] ?? '', $found);
+        foreach (array_map(strtolower(...), $found[1]) as $attribute) {
+            if ($attribute === 'code') {
+                throw new PapyrusException("Mpdf::$method(): write <barcode type=\"qr\" value=\"...\"></barcode>; the attribute \"code\" of mPDF is not supported.");
+            }
+            if (! in_array($attribute, self::BARCODE_ATTRIBUTES, true) && count($this->notes) < 20) {
+                $this->notes['Ignored the <barcode> attribute "'.mb_strcut(mb_scrub($attribute, 'UTF-8'), 0, 30, 'UTF-8').'"; size it with CSS width and height'] = true;
+            }
         }
     }
 
-    /** mPDF's own markup: a plain <pagebreak> is translated, the rest is refused. */
-    private function translate(string $html): string
+    /**
+     * mPDF's own markup: a plain <pagebreak> is translated, the rest is refused.
+     *
+     * @return array{string, int, string|null, bool} the HTML, the tables and anything else left open, and whether anything shows
+     */
+    private function translate(string $html): array
     {
-        $result = self::scan($html, function (array $match): string {
-            self::refuseMpdfMarkup($match, 'WriteHTML');
-            if (strtolower($match['name'] ?? '') !== 'pagebreak') {
+        $tables = $this->openTables;
+        $open = null;
+        $this->checkPlace('WriteHTML', 0, $this->leftOpen);
+        $result = self::scan($html, function (array $match) use (&$tables, &$open): string {
+            $this->checkMpdfMarkup($match, 'WriteHTML');
+            $raw = strtolower($match['raw'] ?? '');
+            $name = strtolower($match['name'] ?? '');
+            $slash = $match['slash'] ?? '';
+            if ($raw !== '') {
+                $open = ($match['end'] ?? '') === '' ? "<$raw>" : $open;
+            } elseif (str_starts_with($match[0], '<!--')) {
+                $open = preg_match('/--!?>$/D', $match[0]) === 1 || $match[0] === '<!-->' ? $open : 'a comment';
+            } elseif (! str_ends_with($match[0], '>')) {
+                $open = 'a tag';
+            }
+            if ($name === 'table') {
+                $tables = max(0, $tables + ($slash === '' ? 1 : -1));
+            }
+            if ($name !== 'pagebreak') {
                 return $match[0];
             }
-            if (($match['slash'] ?? '') !== '') {
+            if ($slash !== '') {
                 return '';
             }
             if (trim($match['attributes'] ?? '', " \t\r\n\f/>") !== '') {
                 throw new PapyrusException('Mpdf::WriteHTML(): attributes of <pagebreak> are not supported. For page margins use a CSS @page rule.');
             }
+            $this->checkPlace('WriteHTML(): <pagebreak>', $tables, null);
             $this->countPageBreak();
 
             return self::PAGE_BREAK;
         });
         // Left as text rather than refused: the text may be a customer's name.
-        $text = self::scan($html, static fn (): string => ' ');
-        foreach (['{PAGENO}' => '\{PAGENO\}', '{nb}' => '\{nbp?g?\}', '{DATE}' => '\{DATE [^{}<>]*+\}'] as $kind => $pattern) {
+        $text = self::scan($result, static function (array $match): string {
+            // The page break is a box, and boxes count as content.
+            return $match[0] === self::PAGE_BREAK ? 'x' : ' ';
+        });
+        $kinds = [
+            '{PAGENO}' => '\{PAGENO\}', '{nb}' => '\{nbp?g?\}', '{DATE}' => '\{DATE [^{}<>]*+\}', '{colsum}' => '\{colsum\d*+\}',
+        ];
+        foreach ($kinds as $kind => $pattern) {
             if (preg_match("/$pattern/", $text) === 1) {
-                $this->notes["$kind is only replaced in headers and footers; in the body it was left as text"] = true;
+                $this->notes["$kind is only replaced in headers and footers, if at all; in the body it was left as text"] = true;
             }
         }
+        $shown = self::scan($result, static function (array $match): string {
+            $unseen = in_array(strtolower($match['raw'] ?? ''), ['style', 'script', 'title'], true)
+                || in_array(strtolower($match['name'] ?? ''), self::UNSEEN_TAGS, true)
+                || str_starts_with($match[0], '<!') || str_starts_with($match[0], '<?');
 
-        return $result;
+            return $unseen ? '' : $match[0];
+        });
+
+        return [$result, $tables, $open, trim($shown) !== ''];
     }
 
     /** The style and link elements, each closed, so that they can be repeated elsewhere. */
@@ -576,18 +657,24 @@ final class Mpdf
         return $styles;
     }
 
-    private static function utf8(string $text): string
+    private function utf8(string $text): string
     {
         if (str_starts_with($text, "\xEF\xBB\xBF")) {
-            return substr($text, 3);
+            $text = substr($text, 3);
         }
         $encoding = match (substr($text, 0, 2)) {
             "\xFF\xFE" => 'UTF-16LE',
             "\xFE\xFF" => 'UTF-16BE',
             default => null,
         };
+        if ($encoding !== null) {
+            return mb_convert_encoding(substr($text, 2), 'UTF-8', $encoding);
+        }
+        if (! mb_check_encoding($text, 'UTF-8')) {
+            $this->notes['Some input is not UTF-8, such as Latin-1: those bytes are shown as U+FFFD'] = true;
+        }
 
-        return $encoding === null ? $text : mb_convert_encoding(substr($text, 2), 'UTF-8', $encoding);
+        return $text;
     }
 
     private static function opacity(string $method, float $alpha): float
@@ -628,6 +715,7 @@ final class Mpdf
         $family = $this->config['default_font'];
         $defaults = '<style>body{font-size:'.sprintf('%.2F', $size > 0 ? $size : 11).'pt'
             .($family === '' ? '' : ";font-family:\"$family\"").'}</style>';
+        $this->renderNotes = [];
         Budget::need(strlen($this->body) + 3 * strlen($this->styles));
         $document = $this->page(new Document('<!DOCTYPE html>'.$defaults.$this->body, $this->baseDir));
         $document->limits($this->limits);
@@ -639,6 +727,9 @@ final class Mpdf
         $styles = ($size > 0 ? '<style>html>body{font-size:'.sprintf('%.2F', $size).'pt}</style>' : '')
             .($family === '' ? '' : "<style>html>body{font-family:\"$family\"}</style>")
             .$this->styles;
+        // Nor may the document's rules for html and body move the boxes.
+        $styles .= '<style>html,body{margin:0!important;padding:0!important;border:0!important;width:auto!important;'
+            .'height:auto!important;min-height:0!important;max-height:none!important}</style>';
         if ($this->header !== null) {
             $document->header('<!DOCTYPE html>'.$styles.$this->headerBox($this->content($this->header, 'bottom')));
         }
@@ -675,12 +766,26 @@ final class Mpdf
         }
         $width = (float) $info[0];
         if ($fit === 'P') {
-            $sides = is_string($this->size) ? self::millimetres($this->size) : [(float) $this->size[0], (float) $this->size[1]];
-            [$across, $down] = $this->landscape ? [$sides[1], $sides[0]] : $sides;
-            $width = min($across, $down * $info[0] / $info[1]) * 96 / 25.4;
+            [$across, $down] = $this->pageSize();
+            $width = min($across, $down * $info[0] / $info[1]);
+        }
+
+        // The page in CSS pixels, to tell when the image's own size does not fit on it.
+        [$pageWidth, $pageHeight] = $this->pageSize();
+        if ($fit === 'D' && ($width > $pageWidth + 0.5 || $info[1] > $pageHeight + 0.5)) {
+            $this->renderNotes['The watermark image is larger than the page at its own size, so it is cut off; use the size "P"'] = true;
         }
 
         return sprintf('%.4Fpx', $width);
+    }
+
+    /** @return array{float, float} width and height in CSS pixels */
+    private function pageSize(): array
+    {
+        $sides = is_string($this->size) ? self::millimetres($this->size) : [(float) $this->size[0], (float) $this->size[1]];
+        [$across, $down] = $this->landscape ? [$sides[1], $sides[0]] : $sides;
+
+        return [$across * 96 / 25.4, $down * 96 / 25.4];
     }
 
     /** @return array{float, float} of the names that Document::page() takes */
@@ -724,36 +829,39 @@ final class Mpdf
         $cells = '';
         foreach (['left', 'center', 'right'] as $i => $align) {
             $part = strtr(htmlspecialchars($dates($parts[$i], false), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $numbers);
-            $cells .= "<td style=\"width:33.33%;padding:0!important;border:0!important;border-$line:0!important;"
-                ."text-align:$align!important;background:none!important\">$part</td>";
+            $cells .= '<papyrus-cell style="'.self::BOX."display:table-cell!important;width:33.33%!important;text-align:$align!important;"
+                ."border-$line:1px solid #000!important\">$part</papyrus-cell>";
         }
 
-        return '<table style="width:100%!important;table-layout:fixed!important;border-collapse:collapse!important;'
-            .'margin:0!important;border:0!important;font-size:8pt;font-weight:bold;font-style:italic;'
-            ."border-$line:1px solid #000!important\"><tr>$cells</tr></table>";
+        return '<papyrus-line style="'.self::BOX.'display:table!important;width:100%!important;table-layout:fixed!important;'
+            .'border-collapse:collapse!important;font-size:8pt!important;font-weight:bold!important;font-style:italic!important">'
+            ."$cells</papyrus-line>";
     }
 
     /** As high as the top margin, so that the header starts margin_header below the edge of the page. */
     private function headerBox(string $content): string
     {
         return sprintf(
-            '<div style="display:block!important;box-sizing:border-box!important;margin:0!important;border:0!important;'
-            .'padding:%.4Fmm 0 0 0!important;min-height:%.4Fmm!important">',
+            '<papyrus-band style="%sdisplay:block!important;box-sizing:border-box!important;'
+            .'padding-top:%.4Fmm!important;min-height:%.4Fmm!important">',
+            self::BOX,
             $this->config['margin_header'],
             $this->config['margin_top'],
-        ).$content.'</div>';
+        ).$content.'</papyrus-band>';
     }
 
     /** As high as the bottom margin, with the footer ending margin_footer above the edge of the page. */
     private function footerBox(string $content): string
     {
         return sprintf(
-            '<table style="width:100%%!important;height:%.4Fmm!important;margin:0!important;border:0!important;'
-            .'border-collapse:collapse!important;background:none!important"><tr><td style="vertical-align:bottom!important;'
-            .'border:0!important;background:none!important;padding:0 0 %.4Fmm 0!important">',
+            '<papyrus-band style="%sdisplay:table!important;width:100%%!important;height:%.4Fmm!important;'
+            .'border-collapse:collapse!important"><papyrus-cell style="%sdisplay:table-cell!important;'
+            .'vertical-align:bottom!important;padding-bottom:%.4Fmm!important">',
+            self::BOX,
             $this->config['margin_bottom'],
+            self::BOX,
             $this->config['margin_footer'],
-        ).$content.'</td></tr></table>';
+        ).$content.'</papyrus-cell></papyrus-band>';
     }
 
     private function send(string $name, string $disposition): void

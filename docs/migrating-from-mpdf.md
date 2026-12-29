@@ -57,7 +57,7 @@ $mpdf = new Mpdf([
 
 The values shown are the defaults, except `format` (`A4`), `default_font` (`sans-serif`) and `tempDir`.
 
-- Formats: A3, A4, A5, B4, B5, Letter, Legal and Ledger, each with `-L` for landscape, or `[width, height]`.
+- Formats: A3, A4, A5, B4, B5, Letter, Legal and Ledger, each with `-L` for landscape or `-P` for portrait, or `[width, height]`.
 - With a named format, `'orientation' => 'L'` throws: write `A4-L`.
 - Fonts: Noto Sans, Serif and Mono are included. Names such as `dejavusans` or `freeserif` are unknown and give a warning. Declare your own fonts with `@font-face` in CSS, with the files under the folder given above.
 - `autoScriptToLang` and `autoLangToFont` are not needed: remove them.
@@ -77,9 +77,11 @@ $mpdf->WriteHTML('<html><head><style>h1 { color: navy }</style></head><body><h1>
 - With `HEADER_CSS`, a string containing `<style>` or `<link>` elements contributes only those; any other string is taken as CSS.
 - `HTML_BODY` works like the default mode. The arguments `$init` and `$close` are accepted: a document may be written in pieces.
 - Errors in the HTML show when the document is rendered, that is, in `Output()`.
+- A page cannot be broken, by `<pagebreak>` or `AddPage()`, inside an open table: close it first, or use CSS `break-before: page` on a row.
+- A comment, `<style>` or tag left open by one call throws at the next, as it would swallow it.
 - `<pagebreak>` without attributes starts a new page. Other mPDF tags, such as `<htmlpageheader>`, `<sethtmlpageheader>`, `<tocpagebreak>`, `<columns>` and `<watermarktext>`, throw.
 - `{PAGENO}`, `{nb}` and `{DATE …}` are replaced only in headers and footers. In the body they stay as text, with an entry in `warnings()`.
-- Barcodes are written `<barcode type="qr" value="…"></barcode>` ([CSS support](css-support.md)). The attribute `code` throws.
+- Barcodes are written `<barcode type="qr" value="…"></barcode>` ([CSS support](css-support.md)). The attribute `code` throws; other attributes of mPDF, such as `size` and `disableborder`, are ignored with a warning. `{colsum}` in the body stays as text.
 
 ## AddPage
 

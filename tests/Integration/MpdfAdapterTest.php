@@ -42,6 +42,11 @@ final class MpdfAdapterTest extends TestCase
         yield 'array' => [['format' => [210, 297], 'orientation' => 'L']];
     }
 
+    public function testPortraitSuffix(): void
+    {
+        self::assertStringContainsString('/MediaBox [0 0 595.2756 841.8898]', $this->written(new Mpdf(['format' => 'A4-P']), 'x'));
+    }
+
     /** @param array<string, mixed> $config */
     #[DataProvider('landscapes')]
     public function testLandscape(array $config): void
@@ -226,7 +231,7 @@ final class MpdfAdapterTest extends TestCase
         $start = hrtime(true);
         $mpdf = new Mpdf();
         $mpdf->WriteHTML($html);
-        $mpdf->WriteHTML($html, HTMLParserMode::HEADER_CSS);
+        (new Mpdf())->WriteHTML($html, HTMLParserMode::HEADER_CSS);
 
         self::assertLessThan(2.0, (hrtime(true) - $start) / 1e9);
     }
@@ -339,6 +344,121 @@ final class MpdfAdapterTest extends TestCase
         $body = $this->request('ob_start(); echo "outer "; ob_start(); try { $m->Output("x.pdf", "D"); } catch (Papyrus\PapyrusException) { echo "refused"; }')[0];
 
         self::assertSame('outer refused', $body);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function hostileToTheBands(): iterable
+    {
+        yield 'max-height' => ['div { max-height: 5mm }'];
+        yield 'height' => ['div { height: 20mm }'];
+        yield 'background' => ['div.none, div:not(.x) { background: #fc0 }'];
+        yield 'cells' => ['td { color: red; border: 4px solid; padding: 30px } table { margin: 40px; height: 90mm }'];
+        yield 'everything' => ['* { margin: 0; padding: 4px; border: 1px solid; height: auto; max-height: 40mm; background-color: #fc0; color: red }'];
+        yield 'body' => ['html, body { padding: 30mm; height: 50mm; border: 9px solid }'];
+    }
+
+    /** The header of four lines stays above the body and the footer at its place; td and div rules stay outside. */
+    #[DataProvider('hostileToTheBands')]
+    public function testTheDocumentsCssDoesNotReachTheBoxesAroundTheBands(string $css): void
+    {
+        $render = static function (string $css): array {
+            $mpdf = new Mpdf();
+            $mpdf->WriteHTML($css, HTMLParserMode::HEADER_CSS);
+            $mpdf->SetHTMLHeader('<p>H1</p><p>H2</p><p>H3</p><p>H4</p>');
+            $mpdf->SetFooter('FOOT');
+            $mpdf->WriteHTML('<p>BODY</p>');
+            $pdf = (string) $mpdf->Output('', 'S');
+            $at = [];
+            foreach (PdfInspector::pages($pdf)[0]['words'] as $word) {
+                $at[$word['text']] = $word;
+            }
+
+            return [$at, implode('', array_column(PdfInspector::objects($pdf), 'stream'))];
+        };
+        [$at, $drawn] = $render($css);
+        [$plain] = $render('');
+
+        self::assertGreaterThan($at['H4']['y1'], $at['BODY']['y0']);
+        // "*" and "html, body" also reach the content of the bands and the page, which may move for that.
+        $reachesContent = str_starts_with($css, '*') || str_starts_with($css, 'html');
+        self::assertEqualsWithDelta($plain['FOOT']['y1'], $at['FOOT']['y1'], $reachesContent ? 30.0 : 0.5);
+        if (! $reachesContent) {
+            self::assertEqualsWithDelta($plain['BODY']['y0'], $at['BODY']['y0'], 0.5);
+            self::assertDoesNotMatchRegularExpression('/(^|\s)1 0(\.8)? 0 rg/', $drawn);
+        }
+    }
+
+    /** @return iterable<string, array{\Closure(Mpdf): mixed, string}> */
+    public static function lostContent(): iterable
+    {
+        yield 'pagebreak between rows' => [static fn (Mpdf $m) => $m->WriteHTML('<table><tr><td>a</td></tr><pagebreak /><tr><td>b</td></tr></table>'), 'open table'];
+        yield 'AddPage between rows' => [static function (Mpdf $m): void {
+            $m->WriteHTML('<table><tr><td>a</td></tr>');
+            $m->AddPage();
+        }, 'open table'];
+        foreach (['<!-- a', '<style>a', '<script>', '<textarea>', '<div title="a'] as $open) {
+            yield "$open left open" => [static function (Mpdf $m) use ($open): void {
+                $m->WriteHTML($open);
+                $m->WriteHTML('<p>later</p>');
+            }, 'left'];
+        }
+        yield 'AddPage after an open comment' => [static function (Mpdf $m): void {
+            $m->WriteHTML('<!--');
+            $m->AddPage();
+        }, 'left a comment open'];
+        yield 'late header with write' => [static function (Mpdf $m): void {
+            $m->AddPage();
+            $m->AddPage();
+            $m->SetHTMLHeader('LATE', '', true);
+        }, 'before the first'];
+    }
+
+    /** @param \Closure(Mpdf): mixed $call */
+    #[DataProvider('lostContent')]
+    public function testWhatWouldBeLostOrMovedThrows(\Closure $call, string $message): void
+    {
+        $this->expectException(PapyrusException::class);
+        $this->expectExceptionMessage($message);
+
+        $call(new Mpdf());
+    }
+
+    public function testPageBreaksAfterAClosedTableWork(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('<table><tr><td><table><tr><td>a</td></tr></table></td></tr>');
+        $mpdf->WriteHTML('</table><!-- </table> --><pagebreak>b');
+        $mpdf->AddPage();
+
+        self::assertSame(3, $mpdf->pageCount());
+    }
+
+    public function testStylesAndCommentsAreNotContent(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('<!DOCTYPE html><html><head><title>t</title><style>p { color: red }</style></head>');
+        $mpdf->WriteHTML('<!-- a comment --> ');
+        $mpdf->SetHTMLHeader('HEAD');
+        $mpdf->SetFooter('FOOT');
+        $mpdf->WriteHTML('<p>x</p>');
+
+        self::assertSame(['x', 'HEAD', 'FOOT'], $this->words((string) $mpdf->Output('', 'S'))[0]);
+    }
+
+    public function testWhatIsIgnoredOrReplacedGivesAWarning(): void
+    {
+        file_put_contents($this->dir.'/big.png', self::png(3000));
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML("<p>Fran\xE7ois {colsum3}</p><barcode type=\"qr\" value=\"1\" size=\"2\" disableborder=\"1\"></barcode>");
+        $mpdf->SetWatermarkImage($this->dir.'/big.png');
+        $mpdf->showWatermarkImage = true;
+
+        $warnings = implode("\n", $mpdf->warnings());
+        foreach (['not UTF-8', '{colsum}', '"size"', '"disableborder"', 'larger than the page'] as $part) {
+            self::assertStringContainsString($part, $warnings);
+        }
+        $mpdf->showWatermarkImage = false;
+        self::assertStringNotContainsString('larger than the page', implode("\n", $mpdf->warnings()));
     }
 
     public function testHeaderAndFooterCannotChangeOnceWritten(): void
@@ -508,13 +628,13 @@ final class MpdfAdapterTest extends TestCase
         }
     }
 
-    /** A red pixel. */
-    private static function png(): string
+    /** A red line. */
+    private static function png(int $width = 1): string
     {
         $chunk = static fn (string $type, string $data): string => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
 
-        return "\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NNC5', 1, 1, 8, 2, 0, 0, 0))
-            .$chunk('IDAT', (string) gzcompress("\x00\xFF\x00\x00")).$chunk('IEND', '');
+        return "\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NNC5', $width, 1, 8, 2, 0, 0, 0))
+            .$chunk('IDAT', (string) gzcompress("\x00".str_repeat("\xFF\x00\x00", $width))).$chunk('IEND', '');
     }
 
     private static function call(Mpdf $mpdf, string $method): mixed
