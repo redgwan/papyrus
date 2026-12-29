@@ -62,13 +62,26 @@ final class PhpPdfFont implements Font
     /**
      * @param string     $source A file path, or the font file itself when $isBytes is true
      * @param FontBudget $budget Shared by the fonts of one document
+     * @param int|string $face   Which face of a collection: its number from 0, or its PostScript name
      *
      * @throws PapyrusException when the font is unreadable, damaged or out of proportion
      */
-    public static function load(string $source, bool $isBytes = false, ?FontBudget $budget = null): self
+    public static function load(string $source, bool $isBytes = false, ?FontBudget $budget = null, int|string $face = 0): self
     {
-        return self::guarded(static function () use ($source, $isBytes, $budget): self {
-            if ($isBytes) {
+        return self::guarded(static function () use ($source, $isBytes, $budget, $face): self {
+            if (self::isCollection($source, $isBytes)) {
+                $bytes = FontCollection::extract($isBytes ? $source : (string) file_get_contents($source), $face);
+                if ($budget !== null) {
+                    if (strlen($bytes) > $budget->faceBytes) {
+                        throw new \RuntimeException('the fonts of this document would take too much memory');
+                    }
+                    $budget->faceBytes -= strlen($bytes);
+                }
+                self::charge($budget, FontGuard::check($bytes));
+                $ttf = new TtfFile($bytes);
+            } elseif ($face !== 0) {
+                throw new \RuntimeException('a face was asked for, but the file is not a font collection');
+            } elseif ($isBytes) {
                 self::charge($budget, FontGuard::check($source));
                 $ttf = new TtfFile($source);
             } else {
@@ -92,6 +105,11 @@ final class PhpPdfFont implements Font
 
             return new self($ttf, $budget);
         });
+    }
+
+    private static function isCollection(string $source, bool $isBytes): bool
+    {
+        return FontCollection::is($isBytes ? $source : (string) file_get_contents($source, false, null, 0, 4));
     }
 
     private static function charge(?FontBudget $budget, int $memory): void

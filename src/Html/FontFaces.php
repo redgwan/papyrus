@@ -16,11 +16,12 @@ use Papyrus\Text\FontRegistry;
 
 /**
  * Registers the faces declared with @font-face. A face takes the first readable source that is
- * a TrueType or OpenType file; local() and other formats are skipped.
+ * a TrueType or OpenType file or collection; local() and other formats are skipped. The fragment
+ * of a URL picks a face of a collection, by number from 0 or by PostScript name.
  */
 final class FontFaces
 {
-    private const array FORMATS = ['truetype', 'opentype'];
+    private const array FORMATS = ['truetype', 'opentype', 'collection'];
 
     private int $faces = 0;
 
@@ -77,22 +78,23 @@ final class FontFaces
 
             return;
         }
-        $bytes = $this->source($source, $directory, $family);
+        [$bytes, $number] = $this->source($source, $directory, $family) ?? [null, 0];
         if ($bytes === null) {
             $this->warnings->add("Ignored @font-face rule for \"$family\": no usable src");
 
             return;
         }
         $this->faces++;
-        $this->fonts->addBytes($family, $bytes, $weight, $italic);
+        $this->fonts->addBytes($family, $bytes, $weight, $italic, $number);
     }
 
     /**
      * The first comma-separated source that can be read, in order.
      *
      * @param  list<Token>  $value
+     * @return array{string, int|string}|null The file and the face of a collection it names
      */
-    private function source(array $value, string $directory, string $family): ?string
+    private function source(array $value, string $directory, string $family): ?array
     {
         foreach (self::entries($value) as $entry) {
             $parts = array_values(array_filter($entry, static fn (Token $token): bool => $token->type !== 'ws'));
@@ -106,13 +108,24 @@ final class FontFaces
 
                 continue;
             }
+            [$url, $fragment] = explode('#', $url, 2) + [1 => ''];
             $bytes = $this->file($url, $directory);
             if ($bytes !== null) {
-                return $bytes;
+                return [$bytes, str_starts_with($bytes, 'ttcf') ? self::collectionFace($fragment) : 0];
             }
         }
 
         return null;
+    }
+
+    private static function collectionFace(string $fragment): int|string
+    {
+        $fragment = rawurldecode($fragment);
+        if (preg_match('/^[0-9]{0,4}$/D', $fragment) === 1) {
+            return (int) $fragment;
+        }
+
+        return $fragment;
     }
 
     private function file(string $url, string $directory): ?string

@@ -30,7 +30,7 @@ final class FontGuardTest extends TestCase
     public function testHostileFontIsRefusedAndTheDocumentCarriesOn(string $table, string $data, string $problem): void
     {
         $warnings = new Warnings();
-        $registry = new FontRegistry($warnings, PhpPdfFont::load(...));
+        $registry = new FontRegistry($warnings, static fn (string $source, bool $isBytes): PhpPdfFont => PhpPdfFont::load($source, $isBytes));
         $registry->addBytes('x', self::replace($table, $data));
 
         $runs = $registry->runs('Hello', ['x'], 400, false);

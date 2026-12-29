@@ -39,6 +39,10 @@ The fonts in `resources/fonts/` are under the SIL Open Font License 1.1; see
 Kannada, Malayalam, Oriya, Tamil and Telugu fonts, under the same licence. Copyright 2022 The
 Noto Project Authors (<https://github.com/notofonts>).
 
+`tests/fixtures/cjk/` has reduced copies of Noto Sans CJK (© 2014-2021 Adobe,
+<http://www.adobe.com/>, with Reserved Font Name 'Source') and Inter (Copyright 2016 The Inter
+Project Authors, <https://github.com/rsms/inter>), under the same licence.
+
 ## Unicode data
 
 `src/Text/Clusters.php` and `src/Text/Shaping/IndicTable.php` hold tables generated from the Unicode Character Database 18.0.0, and `tests/fixtures/GraphemeBreakTest.txt` is a copy of one of its files. Most words in `tests/fixtures/shaping/*.txt.gz` come from the Unicode Common Locale Data Repository 48. They are used under the license below. The bundled fonts have their own license in `resources/fonts/OFL.txt`.

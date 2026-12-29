@@ -47,7 +47,7 @@ final class FontRegistry implements FontProvider
         'noto serif' => ['noto serif bengali', 'noto serif devanagari'],
     ];
 
-    /** @var array<string, list<array{source: string, isBytes: bool, key: string, weight: int, italic: bool, bundled: bool}>> */
+    /** @var array<string, list<array{source: string, isBytes: bool, key: string, weight: int, italic: bool, bundled: bool, face?: int|string}>> */
     private array $families = [];
 
     /** @var array<string, Font|false> Opened faces; false for one that could not be read */
@@ -62,7 +62,10 @@ final class FontRegistry implements FontProvider
     /** @var array<string, Font|false> Closest faces by family, weight and style; false if there is none */
     private array $faces = [];
 
-    /** @param \Closure(string, bool): Font $factory Takes a path, or the file's bytes when the flag is true */
+    /**
+     * @param \Closure(string, bool, int|string=): Font $factory Takes a path, or the file's bytes when the flag
+     *        is true, and for a face of a font collection other than the first, its number or name
+     */
     public function __construct(private readonly Warnings $warnings, private readonly \Closure $factory)
     {
         $directory = dirname(__DIR__, 2).'/resources/fonts/';
@@ -80,14 +83,14 @@ final class FontRegistry implements FontProvider
         }
     }
 
-    public function addFile(string $family, string $path, int $weight = 400, bool $italic = false): void
+    public function addFile(string $family, string $path, int $weight = 400, bool $italic = false, int|string $face = 0): void
     {
-        $this->add($family, $path, false, $weight, $italic);
+        $this->add($family, $path, false, $weight, $italic, $face);
     }
 
-    public function addBytes(string $family, string $bytes, int $weight = 400, bool $italic = false): void
+    public function addBytes(string $family, string $bytes, int $weight = 400, bool $italic = false, int|string $face = 0): void
     {
-        $this->add($family, $bytes, true, $weight, $italic);
+        $this->add($family, $bytes, true, $weight, $italic, $face);
     }
 
     public function runs(string $text, array $families, int $weight, bool $italic, string $indicLetter = ''): array
@@ -164,13 +167,14 @@ final class FontRegistry implements FontProvider
         throw new \RuntimeException('No usable font, not even the bundled ones.');
     }
 
-    private function add(string $family, string $source, bool $isBytes, int $weight, bool $italic): void
+    private function add(string $family, string $source, bool $isBytes, int $weight, bool $italic, int|string $number): void
     {
         $name = $this->normalize($family);
         // A family defined by the document replaces the bundled one of the same name.
         $faces = array_values(array_filter($this->families[$name] ?? [], static fn (array $face): bool => !$face['bundled']));
         $key = $isBytes ? 'bytes:'.hash('xxh128', $source) : $source;
-        $faces[] = ['source' => $source, 'isBytes' => $isBytes, 'key' => $key, 'weight' => $weight, 'italic' => $italic, 'bundled' => false];
+        $key .= $number === 0 ? '' : "\0$number";
+        $faces[] = ['source' => $source, 'isBytes' => $isBytes, 'key' => $key, 'weight' => $weight, 'italic' => $italic, 'bundled' => false, 'face' => $number];
         $this->families[$name] = $faces;
         $this->primaries = $this->faces = [];
     }
@@ -258,7 +262,7 @@ final class FontRegistry implements FontProvider
             <=> [$b['italic'] !== $italic, ...$this->rank($b['weight'], $weight)]);
 
         foreach ($faces as $face) {
-            $font = $this->fonts[$face['key']] ??= $this->open($family, $face['source'], $face['isBytes']);
+            $font = $this->fonts[$face['key']] ??= $this->open($family, $face['source'], $face['isBytes'], $face['face'] ?? 0);
             if ($font !== false) {
                 return $font;
             }
@@ -284,10 +288,10 @@ final class FontRegistry implements FontProvider
         return $weight >= $desired ? [0, $weight] : [1, -$weight];
     }
 
-    private function open(string $family, string $source, bool $isBytes): Font|false
+    private function open(string $family, string $source, bool $isBytes, int|string $face): Font|false
     {
         try {
-            return ($this->factory)($source, $isBytes);
+            return $face === 0 ? ($this->factory)($source, $isBytes) : ($this->factory)($source, $isBytes, $face);
         } catch (\Throwable $error) {
             $this->warnings->add(sprintf('A font of family "%s" could not be read: %s', $family, $error->getMessage()));
 
