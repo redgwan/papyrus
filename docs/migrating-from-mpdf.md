@@ -81,7 +81,7 @@ $mpdf->WriteHTML('<html><head><style>h1 { color: navy }</style></head><body><h1>
 - A comment, `<style>` or tag left open by one call throws at the next, as it would swallow it.
 - `<pagebreak>` without attributes starts a new page. Other mPDF tags, such as `<htmlpageheader>`, `<sethtmlpageheader>`, `<tocpagebreak>`, `<columns>` and `<watermarktext>`, throw.
 - `{PAGENO}`, `{nb}` and `{DATE …}` are replaced only in headers and footers. In the body they stay as text, with an entry in `warnings()`.
-- Barcodes are written `<barcode type="qr" value="…"></barcode>` ([CSS support](css-support.md)). The attribute `code` throws; other attributes of mPDF, such as `size` and `disableborder`, are ignored with a warning. `{colsum}` in the body stays as text.
+- Barcodes are written `<barcode type="qr" value="…"></barcode>` ([CSS support](css-support.md)). The attribute `code` throws, as do more than 64 KiB of attributes on one barcode; other attributes of mPDF, such as `size` and `disableborder`, are ignored with a warning. `{colsum}` in the body stays as text.
 
 ## AddPage
 

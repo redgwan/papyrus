@@ -251,6 +251,8 @@ final class MpdfAdapterTest extends TestCase
         yield 'added pages' => ['for ($i = 0; $i < 400_000; $i++) { $m->AddPage(); }', 'page breaks'];
         yield 'links' => ['$m->WriteHTML(str_repeat("<link>", 1_300_000), 1); $m->Output("", "S");', ''];
         yield 'links in the body' => ['$m->WriteHTML(str_repeat("<link>", 1_300_000)); $m->Output("", "S");', ''];
+        yield 'barcode attributes' => ['$m->WriteHTML("<barcode".str_repeat(" a", 3_000_000).">");', 'attributes of a <barcode>'];
+        yield 'barcode attributes in a header' => ['$m->SetHTMLHeader("<barcode".str_repeat(" a", 3_000_000).">");', 'attributes of a <barcode>'];
         yield 'many writes' => ['$h = str_repeat("a", 1 << 20); for ($i = 0; $i < 100; $i++) { $m->WriteHTML($h); } $m->Output("", "S");', ''];
     }
 
@@ -406,6 +408,13 @@ final class MpdfAdapterTest extends TestCase
             $m->WriteHTML('<!--');
             $m->AddPage();
         }, 'left a comment open'];
+        foreach (['<div title="a>', '<a href=\'x>', '<div title="<br>', '<style title="a>', '<style></style ', '<svg><title/>', '<template>'] as $open) {
+            yield "$open never ends" => [static function (Mpdf $m) use ($open): void {
+                $m->WriteHTML('<p>a</p>'.$open);
+                $m->WriteHTML('<p>TOTAL</p>');
+            }, 'left'];
+        }
+        yield 'pagebreak tag in a table' => [static fn (Mpdf $m) => $m->WriteHTML('<table><pagebreak>'), 'Mpdf::WriteHTML(): <pagebreak>: a page'];
         yield 'late header with write' => [static function (Mpdf $m): void {
             $m->AddPage();
             $m->AddPage();
@@ -459,6 +468,38 @@ final class MpdfAdapterTest extends TestCase
         }
         $mpdf->showWatermarkImage = false;
         self::assertStringNotContainsString('larger than the page', implode("\n", $mpdf->warnings()));
+    }
+
+    public function testAStyleTagThatNeverEndsDoesNotTakeTheHeaderWithIt(): void
+    {
+        foreach (['<style title="a>', '<style></style ', '<link title="a>'] as $open) {
+            $mpdf = new Mpdf();
+            $mpdf->SetHeader('HEADTEXT');
+            $mpdf->WriteHTML('<p>body</p>'.$open);
+
+            self::assertSame(['body', 'HEADTEXT'], $this->words((string) $mpdf->Output('', 'S'))[0], $open);
+        }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function selfClosed(): iterable
+    {
+        yield 'title in SVG' => ['<svg><title/></svg>'];
+        yield 'style in SVG' => ['<svg><style/></svg>'];
+        yield 'SVG itself' => ['<svg/>'];
+        yield 'MathML' => ['<math><title /></math>'];
+        yield 'table in a template' => ['<template><table></template>'];
+    }
+
+    #[DataProvider('selfClosed')]
+    public function testValidMarkupDoesNotCountAsLeftOpen(string $html): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML($html.'a<pagebreak>b');
+        $mpdf->WriteHTML($html);
+        $mpdf->AddPage();
+
+        self::assertSame(3, $mpdf->pageCount());
     }
 
     public function testHeaderAndFooterCannotChangeOnceWritten(): void

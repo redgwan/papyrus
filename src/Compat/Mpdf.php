@@ -103,6 +103,9 @@ final class Mpdf
 
     private const int MAX_DATE_FORMAT = 64;
 
+    /** Bytes of the attributes of one <barcode>, whose value holds far less */
+    private const int MAX_BARCODE_ATTRIBUTES = 64 * 1024;
+
     /** Bytes that the dates of one header or footer may add up to */
     private const int MAX_DATES = 64 * 1024;
 
@@ -114,13 +117,19 @@ final class Mpdf
 
     private const string COMMENT = '<!--(?:-?>|(?:[^-]++|-(?!-!?>))*+(?:--!?>|\z))';
 
+    /** A tag that really ends: its quotes are closed and a ">" follows them */
+    private const string CLOSED_TAG = '~\A<(?:[^>=]++|=\s*+(?:"[^"]*+"|\'[^\']*+\'|(?![\s"\'])))*+>~';
+
     /**
      * Comments, doctypes, elements whose content is text, and tags. Attributes are consumed with
      * their tag, so that nothing written inside one is taken for markup.
      */
     private const string MARKUP = '~'.self::COMMENT
         .'|<[!?][^>]*+(?:>|\z)'
-        .'|<(?<raw>style|script|textarea|title|xmp|iframe|noembed|noframes)(?=[\s/>])'.self::ATTRIBUTES
+        // As a whole: inside, "<style/>" and "<title/>" close themselves, unlike in HTML.
+        .'|<(?<foreign>svg|math)(?=[\s/>])'.self::ATTRIBUTES.'(?<!/>)'
+        .'(?:[^<]++|<(?!/\k<foreign>[\s/>]))*+(?<last></\k<foreign>'.self::ATTRIBUTES.')?+'
+        .'|<(?<raw>style|script|textarea|title|template|xmp|iframe|noembed|noframes)(?=[\s/>])'.self::ATTRIBUTES
         .'(?:[^<]++|<(?!/\k<raw>[\s/>]))*+(?<end></\k<raw>'.self::ATTRIBUTES.')?+'
         .'|<(?<slash>/?+)(?<name>[a-z][^\s/>]*+)(?<attributes>'.self::ATTRIBUTES.')~i';
 
@@ -521,9 +530,19 @@ final class Mpdf
         if ($leftOpen !== null) {
             throw new PapyrusException("Mpdf::$method(): an earlier WriteHTML() left $leftOpen open, which would swallow what follows. Close it in the same call.");
         }
-        if ($openTables > 0 && $method !== 'WriteHTML') {
-            throw new PapyrusException("Mpdf::$method(): a page cannot be broken inside an open table. Close the table first, or use CSS \"break-before: page\" on a row.");
+        if ($openTables > 0) {
+            throw self::insideTable("$method()");
         }
+    }
+
+    private static function insideTable(string $call): PapyrusException
+    {
+        return new PapyrusException("Mpdf::$call: a page cannot be broken inside an open table. Close the table first, or use CSS \"break-before: page\" on a row.");
+    }
+
+    private static function isClosed(string $tag): bool
+    {
+        return preg_match(self::CLOSED_TAG, $tag) === 1;
     }
 
     private function checkSize(int $added): void
@@ -566,6 +585,9 @@ final class Mpdf
         if ($tag !== 'barcode' || ($match['slash'] ?? '') !== '') {
             return;
         }
+        if (strlen($match['attributes'] ?? '') > self::MAX_BARCODE_ATTRIBUTES) {
+            throw new PapyrusException("Mpdf::$method(): the attributes of a <barcode> are longer than ".self::MAX_BARCODE_ATTRIBUTES.' bytes.');
+        }
         preg_match_all('~([^\s/>=]++)(?:\s*+=\s*+(?:"[^"]*+"?|\'[^\']*+\'?|[^\s>]++))?~', $match['attributes'] ?? '', $found);
         foreach (array_map(strtolower(...), $found[1]) as $attribute) {
             if ($attribute === 'code') {
@@ -592,11 +614,16 @@ final class Mpdf
             $raw = strtolower($match['raw'] ?? '');
             $name = strtolower($match['name'] ?? '');
             $slash = $match['slash'] ?? '';
-            if ($raw !== '') {
-                $open = ($match['end'] ?? '') === '' ? "<$raw>" : $open;
+            $foreign = strtolower($match['foreign'] ?? '');
+            if ($raw !== '' || $foreign !== '') {
+                $last = $raw !== '' ? $match['end'] ?? '' : $match['last'] ?? '';
+                $open = self::isClosed($match[0]) && self::isClosed($last) ? $open : '<'.($raw ?: $foreign).'>';
             } elseif (str_starts_with($match[0], '<!--')) {
-                $open = preg_match('/--!?>$/D', $match[0]) === 1 || $match[0] === '<!-->' ? $open : 'a comment';
-            } elseif (! str_ends_with($match[0], '>')) {
+                $open = preg_match('/--!?>$/D', $match[0]) === 1 ? $open : 'a comment';
+            } elseif (str_starts_with($match[0], '<!') || str_starts_with($match[0], '<?')) {
+                // These end at the first ">", quoted or not.
+                $open = str_ends_with($match[0], '>') ? $open : 'a tag';
+            } elseif (! self::isClosed($match[0])) {
                 $open = 'a tag';
             }
             if ($name === 'table') {
@@ -611,7 +638,9 @@ final class Mpdf
             if (trim($match['attributes'] ?? '', " \t\r\n\f/>") !== '') {
                 throw new PapyrusException('Mpdf::WriteHTML(): attributes of <pagebreak> are not supported. For page margins use a CSS @page rule.');
             }
-            $this->checkPlace('WriteHTML(): <pagebreak>', $tables, null);
+            if ($tables > 0) {
+                throw self::insideTable('WriteHTML(): <pagebreak>');
+            }
             $this->countPageBreak();
 
             return self::PAGE_BREAK;
@@ -630,7 +659,7 @@ final class Mpdf
             }
         }
         $shown = self::scan($result, static function (array $match): string {
-            $unseen = in_array(strtolower($match['raw'] ?? ''), ['style', 'script', 'title'], true)
+            $unseen = in_array(strtolower($match['raw'] ?? ''), ['style', 'script', 'title', 'template'], true)
                 || in_array(strtolower($match['name'] ?? ''), self::UNSEEN_TAGS, true)
                 || str_starts_with($match[0], '<!') || str_starts_with($match[0], '<?');
 
@@ -645,9 +674,11 @@ final class Mpdf
     {
         $styles = '';
         self::scan($html, static function (array $match) use (&$styles): string {
-            if (strtolower($match['raw'] ?? '') === 'style') {
-                $styles .= $match[0].(($match['end'] ?? '') === '' ? '</style>' : '');
-            } elseif (strtolower($match['name'] ?? '') === 'link' && $match['slash'] === '' && str_ends_with($match[0], '>')) {
+            // A tag that never ends is dropped by the parser, and here it would swallow what follows.
+            if (strtolower($match['raw'] ?? '') === 'style' && self::isClosed($match[0])) {
+                $end = $match['end'] ?? '';
+                $styles .= self::isClosed($end) ? $match[0] : substr($match[0], 0, strlen($match[0]) - strlen($end)).'</style>';
+            } elseif (strtolower($match['name'] ?? '') === 'link' && $match['slash'] === '' && self::isClosed($match[0])) {
                 $styles .= $match[0];
             }
 
