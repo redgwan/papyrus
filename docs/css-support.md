@@ -11,7 +11,7 @@ The results of a sample of web-platform-tests are in [wpt-results.md](wpt-result
 | `display` | `block`, `inline`, `list-item`, `none`, `table`, `table-row`, `table-cell`, `table-caption` and the other `table-*` values; missing table boxes are added |
 | `margin`, `padding` and their sides | lengths, percentages; `auto` margins centre a box with a width; a top margin on `html` moves the content of the first page down |
 | `border` and its sides, `border-width`, `border-style`, `border-color` | widths (`thin`, `medium`, `thick`); `none`, `solid`, `dashed`, `dotted`, `double`; colours |
-| `width`, `height`, `min-*`, `max-*` | lengths, percentages; a percentage height counts only inside a block with a set height, not against the page (`html, body { height: 100% }`) or a table cell, nor with `border-box` and percentage padding |
+| `width`, `height`, `min-*`, `max-*` | lengths, percentages; a percentage height counts only inside a block with a set height, not against the page (`html, body { height: 100% }`) or a table cell, nor with `border-box` and percentage padding. In a block as high as the page, a box of `height: 100%` beside a header and footer runs onto a further page; write `height: calc(100% - 100px)`, with their height in place of 100px |
 | `box-sizing` | `content-box`, `border-box` |
 | `color`, `background-color` | colours |
 | `background-image` | `none`, `url()` to PNG or JPEG; up to 8 layers. On `body`, `html` and `@page` it covers the whole page, margins included, on every page |
