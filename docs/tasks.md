@@ -41,6 +41,7 @@ Models: **H** = Haiku, **S** = Sonnet, **O** = Opus 5.6. Fable is not used.
 | 2.6 | Generated CSS support table | 2.5 | H | Formats existing results | Table regenerates from test output |
 | 2.7 | Sample invoice and report templates | 2.2 | H | Simple HTML | Both render without warnings |
 | 2.8 | Memory and time for many shapes of document | 2.2 | S | A measuring script with judgement about the results | Each shape ends in a complete PDF or a Papyrus exception within 128 MB; results are in `docs/testing.md` |
+| 2.9 | Faster large tables | 2.2 | O | Needs profiling across layout and text | The benchmark's 5,000 rows with wrapped text take under 8 s on the machine where they took 15 s; output stays the same |
 
 ## Phase 3: flex and grid
 
