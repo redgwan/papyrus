@@ -18,7 +18,7 @@ final class Bidi
     private const int BRACKET_STACK = 63;
 
     /** Memory that the analysis takes for each character, and for each change of level on top */
-    private const int CHARACTER_BYTES = 48;
+    private const int CHARACTER_BYTES = 96;
 
     private const int RUN_BYTES = 400;
 
