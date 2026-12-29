@@ -87,7 +87,7 @@ echo $result->pageCount(), " page(s)\n";
 
 ```php
 Papyrus::html('<h1>Offer</h1><p>Our terms are attached.</p>')
-    ->page('A4', '45mm 20mm 30mm')
+    ->page('A4', ['45mm', '20mm', '30mm', '20mm'])
     ->letterhead('letterhead.pdf')
     ->append('terms.pdf', '1-3')
     ->watermark('DRAFT')
