@@ -509,9 +509,16 @@ final class BoxBuilderTest extends HtmlTestCase
     public function twenty_thousand_elements_build_quickly(): void
     {
         $html = '<style>p{margin:2px} .a b{color:red}</style>'.str_repeat('<div class="a"><p>Some <b>bold</b> <i>text</i> <a href="#x">link</a></p></div>', 4000);
-        $started = microtime(true);
+        // Computing time: other programs on the machine do not count.
+        $cpu = static function (): float {
+            $usage = getrusage();
+            self::assertIsArray($usage);
+
+            return $usage['ru_utime.tv_sec'] + $usage['ru_utime.tv_usec'] / 1e6;
+        };
+        $started = $cpu();
         $this->build($html);
 
-        self::assertLessThan(3.0, microtime(true) - $started);
+        self::assertLessThan(3.0, $cpu() - $started);
     }
 }

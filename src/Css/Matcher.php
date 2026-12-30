@@ -120,6 +120,22 @@ final class Matcher
     }
 
     /**
+     * @param  list<list<Token>>  $selectors
+     * @return array<int, Element> what any of them matches, in document order
+     */
+    public function findAny(array $selectors): array
+    {
+        $this->list();
+        $places = [];
+        foreach ($selectors as $selector) {
+            $places += $this->chain($selector) ?? [];
+            Budget::check();
+        }
+
+        return array_intersect_key($this->elements, $places);
+    }
+
+    /**
      * Whether the selector has one of the two forms above.
      *
      * @param  list<Token>  $tokens

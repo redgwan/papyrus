@@ -20,9 +20,9 @@
 
 ## Page numbers that start again
 
-The `page` counter is not one of the counters resolved while the box tree is built, as its value belongs to a page. What an element does to it is a mark on its box, like `string-set`, numbered in document order. `PageMarks` reads the marks of each finished page, takes the number of the page before plus one (or what `@page` says) and applies the changes in that order. So the number follows the element wherever page breaking puts it. `target-counter(…, page)` asks for this number, and the existing loop repeats the layout until it settles. Headers and footers are first measured with the widest number possible.
+The `page` counter is not one of the counters resolved while the box tree is built, as its value belongs to a page. What an element does to it is a mark on its box, like `string-set`, numbered in document order. `PageMarks` reads the marks of each finished page, takes the number of the page before plus one (or what `@page` says) and applies the changes in that order. So the number follows the element wherever page breaking puts it. `target-counter(…, page)` asks for this number, and the existing loop repeats the layout until it settles. Headers and footers are first measured with as many digits as the largest page count has, then with the numbers the pages show, in their formats.
 
-- `Document::pageNumbering()` is the same reset on the first element that a selector matches, through the same marks, because CSS cannot say "only the first chapter". Being an explicit call, it wins over the stylesheet's number. Its format is the default for the pages of a part, used where the CSS names no style, so it needs no named pages.
+- `Document::pageNumbering()` is the same reset on the first element that a selector matches, through the same marks, because CSS cannot say "only the first chapter". Being an explicit call, it wins over the stylesheet's number. Its format is the default for the pages of a part, used where the CSS names no style, so it needs no named pages. Page labels are written when a number differs from the place of its page, and also for a chosen roman or letter format.
 - We depart from CSS on purpose: `counter-reset: page` and `counter-set: page` without a number give 1, not 0, with a warning. A missing number almost always means "start again at one". `page 0` written out gives 0, and other counters keep the default of CSS.
 - A change applies to the whole page, also above the element: a page has one number.
 - "Document order, last wins" does not depend on how layout arranges the boxes of a page.
@@ -30,7 +30,7 @@ The `page` counter is not one of the counters resolved while the box tree is bui
 - An explicit `counter-increment` in `@page` replaces the automatic step of one, as in CSS Paged Media 3.
 - `:first`, `:left` and `:right` go by the place of the page, which decides its margins; a number that moved them could make layout depend on itself.
 - `counter(pages)` stays the whole document. The pages of one run of numbers would need a further counter that CSS does not name.
-- `/PageLabels` is written only when some page shows another number than its place, so other files do not change. PDF can only count in digits, roman numerals and letters; numbers below 1 are written as label text.
+- `/PageLabels` is written only when some page shows another number than its place, so other files do not change. PDF can only count in digits, roman numerals and letters; numbers below 1, and letters that PDF has no label style for (such as `bengali-consonants`), are written as label text.
 
 ## Alternatives
 

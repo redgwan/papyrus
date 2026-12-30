@@ -63,6 +63,8 @@ return [
     'border-bottom-right-radius' => $cornerRadius,
     'border-bottom-left-radius' => $cornerRadius,
     'opacity' => ['0', '0.5', '50%', '1', '1.5', 'auto'],
+    'object-fit' => ['fill', 'contain', 'cover', 'none', 'scale-down', 'auto'],
+    'object-position' => ['center', 'left top', '10px 20%', 'calc(10px + 2%) center', '50% 50%'],
     'mix-blend-mode' => [
         'normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn', 'hard-light', 'soft-light',
         'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity', 'plus-lighter',
@@ -210,7 +212,6 @@ return [
     'bottom' => ['10px', 'auto', '10%'],
     'left' => ['10px', 'auto', '10%'],
     'inset' => ['0', '10px auto'],
-    'object-fit' => ['cover', 'contain', 'fill'],
     'aspect-ratio' => ['16 / 9', 'auto'],
     'writing-mode' => ['vertical-rl', 'horizontal-tb'],
     'font-feature-settings' => ['"liga" 0', 'normal'],

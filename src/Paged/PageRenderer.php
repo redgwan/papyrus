@@ -71,6 +71,7 @@ final class PageRenderer
             $heights = [0.0, 0.0];
             // With formats of its own, "{page}" is measured with what each of them writes.
             foreach ($numbers === [] ? [$number] : $numbers as $page) {
+                Budget::check();
                 foreach ([$header, $footer] as $i => $box) {
                     if ($box !== null) {
                         $heights[$i] = max($heights[$i], $stamp->layout(self::numbered($box, $page, $number), $width)->height);

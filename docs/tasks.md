@@ -19,6 +19,9 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 2.5, 2.6 | merged | Done |
 | Layout bugs found by the browser tests | merged | Done |
 | 2.7 | merged | Done |
+| 5.9 | merged | Done |
+| 5.27 | `task/photos`, not pushed yet | Being built |
+| 5.12, 5.13 | merged | Done. Only the Bangla letters and words are checked by a reader |
 | 5.6 | merged | Done, with a setting for front pages and chapters |
 | 2.10 | merged | Done, with the layout bugs above |
 | 5.2 | design merged | ADR 0025, reviewed on 30 December. To be built after floats |
@@ -116,6 +119,7 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 5.23 | Receipts: a page as long as its content | 5.7 | S | One extra rule for the page height | A receipt of any length is one page with the right height |
 | 5.24 | Warnings that name the line and the file of the CSS or HTML | 1.3 | S | Positions carried through the parser without growing the boxes | Every CSS warning has its line; memory and speed stay within 3 % |
 | 5.25 | More for the press: cards and labels, several jobs on one sheet, colour bars, cutter marks; rotate, resize, crop, mirror and shift finished pages (**sec**, reads outside PDFs) | 5.11 | S | Builds on the imposition | Places and sizes measured in the PDF are right; hostile PDFs fail cleanly |
+| 5.27 | Photos as they come: turn JPEG pictures by their EXIF orientation, as browsers do, and show CMYK JPEG pictures from different programs in the right colours | 5.9 | S | Two known faults in reading pictures | Phone photos stand upright; CMYK pictures with and without the Adobe marker look as in a browser |
 
 These come from the wishes of the user; some follow ideas of [Fagus](https://github.com/nforst/fagus).
 
