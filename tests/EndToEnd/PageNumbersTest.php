@@ -99,6 +99,12 @@ final class PageNumbersTest extends TestCase
         yield 'a repeated footer counts where the table ends' => [
             '<table><tbody>'.$rows(14).'</tbody><tfoot class="hundred"><tr><td>f</td></tr></tfoot></table>',
             [$r(11).' f [1]', $r(3).' f [100]']];
+        yield 'the last in the document, although a row is read before the cells above it' => [
+            '<table><tr><td style="counter-reset: page 5">a</td></tr><tr style="counter-reset: page 9"><td>b</td></tr></table>', ['a b [9]']];
+        yield 'a line break that ends a full page' => [
+            '<p style="orphans: 1; widows: 1">'.str_repeat('x<br>', 11).'x<br class="hundred">y</p>', [$x(12).' [100]', 'y [101]']];
+        yield 'margins that had to be replaced keep the counter' => [
+            '<style>@page :first { margin-left: 90px; counter-reset: page 7 }</style><p>a</p>', ['a [7]']];
         yield 'a column' => ['<table><col class="hundred"><tr><td>a</td></tr></table>', ['a [100]']];
         yield 'a list item' => [
             '<ul style="list-style: none; margin: 0; padding: 0"><li>a</li><li class="hundred" style="break-before: page">b</li></ul>',
@@ -129,7 +135,8 @@ final class PageNumbersTest extends TestCase
     {
         $result = self::document('', $html)->render();
 
-        self::assertSame([], $result->warnings());
+        // Only the case that asks for unequal margins is warned about.
+        self::assertSame([], array_values(array_filter($result->warnings(), static fn (string $w): bool => ! str_contains($w, 'same content width'))));
         self::assertSame($expected, self::pages($result->bytes()));
     }
 
@@ -154,6 +161,45 @@ final class PageNumbersTest extends TestCase
             $warns ? ['"counter-reset: page" means 0; write "counter-reset: page 1" to start at 1'] : [],
             $result->warnings(),
         );
+    }
+
+    #[Test]
+    public function a_target_is_counted_with_the_page_rules(): void
+    {
+        $css = '@page :first { counter-reset: page 5 } a::after { content: "=" target-counter(attr(href), page) }';
+        $result = self::document($css, '<p><a href="#b">see</a></p><p id="b" style="break-before: page">b</p>')->render();
+
+        self::assertSame(['see=6 [5]', 'b [6]'], self::pages($result->bytes()));
+    }
+
+    /** @return iterable<string, array{string}> what the second page has instead of a page number */
+    public static function unnumbered(): iterable
+    {
+        yield 'no margin box' => ['none'];
+        yield 'the number in the style "none"' => ['counter(page, none)'];
+    }
+
+    #[Test]
+    #[DataProvider('unnumbered')]
+    public function a_page_that_shows_no_number_keeps_the_style_of_the_one_before(string $content): void
+    {
+        $css = '@page { @bottom-center { content: counter(page, lower-roman) } } @page :left { @bottom-center { content: '.$content.' } }';
+        $result = self::document($css, '<p style="counter-reset: page 3">a</p><p style="break-before: page">b</p>'
+            .'<p style="break-before: page">c</p>')->render();
+
+        self::assertSame('0 << /S /r /St 3 >>', self::labels($result->bytes()));
+    }
+
+    #[Test]
+    public function a_header_that_changes_the_page_counter_is_told_that_it_cannot(): void
+    {
+        $result = self::document('', 'a')->header('<div style="counter-reset: page 9">H</div>')->render();
+
+        self::assertSame(
+            ['Headers and footers cannot use target-counter() page numbers, string-set, running elements or the page counter'],
+            $result->warnings(),
+        );
+        self::assertSame(['a [1] H'], self::pages($result->bytes()));
     }
 
     #[Test]
@@ -315,6 +361,9 @@ final class PageNumbersTest extends TestCase
 
         return array_map(static function (array $match): string {
             if ($match[1] === '') {
+                // A literal string is read as PDFDocEncoding, so only ASCII means what it says.
+                self::assertMatchesRegularExpression('/^[\x20-\x7E]*$/', $match[2] ?? '');
+
                 return stripslashes($match[2] ?? '');
             }
             $bytes = (string) hex2bin($match[1]);
