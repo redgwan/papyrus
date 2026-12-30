@@ -1,0 +1,63 @@
+name: Add or check a language
+description: Digits, letters and words of your language. No PHP needed; part of it is fine.
+title: "Language: "
+body:
+  - type: input
+    id: language
+    attributes:
+      label: Language and script
+      placeholder: For example Marathi, Devanagari
+    validations:
+      required: true
+  - type: dropdown
+    id: reader
+    attributes:
+      label: How well do you know it?
+      options:
+        - It is my first language
+        - I read it well
+        - I am learning it
+    validations:
+      required: true
+  - type: textarea
+    id: counting
+    attributes:
+      label: Digits and letters for counting
+      description: In order. Which letters are left out? What comes after the last one?
+      placeholder: "১ ২ ৩ …  /  ক খ গ ঘ ঙ …"
+  - type: textarea
+    id: words
+    attributes:
+      label: Words for the parts of a book
+      description: Write {n} where the number stands. Leave out what you are unsure of.
+      value: |
+        Volume {n}:
+        Part {n}:
+        Chapter {n}:
+        Section {n}:
+        Appendix {n}:
+        Annex {n}:
+        Figure {n}:
+        Table {n}:
+        Note {n}:
+        Page {n}:
+        Contents:
+        Foreword:
+        Preface:
+        Introduction:
+        Dedication:
+        Acknowledgements:
+        Conclusion:
+        Bibliography:
+        Glossary:
+        Index:
+  - type: textarea
+    id: source
+    attributes:
+      label: Source
+      description: A printed book, grammar or style guide, if you have one. Please don't copy lists from other software.
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else
+      description: For example a mistake you saw in a PDF, or something special about numbering in your language.
