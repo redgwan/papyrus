@@ -52,12 +52,15 @@ final class RuleSet
 
     private int $matches = 0;
 
+    private readonly Matcher $matcher;
+
     public function __construct(
-        private readonly HTMLDocument $document,
+        HTMLDocument $document,
         private readonly Compiler $compiler,
         private readonly Warnings $warnings,
         private readonly Limits $limits,
     ) {
+        $this->matcher = new Matcher($document);
     }
 
     public function add(StyleSheet $sheet, int $origin): void
@@ -135,7 +138,7 @@ final class RuleSet
                 continue;
             }
             $query = DomSelector::from($base);
-            $group = $query === '*' ? null : (DomSelector::supports($base) ? $this->group($query, $pseudo) : false);
+            $group = $query === '*' ? null : (DomSelector::supports($base) ? $this->group($base, $query, $pseudo) : false);
             if ($group === false) {
                 $text = mb_strimwidth(Tokenizer::serialize($part), 0, 80, '...', 'UTF-8');
                 $this->warnings->add("Ignored unsupported selector \"$text\"");
@@ -150,8 +153,12 @@ final class RuleSet
         return $result;
     }
 
-    /** Runs a selector the first time it is seen. Only the matching elements are kept, as group numbers. */
-    private function group(string $query, string $pseudo): int|false
+    /**
+     * Runs a selector the first time it is seen. Only the matching elements are kept, as group numbers.
+     *
+     * @param  list<Token>  $tokens
+     */
+    private function group(array $tokens, string $query, string $pseudo): int|false
     {
         Budget::check();
         $key = "$pseudo|$query";
@@ -159,11 +166,14 @@ final class RuleSet
             return $this->groups[$key];
         }
         try {
-            $elements = $this->document->querySelectorAll($query);
+            $elements = $this->matcher->find($tokens);
         } catch (\DOMException) {
+            $elements = null;
+        }
+        if ($elements === null) {
             return $this->groups[$key] = false;
         }
-        $this->matches += $elements->length;
+        $this->matches += count($elements);
         if ($this->matches > $this->limits->maxSelectorMatches) {
             throw new PapyrusException("The stylesheets match elements more than {$this->limits->maxSelectorMatches} times");
         }
