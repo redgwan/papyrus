@@ -21,9 +21,15 @@ final class MemoryLimitTest extends TestCase
         yield 'lines kept by pre-line' => ['"<p style=\"white-space: pre-line\">".str_repeat("a b\n", 500_000)'];
         yield 'tabs' => ['"<pre>".str_repeat("a\t", 4_000_000)'];
         yield 'one line without breaks' => ['"<p style=\"white-space: nowrap\">".str_repeat("word ", 1_600_000)'];
+        // The number of pages goes into a page after everything else on it is drawn.
+        $pages = '<style>@page { @bottom-center { content: counter(page) counter(pages) } }</style>';
+        yield 'one long word' => ['"<p>".str_repeat("a", 12_000_000)'];
+        yield 'one long word in a cell' => ['"'.$pages.'<table><tr><td>".str_repeat("a", 12_000_000)'];
+        yield 'one long paragraph' => ['"'.$pages.'<p>".str_repeat("word ", 1_600_000)'];
+        yield 'one long paragraph in a cell' => ['"<table><tr><td>".str_repeat("word ", 1_600_000)'];
         yield 'text with markup' => ['"<xmp>".str_repeat("<b>&", 4_000_000)'];
         yield 'title' => ['"<title>".str_repeat("wörd ", 3_000_000)."</title>x"'];
-        yield 'link address' => ['"<a href=\"https://example.com/".str_repeat("x", 3_000_000)."\">".str_repeat("word ", 4000)."</a>"'];
+        yield 'link address' => ['"<a href=\"https://example.com/".str_repeat("x", 6_000_000)."\">".str_repeat("word ", 1000)."</a>"'];
         yield 'list of values' => ['"<style>p::before {content:".str_repeat("\"a\"", 400_000)."}</style><p>x"'];
         yield 'list of values with var()' => ['"<style>p {--x:b;font-family:".str_repeat("a,", 240_000)."var(--x)}</style><p>x"'];
         yield 'custom properties' => ['"<style>p {".implode("", array_map(fn ($i) => "--v$i:$i;", range(1, 100_000)))."}</style>".str_repeat("<p>x", 100)'];
