@@ -16,7 +16,7 @@ $png = 'url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 $margin = ['0', 'auto', '10px', '-5px', '10%', 'calc(4px + 2%)', '1em'];
 $padding = ['0', '10px', '10%', 'calc(4px + 2%)', '1em', '-5px'];
 $borderWidth = ['thin', 'medium', 'thick', '2px', 'calc(1px + 1px)', '-1px'];
-$borderStyle = ['none', 'solid', 'dashed', 'dotted', 'double', 'groove', 'hidden', 'outset'];
+$borderStyle = ['none', 'solid', 'dashed', 'dotted', 'double', 'groove', 'ridge', 'inset', 'outset', 'hidden'];
 $borderColor = ['red', '#f00', 'rgb(255 0 0 / 50%)', 'currentcolor', 'transparent'];
 $borderRadius = ['4px', '10%', '4px 8px', 'calc(1px + 2%)', '10px / 5px'];
 $cornerRadius = ['4px', '10%', '4px 8px', '10px 5px', 'calc(1px + 2%)', '10px / 5px'];
@@ -25,11 +25,11 @@ $colour = ['red', '#f00', 'rgb(255 0 0 / 50%)', 'hsl(0 100% 50%)', 'oklch(60% 0.
 $gradient = ['linear-gradient(red, blue)', 'radial-gradient(red, blue)', 'repeating-linear-gradient(red 0 10px, blue 10px 20px)', 'conic-gradient(red, blue)'];
 
 return [
-    'display' => ['block', 'inline', 'inline-block', 'list-item', 'none', 'table', 'table-row', 'table-cell', 'flex', 'grid', 'flow-root', 'contents', 'inline-table'],
+    'display' => ['block', 'inline', 'inline-block', 'list-item', 'none', 'table', 'table-row', 'table-cell', 'table-caption', 'flex', 'grid', 'flow-root', 'contents', 'inline-table'],
     'counter-reset' => ['none', 'item', 'item 2', 'item -1'],
     'counter-increment' => ['none', 'item', 'item 2'],
     'counter-set' => ['none', 'item', 'item 2'],
-    'string-set' => ['none', 'chapter "Intro"', 'chapter attr(title)', 'chapter counter(page)'],
+    'string-set' => ['none', 'chapter "Intro"', 'chapter attr(title)', 'chapter counter(item)', 'chapter counter(page)'],
     'position' => ['static', 'running(header)', 'relative', 'absolute', 'fixed', 'sticky'],
     'margin-top' => $margin,
     'margin-right' => $margin,
@@ -63,7 +63,10 @@ return [
     'border-bottom-right-radius' => $cornerRadius,
     'border-bottom-left-radius' => $cornerRadius,
     'opacity' => ['0', '0.5', '50%', '1', '1.5', 'auto'],
-    'mix-blend-mode' => ['normal', 'multiply', 'screen', 'overlay', 'luminosity', 'hard-light', 'plus-lighter'],
+    'mix-blend-mode' => [
+        'normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn', 'hard-light', 'soft-light',
+        'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity', 'plus-lighter',
+    ],
     'box-shadow' => ['none', '2px 2px red', '0 0 4px rgb(0 0 0 / 50%)', '1px 1px 2px 1px #000 inset', '0 0 0 1em red, 1px 1px blue'],
     'transform' => ['none', 'rotate(45deg)', 'scale(2)', 'translate(10px, 10%)', 'skew(10deg)', 'matrix(1, 0, 0, 1, 0, 0)', 'translate3d(1px, 1px, 1px)'],
     'transform-origin' => ['center', 'top left', '10px 20%', 'calc(10px + 2%) 50%'],
@@ -81,7 +84,7 @@ return [
     'font-weight' => ['normal', 'bold', 'bolder', 'lighter', '100', '600', '1000'],
     'font-style' => ['normal', 'italic', 'oblique', 'oblique 10deg'],
     'line-height' => ['normal', '1.5', '20px', '150%', 'calc(1em + 2px)'],
-    'vertical-align' => ['baseline', 'sub', 'super', 'top', 'middle', 'bottom', 'text-top', '2px', '10%', 'calc(1px + 2%)'],
+    'vertical-align' => ['baseline', 'sub', 'super', 'top', 'middle', 'bottom', 'text-top', 'text-bottom', '2px', '10%', 'calc(1px + 2%)'],
     'text-align' => ['left', 'right', 'center', 'justify', 'start', 'end', 'match-parent'],
     'text-indent' => ['10px', '10%', 'calc(1em + 2px)', '-5px', '2em'],
     'text-decoration-line' => ['none', 'underline', 'overline', 'line-through', 'underline overline', 'blink'],
@@ -91,10 +94,14 @@ return [
     'word-break' => ['normal', 'break-all', 'keep-all', 'break-word'],
     'line-break' => ['auto', 'loose', 'normal', 'strict', 'anywhere'],
     'letter-spacing' => ['normal', '1px', '0.1em', '-1px', '2%', 'calc(1px + 1px)'],
-    'list-style-type' => ['none', 'disc', 'circle', 'square', 'decimal', 'decimal-leading-zero', 'lower-roman', 'upper-alpha', 'lower-greek', 'hebrew', 'cjk-ideographic'],
+    // Without gurmukhi, tamil and others whose digits need a font that is not bundled
+    'list-style-type' => ['none', 'disc', 'circle', 'square',
+        'decimal', 'decimal-leading-zero', 'lower-alpha', 'upper-alpha', 'lower-latin', 'upper-latin', 'lower-roman', 'upper-roman',
+        'lower-greek', 'bengali', 'arabic-indic', 'persian', 'hebrew', 'devanagari', 'armenian', 'georgian', 'cjk-ideographic',
+    ],
     'visibility' => ['visible', 'hidden', 'collapse'],
-    'break-before' => ['auto', 'avoid', 'page', 'always', 'left', 'right', 'column'],
-    'break-after' => ['auto', 'avoid', 'page', 'always', 'left', 'right', 'column'],
+    'break-before' => ['auto', 'avoid', 'avoid-page', 'page', 'always', 'left', 'right', 'column'],
+    'break-after' => ['auto', 'avoid', 'avoid-page', 'page', 'always', 'left', 'right', 'column'],
     'break-inside' => ['auto', 'avoid', 'avoid-page', 'always'],
     'orphans' => ['1', '2', '0', '-1', '2.5'],
     'widows' => ['1', '2', '0', '-1', '2.5'],
@@ -127,7 +134,6 @@ return [
     'page-break-after' => ['always', 'avoid', 'left', 'auto', 'column'],
     'page-break-inside' => ['avoid', 'auto', 'always'],
     'word-wrap' => ['break-word', 'anywhere', 'normal'],
-    'all' => ['inherit', 'initial', 'unset', 'revert', 'red'],
 
     // Logical names: their sides follow the direction of the text
     'margin-block' => $margin,

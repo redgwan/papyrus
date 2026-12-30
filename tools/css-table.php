@@ -41,7 +41,7 @@ const UNSUPPORTED = [
 const SHORTHANDS = [
     'margin', 'padding', 'border', 'border-top', 'border-right', 'border-bottom', 'border-left', 'border-width',
     'border-style', 'border-color', 'border-radius', 'background', 'font', 'list-style', 'text-decoration',
-    'page-break-before', 'page-break-after', 'page-break-inside', 'word-wrap', 'all',
+    'page-break-before', 'page-break-after', 'page-break-inside', 'word-wrap',
 ];
 
 /** Longhands of Properties::FIELDS that are not written in CSS */
@@ -79,11 +79,10 @@ const NEEDS = ['transform-origin' => 'transform:rotate(10deg)'];
 
 /** The element a property applies to, where a plain block would not show its effect */
 const CONTEXT = [
-    'vertical-align' => 'td',
     'border-collapse' => 'table', 'border-spacing' => 'table', 'table-layout' => 'table', 'empty-cells' => 'table',
     'caption-side' => 'caption',
+    'vertical-align' => 'span',
     'list-style' => 'li', 'list-style-type' => 'li',
-    'all' => 'parent',
 ];
 
 /**
@@ -98,15 +97,15 @@ function markup(string $context, string $style, string $extra = ''): string
         'td' => 'border:1px solid;padding:2px',
         'table' => 'width:200px;border:1px solid;border-spacing:2px;border-collapse:separate',
         'caption' => 'border:1px solid;padding:2px',
-    ][$context === 'parent' ? 'div' : $context];
+        'span' => 'font-size:12px',
+    ][$context];
     $attribute = static fn (string $css): string => htmlspecialchars(implode(';', array_filter([$base, $extra, $css], static fn (string $s): bool => $s !== '')), ENT_QUOTES);
     $text = "Hello   wide\n<b>bold</b> <span>span</span> longwordwithoutbreaksinthebox ضيف عربي 3 end";
-    // A cell with one line beside one of three lines, so that vertical alignment shows
-    $cell = '<td style="border:1px solid">a<br>b<br>c</td>';
+    // A cell with one line beside three larger ones, so that each vertical alignment shows
+    $cell = '<td style="border:1px solid;font-size:24px;vertical-align:baseline">a<br>b<br>c</td>';
 
     return match ($context) {
-        // A styled parent, so that inherit and initial differ
-        'parent' => '<div style="color:#00f;font-size:20px;letter-spacing:1px"><div style="'.$attribute($style).'">'.$text.'</div></div>',
+        'span' => '<div style="font-size:12px">text <span style="'.$attribute($style).'">span</span> text</div>',
         // The block after it shows a bottom margin, which nothing would show at the end of a page
         'div' => '<div style="'.$attribute($style).'">'.$text.'</div><div>after</div>',
         'li' => '<ul><li style="'.$attribute($style).'">'.$text.'</li></ul>',
@@ -167,11 +166,12 @@ function rows(): array
     return $names;
 }
 
-/** @return array<string, true> the names of the properties in a test's HTML, comments left out */
+/** @return array<string, true> the names of the properties in a test's style sheets and style attributes */
 function usedNames(string $html): array
 {
-    $html = preg_replace('~/\*.*?\*/|<!--.*?-->~s', '', $html) ?? '';
-    preg_match_all('/(?<![\w-])([a-z][a-z-]*)\s*:/i', $html, $match);
+    $html = preg_replace('~/\*.*?\*/|<!--(?!\[CDATA).*?-->~s', '', $html) ?? '';
+    preg_match_all('~<style\b[^>]*>(.*?)</style>|\sstyle\s*=\s*(?:"([^"]*)"|\'([^\']*)\')~is', $html, $css);
+    preg_match_all('/(?<![\w-])([a-z][a-z-]*)\s*:/i', implode(";\n", [...$css[1], ...$css[2], ...$css[3]]), $match);
 
     return array_fill_keys(array_map(strtolower(...), $match[1]), true);
 }
@@ -222,12 +222,13 @@ function distinctPictures(array $accepted): int
 }
 
 /**
- * Each value on the element, with its picture when accepted. A value that is not accepted is ignored.
+ * Each value on the element, with its picture when accepted. A value that is not accepted is ignored,
+ * partly if the element still differs from $control, the one without the value.
  *
  * @param  list<string>  $values
  * @return array{list<array{value: string, pdf: string}>, list<string>} accepted values, and ignored ones
  */
-function trial(string $name, array $values, string $context, string $extra): array
+function trial(string $name, array $values, string $context, string $extra, string $control): array
 {
     $accepted = $ignored = [];
     foreach ($values as $value) {
@@ -240,7 +241,7 @@ function trial(string $name, array $values, string $context, string $extra): arr
         }
         [$pdf, $warned] = render(markup($context, "$name: $value", $extra));
         if ($warned !== []) {
-            $ignored[] = $shown;
+            $ignored[] = $shown.($pdf !== $control ? ' (partly)' : '');
             continue;
         }
         $accepted[] = ['value' => $shown, 'pdf' => $pdf];
@@ -251,36 +252,40 @@ function trial(string $name, array $values, string $context, string $extra): arr
 
 $controls = [];
 $lines = '';
-$notShown = [];
 $tests = browserTests($names);
 foreach ($names as $name) {
     $values[$name] ?? throw new RuntimeException("tools/css-table/values.php has no values for $name");
-    $context = CONTEXT[$name] ?? 'div';
-    $extra = NEEDS[$name] ?? '';
-    $controls[$context.$extra] ??= render(markup($context, '', $extra));
-    if ($controls[$context.$extra][1] !== []) {
-        throw new RuntimeException("The test element for $name warns: ".implode('; ', $controls[$context.$extra][1]));
-    }
-    [$accepted, $ignored] = trial($name, $values[$name], $context, $extra);
-    // A better element is used where the usual one cannot tell the accepted values apart
-    if (isset(ALTERNATIVE[$name])) {
-        [$altContext, $altExtra] = ALTERNATIVE[$name];
-        [$altAccepted, $altIgnored] = trial($name, $values[$name], $altContext, $altExtra);
-        $controls[$altContext.$altExtra] ??= render(markup($altContext, '', $altExtra));
-        if (distinctPictures($altAccepted) > distinctPictures($accepted)) {
-            [$context, $extra, $accepted, $ignored] = [$altContext, $altExtra, $altAccepted, $altIgnored];
+    $accepted = $ignored = [];
+    // A second element is used where the first cannot tell the accepted values apart.
+    foreach ([[CONTEXT[$name] ?? 'div', NEEDS[$name] ?? ''], ALTERNATIVE[$name] ?? null] as $element) {
+        if ($element === null) {
+            continue;
+        }
+        [$context, $extra] = $element;
+        $control = $controls["$context $extra"] ??= render(markup($context, '', $extra));
+        if ($control[1] !== []) {
+            throw new RuntimeException("The test element for $name warns: ".implode('; ', $control[1]));
+        }
+        $trial = trial($name, $values[$name], $context, $extra, $control[0]);
+        if ($accepted === [] || distinctPictures($trial[0]) > distinctPictures($accepted)) {
+            [$accepted, $ignored] = $trial;
         }
     }
-    $unshown = $accepted !== [] && distinctPictures($accepted) === 1 && ! in_array($name, UNSEEN, true);
-    if ($unshown) {
-        $notShown[] = $name;
+    if ($name === 'vertical-align') {
+        // Table cells and text take different values: a value is used if it moves either of them.
+        [$cell] = trial($name, $values[$name], 'td', '', '');
+        $moved = array_filter($cell, static fn (array $one): bool => $one['pdf'] !== $cell[0]['pdf']);
+        $used = [...array_column($accepted, 'value'), ...array_column($moved, 'value')];
+        $accepted = array_values(array_filter($cell, static fn (array $one): bool => in_array($one['value'], $used, true)));
+        $ignored = array_values(array_diff($ignored, $used));
     }
+    $isUnshown = $accepted !== [] && distinctPictures($accepted) === 1 && ! in_array($name, UNSEEN, true);
 
     [$passed, $judged] = $tests[$name];
     $lines .= sprintf(
         "| `%s`%s | %s | %s | %s |\n",
         $name,
-        $unshown ? ' †' : '',
+        $isUnshown ? ' †' : '',
         $accepted === [] ? '-' : implode(', ', array_column($accepted, 'value')),
         $ignored === [] ? '-' : implode(', ', $ignored),
         $judged === 0 ? '-' : "$passed / $judged",
@@ -293,17 +298,17 @@ $text = <<<'MD'
 Generated by `php tools/css-table.php`. Do not edit.
 What Papyrus supports, described by hand: [css-support.md](css-support.md). The browser tests are in [wpt-results.md](wpt-results.md).
 
-Each value of a property was tried on a test element. A value is **accepted** when Papyrus reads it and uses it. That does not mean every detail matches a browser; the details and limits are in [css-support.md](css-support.md). A value is **ignored** when Papyrus gives a warning for it, or drops it: it is then left out, or replaced by another value.
+Only the values listed here were tried, on a small test element. A value is **accepted** when Papyrus reads it and uses it. That does not mean every detail matches a browser. A value is **ignored** when Papyrus leaves it out, nearly always with a warning; "partly" means that it still changes something, because a part of it is used or another value takes its place. All values and their limits are in [css-support.md](css-support.md).
 
-- Some accepted values act like another one: `blink` in `text-decoration` like `none`, `oblique` like `italic`, `hidden` borders like `none` outside collapsed tables, and `column` breaks like `auto`.
-- † All accepted values gave the same picture on the test element. Counters, running elements, breaks, `orphans`, `widows` and `line-break` were not compared, because one element cannot show them.
-- Every property also accepts `inherit`, `initial`, `unset` and `revert`, and `!important`; they are not listed.
-- Browser tests: "passed / judged" counts the chosen web-platform-tests that use the property in their source or in their reference, of those that passed or failed. A passed test uses the property, but may be about something else. Unsupported and blank tests are not counted. "-" means none was judged.
+- Some accepted values act like another one: `blink` in `text-decoration` like `none`; `oblique` like `italic`; `hidden` borders like `none` outside collapsed tables; `anywhere` like `break-word` in `overflow-wrap`; all page breaks, `left`, `right` and `always` too, like `page`; `avoid-page` like `avoid`; `column` breaks like `auto`. The bundled fonts have two weights, so `font-weight` gives normal or bold.
+- † The accepted values make no difference on the test element. For `background-attachment` that is right: `scroll` is what always happens. Counters, running elements, breaks, `orphans`, `widows` and `line-break` were not compared, because one element cannot show them.
+- Every supported property also accepts `inherit`, `initial`, `unset` and `revert`, and `!important`; they are not listed. So does `all`.
+- Browser tests: "passed / judged" counts the chosen web-platform-tests that use the property in their source or in their reference, of those that passed or failed. A passed test may be about something else. Unsupported and blank tests are not counted. "-" means none was judged.
 - Not in this table: `content`, which is set on pseudo-elements, and screen-only properties such as `cursor`, which are dropped without a warning.
 
 The table is in alphabetical order.
 
-| Property | Values accepted | Values ignored | Browser tests |
+| Property | Accepted | Ignored | Browser tests |
 |---|---|---|---|
 
 MD;

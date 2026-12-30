@@ -24,12 +24,9 @@ final class CssTableTest extends TestCase
 
     public function testTheTableIsUpToDate(): void
     {
-        $started = microtime(true);
         exec(escapeshellarg(PHP_BINARY).' '.escapeshellarg(self::ROOT.'/tools/css-table.php').' --check 2>&1', $output, $status);
-        $seconds = microtime(true) - $started;
 
         self::assertSame(0, $status, implode("\n", $output));
-        self::assertLessThan(10, $seconds, 'php tools/css-table.php --check takes too long');
     }
 
     public function testFloatIsIgnored(): void

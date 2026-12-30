@@ -29,7 +29,7 @@ The values that Papyrus accepts and ignores for each property, generated from te
 | `font-family` | bundled `serif`, `sans-serif` (default), `monospace`; own fonts through `@font-face` or `Document::font()` |
 | `font-size` | lengths, percentages, `xx-small` to `xxx-large`, `smaller`, `larger` |
 | `font-weight` | numbers, `normal`, `bold`, `bolder`, `lighter` |
-| `font-style` | `normal`, `italic`; `oblique` is drawn as italic. An angle after `oblique` is invalid and ignored with a warning |
+| `font-style` | `normal`, `italic`; `oblique` is drawn as italic. An angle after `oblique` is not supported: the declaration is ignored with a warning, in `font` too |
 | `line-height` | `normal` (ascent + descent + line gap of the fonts on the line; percentage `vertical-align` takes it as 1.2 × font size), number, length, percentage |
 | `vertical-align` | `baseline`, `sub`, `super`, lengths; in table cells `baseline`, `top`, `middle`, `bottom` |
 | `table-layout` | `auto`, `fixed` (needs a `width`) |
