@@ -23,6 +23,7 @@ The values that Papyrus accepts and ignores for each property, generated from te
 | `background-image` | `none`, `url()` to PNG or JPEG, `linear-gradient()`, `radial-gradient()` and their repeating forms (as vectors, up to 100 colour stops); up to 8 layers. On `body`, `html` and `@page` it covers the whole page, margins included, on every page |
 | `background-size`, `background-position`, `background-repeat` | all values except `space` and `round` |
 | `background-origin`, `background-clip` | `border-box`, `padding-box`, `content-box` |
+| `object-fit`, `object-position` | on `img` (PNG and JPEG): `fill`, `contain`, `cover`, `none`, `scale-down`; the position takes the forms of `background-position` with one, two or four values (three are rejected, as in browsers). The picture is fitted to the content box and clipped to it, along the curves of a rounded frame; a square frame is clipped only where the picture sticks out. Padding, border and background stay visible. Neither is inherited. Other values warn |
 | `background-attachment` | `scroll` only; `fixed` and `local` give a warning and act as `scroll` |
 | `background` | the shorthand for all of these |
 | `font` | style, weight, size, line height and family |
@@ -121,7 +122,7 @@ Korean text breaks between any two syllables, also without styles; `word-break: 
 | Lists | `ul`, `ol` (`start`, `reversed`, `type`), `li` (`value`) |
 | Text | `a` (web, `mailto`, `tel`, `#id` links), `b`, `strong`, `i`, `em`, `cite`, `var`, `dfn`, `u`, `ins`, `s`, `del`, `strike`, `small`, `big`, `sub`, `sup`, `mark`, `code`, `kbd`, `samp`, `br`, `wbr`, `font` |
 | Tables | `table` (`border`, `cellpadding`, `cellspacing`, `width`, `height`, `align`, `bgcolor`), `caption`, `colgroup`, `col` (`span`, `width`), `thead`, `tbody`, `tfoot`, `tr`, `td`, `th` (`colspan`, `rowspan`, `width`, `height`, `align`, `valign`, `bgcolor`, `nowrap`) |
-| Images | `img` with PNG or JPEG from a `data:` URL or a file under the base directory; `width`, `height` |
+| Images | `img` with PNG or JPEG from a `data:` URL or a file under the base directory; `width`, `height`, `object-fit`, `object-position` |
 | Direction | `dir` (`ltr`, `rtl`, `auto`), `bdi`, `bdo` |
 | Language | `lang`, inherited: a font's forms for that language are used in Bangla, Arabic-script, Hebrew and right-to-left text; other Latin, Greek and Cyrillic text is not affected |
 | Barcodes | `barcode` with `type` (`qr`, `code128`, `ean13`), `value`, `error` for QR (`L`, `M`, `Q`, `H`, default `M`), `text` to print the value under `code128` and `ean13`, and `alt` for a value that cannot be drawn; sized and coloured with CSS `width`, `height`, `color`; drawn as vectors, a QR code stays square; close it with `</barcode>`, as HTML ignores `/>` |
