@@ -30,7 +30,12 @@ No browser, no server process, no binaries. Made for shared hosting.
 
 ## About
 
-<img src="docs/images/icons/feather.svg" alt="" width="18" height="18"> Papyrus turns HTML and CSS into PDF files, entirely inside PHP: invoices, certificates and reports, and whole books.
+<img src="docs/images/icons/feather.svg" alt="" width="18" height="18"> Papyrus turns HTML and CSS into PDF files, entirely inside PHP. It has two purposes:
+
+- **Online PDF generation:** websites and web apps in PHP that make invoices, certificates, letters and reports while the visitor waits.
+- **Web publishing:** ebooks and printed books, written and designed online and turned into finished PDFs.
+
+What makes it suitable for both:
 
 - **Runs almost anywhere:** plain PHP with three common extensions, installed with Composer.
 - **Modern CSS:** variables, nesting, layers, `calc()` and `:has()`, with flexbox and grid on the roadmap.
