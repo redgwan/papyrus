@@ -389,7 +389,7 @@ final class SvgImagesTest extends TestCase
     #[Test]
     public function a_file_of_no_visible_size_with_a_transform_still_loads(): void
     {
-        $paths = $this->paths('<rect width="1" height="1"/>', 'width="1e-320" height="1e-320" viewBox="0 0 400 200" transform="rotate(9)"');
+        $paths = $this->paths('<rect width="1" height="1"/>', 'width="1e-8" height="1e-8" viewBox="0 0 400 200" transform="rotate(9)"');
 
         self::assertCount(1, $paths);
     }

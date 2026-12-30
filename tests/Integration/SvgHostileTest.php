@@ -7,6 +7,7 @@ namespace Papyrus\Tests\Integration;
 use Papyrus\Tests\EndToEnd\PdfInspector;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -72,6 +73,17 @@ final class SvgHostileTest extends TestCase
         $outcome = self::run_('img(svg("<style>".str_repeat("g g g g rect{fill:red}", 3000)."</style>".str_repeat("<g>", 40).str_repeat("<rect/>", 3000).str_repeat("</g>", 40)))');
 
         self::assertStringContainsString('maxSelectorMatches', $outcome);
+    }
+
+    #[Test]
+    #[TestWith(['b g g g g g g g g g g g g rect{fill:red}'])]
+    #[TestWith(['g:has(g g g g g g g g g g b){fill:red}'])]
+    #[TestWith(['rect:nth-child(3n+1):nth-last-child(5n+1):not(g g g g g g g g g g g b rect){fill:red}'])]
+    public function a_selector_that_the_dom_would_take_ages_for_ends(string $rule): void
+    {
+        $outcome = self::run_('"<style>'.$rule.'</style><svg>".str_repeat("<g>", 55)."<rect width=9 height=9 />".str_repeat("</g>", 55)."</svg>"');
+
+        self::assertStringContainsString('PDF', $outcome);
     }
 
     #[Test]

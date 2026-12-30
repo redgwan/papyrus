@@ -5,20 +5,24 @@ declare(strict_types=1);
 namespace Papyrus\Svg;
 
 use Dom\Element;
+use Dom\HTMLDocument;
 use Papyrus\Budget;
 use Papyrus\Css\Declaration;
 use Papyrus\Css\DomSelector;
 use Papyrus\Css\InvalidValue;
+use Papyrus\Css\Matcher;
 use Papyrus\Css\Selector;
 use Papyrus\Css\Shorthands;
 use Papyrus\Css\StyleSheet;
+use Papyrus\Css\Token;
 use Papyrus\Css\Tokenizer;
 use Papyrus\Diagnostics\Warnings;
 
 /**
  * The style rules that say something about SVG, sorted by what their selectors ask of the last
  * element, so that each element is tried against few of them. Elements of the HTML document are
- * matched by PHP's DOM; those of an SVG file by types, classes, ids and combinators only.
+ * matched by the Matcher that the page's own styles use; those of an SVG file by types, classes,
+ * ids and combinators only.
  *
  * @internal
  */
@@ -42,22 +46,36 @@ final class SheetRules
     private const string COMPOUND = '(?:\*|[A-Za-z_][\w-]*+)?+(?:[.#][A-Za-z_\x80-\xFF-][\w\x80-\xFF-]*+)*+';
 
     /**
-     * @var array<string, list<array{string, list<array{string, string, string|null, list<string>}>|null, int, array<string, string>, array<string, string>}>>
-     *      By "#id", ".class", type or "*": selector for the DOM, the same as compounds, specificity,
-     *      declarations, important ones
+     * @var array<string, list<array{int, list<array{string, string, string|null, list<string>}>|null, int, array<string, string>, array<string, string>}>>
+     *      By "#id", ".class", type or "*": number of the selector for the document, the same as
+     *      compounds, specificity, declarations, important ones
      */
     private array $buckets = [];
 
     private int $rules = 0;
 
-    /** @param \Closure(): void $tried Counts each rule tried on an element, over the whole document */
+    private ?Matcher $matcher = null;
+
+    private ?HTMLDocument $document = null;
+
+    /** @var array<string, int> */
+    private array $numbers = [];
+
+    /** @var array<int, list<Token>> selectors for the elements of the document, by number */
+    private array $selectors = [];
+
+    /** @var array<int, array<int, Element>> number of a selector => the elements it matches, by object id */
+    private array $found = [];
+
+    /** @param \Closure(int=): void $tried Counts rules tried on elements, over the whole document */
     public function __construct(private readonly Warnings $warnings, private readonly \Closure $tried)
     {
     }
 
-    /** @param bool $dom Whether the elements to match are those of an HTML document */
-    public function add(StyleSheet $sheet, bool $dom): void
+    /** @param HTMLDocument|null $document The one whose elements are to match, null for an SVG file */
+    public function add(StyleSheet $sheet, ?HTMLDocument $document = null): void
     {
+        $this->document = $document;
         foreach ($sheet->rules as $rule) {
             Budget::check();
             $normal = $important = [];
@@ -81,17 +99,18 @@ final class SheetRules
                 }
                 $text = trim(Tokenizer::serialize($base));
                 $compounds = self::compounds($text);
-                if ($dom) {
-                    $query = DomSelector::from($base);
+                $number = 0;
+                if ($document !== null) {
                     if (! DomSelector::supports($base)) {
                         continue;
                     }
+                    // The same selector is found once however often it is written.
+                    $number = $this->numbers[$text] ??= count($this->numbers);
+                    $this->selectors[$number] = $base;
                 } elseif ($compounds === null) {
                     $this->warnings->add('SVG: only type, class and id selectors are read from <style> in an SVG file');
 
                     continue;
-                } else {
-                    $query = '';
                 }
                 $last = $compounds === null ? null : $compounds[count($compounds) - 1];
                 $key = match (true) {
@@ -103,7 +122,7 @@ final class SheetRules
                 };
                 [$a, $b, $c] = Selector::specificity($base);
                 $specificity = (min($a, 1023) << 20) | (min($b, 1023) << 10) | min($c, 1023);
-                $this->buckets[$key][] = [$query, $compounds, $specificity * 100_000 + $this->rules, $normal, $important];
+                $this->buckets[$key][] = [$number, $compounds, $specificity * 100_000 + $this->rules, $normal, $important];
             }
             $this->rules = min($this->rules + 1, 99_999);
         }
@@ -178,11 +197,7 @@ final class SheetRules
                 Budget::check();
                 ($this->tried)();
                 if ($element !== null) {
-                    try {
-                        $matched = $element->matches($rule[0]);
-                    } catch (\DOMException) {
-                        $matched = false;
-                    }
+                    $matched = isset($this->matched($rule[0])[spl_object_id($element)]);
                 } else {
                     $matched = $this->matches($rule[1] ?? [], $node, $ancestors);
                 }
@@ -196,6 +211,43 @@ final class SheetRules
             $node->sheet = array_replace($node->sheet, $normal);
             $node->important = array_replace($node->important, $important);
         }
+    }
+
+    /**
+     * The elements of the document that a selector matches, found once for all of them: PHP's DOM
+     * cannot be interrupted while it tries one element.
+     *
+     * @return array<int, Element> by object id; holding them keeps the ids theirs
+     */
+    private function matched(int $number): array
+    {
+        if (isset($this->found[$number]) || $this->document === null) {
+            return $this->found[$number] ?? [];
+        }
+        Budget::check();
+        $this->matcher ??= new Matcher($this->document);
+        try {
+            $elements = $this->matcher->find($this->selectors[$number]);
+        } catch (\DOMException) {
+            $elements = [];
+        }
+        if ($elements === null) {
+            $this->warnings->add('SVG: a selector that would take too long to match was ignored');
+        }
+        $found = [];
+        foreach ($elements ?? [] as $element) {
+            // Only those of SVG are ever asked for.
+            if ($element->namespaceURI === 'http://www.w3.org/2000/svg') {
+                Budget::check();
+                $found[spl_object_id($element)] = $element;
+            }
+        }
+
+        $this->found[$number] = $found;
+        // What is held counts too.
+        ($this->tried)(count($found));
+
+        return $found;
     }
 
     /** @return list<array{string, string, string|null, list<string>}>|null combinator, type, id, classes */

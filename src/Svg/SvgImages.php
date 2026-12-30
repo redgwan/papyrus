@@ -125,7 +125,7 @@ final class SvgImages
             return;
         }
         $rules = new SheetRules($this->warnings, $this->tried(...));
-        $rules->add($styles, dom: true);
+        $rules->add($styles, $document);
         $this->documents[$document] = ['rules' => $rules, 'drawn' => new \ArrayObject(), 'shared' => new \ArrayObject()];
     }
 
@@ -234,9 +234,9 @@ final class SvgImages
         $this->spend(0, 0, 0);
     }
 
-    private function tried(): void
+    private function tried(int $count = 1): void
     {
-        if (++$this->matches > $this->limits->maxSelectorMatches) {
+        if (($this->matches += $count) > $this->limits->maxSelectorMatches) {
             throw new SvgRefused('the style rules of its SVG match too often (Limits::$maxSelectorMatches)');
         }
     }
@@ -287,7 +287,7 @@ final class SvgImages
         }
         $sheet = new StyleSheet();
         (new Parser($this->warnings, $this->limits, $this->media))->parse($css, $sheet);
-        $rules->add($sheet, dom: false);
+        $rules->add($sheet);
         if (! $rules->isEmpty()) {
             $this->apply($rules, $root, []);
         }
