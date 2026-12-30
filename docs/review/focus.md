@@ -1,6 +1,6 @@
 # The designs of floats and footnotes, tables, and reading untrusted HTML
 
-ADR 0019 (floats) and ADR 0025 (footnotes) are designs that nobody has built yet, so a wrong decision is still cheap to change. ADR 0012 is built. Also in scope is the code that reads HTML, styles and images from outside. Earlier reviews saw the layout before tables existed, and never the loader.
+ADR 0019 (floats) and ADR 0025 (footnotes) are recent designs, and building them has started or is about to. ADR 0012 is built. Also in scope is the code that reads HTML, styles and images from outside. Earlier reviews saw the layout before tables existed, and never the loader.
 
 Questions:
 
