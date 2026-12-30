@@ -20,7 +20,7 @@ No browser, no server process, no binaries. Made for shared hosting.
 
 <br>
 
-<img src="docs/images/icons/rocket.svg" alt="" width="16" height="16"> [Quick start](#quick-start) · <img src="docs/images/icons/layout-grid.svg" alt="" width="16" height="16"> [At a glance](#at-a-glance) · <img src="docs/images/icons/palette.svg" alt="" width="16" height="16"> [CSS support](#css-support) · <img src="docs/images/icons/map.svg" alt="" width="16" height="16"> [Roadmap](#roadmap) · <img src="docs/images/icons/book-open.svg" alt="" width="16" height="16"> [Documentation](#documentation) · <img src="docs/images/icons/scale.svg" alt="" width="16" height="16"> [License](#license)
+<img src="docs/images/icons/rocket.svg" alt="" width="16" height="16"> [Quick start](#quick-start) · <img src="docs/images/icons/layout-grid.svg" alt="" width="16" height="16"> [At a glance](#at-a-glance) · <img src="docs/images/icons/palette.svg" alt="" width="16" height="16"> [CSS support](#css-support) · <img src="docs/images/icons/scale.svg" alt="" width="16" height="16"> [Comparison](#comparison) · <img src="docs/images/icons/map.svg" alt="" width="16" height="16"> [Roadmap](#roadmap) · <img src="docs/images/icons/book-open.svg" alt="" width="16" height="16"> [Documentation](#documentation) · <img src="docs/images/icons/scale.svg" alt="" width="16" height="16"> [License](#license)
 
 <br>
 
@@ -37,7 +37,7 @@ No browser, no server process, no binaries. Made for shared hosting.
 - **Built for print:** page breaks are part of the layout, along with page rules, headers, footers and page numbers.
 - **Ready for books:** chapters, running headers and a table of contents with page numbers. See [Books](#books).
 - **Predictable:** it never uses the server's own fonts, and with a fixed date the same input gives the same file.
-- **Safe with untrusted HTML:** limited file access, no network requests, and caps on pages, elements and image size.
+- **Built with safety in mind:** limited file access, no network requests, and caps on pages, elements and image size. Until the first release, use it only with HTML you trust: the security review is still going on.
 - **Honest:** it warns you about CSS it can't handle instead of dropping it silently.
 - **Free to use:** MIT licensed, for private and commercial projects.
 
@@ -170,6 +170,45 @@ Left and right margins together must be the same on every page; otherwise Papyru
 ## CSS support
 
 <img src="docs/images/icons/palette.svg" alt="" width="18" height="18"> Papyrus targets a documented set of print CSS, not everything a browser supports. It reports the CSS it ignores as warnings. See the [list of supported CSS](docs/css-support.md), each entry backed by a test.
+
+## Comparison
+
+Papyrus is closest to mPDF and Dompdf: HTML and CSS in, PDF out, inside PHP. Typst and LaTeX are typesetting systems with their own languages, and Papyrus does not try to replace those languages.
+
+| | Papyrus | mPDF | Dompdf | Typst | LaTeX |
+| --- | --- | --- | --- | --- | --- |
+| You write | HTML and CSS | HTML and CSS | HTML and CSS | Typst markup | LaTeX markup |
+| Runs as | PHP library | PHP library | PHP library | Separate program | Separate program |
+| Needs | PHP 8.4+ | PHP 5.6+ | PHP 7.1+ | Its binary | A TeX installation |
+| License | MIT | GPL-2.0 | LGPL-2.1 | Apache-2.0 | LPPL, packages vary |
+| Maturity | **No release yet** | Many years in use | Many years in use | In use, version 0.x | Decades in use |
+| Flexbox and grid | Planned | No | No | Own grid | Own packages |
+| CSS variables and `calc()` | Yes | Not in its manual | Yes | - | - |
+| Bangla, Hindi and Arabic letter joining | Yes | Yes | No | Yes | Yes, with XeLaTeX or LuaLaTeX |
+| Contents with page numbers | Yes, in CSS | Yes, own tags | No | Yes | Yes |
+| Chapter title in the page header | Yes, in CSS | Yes, own tags | Not in CSS | Yes | Yes |
+| Table row split across pages | Yes | No, it shrinks the table | No | Yes | Limited |
+| Footnotes | Planned | Not in its manual | No | Yes | Yes |
+| Hyphenation | Planned | Yes | No | Yes | Yes |
+| PDF/A | 2 and 3 | 1b and 3 | First version | Yes, all parts | Yes |
+| Tagged for screen readers | Planned | Not in its manual | No | Yes, by default | Yes, still growing |
+| Factur-X / ZUGFeRD | Built in | By hand | No | By hand | By hand |
+| CMYK, PDF/X | No | Yes | - | CMYK colors | With packages |
+| Maths | No | No | No | Very strong | Very strong |
+
+A dash means that it does not apply or that we have not checked it.
+
+**Which one to choose**
+
+- **Papyrus:** you know HTML and CSS, need modern CSS, books or Asian scripts in plain PHP, and can wait for the first release.
+- **mPDF:** you need a proven PHP library today, or CMYK for the press, and its license suits your project.
+- **Dompdf:** you need simple documents today, on an older PHP version.
+- **Typst:** you can run a program on your server and want fast typesetting with its own language.
+- **LaTeX:** you write scientific work or need its thousands of packages.
+
+There are more tools, such as [WeasyPrint](https://weasyprint.org) in Python and [Fagus](https://github.com/nforst/fagus), which brings its own compiled program to PHP.
+
+<sub>As of December 2026, for mPDF 8.3, Dompdf 3.1 and Typst 0.15, from their own documentation and issue trackers: mPDF [features](https://mpdf.github.io/about-mpdf/features.html), [CSS](https://mpdf.github.io/css-stylesheets/supported-css.html) and [PDF/X](https://mpdf.github.io/what-else-can-i-do/pdf-x-1a-compliance.html); Dompdf [README](https://github.com/dompdf/dompdf#limitations-known-issues), [3.1 release notes](https://github.com/dompdf/dompdf/releases/tag/v3.1.0) and [letter joining](https://github.com/dompdf/dompdf/issues/2619); Typst [PDF export](https://typst.app/docs/reference/pdf/); LaTeX [tagging project](https://latex3.github.io/tagging-project/). Some rows about Dompdf and mPDF also follow the [Fagus comparison](https://github.com/nforst/fagus#compared-with-other-renderers). Something wrong or out of date? Please [open an issue](https://github.com/redgwan/papyrus/issues).</sub>
 
 ## Roadmap
 
