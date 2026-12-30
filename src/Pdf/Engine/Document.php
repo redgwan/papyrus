@@ -917,6 +917,14 @@ final class Document
                 }
             }
         }
+        foreach ($this->pages as $page) {
+            foreach ($page->drawnForms() as $form) {
+                $canvas = $form->canvas();
+                if ($canvas !== null) {
+                    $canvases[spl_object_id($canvas)] = $canvas;
+                }
+            }
+        }
         $drawn = [...$this->pages, ...array_values($canvases)];
         // What pages share is written once.
         $this->shadingIds = new \SplObjectStorage;
@@ -1036,6 +1044,16 @@ final class Document
             foreach ($page->embeddedFonts() as $name => $f) {
                 $resourcesFont .= sprintf(' /%s %d 0 R', $name, $embeddedFontObjectIds[$f]);
             }
+            $drawings = [];
+            foreach ($page->drawnForms() as $name => $form) {
+                if (! isset($formIds[$form])) {
+                    Budget::check();
+                    $canvas = $form->canvas();
+                    $formIds[$form] = $form->register($writer, $canvas === null ? '<< >>' : $this->canvasResources($writer, $canvas, $embeddedFontObjectIds, $imageObjectIds));
+                }
+                $drawings[$name] = $formIds[$form];
+                $resourcesForm .= sprintf(' /%s %d 0 R', $name, $formIds[$form]);
+            }
             $resourcesXObj = $resourcesForm;
             foreach ($page->images() as $name => $img) {
                 $resourcesXObj .= sprintf(' /%s %d 0 R', $name, $imageObjectIds[$img]);
@@ -1105,7 +1123,7 @@ final class Document
                         $shared[$kind] = "/$kind ".$writer->addObject("<<$entries >>").' 0 R';
                     }
                 }
-                $resourcesXObj .= $this->groupForms($writer, $page, $contentStreamBody, implode(' ', $shared), $imageObjectIds);
+                $resourcesXObj .= $this->groupForms($writer, $page, $contentStreamBody, implode(' ', $shared), $imageObjectIds, $drawings);
             }
             $resourcesParts = [];
             if ($resourcesFont !== '') {
@@ -1648,16 +1666,17 @@ final class Document
      * Writes the groups of a page as forms. Added by Papyrus.
      *
      * @param  \SplObjectStorage<\Papyrus\Pdf\Engine\Image\PdfImage, int>  $images
+     * @param  array<string, int>  $drawings  Forms that the groups may draw, by name
      * @return string The /XObject entries for the groups that the page itself draws
      */
-    private function groupForms(Writer $writer, Page $page, string $content, string $shared, \SplObjectStorage $images): string
+    private function groupForms(Writer $writer, Page $page, string $content, string $shared, \SplObjectStorage $images, array $drawings = []): string
     {
-        $ids = [];
+        $ids = $drawings;
         foreach ($page->images() as $name => $image) {
             $ids[$name] = $images[$image];
         }
         $uses = static function (string $body) use (&$ids): string {
-            preg_match_all('~^/(Grp\d+|Im\d+) Do$~m', $body, $found);
+            preg_match_all('~^/(Grp\d+|Im\d+|Svg\d+) Do$~m', $body, $found);
             $entries = '';
             foreach (array_unique($found[1]) as $name) {
                 $entries .= " /$name {$ids[$name]} 0 R";
@@ -1752,10 +1771,30 @@ final class Document
         }
         $state = '';
         foreach ($canvas->extGStates() as $name => $gs) {
-            $state .= sprintf(' /%s %d 0 R', $name, $writer->addObject($gs->toDictBody()));
+            $maskForm = $gs->mask === null ? null : $this->maskForm($writer, $gs->mask, $gs->maskBox ?? [0.0, 0.0, 0.0, 0.0]);
+            $state .= sprintf(' /%s %d 0 R', $name, $writer->addObject($gs->toDictBody($maskForm)));
         }
+        // A drawing may also use shadings, patterns and groups.
+        $shading = '';
+        foreach ($canvas->shadings() as $name => $s) {
+            $shading .= sprintf(' /%s %d 0 R', $name, $this->shading($writer, $s));
+        }
+        $pattern = '';
+        foreach ($canvas->patterns() as $name => $p) {
+            $pattern .= sprintf(' /%s %d 0 R', $name, $writer->addObject($p->toDictBody($this->shading($writer, $p->shading))));
+        }
+        if ($canvas->groups() !== []) {
+            $shared = [];
+            foreach (['Font' => $font, 'ExtGState' => $state, 'Shading' => $shading, 'Pattern' => $pattern] as $kind => $entries) {
+                if ($entries !== '') {
+                    $shared[] = "/$kind ".$writer->addObject("<<$entries >>").' 0 R';
+                }
+            }
+            $image .= $this->groupForms($writer, $canvas, $canvas->buildContentStream(), implode(' ', $shared), $images);
+        }
+        $more = ($shading === '' ? '' : ' /Shading <<'.$shading.' >>').($pattern === '' ? '' : ' /Pattern <<'.$pattern.' >>');
 
-        return '<< /Font <<'.$font.' >> /XObject <<'.$image.' >> /ExtGState <<'.$state.' >> >>';
+        return '<< /Font <<'.$font.' >> /XObject <<'.$image.' >> /ExtGState <<'.$state.' >>'.$more.' >>';
     }
 
     /**

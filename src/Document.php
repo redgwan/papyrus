@@ -32,6 +32,7 @@ use Papyrus\Pdf\Archive;
 use Papyrus\Pdf\Metadata;
 use Papyrus\Pdf\PhpPdfBackend;
 use Papyrus\Pdf\PhpPdfFont;
+use Papyrus\Svg\SvgImages;
 use Papyrus\Style\Color;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Text\FontBudget;
@@ -532,6 +533,7 @@ final class Document
         }
         $assets = new AssetLoader($this->baseDir, $this->limits, $warnings);
         $media = $this->media();
+        $assets->svg = new SvgImages($fonts, $assets->image(...), $warnings, $this->limits, $media);
         $ua = new StyleSheet();
         (new Parser($warnings, $this->limits, $media))->parse((string) file_get_contents(dirname(__DIR__).'/resources/ua.css'), $ua);
 
@@ -689,6 +691,7 @@ final class Document
     private function box(LoadedDocument $loaded, StyleSheet $ua, AssetLoader $assets, Warnings $warnings, float $width, float $height, ?Contents $contents = null): Box
     {
         $cascade = new Cascade($loaded->document, $ua, $loaded->styles, $warnings, $width, $height, $this->limits);
+        $assets->svg?->page($loaded->document, $loaded->styles);
 
         return (new BoxBuilder($assets, $warnings, $this->limits, $this->baseUrl))->build($loaded->document, $cascade, $contents);
     }

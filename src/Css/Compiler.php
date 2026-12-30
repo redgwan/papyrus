@@ -19,6 +19,9 @@ final class Compiler
     /** Interactive properties, which mean nothing on paper. */
     private const string SILENT = '/^(?:-(?!x-lang$)|cursor$|transition|animation|outline|user-select$|pointer-events$|scroll-|will-change$)/';
 
+    /** @var array<string, true> Properties that others read, such as those of SVG, without the ones known here */
+    public array $silent = [];
+
     public function __construct(private readonly Warnings $warnings)
     {
     }
@@ -69,7 +72,7 @@ final class Compiler
         if (str_starts_with($name, '--')) {
             return [$name => [$value, null]];
         }
-        if (preg_match(self::SILENT, $name) === 1) {
+        if (preg_match(self::SILENT, $name) === 1 || isset($this->silent[$name])) {
             return [];
         }
         $longhands = Shorthands::longhands($name);

@@ -111,6 +111,22 @@ final readonly class Limits
         public int $maxRunningBoxes = 1000,
         /** Headings in the table of contents */
         public int $maxTocEntries = 3000,
+        /** Bytes of one SVG file or data: URL */
+        public int $maxSvgBytes = 4 * 1024 * 1024,
+        /** Elements of one SVG, each <use> counting what it shows again */
+        public int $maxSvgElements = 50_000,
+        /** The same, summed over the different SVG pictures of one document */
+        public int $maxTotalSvgElements = 200_000,
+        /** Elements of an SVG inside one another, also through <use> */
+        public int $maxSvgDepth = 64,
+        /** Lines and curves of the paths and shapes of one SVG; about 40 bytes each in memory */
+        public int $maxSvgSegments = 200_000,
+        /** The same, summed over the different SVG pictures of one document */
+        public int $maxTotalSvgSegments = 600_000,
+        /** Bytes of text drawn in one SVG */
+        public int $maxSvgText = 20_000,
+        /** The same, summed over the different SVG pictures of one document */
+        public int $maxTotalSvgText = 200_000,
     ) {
     }
 }

@@ -411,6 +411,37 @@ final class Page
     private array $openGroups = [];
 
     /** Draws what follows, up to endGroup(), into a group of its own; added by Papyrus. */
+    /** @var array<string, FormXObject> name → form that the content stream draws; added by Papyrus */
+    private array $drawnForms = [];
+
+    /** @var array<int, string> spl_object_id of a form → its name */
+    private array $drawnFormNames = [];
+
+    /** The name under which the content stream may draw this form */
+    public function useForm(FormXObject $form): string
+    {
+        // The object is kept in $drawnForms, so its id stands for it as long as the page lives.
+        $id = spl_object_id($form);
+        if (! isset($this->drawnFormNames[$id])) {
+            $name = 'Svg'.(count($this->drawnForms) + 1);
+            $this->drawnForms[$name] = $form;
+            $this->drawnFormNames[$id] = $name;
+            $this->blends = $this->blends || ($form->canvas()?->blends() ?? false);
+        }
+
+        return $this->drawnFormNames[$id];
+    }
+
+    /**
+     * @return array<string, FormXObject>
+     *
+     * @internal
+     */
+    public function drawnForms(): array
+    {
+        return $this->drawnForms;
+    }
+
     public function beginGroup(): void
     {
         $this->openGroups[] = $this->stream->beginCapture();

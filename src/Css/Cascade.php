@@ -65,6 +65,14 @@ final class Cascade
         private readonly Limits $limits = new Limits(),
     ) {
         $this->compiler = new Compiler($warnings);
+        if ($document->getElementsByTagNameNS('http://www.w3.org/2000/svg', 'svg')->length > 0) {
+            // Inline SVG reads these itself.
+            $this->compiler->silent = array_fill_keys([
+                'fill', 'stroke', 'fill-rule', 'clip-rule', 'clip-path', 'stroke-width', 'stroke-linecap', 'stroke-linejoin',
+                'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset', 'fill-opacity', 'stroke-opacity',
+                'text-anchor', 'dominant-baseline', 'stop-color', 'stop-opacity',
+            ], true);
+        }
         $this->builder = new StyleBuilder($this->compiler, $warnings, $viewportWidth, $viewportHeight, new VariableBudget($limits->maxVariableCost));
         $this->parser = new Parser($warnings);
         $this->ruleSet = new RuleSet($document, $this->compiler, $warnings, $limits);

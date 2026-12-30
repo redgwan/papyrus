@@ -9,6 +9,7 @@ use Papyrus\Limits;
 use Papyrus\Paint\Image;
 use Papyrus\Paint\ImageSource;
 use Papyrus\PapyrusException;
+use Papyrus\Svg\SvgImages;
 
 /**
  * Loads the files and data: URLs a document refers to. The document is untrusted:
@@ -27,6 +28,9 @@ final class AssetLoader implements ImageSource
     private array $images = [];
 
     private int $decodedCost = 0;
+
+    /** Reads SVG; without it, SVG is refused like other formats */
+    public ?SvgImages $svg = null;
 
     public function __construct(
         ?string $baseDir,
@@ -241,6 +245,9 @@ final class AssetLoader implements ImageSource
             str_starts_with($bytes, "\xFF\xD8\xFF") => IMAGETYPE_JPEG,
             default => null,
         };
+        if ($type === null && $this->svg !== null && SvgImages::is($bytes)) {
+            return $this->svg->file($bytes, fn (string $why) => $this->warn($url, $why));
+        }
         if ($type === null) {
             $format = $this->unsupportedFormat($bytes);
             $this->warn($url, ($format === null ? 'unsupported image format' : "$format images are not supported") . ' (use PNG or JPEG)');

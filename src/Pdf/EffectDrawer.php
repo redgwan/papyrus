@@ -141,11 +141,11 @@ final class EffectDrawer
      * The shading of a gradient and the state that gives it its alpha; null when nothing of
      * it would be seen. Neither depends on where the tiles are.
      *
+     * @param  array{float, float, float, float}|null  $maskBox  Instead of the tile of $width by $height
      * @return array{PdfShading, PdfExtGState|null}|null
      */
-    private static function prepare(FillGradient $command): ?array
+    public static function prepare(GradientFill $fill, ?array $maskBox = null, float $width = 0.0, float $height = 0.0): ?array
     {
-        $fill = $command->gradient;
         $shading = static function (\Closure $rgb) use ($fill): PdfShading {
             $functions = [];
             $bounds = [];
@@ -180,8 +180,8 @@ final class EffectDrawer
         $state = null;
         if ($mask !== null) {
             // The mask is drawn in the space of the shading: the tile, with the ellipse made round.
-            $state = new PdfExtGState(mask: $mask, maskBox: [
-                0.0, $cy - $cy / $stretch, $command->width, $cy + ($command->height - $cy) / $stretch,
+            $state = new PdfExtGState(mask: $mask, maskBox: $maskBox ?? [
+                0.0, $cy - $cy / $stretch, $width, $cy + ($height - $cy) / $stretch,
             ]);
         } elseif ($high < 1) {
             $state = new PdfExtGState(fillOpacity: $high, strokeOpacity: $high);
@@ -194,7 +194,7 @@ final class EffectDrawer
     {
         $fill = $command->gradient;
         if (! $this->gradients->offsetExists($fill)) {
-            $this->gradients[$fill] = self::prepare($command);
+            $this->gradients[$fill] = self::prepare($fill, width: $command->width, height: $command->height);
         }
         $prepared = $this->gradients[$fill];
         if ($prepared === null) {

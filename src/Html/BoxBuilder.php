@@ -221,13 +221,13 @@ final class BoxBuilder
     {
         $name = $element->localName;
         $isHtml = $element->namespaceURI === self::HTML;
-        if (! $isHtml && ($name === 'svg' || $name === 'math')) {
-            $this->warnings->add("Unsupported element <$name>");
-            if ($name === 'svg') {
-                $this->anchor($element, $style, $out);
+        if (! $isHtml && $name === 'svg') {
+            $this->svg($element, $style, $parent ?? $style, $out);
 
-                return;
-            }
+            return;
+        }
+        if (! $isHtml && $name === 'math') {
+            $this->warnings->add("Unsupported element <$name>");
         }
         $shown = $isHtml ? self::UNSUPPORTED[$name] ?? null : null;
         if ($shown !== null && ! ($name === 'input' && strcasecmp($element->getAttribute('type') ?? '', 'hidden') === 0)) {
@@ -829,6 +829,26 @@ final class BoxBuilder
         }
 
         $this->replaced($style, $parent, $id, $out, $image, null);
+    }
+
+    /**
+     * An inline <svg> is a replaced box like an image.
+     *
+     * @param  list<Box>  $out
+     */
+    private function svg(Element $element, ComputedStyle $style, ComputedStyle $parent, array &$out): void
+    {
+        $image = $this->assets->svg?->inline($element, $style);
+        if ($image === null) {
+            $this->anchor($element, $style, $out);
+
+            return;
+        }
+        // As for an image, no table part.
+        if (str_starts_with($style->display, 'table-')) {
+            $style = $this->restyle($style, ['display' => 'block']);
+        }
+        $this->replaced($style, $parent, $this->id($element), $out, $image, null);
     }
 
     /**

@@ -1,0 +1,330 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Papyrus\Svg;
+
+use Dom\Element;
+use Dom\HTMLDocument;
+use Dom\Text;
+use Papyrus\Budget;
+use Papyrus\Css\MediaContext;
+use Papyrus\Css\Parser;
+use Papyrus\Css\StyleSheet;
+use Papyrus\Diagnostics\Warnings;
+use Papyrus\Limits;
+use Papyrus\Paint\Image;
+use Papyrus\Style\ComputedStyle;
+use Papyrus\Text\FontProvider;
+
+/**
+ * The SVG pictures of one document, from files, data: URLs and inline <svg>. Equal ones are one
+ * Image, so that the PDF holds them once, and what they cost is counted against one total.
+ */
+final class SvgImages
+{
+    private const string SVG = 'http://www.w3.org/2000/svg';
+
+    /** Elements whose text is drawn or read */
+    private const array WITH_TEXT = ['text', 'tspan', 'style', 'a', 'textPath'];
+
+    private int $elements = 0;
+
+    private int $segments = 0;
+
+    private int $text = 0;
+
+    private int $stops = 0;
+
+    /** Set while a drawing is being made, inside which there can be no other */
+    private bool $building = false;
+
+    /**
+     * For each HTML document: its style rules for SVG, the drawings of its inline SVG by what
+     * they are made of, and the elements that one of them refers to in another.
+     *
+     * @var \WeakMap<HTMLDocument, array{rules: SheetRules, drawn: \ArrayObject<string, Image|false>, shared: \ArrayObject<string, Node|false>}>
+     */
+    private \WeakMap $documents;
+
+    /** @param \Closure(string): ?Image $images Loads the data: URL of an <image> */
+    public function __construct(
+        private readonly FontProvider $fonts,
+        private readonly \Closure $images,
+        private readonly Warnings $warnings,
+        private readonly Limits $limits = new Limits(),
+        private readonly MediaContext $media = new MediaContext(),
+    ) {
+        $this->documents = new \WeakMap();
+    }
+
+    /** Whether the bytes look like an SVG file. */
+    public static function is(string $bytes): bool
+    {
+        $head = substr($bytes, 0, 4096);
+        if (str_starts_with($head, "\xFF\xFE") || str_starts_with($head, "\xFE\xFF")) {
+            $head = str_replace("\0", '', substr($head, 2));
+        }
+        $head = ltrim($head, "\xEF\xBB\xBF \t\r\n\f");
+
+        return str_starts_with($head, '<') && preg_match('~<(?:[\w.-]+:)?svg[\s/>]~i', $head) === 1;
+    }
+
+    /**
+     * The picture of an SVG file, or null after a warning.
+     *
+     * @param  \Closure(string): void  $refuse  Says why the picture is not shown
+     */
+    public function file(string $bytes, \Closure $refuse): ?Image
+    {
+        if ($this->building) {
+            $refuse('an SVG inside an SVG <image> is not supported');
+
+            return null;
+        }
+        if (strlen($bytes) > $this->limits->maxSvgBytes) {
+            $refuse('SVG is too large (over Limits::maxSvgBytes)');
+
+            return null;
+        }
+        $this->building = true;
+        try {
+            $this->checkTotals();
+            Budget::need(4 * strlen($bytes));
+            $count = 0;
+            $root = (new XmlReader($this->warnings))->read(
+                $bytes,
+                min($this->limits->maxSvgElements, $this->limits->maxTotalSvgElements - $this->elements),
+                $this->limits->maxSvgDepth,
+                $count,
+            );
+            $this->spend($count, 0, 0);
+            $rules = $this->rulesIn($root);
+
+            return self::image($this->builder(null, $rules)->build($root));
+        } catch (SvgRefused $e) {
+            $refuse($e->getMessage());
+
+            return null;
+        } finally {
+            $this->building = false;
+        }
+    }
+
+    /** Notes the style sheets of an HTML document, which apply to its inline SVG. */
+    public function page(HTMLDocument $document, StyleSheet $styles): void
+    {
+        if (isset($this->documents[$document]) || $document->getElementsByTagNameNS(self::SVG, 'svg')->length === 0) {
+            return;
+        }
+        $rules = new SheetRules($this->warnings, $this->limits->maxSelectorMatches);
+        $rules->add($styles, dom: true);
+        $this->documents[$document] = ['rules' => $rules, 'drawn' => new \ArrayObject(), 'shared' => new \ArrayObject()];
+    }
+
+    /** The picture of an inline <svg>, or null after a warning. */
+    public function inline(Element $element, ComputedStyle $style): ?Image
+    {
+        $document = $element->ownerDocument;
+        if (! $document instanceof HTMLDocument || ! isset($this->documents[$document])) {
+            return null;
+        }
+        ['rules' => $rules, 'drawn' => $drawn, 'shared' => $shared] = $this->documents[$document];
+        $this->building = true;
+        try {
+            $count = 0;
+            $hash = hash_init('xxh128');
+            $root = $this->convert($element, $rules, $count, 1, $hash);
+            $context = new SvgStyle();
+            $context->color = $style->color;
+            $context->fontFamily = $style->fontFamily === [] ? $context->fontFamily : $style->fontFamily;
+            $context->fontSize = $style->fontSize;
+            $context->fontWeight = $style->fontWeight;
+            $context->italic = $style->italic;
+            $context->visible = $style->visible;
+            $context->rtl = $style->direction === 'rtl';
+            $width = $style->width !== null && $style->width->percent === 0.0 ? $style->width->px : null;
+            $height = $style->height !== null && $style->height->percent === 0.0 ? $style->height->px : null;
+            if (isset($root->attributes['viewBox'])) {
+                $width = $height = null;
+            }
+            hash_update($hash, serialize([$context, $width, $height]));
+            $key = hash_final($hash);
+            if (! isset($drawn[$key])) {
+                $drawn[$key] = false;
+                $this->checkTotals();
+                $elsewhere = function (string $id) use ($document, $rules, $shared): ?Node {
+                    if (! isset($shared[$id])) {
+                        $target = $document->getElementById($id);
+                        $shared[$id] = false;
+                        if ($target !== null && $target->namespaceURI === self::SVG) {
+                            $count = 0;
+                            $shared[$id] = $this->convert($target, $rules, $count, 1, null);
+                            $this->spend($count, 0, 0);
+                        }
+                    }
+
+                    return $shared[$id] ?: null;
+                };
+                $this->spend($count, 0, 0);
+                $drawn[$key] = self::image($this->builder($elsewhere, $rules)->build($root, $context, $width, $height));
+            }
+
+            return $drawn[$key] ?: null;
+        } catch (SvgRefused $e) {
+            $this->warnings->add('An inline <svg> was left out: '.$e->getMessage());
+
+            return null;
+        } finally {
+            $this->building = false;
+        }
+    }
+
+    /** @param (\Closure(string): ?Node)|null $elsewhere */
+    private function builder(?\Closure $elsewhere, SheetRules $rules): Builder
+    {
+        $images = function (string $url): ?Image {
+            if (preg_match('~^data:image/(?:png|jpe?g)[;,]~i', $url) !== 1) {
+                $this->warnings->add('SVG: <image> shows PNG and JPEG data: URLs only');
+
+                return null;
+            }
+            $image = ($this->images)($url);
+
+            return $image?->drawing === null ? $image : null;
+        };
+        $stops = function (int $count): bool {
+            if ($this->stops + $count > $this->limits->maxTotalGradientStops) {
+                return false;
+            }
+            $this->stops += $count;
+
+            return true;
+        };
+
+        return new Builder($this->fonts, $images, $this->spend(...), $stops, $elsewhere, $this->warnings, $this->limits);
+    }
+
+    /** Once a total is passed, nothing more is read, so that refused pictures cost no time. */
+    private function checkTotals(): void
+    {
+        $this->spend(0, 0, 0);
+    }
+
+    private function spend(int $elements, int $segments, int $text): void
+    {
+        $this->elements += $elements;
+        $this->segments += $segments;
+        $this->text += $text;
+        $over = match (true) {
+            $this->elements > $this->limits->maxTotalSvgElements => 'maxTotalSvgElements',
+            $this->segments > $this->limits->maxTotalSvgSegments => 'maxTotalSvgSegments',
+            $this->text > $this->limits->maxTotalSvgText => 'maxTotalSvgText',
+            default => null,
+        };
+        if ($over !== null) {
+            throw new SvgRefused("the SVG pictures of the document are too much together (Limits::\$$over)");
+        }
+    }
+
+    /** Reads the <style> elements of a file and puts what they say on its elements. */
+    private function rulesIn(Node $root): SheetRules
+    {
+        $rules = new SheetRules($this->warnings, $this->limits->maxSelectorMatches);
+        $css = '';
+        $stack = [$root];
+        while (($node = array_pop($stack)) !== null) {
+            Budget::check();
+            foreach ($node->children as $child) {
+                if ($child instanceof Node) {
+                    $stack[] = $child;
+                } elseif ($node->name === 'style') {
+                    $css .= $child;
+                }
+            }
+            if ($node->name === 'style') {
+                $css .= "\n";
+            }
+        }
+        if (trim($css) === '') {
+            return $rules;
+        }
+        if (str_contains($css, '@import') || str_contains($css, '@font-face')) {
+            $this->warnings->add('SVG: external references are not loaded, and "@import" and "@font-face" in an SVG are ignored');
+        }
+        $sheet = new StyleSheet();
+        (new Parser($this->warnings, $this->limits, $this->media))->parse($css, $sheet);
+        $rules->add($sheet, dom: false);
+        if (! $rules->isEmpty()) {
+            $this->apply($rules, $root, []);
+        }
+
+        return $rules;
+    }
+
+    /** @param list<Node> $ancestors */
+    private function apply(SheetRules $rules, Node $node, array $ancestors): void
+    {
+        Budget::check();
+        $rules->apply($node, null, $ancestors);
+        $ancestors[] = $node;
+        foreach ($node->children as $child) {
+            if ($child instanceof Node) {
+                $this->apply($rules, $child, $ancestors);
+            }
+        }
+    }
+
+    /** An element of the HTML document and what is in it, as an SVG file would give it. */
+    private function convert(Element $element, SheetRules $rules, int &$count, int $depth, ?\HashContext $hash): Node
+    {
+        Budget::check();
+        if (++$count > $this->limits->maxSvgElements) {
+            throw new SvgRefused('it has too many elements (Limits::$maxSvgElements)');
+        }
+        if ($depth > $this->limits->maxSvgDepth) {
+            throw new SvgRefused('it is nested too deep (Limits::$maxSvgDepth)');
+        }
+        $attributes = [];
+        foreach ($element->attributes as $attribute) {
+            $name = $attribute->name;
+            if ($name === 'xlink:href') {
+                $attributes['href'] ??= $attribute->value;
+            } elseif ($name === 'xml:space' || ! str_contains($name, ':')) {
+                $attributes[$name] = $attribute->value;
+            }
+        }
+        $node = new Node((string) $element->localName, $attributes);
+        $rules->apply($node, $element);
+        if ($hash !== null) {
+            hash_update($hash, serialize([$node->name, $node->attributes, $node->sheet, $node->important]));
+        }
+        foreach ($element->childNodes as $child) {
+            if ($child instanceof Element) {
+                if ($child->namespaceURI === self::SVG) {
+                    $node->children[] = $this->convert($child, $rules, $count, $depth + 1, $hash);
+                }
+            } elseif ($child instanceof Text && in_array($node->name, self::WITH_TEXT, true)) {
+                $node->children[] = $child->data;
+                if ($hash !== null) {
+                    hash_update($hash, serialize($child->data));
+                }
+            }
+        }
+        if ($hash !== null) {
+            hash_update($hash, ')');
+        }
+
+        return $node;
+    }
+
+    private static function image(\Papyrus\Paint\Drawing $drawing): Image
+    {
+        $ratio = $drawing->ratio();
+        $width = $drawing->width ?? ($drawing->height !== null && $ratio !== null ? $drawing->height / $ratio : 300.0);
+        $height = $drawing->height ?? ($ratio !== null ? $width * $ratio : 150.0);
+        $whole = static fn (float $size): int => (int) round(max(0.0, min(100_000.0, $size)));
+
+        return new Image('', $whole($width), $whole($height), $drawing);
+    }
+}

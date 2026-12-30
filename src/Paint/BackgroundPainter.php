@@ -128,6 +128,11 @@ final class BackgroundPainter
     private function layer(Page $page, Image|Gradient $image, array $clip, array $origin, string|array $size, array $position, array $repeat): void
     {
         [$areaX, $areaY, $areaWidth, $areaHeight] = $origin;
+        // A vector picture with proportions but no size of its own is made to fit.
+        $drawing = $image instanceof Image ? $image->drawing : null;
+        if ($drawing !== null && $drawing->width === null && $drawing->height === null && $size === [null, null]) {
+            $size = 'contain';
+        }
         [$width, $height] = self::size($size, $image, $areaWidth, $areaHeight);
         // What is off the page is not tiled, unless a transform may bring it back.
         $moved = $page->transformed > 0;

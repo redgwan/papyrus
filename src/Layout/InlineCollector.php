@@ -247,6 +247,12 @@ final class InlineCollector
         } else {
             $naturalWidth = (float) ($box->image->width ?? 0);
             $naturalHeight = (float) ($box->image->height ?? 0);
+            $drawing = $box->image?->drawing;
+            // A vector picture with proportions but no size is as wide as the space it has.
+            if ($drawing !== null && $drawing->width === null && $drawing->height === null && $drawing->viewBox !== null && ! $this->measuring) {
+                $naturalWidth = max(0.0, $this->width - $edgesX);
+                $naturalHeight = $naturalWidth * (float) $drawing->ratio();
+            }
         }
         $ratio = $naturalWidth > 0 && $naturalHeight > 0 ? $naturalHeight / $naturalWidth : null;
 

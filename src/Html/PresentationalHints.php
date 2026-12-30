@@ -55,7 +55,9 @@ final class PresentationalHints
         } elseif ($direction === 'auto' || $name === 'bdi') {
             $css[] = 'direction:'.(self::startsRightToLeft($element) ? 'rtl' : 'ltr');
         }
-        if ($name === 'img') {
+        if ($name === 'svg') {
+            array_push($css, ...self::vectorSize($element, 'width'), ...self::vectorSize($element, 'height'));
+        } elseif ($name === 'img') {
             array_push($css, ...self::size($element, 'width'), ...self::size($element, 'height'));
         } elseif (in_array($name, self::TABLE_PARTS, true)) {
             array_push($css, ...self::table($element, $name));
@@ -80,6 +82,17 @@ final class PresentationalHints
         }
 
         return implode(';', $css);
+    }
+
+    /** @return list<string> The width or height of an inline <svg>, which may name a unit */
+    private static function vectorSize(Element $element, string $name): array
+    {
+        $value = trim($element->getAttribute($name) ?? '');
+        if (preg_match('/^\+?(\d{1,7}(?:\.\d{0,7})?|\.\d{1,7})(px|pt|pc|mm|cm|in|em|rem|ex|%)?$/iD', $value, $match) !== 1) {
+            return [];
+        }
+
+        return ["$name:{$match[1]}".($match[2] ?? 'px')];
     }
 
     /**
