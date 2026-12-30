@@ -167,7 +167,8 @@ final class BlockLayout
         $resume = $token?->resume;
         $space = $constraints->floats;
         $context = null;
-        if ((($box->notes->floats ?? false) && ($isRoot || $box->startsContext())) || ($resume !== null && $resume->floats !== [])) {
+        // Without a context around it, which whoever calls has to see to, a box is one: no float gets lost.
+        if ((($box->notes->floats ?? false) && ($isRoot || $space === null || $box->startsContext())) || ($resume !== null && $resume->floats !== [])) {
             $this->hasFloats = true;
             $context = new FloatContext($constraints->available, $reserve, $constraints->atPageTop);
             $space = new FloatSpace($context, 0.0, 0.0);

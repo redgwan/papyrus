@@ -15,6 +15,8 @@ use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
+use Papyrus\Layout\BoxNotes;
+use Papyrus\Layout\Floats;
 use Papyrus\Layout\Fragment;
 use Papyrus\Layout\InlineLayout;
 use Papyrus\Limits;
@@ -418,10 +420,24 @@ final class MarginBoxes
     {
         Budget::check();
         if ($block->children !== [] && $block->hasInlineChildren()) {
-            return $this->inline->widths($block, true)[$narrow ? 0 : 1];
+            $widest = $this->inline->widths($block, true)[$narrow ? 0 : 1];
+            foreach ($block->notes->floats ?? false ? Floats::in($block) : [] as $float) {
+                $width = $this->extents([$float], $narrow, $across);
+                // At their widest, floats stand beside the text.
+                $widest = $narrow ? max($widest, $width) : $widest + $width;
+            }
+
+            return $widest;
         }
+
+        return $this->extents($block->children, $narrow, $across);
+    }
+
+    /** @param list<Box> $blocks */
+    private function extents(array $blocks, bool $narrow, float $across): float
+    {
         $widest = 0.0;
-        foreach ($block->children as $child) {
+        foreach ($blocks as $child) {
             $style = $child->style;
             if (str_starts_with($style->display, 'table')) {
                 return $across;
@@ -538,6 +554,7 @@ final class MarginBoxes
         $box = new Box(BoxKind::Block, $style);
         if ($text instanceof Box) {
             $box->children = [$text];
+            $box->notes = BoxNotes::around($text);
         } elseif ($text !== '') {
             $child = new Box(BoxKind::Text, $this->styler->compute([], $style));
             $child->text = $text;

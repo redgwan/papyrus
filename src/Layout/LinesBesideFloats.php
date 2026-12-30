@@ -101,7 +101,8 @@ final class LinesBesideFloats
 
         $count = count($fragment->lines);
         $wanted = $count;
-        // Broken at the full width, so there may be more lines than this but not fewer.
+        // Counted at the full width. Lines given back may come out longer than beside a float here,
+        // and then there is a line less, which is better than to give back ever more.
         $this->steps->seek($starts[$count][0]);
         $left = count($this->steps->lines($style->widows));
         if ($left < $style->widows) {

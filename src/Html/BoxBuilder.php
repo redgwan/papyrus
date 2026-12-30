@@ -242,12 +242,17 @@ final class BoxBuilder
      */
     private function float(array &$out, int $from, ComputedStyle $parent): void
     {
-        foreach (array_slice($out, $from) as $i => $box) {
+        $boxes = [];
+        while (count($out) > $from && ($box = array_pop($out)) !== null) {
+            $boxes[] = $box;
+        }
+        foreach (array_reverse($boxes) as $box) {
             if ($box->kind === BoxKind::Block) {
                 $holder = new Box(BoxKind::Float, $this->holders[$parent] ??= $this->emptyAnchor(null, $parent)->style);
                 $holder->children = [$box];
-                array_splice($out, $from + $i, 1, [$holder]);
+                $box = $holder;
             }
+            $out[] = $box;
         }
     }
 

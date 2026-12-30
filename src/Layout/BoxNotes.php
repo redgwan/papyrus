@@ -41,4 +41,16 @@ final class BoxNotes
 
     /** On a floated image, a block around the image itself: percentages are of the block outside */
     public bool $isReplaced = false;
+
+    /** For a box made around another one, whose floats then stand in it as well */
+    public static function around(Box $box): ?self
+    {
+        if (! ($box->notes->floats ?? false)) {
+            return null;
+        }
+        $notes = new self;
+        $notes->floats = true;
+
+        return $notes;
+    }
 }

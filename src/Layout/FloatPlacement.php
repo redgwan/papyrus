@@ -91,11 +91,7 @@ final class FloatPlacement
     public function carry(FloatContext $context, array $floats): array
     {
         $fragments = [];
-        foreach ($floats as $i => $float) {
-            if ($context->isWaiting) {
-                array_push($context->open, ...array_slice($floats, $i));
-                break;
-            }
+        foreach ($floats as $float) {
             $fragment = $this->place($context, $float, 0.0, $context->isAtPageTop);
             if ($fragment !== null) {
                 $fragments[] = self::hold($fragment, $float);
