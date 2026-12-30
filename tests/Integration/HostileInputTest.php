@@ -185,7 +185,7 @@ final class HostileInputTest extends TestCase
         yield 'border' => ['width:1e38px;border:1px dashed blue'];
         yield 'shadow' => ['box-shadow:1e10px 0 5px red'];
         yield 'gradient' => ['width:1e10px;background:linear-gradient(red,blue)'];
-        yield 'transform' => ['transform:translate(1e10px);background:red'];
+        yield 'place' => ['position:relative;left:1e10px;background:red'];
         yield 'text' => ['font-size:1e10px'];
         yield 'link in a wide line' => ['width:1e10px;text-align:right'];
     }
