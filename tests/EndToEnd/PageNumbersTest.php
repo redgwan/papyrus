@@ -196,6 +196,37 @@ final class PageNumbersTest extends TestCase
         self::assertSame(['a [100] H 100/2 F 100', 'b [101] H 101/2 F 101'], self::pages($result->bytes()));
     }
 
+    /** @return iterable<string, array{string, string}> a header too narrow for wide numbers, and a body */
+    public static function wideNumbers(): iterable
+    {
+        $lines = static fn (int $count): string => str_repeat('<p>x</p>', $count);
+
+        yield 'the page number alone' => ['{page} {page} {page}', '<p style="counter-reset: page 2147483647">a</p>'.$lines(30)];
+        yield 'with the page count' => ['{page} {page} {page} {pages}', '<p style="counter-reset: page 2147483647">a</p>'.$lines(30)];
+        // The first layout hides the wide number behind a later reset on its page; the taller header moves that one on.
+        yield 'a wider number in the second layout' => [
+            '{page} {page} {page}',
+            '<p style="counter-reset: page 100000">a</p>'.$lines(9)
+                .'<p style="counter-reset: page 2147483647">x</p><p style="counter-reset: page 100000">x</p>'.$lines(10),
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('wideNumbers')]
+    public function a_header_has_room_for_the_numbers_it_shows(string $header, string $body): void
+    {
+        $result = self::document('', $body)
+            ->header('<div style="width: 100px; font-size: 12px; line-height: 30px">'.$header.'</div>')->render();
+
+        foreach (PdfInspector::pages($result->bytes()) as $page) {
+            $numbers = array_filter($page['words'], static fn (array $word): bool => ctype_digit($word['text']));
+            $text = array_filter($page['words'], static fn (array $word): bool => ctype_alpha($word['text']));
+            self::assertNotEmpty($numbers);
+            self::assertNotEmpty($text);
+            self::assertLessThanOrEqual(min(array_column($text, 'y0')), max(array_column($numbers, 'y1')));
+        }
+    }
+
     #[Test]
     public function each_appended_document_keeps_its_own_numbers_in_the_labels(): void
     {

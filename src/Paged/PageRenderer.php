@@ -32,9 +32,6 @@ final class PageRenderer
     /** Layouts without painting, at most, until page numbers settle */
     private const int MAX_PASSES = 5;
 
-    /** As wide as any number the page counter can reach */
-    private const int WIDEST_NUMBER = -2147483648;
-
     public function __construct(
         private readonly FontProvider $fonts,
         private readonly Warnings $warnings,
@@ -88,7 +85,7 @@ final class PageRenderer
         };
         $needs = $root->notes?->needs;
         $renumbers = ($needs->renumbers ?? false) || $styles->numbersPages();
-        [$headerHeight, $footerHeight] = $measure($renumbers ? self::WIDEST_NUMBER : $setup->limits->maxPages);
+        [$headerHeight, $footerHeight] = $measure($setup->limits->maxPages);
 
         $area = static function (PageStyle $style) use (&$headerHeight, &$footerHeight): array {
             $top = max($style->marginTop, $headerHeight);
@@ -101,7 +98,9 @@ final class PageRenderer
             $lines = new LineCache(new LineBuilder($this->fonts));
             $tables = new TableModels($lines, $setup->limits, $this->warnings);
         };
-        $shows = self::showsPageCount($header) || self::showsPageCount($footer)
+        // A number that starts again may be wider than any page count, so it is counted before it is measured.
+        $shows = self::shows($header, '{pages}') || self::shows($footer, '{pages}')
+            || ($renumbers && (self::shows($header, '{page}') || self::shows($footer, '{page}')))
             || array_any([1, 2, 3], static fn (int $number): bool => $margins->usesPageCount($styles->page($number)));
         $found = null;
         $counted = function () use ($root, $styles, $area, &$lines, &$tables, $setup, $numbers, $fresh, &$found, $renumbers, $shows): int {
@@ -122,16 +121,27 @@ final class PageRenderer
         };
 
         $total = 0;
+        // With the widest of the page count and the numbers that the last pass showed.
+        $measured = static function () use ($measure, &$total, &$found, $renumbers): array {
+            $widest = $renumbers ? $found?->widest() ?? 0 : 0;
+
+            return $measure(strlen((string) $widest) > strlen((string) $total) ? $widest : $total);
+        };
         for ($pass = 1; $shows || $numbers !== null; $pass++) {
             $total = $counted();
             if ($pass === 2 && $numbers === null) {
+                if ($renumbers) {
+                    // Moved blocks may have brought out a wider number. No further pass, so the room only grows.
+                    $heights = $measured();
+                    $headerHeight = max($headerHeight, $heights[0]);
+                    $footerHeight = max($footerHeight, $heights[1]);
+                }
                 break;
             }
             $changed = false;
             if ($shows) {
                 // The real count may need less room than the widest one; then the pages are counted again.
-                $widest = $renumbers ? $found?->widest() ?? 0 : 0;
-                $heights = $measure(strlen((string) $widest) > strlen((string) $total) ? $widest : $total);
+                $heights = $measured();
                 $changed = $heights !== [$headerHeight, $footerHeight];
                 [$headerHeight, $footerHeight] = $heights;
             }
@@ -235,10 +245,11 @@ final class PageRenderer
         }
     }
 
-    private static function showsPageCount(?Box $box): bool
+    /** Whether a header or footer has this placeholder. */
+    private static function shows(?Box $box, string $placeholder): bool
     {
-        return $box !== null && (($box->kind === BoxKind::Text && str_contains($box->text, '{pages}'))
-            || array_any($box->children, static fn (Box $child): bool => self::showsPageCount($child)));
+        return $box !== null && (($box->kind === BoxKind::Text && str_contains($box->text, $placeholder))
+            || array_any($box->children, static fn (Box $child): bool => self::shows($child, $placeholder)));
     }
 
     /** A copy of the template with the page numbers filled in. */
