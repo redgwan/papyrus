@@ -47,6 +47,28 @@ final class FloatBoxTest extends HtmlTestCase
     }
 
     #[Test]
+    public function old_attributes_float_tables_and_keep_text_away_from_images(): void
+    {
+        $body = $this->body('<style>#d { margin-left: 1px }</style><table id="a" align="left"><tr><td>f</table><table id="b" align="center"><tr><td>c</table>'
+            .self::image('id="c" align="right" hspace="7" vspace="0"').self::image('id="d" hspace="7" vspace="x"'));
+        $margins = [];
+        foreach (self::all($body) as $box) {
+            if ($box->style->display === 'table') {
+                $margins[] = [$box->style->marginLeft?->px, $box->style->marginRight?->px];
+            } elseif ($box->notes?->isReplaced || $box->kind === BoxKind::Image) {
+                $margins[] = array_map(static fn (string $side): ?float => $box->style->{"margin$side"}?->px, ['Top', 'Right', 'Bottom', 'Left']);
+            }
+        }
+
+        self::assertSame("block[block[float[block[block[block[block['f']]]]]] block[block[block[block['c']]]] block[float[block[image]] image]]", self::tree($body));
+        self::assertSame([
+            [0.0, 0.0], [null, null], // the tables
+            [0.0, 7.0, 0.0, 7.0], [0.0, 0.0, 0.0, 0.0], // the float and the image in it
+            [0.0, 7.0, 0.0, 1.0],
+        ], $margins);
+    }
+
+    #[Test]
     public function generated_content_floats_too(): void
     {
         $body = $this->body('<style>p::before { content: "1"; float: left }</style><p>a</p>');

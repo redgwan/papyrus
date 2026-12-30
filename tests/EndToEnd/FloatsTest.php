@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Papyrus\Tests\EndToEnd;
 
+use Papyrus\Document;
 use Papyrus\Limits;
+use Papyrus\PageNumbering;
 use Papyrus\Papyrus;
 use Papyrus\PapyrusException;
 use Papyrus\PdfResult;
@@ -138,6 +140,82 @@ final class FloatsTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{string, list<string>}> HTML, and the words of each page with its number */
+    public static function pageCounts(): iterable
+    {
+        $lines = '<p>a<br>b<br>c<br>d<br>e<br>f<br>g<br>h</p>';
+        $on = '<b style="float:left;width:30px;height:80px;break-inside:avoid;counter-increment:page 10">F</b>';
+        $in = '<b style="float:left;width:30px;height:80px;break-inside:avoid"><i style="counter-increment:page 10">F</i></b>';
+        $rest = '<p>i<br>j<br>k<br>l</p>';
+        foreach (['on' => $on, 'in' => $in] as $where => $float) {
+            yield "$where a float that stays" => [$float.$lines.$rest, ['F a b c d e f g h i j [11]', 'k l [12]']];
+            yield "$where a float that moves on" => [$lines.$float.$rest, ['a b c d e f g h i j [1]', 'F k l [12]']];
+            yield "$where a float in text that moves on" => [$lines."<p>i<br>$float j<br>k<br>l</p>", ['a b c d e f g h i j [1]', 'F k l [12]']];
+            yield "$where a float in a block to be kept together" => [
+                $lines.'<div style="break-inside:avoid">'.$float.$rest.'</div>', ['a b c d e f g h [1]', 'F i j k l [12]'],
+            ];
+            yield "$where a float in a paragraph with orphans" => [$lines.'<p style="orphans:3">'.$float.'i<br>j<br>k</p>', ['a b c d e f g h [1]', 'F i j k [12]']];
+            yield "$where a float in a cell" => [
+                $lines.'<table><tr><td>'.$float.'x</td><td><div style="break-inside:avoid">i<br>j<br>k</div></td></tr></table>',
+                ['a b c d e f g h [1]', 'F x i j k [12]'],
+            ];
+        }
+        yield 'a float in pieces' => [
+            $lines.'<b style="float:left;width:30px;counter-increment:page 10">1<br>2<br>3<br>4</b>'.$rest, ['1 2 a b c d e f g h i j [11]', '3 4 k l [12]'],
+        ];
+        yield 'a reset on a float' => [$lines.str_replace('counter-increment:page 10', 'counter-reset:page 40', $on).$rest.'<p style="break-before:page">z</p>', ['a b c d e f g h i j [1]', 'F k l [40]', 'z [41]']];
+        yield 'a reset in a float' => [$lines.str_replace('counter-increment:page 10', 'counter-reset:page 40', $in).$rest.'<p style="break-before:page">z</p>', ['a b c d e f g h i j [1]', 'F k l [40]', 'z [41]']];
+        yield 'the later in the document wins' => ['<p style="counter-reset:page 60">a<b style="float:right;counter-reset:page 40">F</b></p>', ['F a [40]']];
+    }
+
+    /** @param list<string> $expected */
+    #[Test]
+    #[DataProvider('pageCounts')]
+    public function page_numbers_count_a_float_once_where_it_lands(string $html, array $expected): void
+    {
+        self::assertSame($expected, self::text(self::numbered($html)->render()));
+    }
+
+    #[Test]
+    public function a_part_of_a_book_may_start_at_a_float_or_in_one(): void
+    {
+        $lines = '<p>a<br>b<br>c<br>d<br>e<br>f<br>g<br>h</p>';
+        foreach (['<b class="part" style="float:left;width:30px;height:80px;break-inside:avoid">F</b>', '<b style="float:left;width:30px;height:80px;break-inside:avoid"><i class="part">F</i></b>'] as $float) {
+            $result = self::numbered($lines.$float.'<p>i<br>j<br>k<br>l</p><p style="break-before:page">z</p>')
+                ->pageNumbering(PageNumbering::fromChapterOne('.part', before: 'lower-roman'))->render();
+
+            self::assertSame(['a b c d e f g h i j [i]', 'F k l [1]', 'z [2]'], self::text($result));
+            self::assertSame([], $result->warnings());
+        }
+    }
+
+    /** @return iterable<string, array{string, list<string>}> a list, and where its marker and its text begin, in pixels */
+    public static function markers(): iterable
+    {
+        $float = static fn (string $side, int $width = 60): string => "<b style=\"float:$side;width:{$width}px;height:20px\"></b>";
+        yield 'without floats' => ['<ol><li>a</li></ol>', ['a 40', '1. 23.9']];
+        yield 'own float' => ['<ol><li>'.$float('left').'a</li></ol>', ['a 100', '1. 23.9']];
+        yield 'own float above a paragraph' => ['<ol><li><div>'.$float('left').'</div><p>a</p></li></ol>', ['a 100', '1. 23.9']];
+        yield 'float before the list' => [$float('left').'<ol><li>a</li></ol>', ['a 60', '1. 43.9']];
+        yield 'float before the list, and an own one' => [$float('left').'<ol><li>'.$float('left', 10).'a</li></ol>', ['a 70', '1. 43.9']];
+        yield 'right to left, own float' => ['<ol dir="rtl"><li>'.$float('right').'a</li></ol>', ['a 193.3', '.1 266']];
+        yield 'right to left, float before the list' => [$float('right').'<ol dir="rtl"><li>a</li></ol>', ['a 233.3', '.1 246']];
+        yield 'empty item beside a float' => [$float('left').'<ol><li></li></ol>', ['1. 43.9']];
+    }
+
+    /** @param list<string> $expected */
+    #[Test]
+    #[DataProvider('markers')]
+    public function a_marker_moves_only_for_floats_from_outside_its_item(string $html, array $expected): void
+    {
+        $result = self::render('<style>ol { margin: 0; padding: 0 40px }</style>'.$html);
+
+        self::assertSame($expected, array_map(
+            static fn (array $word): string => $word['text'].' '.round($word['x0'] / 0.75 - 50, 1),
+            PdfInspector::pages($result->bytes())[0]['words'],
+        ));
+    }
+
     /** @return iterable<string, array{string}> */
     public static function hostile(): iterable
     {
@@ -165,6 +243,11 @@ final class FloatsTest extends TestCase
             self::assertStringNotContainsString('seconds', $e->getMessage());
         }
         self::assertLessThan(30, (hrtime(true) - $start) / 1e9);
+    }
+
+    private static function numbered(string $html): Document
+    {
+        return Papyrus::html(self::PAGE.'<style>@page { @bottom-center { content: "[" counter(page) "]" } } td { padding: 0 } b, i { font: inherit }</style>'.$html);
     }
 
     private static function render(string $html): PdfResult

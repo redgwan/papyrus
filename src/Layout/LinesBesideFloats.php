@@ -85,9 +85,6 @@ final class LinesBesideFloats
                 }
                 // One line has to stand on this page, whatever its height.
             }
-            if ($fragment->lines === []) {
-                $fragment->intrusion = $style->direction === 'rtl' ? $this->constraints->width - $this->room->left - $this->room->width : $this->room->left;
-            }
             $line->y = $y - $top;
             $fragment->lines[] = $line;
             $y += $line->height;

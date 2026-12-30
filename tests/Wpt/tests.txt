@@ -398,9 +398,9 @@ pass css/CSS2/pagination/block-page-break-inside-avoid-2-print.html
 pass css/CSS2/pagination/block-page-break-inside-avoid-3-print.html
 pass css/CSS2/pagination/block-page-break-inside-avoid-4-print.html
 pass css/CSS2/pagination/block-page-break-inside-avoid-5-print.html
-unsupported css/CSS2/pagination/block-page-break-inside-avoid-6-print.html
-unsupported css/CSS2/pagination/block-page-break-inside-avoid-7-print.html
-unsupported css/CSS2/pagination/block-page-break-inside-avoid-8-print.html
+pass css/CSS2/pagination/block-page-break-inside-avoid-6-print.html
+pass css/CSS2/pagination/block-page-break-inside-avoid-7-print.html
+pass css/CSS2/pagination/block-page-break-inside-avoid-8-print.html
 pass css/CSS2/pagination/block-page-break-inside-avoid-9-print.html
 pass css/CSS2/pagination/float-page-break-inside-avoid-1-print.html
 unsupported css/CSS2/pagination/float-page-break-inside-avoid-2-print.html
@@ -874,7 +874,7 @@ fail css/css-tables/height-distribution/extra-height-given-to-all-row-groups-004
 unsupported css/css-tables/height-distribution/percentage-sizing-of-table-cell-children-006.html
 unsupported css/css-tables/height-distribution/td-different-subpixel-padding-in-same-row-vertical-rl.html
 unsupported css/css-tables/height-distribution/td-different-subpixel-padding-in-same-row.html
-unsupported css/css-tables/min-height-table-2.html
+fail css/css-tables/min-height-table-2.html
 pass css/css-tables/out-of-order-elements-collapsed-border.html
 unsupported css/css-tables/paint/col-paint-vrl-rtl.html
 unsupported css/css-tables/percent-height-overflow-auto-in-restricted-block-size-cell.html

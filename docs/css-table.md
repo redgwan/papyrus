@@ -18,16 +18,16 @@ The table is in alphabetical order.
 | `align-items` | - | `center`, `stretch` | - |
 | `align-self` | - | `center`, `end` | - |
 | `aspect-ratio` | - | `16 / 9`, `auto` | - |
-| `background` | `red`, `none`, `url(image) no-repeat center`, `linear-gradient(red, blue)`, `center / cover url(image)` | - | 104 / 117 |
+| `background` | `red`, `none`, `url(image) no-repeat center`, `linear-gradient(red, blue)`, `center / cover url(image)` | - | 104 / 118 |
 | `background-attachment` † | `scroll` | `fixed`, `local` | - |
 | `background-clip` | `border-box`, `padding-box`, `content-box` | `text` | 1 / 1 |
-| `background-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `hsl(0 100% 50%)`, `oklch(60% 0.2 30)`, `currentcolor`, `transparent` | - | 131 / 141 |
+| `background-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `hsl(0 100% 50%)`, `oklch(60% 0.2 30)`, `currentcolor`, `transparent` | - | 134 / 144 |
 | `background-image` | `none`, `url(image)`, `linear-gradient(red, blue)`, `radial-gradient(red, blue)`, `repeating-linear-gradient(red 0 10px, blue 10px 20px)` | `conic-gradient(red, blue)` (partly) | 23 / 24 |
 | `background-origin` | `border-box`, `padding-box`, `content-box` | `text` | - |
 | `background-position` | `center`, `left top`, `10px 20%`, `calc(10px + 2%) center`, `50% 50%` | - | 16 / 17 |
 | `background-repeat` | `repeat`, `no-repeat`, `repeat-x`, `repeat-y`, `repeat no-repeat` | `space`, `round` | 17 / 18 |
 | `background-size` | `auto`, `cover`, `contain`, `10px 20px`, `50%`, `calc(10px + 2%) auto` | - | 2 / 2 |
-| `border` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)`, `medium` | - | 35 / 43 |
+| `border` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)`, `medium` | - | 35 / 44 |
 | `border-block` | `1px solid red`, `none`, `thin dashed #f00` | - | - |
 | `border-block-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `currentcolor`, `transparent` | - | - |
 | `border-block-end` | `1px solid red`, `none`, `thin dashed #f00` | - | 0 / 1 |
@@ -69,7 +69,7 @@ The table is in alphabetical order.
 | `border-right-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `currentcolor`, `transparent` | - | 7 / 7 |
 | `border-right-style` | `none`, `solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`, `hidden` | - | 16 / 18 |
 | `border-right-width` | `thin`, `medium`, `thick`, `2px`, `calc(1px + 1px)` | `-1px` | 9 / 9 |
-| `border-spacing` | `2px`, `2px 4px`, `calc(1px + 1px)` | `10%` | 10 / 12 |
+| `border-spacing` | `2px`, `2px 4px`, `calc(1px + 1px)` | `10%` | 10 / 13 |
 | `border-style` | `solid`, `dashed dotted`, `none`, `double solid none` | - | 5 / 6 |
 | `border-top` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)` | - | 28 / 29 |
 | `border-top-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `currentcolor`, `transparent` | - | 4 / 4 |
@@ -117,7 +117,7 @@ The table is in alphabetical order.
 | `font-weight` | `normal`, `bold`, `bolder`, `lighter`, `100`, `600`, `1000` | - | - |
 | `gap` | - | `10px`, `10px 20px` | - |
 | `grid-template-columns` | - | `1fr 2fr`, `repeat(2, 1fr)`, `none` | - |
-| `height` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 246 / 265 |
+| `height` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 249 / 269 |
 | `hyphens` | - | `auto`, `none`, `manual` | - |
 | `inset` | - | `0`, `10px auto` | - |
 | `justify-content` | - | `center`, `space-between` | - |
@@ -127,7 +127,7 @@ The table is in alphabetical order.
 | `line-height` | `normal`, `1.5`, `20px`, `150%`, `calc(1em + 2px)` | - | 4 / 4 |
 | `list-style` | `square`, `decimal outside` | `none inside` (partly), `upper-roman url("a.png")` (partly) | 8 / 8 |
 | `list-style-type` | `none`, `disc`, `circle`, `square`, `decimal`, `decimal-leading-zero`, `lower-alpha`, `upper-alpha`, `lower-latin`, `upper-latin`, `lower-roman`, `upper-roman`, `lower-greek`, `bengali`, `arabic-indic`, `persian`, `hebrew`, `devanagari` | `armenian`, `georgian`, `cjk-ideographic` | 3 / 3 |
-| `margin` | `0`, `auto`, `4px 8px`, `10% auto`, `1px 2px 3px 4px`, `calc(4px + 2%)` | - | 54 / 64 |
+| `margin` | `0`, `auto`, `4px 8px`, `10% auto`, `1px 2px 3px 4px`, `calc(4px + 2%)` | - | 57 / 67 |
 | `margin-block` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | - |
 | `margin-block-end` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | - |
 | `margin-block-start` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | - |
@@ -138,19 +138,19 @@ The table is in alphabetical order.
 | `margin-left` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 52 / 56 |
 | `margin-right` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 14 / 16 |
 | `margin-top` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 29 / 36 |
-| `max-height` | `10px`, `10%`, `calc(10px + 2%)`, `none` | `auto`, `min-content`, `max-content`, `fit-content` | 3 / 3 |
+| `max-height` | `10px`, `10%`, `calc(10px + 2%)`, `none` | `auto`, `min-content`, `max-content`, `fit-content` | 3 / 4 |
 | `max-width` | `10px`, `10%`, `calc(10px + 2%)`, `none` | `auto`, `min-content`, `max-content`, `fit-content` | 2 / 3 |
-| `min-height` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 2 / 4 |
+| `min-height` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 2 / 5 |
 | `min-width` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 6 / 8 |
 | `mix-blend-mode` | `normal`, `multiply`, `screen`, `overlay`, `darken`, `lighten`, `color-dodge`, `color-burn`, `hard-light`, `soft-light`, `difference`, `exclusion`, `hue`, `saturation`, `color`, `luminosity` | `plus-lighter` | - |
 | `object-fit` | - | `cover`, `contain`, `fill` | - |
 | `opacity` | `0`, `0.5`, `50%`, `1`, `1.5` | `auto` | - |
 | `orphans` | `1`, `2` | `0`, `-1`, `2.5` | - |
-| `overflow` † | `visible` | `hidden`, `scroll`, `auto`, `clip` | - |
+| `overflow` † | `visible` | `hidden`, `scroll`, `auto`, `clip` | 3 / 4 |
 | `overflow-wrap` | `normal`, `break-word`, `anywhere` | - | - |
 | `overflow-x` † | `visible` | `hidden`, `scroll`, `auto`, `clip` | - |
 | `overflow-y` † | `visible` | `hidden`, `scroll`, `auto`, `clip` | - |
-| `padding` | `0`, `4px 8px`, `1px 2px 3px 4px`, `calc(4px + 2%)` | `10% auto`, `-5px` | 36 / 45 |
+| `padding` | `0`, `4px 8px`, `1px 2px 3px 4px`, `calc(4px + 2%)` | `10% auto`, `-5px` | 36 / 46 |
 | `padding-block` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | - |
 | `padding-block-end` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | - |
 | `padding-block-start` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | - |
@@ -161,9 +161,9 @@ The table is in alphabetical order.
 | `padding-left` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 21 / 23 |
 | `padding-right` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 10 / 12 |
 | `padding-top` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 20 / 20 |
-| `page-break-after` | `always`, `avoid`, `left`, `auto` | `column` | 21 / 22 |
-| `page-break-before` | `always`, `avoid`, `left`, `auto` | `column` | 10 / 10 |
-| `page-break-inside` | `avoid`, `auto` | `always` | 30 / 32 |
+| `page-break-after` | `always`, `avoid`, `left`, `auto` | `column` | 23 / 24 |
+| `page-break-before` | `always`, `avoid`, `left`, `auto` | `column` | 11 / 11 |
+| `page-break-inside` | `avoid`, `auto` | `always` | 33 / 35 |
 | `position` | `static`, `running(header)` | `relative`, `absolute`, `fixed`, `sticky` | 1 / 2 |
 | `quotes` | - | `none`, `"«" "»"` | - |
 | `right` | - | `10px`, `auto`, `10%` | - |
@@ -187,7 +187,7 @@ The table is in alphabetical order.
 | `visibility` | `visible`, `hidden` | `collapse` (partly) | - |
 | `white-space` | `normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line` | `break-spaces` | 7 / 7 |
 | `widows` | `1`, `2` | `0`, `-1`, `2.5` | - |
-| `width` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 213 / 232 |
+| `width` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 216 / 236 |
 | `word-break` | `normal`, `break-all`, `keep-all`, `break-word` | - | - |
 | `word-spacing` | - | `2px`, `normal`, `10%` | - |
 | `word-wrap` | `break-word`, `anywhere`, `normal` | - | - |

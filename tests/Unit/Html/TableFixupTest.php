@@ -53,14 +53,13 @@ final class TableFixupTest extends HtmlTestCase
     #[Test]
     public function table_attributes_are_hints(): void
     {
-        $table = $this->body('<table border=3 cellpadding=5 cellspacing=7 width="50%" bgcolor=red align=right><tr valign=bottom><td nowrap width=40 height=30>x<td align=center style="padding:0">y</table>')->children[0];
+        $table = $this->body('<table border=3 cellpadding=5 cellspacing=7 width="50%" bgcolor=red><tr valign=bottom><td nowrap width=40 height=30>x<td align=center style="padding:0">y</table>')->children[0];
         $cells = $table->children[0]->children[0]->children;
 
         self::assertSame(3.0, $table->style->borderTopWidth);
         self::assertSame([7.0, 7.0], $table->style->borderSpacing);
         self::assertSame(50.0, $table->style->width?->percent);
         self::assertSame(1.0, $table->style->backgroundColor->red);
-        self::assertNull($table->style->marginLeft);
         self::assertSame([1.0, 5.0, 'bottom', 40.0, 30.0], [
             $cells[0]->style->borderTopWidth, $cells[0]->style->paddingLeft->px, $cells[0]->style->verticalAlign, $cells[0]->style->width?->px, $cells[0]->style->height?->px,
         ]);

@@ -21,7 +21,7 @@ final class Fragment
      */
     public array $floats = [];
 
-    /** How far floats push the first line away from the side it starts on. A list marker follows it. */
+    /** How far a list item's marker moves away from its side, for floats that were there before the item */
     public float $intrusion = 0.0;
 
     /** Set when the box continues on the next page */

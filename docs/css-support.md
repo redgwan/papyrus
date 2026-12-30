@@ -56,7 +56,7 @@ The values that Papyrus accepts and ignores for each property, generated from te
 | `string-set` | strings, `attr()`, `counter()`, `counters()`, `content(text\|before\|after\|first-letter)` |
 | `float` | `left`, `right`, `none`, `inline-start`, `inline-end`; see [Floats](#floats) |
 | `clear` | `left`, `right`, `both`, `none`, `inline-start`, `inline-end`; on blocks, tables, floats and `br` |
-| `overflow` | `visible`; `hidden`, `auto`, `scroll` contain floats and keep the box beside those before it, but cut nothing off (warned) |
+| `overflow` | `visible`; `hidden`, `auto`, `scroll` contain floats and keep the box beside those before it, but cut nothing off; that is warned about when the box also has a `width`, `height` or `max-height` |
 | `position` | `static`, `running(name)` |
 | `break-before`, `break-after` | `auto`, `avoid`, `page`, `always`; `left`, `right`, `recto`, `verso` and `all` break like `page`; `avoid-page` acts as `avoid`; `column` and `avoid-column` act as `auto`, without a warning, as there are no columns. `page-break-before` and `page-break-after` take only `auto`, `always`, `avoid`, `left` and `right`; other values are ignored with a warning |
 | `break-inside` | `auto`, `avoid`; `avoid-page` acts as `avoid` and `avoid-column` as `auto`. `page-break-inside` takes only `auto` and `avoid` |
@@ -67,12 +67,20 @@ All properties accept `inherit`, `initial`, `unset` and `revert`, and `!importan
 
 ## Floats
 
-Any element but the root may float: text, images, tables, and floats in floats, lists, table cells, running elements, headers and footers. `<img align="left">` and `<br clear="all">` work too. Text, tables, rules (`hr`) and boxes with `display: flow-root` stand beside floats or go below them, in both directions of text. Negative margins work, so columns can be made with them.
+Any element but the root may float: text, images, tables, and floats in floats, lists, table cells, running elements, headers and footers. `<img align="left">` with `hspace` and `vspace`, `<table align="right">` and `<br clear="all">` work too. Text, tables, rules (`hr`) and boxes with `display: flow-root` stand beside floats or go below them, in both directions of text. Negative margins work, so columns can be made with them.
 
 Across pages:
 
 - A float that does not fit is split between its lines or rows, and what is left stands at the top of the next page. An image, or a float with `break-inside: avoid`, moves there whole; text goes on in the room it leaves, and later floats wait for it.
 - A box with `clear` goes below the end of the float, on whichever page that is.
+
+The marker of a list item stays where it is beside a float in that item, and moves over for a float that began before the item.
+
+When you update from a version without floats, three things change in documents that ignored them before:
+
+- `float`, `clear`, `<img align>` and `<table align="left">` or `"right"` now take effect. `float: none` turns one off.
+- Margins no longer collapse through a box with `overflow: hidden`, `auto` or `scroll`: the top margin of its first child and the bottom margin of its last stay inside it, as in browsers. So it can be higher than before. `overflow: visible` brings back the old height.
+- A rule (`hr`) is shorter beside a float.
 - An image higher than a page starts at the top of one and runs off its end.
 - The page end may cut the bottom margin of a float.
 - `break-before` and `break-after` on a float are ignored (warned). Forced breaks inside a float act on the float alone.

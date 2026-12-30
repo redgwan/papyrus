@@ -134,8 +134,8 @@ Work is bounded as well. On each page, a context lays out at most one float in v
 | `float: left`, `right`, `none`, `inline-start`, `inline-end` | yes, on any element but the root; `display` becomes block or table (CSS 2.2, 9.7) |
 | `clear: left`, `right`, `both`, `none`, `inline-start`, `inline-end` | yes, on blocks, tables and floats; also `<br clear>` and `clear` on `br` |
 | `display: flow-root` | yes |
-| `overflow: hidden`, `auto`, `scroll`, `clip` | contains floats and keeps beside them; a warning says that nothing is cut off. `clip` alone starts no context |
-| `<img align="left">` and `right` | becomes a float |
+| `overflow: hidden`, `auto`, `scroll`, `clip` | contains floats and keeps beside them; a warning says that nothing is cut off, if the box has a width, height or maximum height too. `clip` alone starts no context |
+| `<img align="left">`, `<table align="left">` and `right` | becomes a float |
 | `break-inside`, `orphans`, `widows` in floats | yes |
 | `break-before`, `break-after` on a float | warning, ignored |
 | `shape-outside`, `float: footnote`, `top`, `bottom`, `page` | warning, ignored |
@@ -200,9 +200,12 @@ Dated 2026-12-30. The decisions above hold unless this section says otherwise.
 - **A box with its own context that goes below a float** leaves the collapsing margins of its parent, as with `clear`.
 - **`<br clear>` at the end of a block** makes the block longer, on the next page if the float moved there.
 - **Rule 6:** an image that runs off the page gives no warning, as it gives none in the flow.
-- **`hr` is a `flow-root`,** so rules get shorter beside floats, as in browsers.
+- **`hr` has `overflow: hidden`** in the default styles, which holds for any `display` an author gives it, so rules get shorter beside floats, as in browsers.
 - **Margins no longer collapse through** `overflow: hidden` and the like, as CSS 2.2 says. This changes documents without floats too.
-- **`<table align="left">`** does not float, as before.
+- **`<table align="left">`** and `right` float, as in browsers; `center` still sets the side margins. `hspace` and `vspace` of an image are margins.
+- **A list marker** moves away from floats that were there before its item began. A float of the item itself stands between marker and text, as in Chromium. So the block layout measures the distance (`Fragment::$intrusion`) from the floats it counted at the start of the item, not from the room of the line.
+- **An empty box that clears** keeps its bottom margin below itself; only its top margin is used up by the way down.
+- **Floats waiting for a box** (in margins and beside a new context) are kept as their sides and summed widths, so nested blocks with thousands of empty floats need no more time than their number.
 - **Widows beside floats** are counted at the full width once. Giving back more lines made the count worse.
 
 ### Compared with Chromium

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Layout;
 
+use Papyrus\Budget;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Style\Side;
 
@@ -31,6 +32,9 @@ final class FloatContext
     public bool $isResumed = false;
 
     private ?Side $moved = null;
+
+    /** @var list<array{Box, Side, float, float, float}> The floats on this page in order: box, side, inner edge, top and bottom */
+    private array $placed = [];
 
     /** Where the lowest float ends, without a margin below it */
     private float $bottom = 0.0;
@@ -87,6 +91,49 @@ final class FloatContext
     public function end(float $flow): float
     {
         return max($flow, $this->bottom, min($this->area->bottom(Side::Both), $this->limit - $this->reserve));
+    }
+
+    /** Records the place of a float's margin box. */
+    public function occupy(OpenFloat $float, float $x, float $y, float $width, float $height): void
+    {
+        $side = $float->side();
+        $this->area->occupy($side, $x, $y, $width, $height);
+        $this->placed[] = [$float->box, $side, $side === Side::Left ? $x + $width : $x, $y, $y + $height];
+    }
+
+    /**
+     * How many floats stand on this page before the first of these, which are the last that were met.
+     *
+     * @param  iterable<Box>  $floats
+     */
+    public function countBefore(iterable $floats): int
+    {
+        /** @var \WeakMap<Box, true> $own */
+        $own = new \WeakMap;
+        foreach ($floats as $float) {
+            $own[$float] = true;
+        }
+        $count = count($this->placed);
+        while ($count > 0 && isset($own[$this->placed[$count - 1][0]])) {
+            $count--;
+        }
+
+        return $count;
+    }
+
+    /** How far the first $count floats reach into a container from one of its sides, at some height. */
+    public function intrusion(Side $side, float $edge, float $y, float $height, int $count): float
+    {
+        $result = 0.0;
+        for ($i = 0; $i < $count; $i++) {
+            [, $on, $end, $top, $bottom] = $this->placed[$i];
+            if ($on === $side && $top < $y + $height - 0.01 && $bottom > $y + 0.01) {
+                $result = max($result, $side === Side::Left ? $end - $edge : $edge - $end);
+            }
+        }
+        Budget::check();
+
+        return $result;
     }
 
     /** A float leaves its ancestors behind when it moves on, but not their effects. */

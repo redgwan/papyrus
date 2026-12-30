@@ -72,14 +72,40 @@ final class FloatStyleTest extends CascadeTestCase
     #[Test]
     public function other_values_are_ignored_with_a_warning(): void
     {
-        $this->load('<div id="a"></div>', '#a { float: footnote; clear: page; overflow: hidden }');
+        $this->load('<div id="a"></div>', '#a { float: footnote; clear: page; overflow: x }');
         $this->style('#a');
 
         self::assertSame([
             'Ignored invalid value for "float": footnote',
             'Ignored invalid value for "clear": page',
-            '"overflow" cuts nothing off: content that does not fit stays visible',
+            'Ignored invalid value for "overflow": x',
         ], $this->warnings->all());
+    }
+
+    #[Test]
+    public function overflow_warns_only_where_something_can_stick_out(): void
+    {
+        $warning = ['"overflow" cuts nothing off: content that does not fit stays visible'];
+        foreach ([
+            'overflow: hidden' => [], 'overflow: auto; min-height: 9px' => [], 'overflow: visible; height: 9px' => [],
+            'overflow: hidden; height: 9px' => $warning, 'overflow: auto; max-height: 9px' => $warning, 'overflow-x: clip; width: 50%' => $warning,
+        ] as $css => $expected) {
+            $this->load('<div id="a"></div>', "#a { $css }");
+            $this->style('#a');
+            self::assertSame($expected, $this->warnings->all(), $css);
+        }
+        $this->load('<hr id="a">', '#a { width: 50px }', 'hr { overflow: hidden }');
+        $this->style('#a');
+        self::assertSame([], $this->warnings->all(), 'the default style of hr');
+    }
+
+    #[Test]
+    public function a_rule_starts_a_context_whatever_block_it_is(): void
+    {
+        $this->load('<hr id="a"><hr id="b">', '#a { display: block } #b { overflow: visible }', (string) file_get_contents(__DIR__.'/../../../resources/ua.css'));
+
+        self::assertTrue($this->style('#a')->placement?->isContext);
+        self::assertNull($this->style('#b')->placement);
     }
 
     #[Test]

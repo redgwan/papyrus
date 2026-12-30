@@ -30,6 +30,7 @@ final class LineStepsTest extends HtmlTestCase
         yield 'preserved white space' => ['<pre style="white-space: pre-wrap">'."  a\tb   c\n\n".str_repeat('more   words  ', 20)."\nend</pre>"];
         yield 'Bangla with dandas' => ['<p>'.str_repeat('আমার সোনার বাংলা। আমি তোমায় ভালোবাসি। <b>চিরদিন</b> তোমার আকাশ, তোমার বাতাস। ', 6).'</p>'];
         yield 'Hindi with dandas' => ['<p>'.str_repeat('भारत एक देश है। abc । <i>नदी के किनारे</i> स्थिर हैं॥ ', 6).'</p>'];
+        yield 'dandas that begin lines' => ['<p style="font-family: serif">'.str_repeat('বাংলা<br>। ਪੰਜਾਬੀ<br>। हिन्दी<br>। ', 3).'</p>'];
         yield 'right to left' => ['<p dir="rtl">'.str_repeat('سافر العالم <b>إلى Cairo in 1920</b> ثم عاد שלום ', 8).'</p>'];
         yield 'mixed directions, justified' => ['<p style="text-align: justify">'.str_repeat('The word שלום עולם means <span dir="rtl">peace, سلام</span> here. ', 8).'</p>'];
     }

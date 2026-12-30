@@ -122,9 +122,15 @@ final class BlockLayout
     /** The first or resumed fragment of a box. Its x and its vertical margins are up to the parent. */
     private function layout(Box $box, Constraints $constraints, ?BreakToken $token, bool $isRoot = false, ?float $ownWidth = null): Fragment
     {
-        $fragment = $this->part($box, $constraints, $token, $isRoot, $ownWidth);
         if ($box->marker === null || ($token !== null && ! $token->marker)) {
-            return $fragment;
+            return $this->part($box, $constraints, $token, $isRoot, $ownWidth);
+        }
+        $context = $isRoot ? null : $constraints->floats?->context;
+        // Its own floats do not move its marker. Those of an item that goes on may stand here already.
+        $count = $context?->countBefore($token === null ? [] : self::floatsIn($box)) ?? 0;
+        $fragment = $this->part($box, $constraints, $token, $isRoot, $ownWidth);
+        if ($count > 0) {
+            $this->moveMarker($fragment, $constraints, $count);
         }
         $next = $fragment->breakToken;
         if ($next !== null && $next->remaining === null && ! self::hasLines($fragment)) {
@@ -136,6 +142,41 @@ final class BlockLayout
         }
 
         return $fragment;
+    }
+
+    private function moveMarker(Fragment $item, Constraints $constraints, int $count): void
+    {
+        $space = $constraints->floats;
+        if ($space === null) {
+            return;
+        }
+        $style = $item->box->style;
+        $line = self::firstLineOf($item, 0.0, $constraints->width)
+            ?? [$item->isFirst ? $style->borderTopWidth + $style->paddingTop->resolve($constraints->width) : 0.0, $this->inline->strutHeight($style)];
+        $isRtl = $style->direction === 'rtl';
+        $edge = $isRtl ? $item->width - $style->borderRightWidth - $style->paddingRight->resolve($constraints->width)
+            : $style->borderLeftWidth + $style->paddingLeft->resolve($constraints->width);
+        $item->intrusion = $space->context->intrusion($isRtl ? Side::Right : Side::Left, $space->x + $edge, $space->y + $line[0], $line[1], $count);
+    }
+
+    /** @return array{float, float}|null The top, from that of the outermost fragment, and the height of its first line */
+    private static function firstLineOf(Fragment $fragment, float $y, float $container): ?array
+    {
+        $style = $fragment->box->style;
+        if ($fragment->lines !== []) {
+            $top = $fragment->isFirst ? $style->borderTopWidth + $style->paddingTop->resolve($container) : 0.0;
+
+            return [$y + $top + $fragment->lines[0]->y, $fragment->lines[0]->height];
+        }
+        $width = BoxSizes::contentWidthFor($style, $container);
+        foreach ($fragment->children as $child) {
+            $line = self::firstLineOf($child, $y + $child->y, $width);
+            if ($line !== null) {
+                return $line;
+            }
+        }
+
+        return null;
     }
 
     private static function hasLines(Fragment $fragment): bool
@@ -401,9 +442,9 @@ final class BlockLayout
             }
             if ($through !== null && $isMoved) {
                 // What follows is as far from the floats as this box's own margins say.
-                $isCleared = $hasContent = true;
+                $isCleared = true;
                 $adjoinsTop = $dropMargins = false;
-                $y = $childY - $through->sum();
+                $y = $childY - $this->topMargins($child, $width)->sum();
                 $pending = $through;
             }
 
@@ -642,10 +683,10 @@ final class BlockLayout
      *
      * @param  FloatSpace  $space  The left edge of the box's container, and where the margins begin
      * @param  MarginStrut  $above  Margins that collapse with them
-     * @param  list<Box>  $passed  Floats met on the way
+     * @param  WaitingFloats  $passed  Floats met on the way
      * @param  bool  $stops  Set when a box moves
      */
-    private function marginsAboveClear(Box $box, float $width, FloatSpace $space, MarginStrut $above, array &$passed = [], bool &$stops = false): MarginStrut
+    private function marginsAboveClear(Box $box, float $width, FloatSpace $space, MarginStrut $above, WaitingFloats $passed = new WaitingFloats, bool &$stops = false): MarginStrut
     {
         $style = $box->style;
         $strut = MarginStrut::of($style->marginTop?->resolve($width) ?? 0.0);
@@ -656,11 +697,13 @@ final class BlockLayout
         $space = $space->at(BoxSizes::offsetX($style, $width, BoxSizes::borderBoxWidth($style, $width), false, false) + $style->paddingLeft->resolve($width), 0.0);
         foreach ($box->children as $child) {
             $through = $this->throughMargins($child, $inner);
-            $y = $above->with($strut)->with($through ?? $this->topMargins($child, $inner))->sum();
-            if ($this->moves($child, $inner, $space->at(0.0, $y), $passed)) {
-                $stops = true;
+            if ($child->style->placement?->clear !== null || $child->startsContext()) {
+                $y = $above->with($strut)->with($through ?? $this->topMargins($child, $inner))->sum();
+                if ($this->moves($child, $inner, $space->at(0.0, $y), $passed)) {
+                    $stops = true;
 
-                return $strut;
+                    return $strut;
+                }
             }
             if ($through === null || ($child->notes->clears ?? false)) {
                 $strut = $strut->with($this->marginsAboveClear($child, $inner, $space, $above->with($strut), $passed, $stops));
@@ -670,7 +713,9 @@ final class BlockLayout
             }
             $strut = $strut->with($through);
             if ($child->notes->floats ?? false) {
-                array_push($passed, ...self::floatsIn($child));
+                foreach (self::floatsIn($child) as $float) {
+                    $passed->add($float->style->placement->float ?? Side::Left, $this->floats()->outerWidth($float, $inner));
+                }
             }
         }
 
@@ -680,28 +725,38 @@ final class BlockLayout
     /**
      * Whether a box has to go below floats.
      *
-     * @param  list<Box>  $passed  Those that have no place yet
+     * @param  WaitingFloats  $passed  Those that have no place yet
      */
-    private function moves(Box $box, float $width, FloatSpace $space, array $passed): bool
+    private function moves(Box $box, float $width, FloatSpace $space, WaitingFloats $passed): bool
     {
         $clear = $box->style->placement?->clear;
         if ($clear !== null && ($space->context->clear($clear) > $space->y
-            || array_any($passed, static fn (Box $float): bool => $clear->holds($float->style->placement->float ?? Side::Left)))) {
+            || $passed->areOn($clear))) {
             return true;
         }
 
-        return $box->startsContext() && ($passed !== [] || $space->context->reaches($space->y))
+        return $box->startsContext() && (! $passed->isEmpty() || $space->context->reaches($space->y))
             && ! $this->floats()->fitsBeside($space, $box, $width, $passed);
     }
 
     /**
-     * The floats in a box without a height.
+     * The floats in the text of a box and of the blocks in it, in the order of the document.
      *
-     * @return list<Box>
+     * @return \Generator<int, Box>
      */
-    private static function floatsIn(Box $box): array
+    private static function floatsIn(Box $box): \Generator
     {
-        return $box->hasInlineChildren() ? iterator_to_array(Floats::in($box), false) : array_merge(...array_map(self::floatsIn(...), $box->children));
+        $stack = [$box];
+        while (($box = array_pop($stack)) !== null) {
+            if (! ($box->notes->floats ?? false)) {
+                continue;
+            }
+            if ($box->hasInlineChildren()) {
+                yield from Floats::in($box);
+            } else {
+                array_push($stack, ...array_reverse($box->children));
+            }
+        }
     }
 
     private function collapsesThroughTop(Box $box): bool

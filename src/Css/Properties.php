@@ -238,7 +238,8 @@ final class Properties
             'display' => self::display($keyword, $context),
             'float' => self::oneOf($keyword, ['none', 'left', 'right', 'inline-start', 'inline-end']),
             'clear' => self::oneOf($keyword, ['none', 'left', 'right', 'both', 'inline-start', 'inline-end']),
-            'overflow-x', 'overflow-y' => self::overflow($keyword, $context),
+            // "overlay" is an old name of "auto".
+            'overflow-x', 'overflow-y' => $keyword === 'overlay' ? 'auto' : self::oneOf($keyword, ['visible', 'hidden', 'scroll', 'auto', 'clip']),
             'mix-blend-mode' => self::oneOf($keyword, self::BLEND_MODES),
             'opacity' => max(0.0, min(1.0, $part[0]->type === 'percentage' && count($part) === 1
                 ? Calc::finite($part[0]->number) / 100
@@ -442,17 +443,6 @@ final class Properties
         $context->warnings->add("Unsupported display value \"$keyword\"; treated as $used");
 
         return $used;
-    }
-
-    private static function overflow(?string $keyword, PropertyContext $context): string
-    {
-        // "overlay" is an old name of "auto".
-        $keyword = $keyword === 'overlay' ? 'auto' : self::oneOf($keyword, ['visible', 'hidden', 'scroll', 'auto', 'clip']);
-        if ($keyword !== 'visible') {
-            $context->warnings->add('"overflow" cuts nothing off: content that does not fit stays visible');
-        }
-
-        return $keyword;
     }
 
     /** @param non-empty-list<Token> $part */

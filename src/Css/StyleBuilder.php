@@ -172,6 +172,13 @@ final class StyleBuilder
         if ($fields['textAlign'] === '-internal-center') {
             $fields['textAlign'] = $from['textAlign'] === 'start' ? 'center' : $from['textAlign'];
         }
+        foreach (['overflow-x' => 'overflowX', 'overflow-y' => 'overflowY'] as $name => $field) {
+            // Most boxes have it to hold their floats. Something may stick out only of a box that has a size.
+            if ($fields[$field] !== 'visible' && ($winners[$name] ?? null) !== ($userAgent[$name] ?? null)
+                && ($fields['width'] !== null || $fields['height'] !== null || $fields['maxHeight'] !== null)) {
+                $this->warnings->add('"overflow" cuts nothing off: content that does not fit stays visible');
+            }
+        }
         $fields = self::place($fields, $from['direction'] === 'rtl', $root, count($from['textDecoration']));
         if ($fields['verticalAlign'] !== 'baseline' && $fields['display'] === 'inline') {
             $this->warnings->add("Ignored unsupported value \"{$fields['verticalAlign']}\" for \"vertical-align\"");

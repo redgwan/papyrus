@@ -212,7 +212,7 @@ final class Painter
                 $last = $markers[count($markers) - 1] ?? null;
                 if ($last !== null && $last[0] === $fragment) {
                     array_pop($markers);
-                    $this->markerWithoutLine($fragment->box, $page, $last[1], $last[2], $last[3]);
+                    $this->markerWithoutLine($fragment, $page, $last[1], $last[2], $last[3]);
                 }
 
                 continue;
@@ -225,7 +225,7 @@ final class Painter
                 $baseline = $markers === [] ? null : self::firstBaseline($fragment, $left, $top, $width);
                 if ($baseline !== null) {
                     foreach ($markers as [$item, $itemLeft, , $itemWidth]) {
-                        $this->marker($item->box, $page, $itemLeft, $itemWidth, $baseline);
+                        $this->marker($item, $page, $itemLeft, $itemWidth, $baseline);
                     }
                     $markers = [];
                 }
@@ -240,8 +240,7 @@ final class Painter
                 $lineTop = $top + $line->y;
                 $this->lines->paint($line, $page, $left, $lineTop, $width);
                 foreach ($markers as [$item, $itemLeft, , $itemWidth]) {
-                    $shift = $fragment->intrusion;
-                    $this->marker($item->box, $page, $itemLeft + $shift, $itemWidth - 2 * $shift, $lineTop + $line->baseline);
+                    $this->marker($item, $page, $itemLeft, $itemWidth, $lineTop + $line->baseline);
                 }
                 $markers = [];
             }
@@ -301,27 +300,28 @@ final class Painter
     }
 
     /** For an item without lines: places the marker where its first line would be. */
-    private function markerWithoutLine(Box $box, Page $page, float $contentLeft, float $contentTop, float $width): void
+    private function markerWithoutLine(Fragment $item, Page $page, float $contentLeft, float $contentTop, float $width): void
     {
-        $style = $box->style;
+        $style = $item->box->style;
         $font = $this->fonts->primary($style->fontFamily, $style->fontWeight, $style->italic);
         $ascent = $font->ascent($style->fontSize);
         $leading = $style->lineHeight === null
             ? $font->lineGap($style->fontSize)
             : $style->lineHeight - $ascent - $font->descent($style->fontSize);
-        $this->marker($box, $page, $contentLeft, $width, $contentTop + $leading / 2 + $ascent);
+        $this->marker($item, $page, $contentLeft, $width, $contentTop + $leading / 2 + $ascent);
     }
 
     /** Beside the start of the item: to its left, or to its right when it runs from right to left. */
-    private function marker(Box $box, Page $page, float $contentLeft, float $width, float $baseline): void
+    private function marker(Fragment $item, Page $page, float $contentLeft, float $width, float $baseline): void
     {
+        $box = $item->box;
         $style = $box->style;
         $text = $box->marker ?? '';
         if (! $style->visible || $style->color->alpha <= 0 || $style->fontSize <= 0 || $text === '') {
             return;
         }
         $rtl = $style->direction === 'rtl';
-        $edge = $rtl ? $contentLeft + $width : $contentLeft;
+        $edge = $rtl ? $contentLeft + $width - $item->intrusion : $contentLeft + $item->intrusion;
         if (in_array($text, self::BULLETS, true)) {
             $this->bullet($text, $page, $edge, $baseline, $style->fontSize, $style->color, $rtl);
 

@@ -276,7 +276,7 @@ final class CssSupportTest extends TestCase
         foreach (['top', 'middle', 'bottom', 'text-top', 'text-bottom'] as $value) {
             yield "vertical-align: $value" => ["span { vertical-align: $value }", 'for "vertical-align"'];
         }
-        yield 'overflow: hidden' => ['.t { overflow: hidden }', '"overflow" cuts nothing off'];
+        yield 'overflow: hidden' => ['.t { overflow: hidden; height: 5px }', '"overflow" cuts nothing off'];
         yield 'revert-layer' => ['.t { color: revert-layer }', 'unsupported value "revert-layer"'];
         yield 'size on one side' => ['@page :left { size: A4 }', 'Ignored "size" in @page :left'];
         yield 'mixed min()' => ['.t { width: min(50%, 100px) }', 'mixing lengths and percentages'];

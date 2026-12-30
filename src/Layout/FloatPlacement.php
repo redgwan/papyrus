@@ -64,7 +64,7 @@ final class FloatPlacement
         $x = $float->side() === Side::Left ? $band->left : $band->right - $outer;
         $below = $next !== null ? INF : $style->marginBottom?->resolve($container) ?? 0.0;
         $context->reach($band->y + $margin + $fragment->height + min(0.0, $below));
-        $context->area->occupy($float->side(), $x, $band->y, $outer, $margin + $fragment->height + $below);
+        $context->occupy($float, $x, $band->y, $outer, $margin + $fragment->height + $below);
         if ($next !== null) {
             $context->open[] = $float->goingOn($next);
         }
@@ -172,19 +172,17 @@ final class FloatPlacement
      * Whether such a box fits beside the floats at a height.
      *
      * @param  FloatSpace  $space  Left edge of the box's container, and the height
-     * @param  list<Box>  $others  Floats that are to stand there as well
+     * @param  WaitingFloats  $others  Floats that are to stand there as well
      */
-    public function fitsBeside(FloatSpace $space, Box $box, float $width, array $others): bool
+    public function fitsBeside(FloatSpace $space, Box $box, float $width, WaitingFloats $others): bool
     {
         $band = $space->context->area->band($space->y, INF, $space->x, $space->x + $width);
         [$before, $after] = $this->margins($box, $width);
-        $sides = ['left' => $band->left - $space->x, 'right' => $space->x + $width - $band->right];
-        foreach ($others as $float) {
-            $sides[$float->style->placement?->float === Side::Right ? 'right' : 'left'] += $this->outerWidth($float, $width);
-        }
-        $room = $width - max($before, $sides['left']) - max($after, $sides['right']);
+        $left = $band->left - $space->x + $others->left;
+        $right = $space->x + $width - $band->right + $others->right;
+        $room = $width - max($before, $left) - max($after, $right);
 
-        return $sides === ['left' => 0.0, 'right' => 0.0] || $this->neededWidth($box, $width, $this->isAuto($box)) <= $room + self::EPSILON;
+        return ($left === 0.0 && $right === 0.0) || $this->neededWidth($box, $width, $this->isAuto($box)) <= $room + self::EPSILON;
     }
 
     private function isAuto(Box $box): bool
