@@ -15,7 +15,7 @@ use Papyrus\Layout\BoxNotes;
  */
 final class LooseMarks
 {
-    /** @var list<array{'string', string, string}|array{'running', string, Box}|array{'id', string, string}> */
+    /** @var list<array{'string', string, string}|array{'running', string, Box}|array{'id', string, string}|array{'page', int, array{int|null, int|null, int|null}}> */
     private array $marks = [];
 
     public static function place(Box $root): void

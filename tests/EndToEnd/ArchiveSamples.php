@@ -60,6 +60,10 @@ final class ArchiveSamples
             .'<p lang="ur" style="font-family:\'Noto Nastaliq Urdu\'">تمام قارئین اور طلبہ کو اطلاع دی جاتی ہے ۴۶۷۔</p><p lang="he">שָׁלוֹם עולם</p></div>')
             ->pdfA(PdfA::A2u);
         $documents['invoice'] = self::invoice();
+        // Page labels of every kind: roman, restarted, and a number that only text can give.
+        $documents['page-numbers-2B'] = Papyrus::html('<style>@page { @bottom-center { content: counter(page, lower-roman) } }'
+            .' div { break-before: page } .main { counter-reset: page 1 } .none { counter-reset: page 0 }</style>'
+            .'<p>front</p><div>contents</div><div class="main">one</div><div class="none">back</div>')->pdfA(PdfA::A2b);
         $documents['watermarked'] = Papyrus::html('<p>body</p>')->pdfA(PdfA::A3b)
             ->watermark('DRAFT')->watermarkImage(self::EXAMPLES.'/images/certificate.jpg', behind: true)
             ->prepend(Papyrus::html('<h1>Cover</h1>'))->append(Papyrus::html('<p>End</p>')->watermark('END'));

@@ -702,7 +702,7 @@ final class Document
 
         $box = $this->box($loaded, $ua, $assets, $warnings, $width, $height);
         if ($box->notes?->needs !== null) {
-            $warnings->add('Headers and footers cannot use target-counter() page numbers, string-set or running elements');
+            $warnings->add('Headers and footers cannot use target-counter() page numbers, string-set, running elements or the page counter');
         }
 
         return Stamp::withoutPageBackground($box);
