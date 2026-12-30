@@ -1329,6 +1329,7 @@ final class Document
         // Outline tree — bookmarks panel.
         $outlinesRef = '';
         if ($this->outlineEntries !== []) {
+            Budget::needItems(2 * count($this->outlineEntries));
             $outlinesId = $this->emitOutlineTree($writer, $pageObjectIdMap);
             $outlinesRef = ' /Outlines '.$outlinesId.' 0 R /PageMode /UseOutlines';
         }

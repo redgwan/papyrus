@@ -37,6 +37,9 @@ final class BidiParagraphs
     /** @var list<InlinePiece> */
     private array $result = [];
 
+    /** Memory for a character and its code */
+    private const int CHARACTER_BYTES = 100;
+
     private function __construct(private readonly ComputedStyle $block) {}
 
     /**
@@ -149,6 +152,7 @@ final class BidiParagraphs
                 if (strlen($classes) + strlen($piece->text) > self::MAX_CHARACTERS && strlen($classes) + mb_strlen($piece->text, 'UTF-8') > self::MAX_CHARACTERS) {
                     throw new PapyrusException('A paragraph with right-to-left text is longer than '.self::MAX_CHARACTERS.' characters.');
                 }
+                Budget::need(self::CHARACTER_BYTES * mb_strlen($piece->text, 'UTF-8'));
                 foreach (mb_str_split($piece->text, 1, 'UTF-8') as $character) {
                     $code = mb_ord($character, 'UTF-8');
                     $codes[] = $code;

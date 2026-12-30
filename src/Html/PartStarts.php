@@ -6,7 +6,11 @@ namespace Papyrus\Html;
 
 use Dom\Element;
 use Dom\HTMLDocument;
+use Dom\Node;
 use Papyrus\Budget;
+use Papyrus\Css\Matcher;
+use Papyrus\Css\Selector;
+use Papyrus\Css\Tokenizer;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\PageNumbering;
 
@@ -21,10 +25,10 @@ final class PartStarts
     {
         /** @var \SplObjectStorage<Element, array{int|null, string}> $starts */
         $starts = new \SplObjectStorage;
+        $matcher = new Matcher($document);
         foreach ($numbering->parts as $part) {
             Budget::check();
-            // The one lookup, so that a guarded matcher can take its place.
-            $element = $document->querySelector($part->query);
+            $element = self::first($matcher, $part->query);
             if ($element === null) {
                 $warnings->add('Page numbering: nothing matches "'.$part->selector.'", so that part does not start');
 
@@ -34,5 +38,21 @@ final class PartStarts
         }
 
         return $starts;
+    }
+
+    /** The first element in the document that any selector of the list matches. */
+    private static function first(Matcher $matcher, string $query): ?Element
+    {
+        $first = null;
+        foreach (Selector::split(Tokenizer::tokenize($query)) as $selector) {
+            foreach ($matcher->find($selector) ?? [] as $element) {
+                if ($first === null || ($element->compareDocumentPosition($first) & Node::DOCUMENT_POSITION_FOLLOWING) !== 0) {
+                    $first = $element;
+                }
+                break;
+            }
+        }
+
+        return $first;
     }
 }

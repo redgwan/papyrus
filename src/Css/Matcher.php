@@ -42,6 +42,9 @@ final class Matcher
 
     private const int SET_BYTES = 100;
 
+    /** The same in a list that the DOM gives */
+    private const int RESULT_BYTES = 170;
+
     /** Elements in all sets that are kept */
     private const int MAX_CACHED = 100_000;
 
@@ -91,7 +94,9 @@ final class Matcher
     /** @param float $quick  Steps that are left to the DOM */
     public function __construct(private readonly HTMLDocument $document, private readonly float $quick = self::QUICK)
     {
-        $this->count = $document->querySelectorAll('*')->length;
+        // Does not make a list of them.
+        $count = (new XPath($document))->evaluate('count(//*)');
+        $this->count = is_float($count) ? (int) $count : 0;
     }
 
     /**
@@ -103,6 +108,8 @@ final class Matcher
     public function find(array $tokens): NodeList|array|null
     {
         if ($this->isQuick($tokens)) {
+            Budget::need($this->count * self::RESULT_BYTES);
+
             return $this->document->querySelectorAll(DomSelector::from($tokens));
         }
         $this->list();
@@ -367,6 +374,7 @@ final class Matcher
     private function query(array $tokens, ?array $among): array
     {
         Budget::check();
+        Budget::need($this->count * self::RESULT_BYTES);
         $found = [];
         foreach ($this->document->querySelectorAll($tokens === [] ? '*' : DomSelector::from($tokens)) as $element) {
             $place = $this->places[spl_object_id($element)];

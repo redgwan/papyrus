@@ -148,6 +148,7 @@ final class TableLayout
         if ($cached === null || $cached[0] !== $shape || $cached[1] !== $row) {
             $height = 0.0;
             foreach ($this->models->grid($table)->cells[$row] ?? [] as $cell) {
+                Budget::check();
                 $box = $this->models->cellBox($table, $cell);
                 $height = max($height, $this->blocks->leastCellHeight($box, $shape->cellWidth($cell), $shape->contentWidth()));
             }
@@ -250,6 +251,7 @@ final class TableLayout
                     $own[spl_object_id($cell)] = new OpenCell($cell, $this->models->cellBox($table, $cell), top: $y);
                 }
             }
+            Budget::needItems(count($own));
             $reserve = $r === $end - 1 ? $extra : 0.0;
             $atTop = $atPageTop && $r === $start;
             $room = $limit - $gap - $y;
@@ -841,6 +843,7 @@ final class TableLayout
         // The line above each row, and the one below the last
         $across = [];
         for ($i = 0; $i <= $count; $i++) {
+            Budget::check();
             $line = [];
             for ($c = 0; $c < $grid->columns; $c++) {
                 $above = $i === 0 || isset($cutAbove[$i]) ? TableBorders::NONE : $borders->across($rows[$i - 1][0] + 1, $c);
@@ -858,8 +861,8 @@ final class TableLayout
         $lines = [];
         $half = static fn (int ...$sides): float => max(0.0, ...array_map($borders->width(...), $sides)) / 2;
         for ($c = 0; $c <= $grid->columns; $c++) {
-            Budget::check();
             for ($i = 0; $i < $count; $i = $j) {
+                Budget::check();
                 $j = $i + 1;
                 $border = $borders->down($rows[$i][0], $c);
                 if (! $borders->isDrawn($border)) {
@@ -875,12 +878,12 @@ final class TableLayout
             }
         }
         foreach ($across as $i => $line) {
-            Budget::check();
             $isUnderHeader = $i > 0 && $i < $count && $rows[$i - 1][0] === $grid->headRows - 1;
             $y = $i < $count && ! $isUnderHeader ? $rows[$i][1] : $rows[$i - 1][2];
             $above = $rows[$i - 1][0] ?? -1;
             $below = $rows[$i][0] ?? -1;
             for ($c = 0; $c < $grid->columns; $c = $end) {
+                Budget::check();
                 $end = $c + 1;
                 $border = $line[$c];
                 if (! $borders->isDrawn($border)) {

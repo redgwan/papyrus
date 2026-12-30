@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus\Html;
 
-use Papyrus\Budget;
 use Dom\Element;
+use Papyrus\Budget;
 use Papyrus\Css\GeneratedContext;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Style\ComputedStyle;

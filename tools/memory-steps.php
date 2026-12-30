@@ -67,9 +67,10 @@ function measure(string $code): void
         $end = $error->getMessage();
     }
     MemorySteps::note(0);
-    usort(MemorySteps::$steps, static fn (array $a, array $b): int => $b[0] <=> $a[0]);
-    printf("largest step %.1f MB, peak %.1f MB, %s\n", (MemorySteps::$steps[0][0] ?? 0) / MEGABYTE, MemorySteps::$peak / MEGABYTE, mb_strimwidth($end, 0, 70, '...'));
-    foreach (array_slice(MemorySteps::$steps, 0, 5) as [$size, $before, $from, $to]) {
+    $steps = array_values(MemorySteps::$steps);
+    usort($steps, static fn (array $a, array $b): int => $b[0] <=> $a[0]);
+    printf("largest step %.1f MB, peak %.1f MB, %s\n", ($steps[0][0] ?? 0) / MEGABYTE, MemorySteps::$peak / MEGABYTE, mb_strimwidth($end, 0, 70, '...'));
+    foreach (array_slice($steps, 0, 5) as [$size, $before, $from, $to]) {
         printf("    +%.1f MB at %.1f MB, from %s\n        to %s\n", $size / MEGABYTE, $before / MEGABYTE, $from, $to);
     }
 }
@@ -83,7 +84,7 @@ final class MemorySteps
 
     private static int $before = 0;
 
-    /** @var list<array{int, int, string}> up to which level need() found room, and the call it was in */
+    /** @var array<string, array{int, int, string}> up to which level need() found room, and the call it was in */
     private static array $announced = [];
 
     private static string $place = 'the start';
@@ -97,23 +98,25 @@ final class MemorySteps
     public static function note(int $announced): void
     {
         $peak = memory_get_peak_usage(true);
-        $size = $peak - max(self::$before, 0, ...array_column(self::$announced, 0));
+        $size = $peak - max(self::$before, 0, ...array_values(array_column(self::$announced, 0)));
         self::$peak = max(self::$peak, $peak);
-        // Without note() and the method of Budget
-        $calls = array_slice(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), 2);
+        // The call of Budget comes first, and then the function that it is in.
+        $calls = array_slice(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), 1);
         $depth = count($calls);
         $caller = static fn (int $level): string => ($calls[$depth - $level]['function'] ?? '').($calls[$depth - $level]['line'] ?? '');
         $large = $size > MEGABYTE;
-        $place = self::place($calls, $large ? 4 : 1);
+        $place = self::place($calls, $large ? 4 : 2);
         $key = self::$place.' '.$place;
         if ($large && $size > (self::$steps[$key][0] ?? 0)) {
             self::$steps[$key] = [$size, self::$before, self::$place, $place];
         }
         self::$place = $place;
         self::$before = memory_get_usage(true);
-        self::$announced = array_values(array_filter(self::$announced, static fn (array $one): bool => $one[1] <= $depth && $caller($one[1]) === $one[2]));
+        self::$announced = array_filter(self::$announced, static fn (array $one): bool => $one[1] < $depth && $caller($one[1]) === $one[2]);
         if ($announced > 0) {
-            self::$announced[] = [self::$before + $announced, $depth - 1, $caller($depth - 1)];
+            // One for each function that runs, as a loop calls need() many times.
+            $key = ($depth - 2).' '.$caller($depth - 2);
+            self::$announced[$key] = [max(self::$before + $announced, self::$announced[$key][0] ?? 0), $depth - 2, $caller($depth - 2)];
         }
         memory_reset_peak_usage();
     }
@@ -222,7 +225,7 @@ function pictures(int $count, int $megabytes): Papyrus\Document
     for ($i = 1; $i <= $count; $i++) {
         copy("$folder/0.jpg", "$folder/$i.jpg");
         for ($j = 0; $j < $megabytes; $j++) {
-            file_put_contents("$folder/$i.jpg", str_repeat(chr($i), MEGABYTE), FILE_APPEND);
+            file_put_contents("$folder/$i.jpg", str_repeat("$i", MEGABYTE), FILE_APPEND);
         }
         $html .= "<img src=$i.jpg>";
     }

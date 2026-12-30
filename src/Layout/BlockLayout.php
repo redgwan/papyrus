@@ -266,6 +266,7 @@ final class BlockLayout
             $end = $wanted;
         }
         $y = $top;
+        Budget::needItems($end - $start);
         for ($i = $start; $i < $end; $i++) {
             $line = clone $lines[$i];
             $line->y = $y - $top;

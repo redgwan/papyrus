@@ -236,6 +236,7 @@ final class TableModels
                 $columns->add($c, max($style->minWidth->px, $width), $width, $set->percent ?? 0.0, $isSet, false);
             }
         }
+        Budget::needItems($grid->columns);
         /** @var array<int, list<array{TableCell, float, float, float}>> $spans */
         $spans = [];
         foreach ($grid->cells as $cells) {
@@ -277,6 +278,7 @@ final class TableModels
     {
         $style = $table->style;
         $grid = $this->grid($table);
+        Budget::needItems($grid->columns);
         $edges = $this->tableEdges($table, $container);
         $spacing = $this->spacing($style);
         $extra = $edges[1] + $edges[3] + $this->gaps($table);

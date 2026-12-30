@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus\Layout;
 
-use Papyrus\Paint\BarcodePainter;
 use Papyrus\Budget;
+use Papyrus\Paint\BarcodePainter;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Style\Length;
 use Papyrus\Text\Clusters;
@@ -95,6 +95,8 @@ final class InlineCollector
             }
             $previous = $piece->text === '' ? $previous : $piece;
         }
+
+        Budget::needItems(count($pieces));
 
         return array_values(array_filter(
             $pieces,
