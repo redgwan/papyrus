@@ -6,6 +6,7 @@ namespace Papyrus\Tests\EndToEnd;
 
 use Papyrus\BookWord;
 use Papyrus\Document;
+use Papyrus\PageNumbering;
 use Papyrus\Papyrus;
 use Papyrus\PapyrusException;
 use Papyrus\PdfResult;
@@ -107,6 +108,17 @@ final class NumberedHeadingsTest extends TestCase
             ->numberHeadings('h2', BookWord::Section, language: 'en', inline: true)->render();
 
         self::assertSame(['a', 'Section 1 b', 'Section 2 c', 'd', 'Section 1 e'], self::lines($result));
+    }
+
+    #[Test]
+    public function headingsAndPageNumberingWorkTogether(): void
+    {
+        $result = self::book('<style>@page { @bottom-center { content: counter(page) } }</style><h1>a</h1>')
+            ->numberHeadings('h1', BookWord::Appendix, language: 'bn', inline: true)
+            ->pageNumbering(PageNumbering::continuous('bengali-consonants'))->render();
+
+        self::assertSame([], $result->warnings());
+        self::assertSame(['পরিশিষ্ট ক a', 'ক'], self::lines($result));
     }
 
     #[Test]

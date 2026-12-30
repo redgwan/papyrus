@@ -25,6 +25,7 @@ use Papyrus\PapyrusException;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Style\CounterFormat;
 use Papyrus\Style\Length;
+use Papyrus\Style\PageCounter;
 
 /**
  * Turns a document into the box tree: a block's children are all block-level or all inline-level.
@@ -90,6 +91,15 @@ final class BoxBuilder
 
     private int $strings = 0;
 
+    /** Page counter changes so far; their place in the document decides among those on one page */
+    private int $pageChanges = 0;
+
+    /** @var \SplObjectStorage<Element, array{int|null, string}>|null where the parts of Document::pageNumbering() begin */
+    private ?\SplObjectStorage $parts = null;
+
+    /** @var array<int, true> the elements of $parts that have their mark */
+    private array $started = [];
+
     /** Whether the boxes being built are those of a running element */
     private bool $running = false;
 
@@ -137,9 +147,15 @@ final class BoxBuilder
         );
     }
 
-    /** The box of the root element. */
-    public function build(HTMLDocument $document, Cascade $cascade, ?Contents $contents = null, ?HeadingLabels $labels = null): Box
+    /**
+     * The box of the root element.
+     *
+     * @param  \SplObjectStorage<Element, array{int|null, string}>|null  $parts  number and format by element
+     */
+    public function build(HTMLDocument $document, Cascade $cascade, ?Contents $contents = null, ?\SplObjectStorage $parts = null, ?HeadingLabels $labels = null): Box
     {
+        $this->parts = $parts;
+        $this->started = [];
         $this->toc = $contents;
         $this->labels = $labels;
         $this->aside = $this->claimed = [];
@@ -157,7 +173,7 @@ final class BoxBuilder
         $this->generator = new Generator(new Counters($this->warnings, $this->limits), $this->warnings);
         $this->deferred = [];
         $this->contents = false;
-        $this->marks = $this->strings = 0;
+        $this->marks = $this->strings = $this->pageChanges = 0;
         $this->running = false;
 
         // At the root, so that headings in different sections count on.
@@ -170,6 +186,10 @@ final class BoxBuilder
             $this->element($document->documentElement, null, 1, $boxes);
         }
 
+        if ($parts !== null && count($this->started) < count($parts)) {
+            $this->warnings->add('Page numbering: an element that starts a part is not shown, so that part does not start');
+        }
+
         // The root is always a block, so there is no box only when it is not displayed.
         $root = $boxes[0] ?? new Box(BoxKind::Block, new ComputedStyle(display: 'block'));
         $left = $this->contents ? TableOfContents::prune($root, $this->aside, $this->ids, $this->claimed) : [];
@@ -180,7 +200,7 @@ final class BoxBuilder
             ->resolve($root, $this->deferred, $this->ids, $this->target(...), $left, $this->aside);
         if ($numbers !== [] || $this->marks > 0) {
             $notes = $root->notes ??= new BoxNotes;
-            $notes->needs = new PageNeeds($numbers, $this->marks > 0);
+            $notes->needs = new PageNeeds($numbers, $this->marks > 0, $this->pageChanges > 0);
         }
 
         // Last, as it replaces boxes: the steps above look for some of them.
@@ -215,8 +235,18 @@ final class BoxBuilder
             return;
         }
         $this->generator->counters->apply($style, $depth, $counter);
+        $page = $this->pageMark($style, $element);
         $start = count($out);
         $this->generate($element, $style, $parent, $depth, $out);
+        if ($page !== null) {
+            $box = $out[$start] ?? null;
+            // Text and line breaks are not looked for on the pages.
+            if ($box === null || $box->kind === BoxKind::Text || $box->kind === BoxKind::LineBreak) {
+                $box = $this->emptyAnchor(null, $style);
+                array_splice($out, $start, 0, [$box]);
+            }
+            $this->mark($box, $page);
+        }
         // Elements without content still set their strings.
         if ($style->stringSet !== [] && $isHtml && in_array($name, ['img', 'br', 'wbr', 'barcode'], true)) {
             $anchor = $this->emptyAnchor(null, $style);
@@ -225,6 +255,57 @@ final class BoxBuilder
             array_splice($out, $start, 0, [$anchor]);
         }
         $this->generator->counters->leave($depth);
+    }
+
+    /**
+     * The mark for what a style does to the page counter, which the layout into pages reads.
+     *
+     * @param  Element|null  $element  Null for a pseudo-element, which starts no part
+     * @return array{'page', int, array{int|null, int|null, int|null, string|null}}|null
+     */
+    private function pageMark(ComputedStyle $style, ?Element $element = null): ?array
+    {
+        $part = $element === null ? null : $this->parts[$element] ?? null;
+        if ($part === null && $style->counterReset === [] && $style->counterIncrement === [] && $style->counterSet === []) {
+            return null;
+        }
+        foreach ([...$style->counterReset, ...$style->counterIncrement, ...$style->counterSet] as [$name]) {
+            if ($name === 'pages') {
+                $this->warnings->add('The "pages" counter is the number of pages of the document and cannot be changed');
+            }
+        }
+        $change = PageCounter::change($style);
+        // The setting is an explicit call, so it wins over the stylesheet for the number.
+        if ($part !== null && $part[0] !== null) {
+            $change = [null, null, $part[0]];
+        }
+        if ($change === null && $part === null) {
+            return null;
+        }
+        if ($this->running) {
+            $this->warnings->add('Ignored "page" counter changes inside a running element');
+
+            return null;
+        }
+        if (++$this->marks > $this->limits->maxStringSets) {
+            $this->warnings->add('Ignored "page" counter changes: too many (Limits::$maxStringSets)');
+
+            return null;
+        }
+
+        if ($part !== null) {
+            $this->started[spl_object_id($element)] = true;
+        }
+        [$reset, $increment, $set] = $change ?? [null, null, null];
+
+        return ['page', ++$this->pageChanges, [$reset, $increment, $set, $part[1] ?? null]];
+    }
+
+    /** @param array{'page', int, array{int|null, int|null, int|null, string|null}} $mark */
+    private function mark(Box $box, array $mark): void
+    {
+        $notes = $box->notes ??= new BoxNotes;
+        $notes->marks[] = $mark;
     }
 
     /** @param list<Box> $out */
@@ -272,8 +353,10 @@ final class BoxBuilder
         $name = (string) $style->running;
         $display = $style->display === 'table' ? 'table' : 'block';
         $boxes = [];
-        $this->running = true;
         $this->generator->counters->apply($style, $depth, $counter);
+        // Before the element's own content: it changes the page where the element stood.
+        $page = $this->pageMark($style, $element);
+        $this->running = true;
         $this->generate($element, $this->restyle($style, ['display' => $display, 'running' => null]), $parent, $depth, $boxes);
         $this->generator->counters->leave($depth);
         $this->running = false;
@@ -309,6 +392,9 @@ final class BoxBuilder
         }
         if ($count <= $this->limits->maxRunningBoxes && ! $many) {
             $marks[] = ['running', $name, $holder];
+        }
+        if ($page !== null) {
+            $marks[] = $page;
         }
         if ($marks !== []) {
             $anchor = $this->emptyAnchor(null, $parent);
@@ -572,6 +658,10 @@ final class BoxBuilder
         $box = new Box($style->display === 'inline' ? BoxKind::Inline : BoxKind::Block, $style);
         $notes = $box->notes = new BoxNotes;
         $notes->pseudo = $which;
+        $page = $this->pageMark($style);
+        if ($page !== null) {
+            $this->mark($box, $page);
+        }
         if (is_array($content)) {
             // A placeholder that is not blank, so that the box stays.
             $text = $this->text("\u{200B}", $style);
@@ -629,7 +719,7 @@ final class BoxBuilder
      * to the next part, or else the one before.
      *
      * @param  list<Box>  $children
-     * @return array{list<Box>, list<array{'string', string, string}|array{'running', string, Box}|array{'id', string, string}>}
+     * @return array{list<Box>, list<array{'string', string, string}|array{'running', string, Box}|array{'id', string, string}|array{'page', int, array{int|null, int|null, int|null, string|null}}>}
      *                                                  the children, and marks with no part to take them
      */
     private function unhook(array $children): array

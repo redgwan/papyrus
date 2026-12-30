@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus;
 
+use Dom\Element;
 use Papyrus\Asset\AssetLoader;
 use Papyrus\Css\Cascade;
 use Papyrus\Css\MediaContext;
@@ -21,6 +22,7 @@ use Papyrus\Html\HeadingLabels;
 use Papyrus\Html\HeadingSetting;
 use Papyrus\Html\HtmlLoader;
 use Papyrus\Html\LoadedDocument;
+use Papyrus\Html\PartStarts;
 use Papyrus\Html\TableOfContents;
 use Papyrus\Import\Composer;
 use Papyrus\Import\PageRanges;
@@ -104,6 +106,8 @@ final class Document
 
     /** @var list<HeadingSetting> */
     private array $headings = [];
+
+    private ?PageNumbering $numbering = null;
 
     /** @var list<Attachment> */
     private array $attachments = [];
@@ -298,6 +302,18 @@ final class Document
             throw new PapyrusException('A document takes at most '.self::MAX_HEADING_SETTINGS.' calls of numberHeadings().');
         }
         $this->headings[] = new HeadingSetting($selector, $word, $format, $language, $inline);
+
+        return $this;
+    }
+
+    /**
+     * Numbers the pages of a book in parts, without CSS. It wins over what the stylesheet does
+     * to the page counter of an element that starts a part; a style written in the CSS wins over
+     * the format of the part.
+     */
+    public function pageNumbering(PageNumbering $numbering): self
+    {
+        $this->numbering = $numbering;
 
         return $this;
     }
@@ -578,6 +594,7 @@ final class Document
             $contents = TableOfContents::insert($doc->document, $this->tocDepth, $warnings, $this->limits);
         }
         // After the contents are added, so that a selector sees what the stylesheet sees.
+        $parts = $this->numbering === null ? null : PartStarts::find($doc->document, $this->numbering, $warnings);
         $labels = $this->headings === [] ? null : HeadingLabels::apply($doc->document, $this->headings, $this->language ?? self::nonEmpty($doc->language), $warnings);
         if ($labels !== null) {
             if ($documentUa === $ua) {
@@ -600,13 +617,13 @@ final class Document
         $first = $styles->page(1);
         $width = $styles->contentWidth();
         $height = $first->height - $first->marginTop - $first->marginBottom;
-        $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height, $contents, $labels);
+        $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height, $contents, $parts, $labels);
 
         // Root style: @page margins may use var() and em, so the page is set up again from it.
         $checked = (new PageStyles($this->setup($doc->styles->pages, $box->style), new Warnings()))->contentWidth();
         if (abs($checked - $width) > 0.01) {
             $width = $checked;
-            $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height, $contents, $labels);
+            $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height, $contents, $parts, $labels);
         }
 
         $header = $this->band($this->header, $ua, $assets, $warnings, $width, $height);
@@ -717,6 +734,7 @@ final class Document
             pageRules: $pageRules,
             rootStyle: $rootStyle,
             limits: $this->limits,
+            pageFormat: $this->numbering?->format,
         );
     }
 
@@ -725,11 +743,12 @@ final class Document
         return new MediaContext($this->width, $this->height);
     }
 
-    private function box(LoadedDocument $loaded, StyleSheet $ua, AssetLoader $assets, Warnings $warnings, float $width, float $height, ?Contents $contents = null, ?HeadingLabels $labels = null): Box
+    /** @param \SplObjectStorage<Element, array{int|null, string}>|null $parts */
+    private function box(LoadedDocument $loaded, StyleSheet $ua, AssetLoader $assets, Warnings $warnings, float $width, float $height, ?Contents $contents = null, ?\SplObjectStorage $parts = null, ?HeadingLabels $labels = null): Box
     {
         $cascade = new Cascade($loaded->document, $ua, $loaded->styles, $warnings, $width, $height, $this->limits);
 
-        return (new BoxBuilder($assets, $warnings, $this->limits, $this->baseUrl))->build($loaded->document, $cascade, $contents, $labels);
+        return (new BoxBuilder($assets, $warnings, $this->limits, $this->baseUrl))->build($loaded->document, $cascade, $contents, $parts, $labels);
     }
 
     private function band(?string $html, StyleSheet $ua, AssetLoader $assets, Warnings $warnings, float $width, float $height): ?Box
@@ -741,7 +760,7 @@ final class Document
 
         $box = $this->box($loaded, $ua, $assets, $warnings, $width, $height);
         if ($box->notes?->needs !== null) {
-            $warnings->add('Headers and footers cannot use target-counter() page numbers, string-set or running elements');
+            $warnings->add('Headers and footers cannot use target-counter() page numbers, string-set, running elements or the page counter');
         }
 
         return Stamp::withoutPageBackground($box);

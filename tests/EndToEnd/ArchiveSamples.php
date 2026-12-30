@@ -8,6 +8,8 @@ use Papyrus\AfRelationship;
 use Papyrus\Attachment;
 use Papyrus\BookWord;
 use Papyrus\Document;
+use Papyrus\NumberedPart;
+use Papyrus\PageNumbering;
 use Papyrus\EInvoice\FacturXProfile;
 use Papyrus\Papyrus;
 use Papyrus\PdfA;
@@ -68,6 +70,15 @@ final class ArchiveSamples
             ->numberHeadings('section > h1', BookWord::Chapter)->numberHeadings('.a > h1', BookWord::Appendix, inline: true)
             ->tableOfContents(1)->language('bn')->pdfA(PdfA::A2b);
         $documents['invoice'] = self::invoice();
+        // Page labels of every kind: roman, restarted, and a number that only text can give.
+        $documents['page-numbers-2B'] = Papyrus::html('<style>@page { @bottom-center { content: counter(page, lower-roman) } }'
+            .' div { break-before: page } .main { counter-reset: page 1 } .none { counter-reset: page 0 }</style>'
+            .'<p>front</p><div>contents</div><div class="main">one</div><div class="none">back</div>')->pdfA(PdfA::A2b);
+        // Roman front pages and Bangla chapters, chosen without CSS.
+        $documents['page-numbering-2U'] = Papyrus::html('<style>@page { @bottom-center { content: counter(page) } }'
+            .' div { break-before: page }</style><div>cover</div><div class="front">ভূমিকা</div><div class="chapter">অধ্যায়</div>')
+            ->pageNumbering(PageNumbering::parts(new NumberedPart('div', 'none'), new NumberedPart('.front', 'lower-roman'), new NumberedPart('.chapter', 'bengali')))
+            ->pdfA(PdfA::A2u);
         $documents['watermarked'] = Papyrus::html('<p>body</p>')->pdfA(PdfA::A3b)
             ->watermark('DRAFT')->watermarkImage(self::EXAMPLES.'/images/certificate.jpg', behind: true)
             ->prepend(Papyrus::html('<h1>Cover</h1>'))->append(Papyrus::html('<p>End</p>')->watermark('END'));

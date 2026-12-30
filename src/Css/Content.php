@@ -52,7 +52,7 @@ final class Content
                 $parts[] = [
                     'counter',
                     self::identifier($arguments[0]),
-                    self::listStyle($arguments[$plural ? 2 : 1] ?? null, $warnings),
+                    self::listStyle($arguments[$plural ? 2 : 1] ?? null, self::identifier($arguments[0]), $warnings),
                     $plural ? self::separator($arguments[1]) : null,
                 ];
             } elseif ($setting && $function === 'content') {
@@ -67,7 +67,7 @@ final class Content
                     'target-counter',
                     self::reference($arguments[0]),
                     self::identifier($arguments[1]),
-                    self::listStyle($arguments[$plural ? 3 : 2] ?? null, $warnings),
+                    self::listStyle($arguments[$plural ? 3 : 2] ?? null, self::identifier($arguments[1]), $warnings),
                     $plural ? self::separator($arguments[2]) : null,
                 ];
             } elseif (! $setting && $function === 'target-text') {
@@ -197,10 +197,17 @@ final class Content
         return count($tokens) === 1 && $tokens[0]->type === 'ident' ? $tokens[0]->value : throw new InvalidValue();
     }
 
-    /** @param list<Token>|null $tokens */
-    private static function listStyle(?array $tokens, Warnings $warnings): string
+    /**
+     * Empty for a page number without a style, which Document::pageNumbering() may give one.
+     *
+     * @param  list<Token>|null  $tokens
+     */
+    private static function listStyle(?array $tokens, string $counter, Warnings $warnings): string
     {
-        $name = $tokens === null ? 'decimal' : strtolower(self::identifier($tokens));
+        if ($tokens === null) {
+            return $counter === 'page' ? '' : 'decimal';
+        }
+        $name = strtolower(self::identifier($tokens));
         if (! Properties::isListStyle($name)) {
             $warnings->add('Unknown counter style "'.mb_strimwidth($name, 0, 40, '...', 'UTF-8').'": numbers are written as decimals');
         }

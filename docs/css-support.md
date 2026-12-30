@@ -52,7 +52,7 @@ The values that Papyrus accepts and ignores for each property, generated from te
 | `visibility` | `visible`, `hidden` |
 | `list-style`, `list-style-type` | `none`, `disc`, `circle`, `square`, `decimal`, `decimal-leading-zero`, `lower-alpha`, `upper-alpha`, `lower-latin`, `upper-latin`, `lower-roman`, `upper-roman`, `lower-greek`, `bengali`, `arabic-indic`, `persian`, `hebrew` (1 to 10999), `devanagari`, `gurmukhi`, `gujarati`, `oriya`, `tamil`, `telugu`, `kannada`, `malayalam`, and the letter styles of [Letters and signs of other scripts](#letters-and-signs-of-other-scripts); the same names in `counter()`, `counters()` and `target-counter()` |
 | `content` | strings, `attr()`, quote keywords, `counter()`, `counters()`, `target-counter()`, `target-counters()`, `target-text()`; see [Counters and references](#counters-and-references) |
-| `counter-reset`, `counter-increment`, `counter-set` | names with whole numbers |
+| `counter-reset`, `counter-increment`, `counter-set` | names with whole numbers; `page` counts pages, see [Page numbers](#page-numbers) |
 | `string-set` | strings, `attr()`, `counter()`, `counters()`, `content(text\|before\|after\|first-letter)` |
 | `position` | `static`, `running(name)` |
 | `break-before`, `break-after` | `auto`, `avoid`, `page`, `always`; `left`, `right`, `recto`, `verso` and `all` break like `page`; `avoid-page` acts as `avoid`; `column` and `avoid-column` act as `auto`, without a warning, as there are no columns. `page-break-before` and `page-break-after` take only `auto`, `always`, `avoid`, `left` and `right`; other values are ignored with a warning |
@@ -92,7 +92,7 @@ Arabic, Urdu, Persian and Hebrew are shaped with the font's own rules. Noto Nask
 | `@media` | `print`, `screen` (never matches), size features such as `min-width` |
 | `@layer` | yes |
 | `@font-face` | TrueType and OpenType files (`.ttf`, `.otf`), and collections (`.ttc`, `.otc`) with the face as a fragment of the URL, by number from 0 or by PostScript name: `url(cjk.ttc#2)`, `url(cjk.ttc#NotoSansCJKsc-Regular)`; see the limits below |
-| `@page` | `size`, `margin`, `:first`, `:left`, `:right` |
+| `@page` | `size`, `margin`, `:first`, `:left`, `:right`, and `counter-reset`, `counter-increment`, `counter-set` for the [page counter](#page-numbers) |
 | Margin boxes | all sixteen, with `counter(page)` and `counter(pages)` in any list style, `string()` and `element()` |
 
 Every page has the same content width, so left and right margins must have the same sum.
@@ -199,12 +199,79 @@ These are signs rather than letters and follow CSS Counter Styles 3 also beyond 
 ## Counters and references
 
 - Counters follow CSS Lists 3. The `list-item` counter follows the list markers, with `start`, `reversed` and `value`; CSS cannot reset, increment or set it.
-- `counter(page)` and `counter(pages)` work in margin boxes only, and margin boxes know no other counter. To show a chapter number there, put it in a `string-set`.
+- `counter(page)` and `counter(pages)` work in margin boxes only, and margin boxes know no other counter. To start the page numbers again, see [Page numbers](#page-numbers). To show a chapter number there, put it in a `string-set`.
 - `target-counter()` and `target-text()` take `attr(href)` or a `"#id"` address inside the document. `target-counter(…, page)` is the number that `counter(page)` shows on the page where the target starts. The document is laid out again until these numbers stay the same, at most five times; if they never do, a warning says so.
 - A target's counters are read after its `::before`. `target-text()` takes `content` (the default), `before`, `after` or `first-letter`.
 - `string(name, first|start|last|first-except)` and `element(name, …)` show what was set on the page, or else what was last set before it. `element()` must be the whole `content` of its margin box. An element with `position: running()` leaves the flow and belongs to the page of what follows it.
 - `Document::tableOfContents(depth)` lists the headings with links and page numbers, in place of a `<toc>` element or else at the start on pages of its own. Style it with `.papyrus-toc`, `.papyrus-toc-title`, `.papyrus-toc-page` and `.papyrus-toc-level-1` to `-6`; `data-toc="none"` leaves a heading out.
-- Headers and footers given to `header()` and `footer()` cannot use `target-counter(…, page)`, `string-set` or running elements.
+- Headers and footers given to `header()` and `footer()` cannot use `target-counter(…, page)`, `string-set`, running elements or the page counter.
+
+## Page numbers
+
+A book can count its front pages on their own and start at 1 with the first chapter. `Document::pageNumbering()` says so without CSS.
+
+For a cover, a title page, the contents and then three pages of chapters:
+
+| Choice | `->pageNumbering(…)` | Numbers |
+|---|---|---|
+| a. Cover, front pages and chapters counted apart | `PageNumbering::frontAndChapters('.title-page', '.chapter')` | 1, 1, 2, 1, 2, 3 |
+| b. Only chapter one starts again | `PageNumbering::fromChapterOne('.chapter')` | 1, 2, 3, 1, 2, 3 |
+| c. Straight through | `PageNumbering::continuous()` | 1, 2, 3, 4, 5, 6 |
+| d. No number on title and contents, chapters start at 1 | `PageNumbering::chaptersOnly('.chapter')` | none, none, none, 1, 2, 3 |
+
+With d the cover has no number either, and the table of contents still shows the numbers of the chapters.
+
+Any other layout is made of parts:
+
+```php
+// Only the contents page hides its number, and counting goes on: 1, 2, none, 4, 5, 6
+->pageNumbering(PageNumbering::parts(
+    new NumberedPart('.toc', 'none', null),
+    new NumberedPart('.chapter', start: null), // shows numbers again
+))
+
+// Roman front pages, Bangla chapters, no number on the cover
+->pageNumbering(PageNumbering::parts(
+    new NumberedPart('.cover', 'none'),
+    new NumberedPart('.title-page', 'lower-roman'),
+    new NumberedPart('.chapter', 'bengali'),
+))
+```
+
+- A part starts on the page where the first element that its selector matches lands. Only the first match counts, so a class that all chapters share works. Of two parts on one page, the later one in the document wins.
+- A part starts at 1; `new NumberedPart(…, start: 7)` starts it elsewhere, `start: null` counts on and changes only the format. The setting wins over what the CSS does to the page counter of the same element.
+- The format of a part is used wherever the CSS names no style: `counter(page)`, `{page}`, and `target-counter(…, page)`, which takes the format of the page it points to. `counter(page, upper-roman)` stays as written. `counter(pages)` is not affected.
+- Formats are the list styles (`decimal`, `lower-roman`, `bengali`, …) and `none`, which prints no number; other text of the margin box stays. `continuous('bengali')` numbers the whole document in one format, and `frontAndChapters()` gives the cover the format of the front pages.
+- A selector that matches nothing, or only an element that is not shown, is a warning, and numbering goes on. A selector or format that cannot be used is an exception. At most 100 parts.
+
+The same with CSS:
+
+```css
+@page { @bottom-center { content: counter(page) } }
+@page :first { @bottom-center { content: none } }
+.chapter-one { counter-reset: page 1; break-before: page }
+```
+
+The usual patterns, for a cover, a title page, the contents and then three pages of chapters:
+
+| Pattern | CSS | Numbers |
+|---|---|---|
+| Cover, front pages and chapters counted apart | `.title-page, .chapter-one { counter-reset: page 1 }` | 1, 1, 2, 1, 2, 3; the contents show chapter one on 1 |
+| Only chapter one starts again | `.chapter-one { counter-reset: page 1 }` | 1, 2, 3, 1, 2, 3 |
+| Straight through | none | 1, 2, 3, 4, 5, 6 |
+
+- `counter-reset: page N` and `counter-set: page N` on an element make the page on which its first box starts show N; the pages after it count on. Write the number. Unlike in CSS, where it means 0, `counter-reset: page` or `counter-set: page` without one starts at 1, with a warning: a missing number almost always means "start again at one". Other counters start at 0, as in CSS. `counter-increment: page N` adds N to the number of that page.
+- `html { counter-reset: page N }` shows N on the first page here, but N+1 in Chromium and Antenna House. `counter-set` is the portable way to say which number a page shows.
+- The whole page shows the number, also when the element is not first on it. Several changes on one page apply in document order (the order of the HTML, not the place on the page), so the last reset wins.
+- The page is the one the element lands on: after `break-before`, `break-inside`, `orphans` and `widows`, and when a table row moves. In a repeated table header it counts once, where the table starts; in a repeated footer where the table ends. A block split over pages counts where it starts. `::before` and `::after` work like elements. An element with `position: running()` counts for the page of what follows it, and so does an empty inline element that stands between blocks; an empty block counts where it stands. Changes inside a running element are ignored with a warning, as is any in a margin box.
+- In `@page` rules, `counter-reset` and `counter-set` set the number of every page the rule matches (usually only `:first` makes sense; prefer `counter-set`, see [ADR 0021](adr/0021-counters-and-page-values.md)), and `counter-increment: page N` makes such pages add N instead of 1. An element's change on the same page comes after.
+- `counter(page)` in any list style, `target-counter(…, page)` (so also the table of contents) and `{page}` in headers and footers show this number. `counter(pages)` and `{pages}` stay the number of pages of the whole document.
+- In CSS alone, a margin box writes the number in the same style on every page its rule matches. For another format from chapter one, use `pageNumbering()`.
+- `:first`, `:left` and `:right` go by the place of the page in the document, not by its number. So do the `pages` of watermarks.
+- Numbers stay within 32 bits. Zero and negative numbers are written in decimal digits by the roman and alphabetic styles, as are numbers above 3999 by the roman ones.
+- Page labels: when a number differs from the place of its page in its own document, the PDF tells viewers which number each page shows. Joining documents with `prepend()` or `append()` alone writes none, although each counts from 1. Roman and Latin letter styles are kept (the part's format with `pageNumbering()`, else taken from the margin box); PDF has no labels in other digits or letters, such as `bengali` or `bengali-consonants`, which are labelled 1, 2, 3, and so are pages of a part with `none`. Pages of an imported PDF are labelled with their place in the file.
+- Each document given to `append()` or `prepend()` counts its own pages from 1, as before.
+- A document may change the page counter and set strings 50,000 times together (`Limits::$maxStringSets`).
 
 ## Numbered headings
 
