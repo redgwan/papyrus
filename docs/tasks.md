@@ -101,6 +101,9 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 5.8 | Drop caps: `::first-letter`, with `float` | 2.3 | S | Contained once floats exist | Right letter in Latin, Bangla and Arabic, joined letters kept whole |
 | 5.9 | `object-fit` and `object-position` for images | 1.9 | H | One calculation | Matches Chromium for all values |
 | 5.10 | Pages for the press: `bleed` and `marks` in `@page`, with the PDF's trim and bleed boxes | 5.7 | S | The page grows around an unchanged layout | Backgrounds reach the bleed edge, crop marks stand outside it, the boxes are right, the text does not move |
+| 5.11 | Imposition (**sec**, reads outside PDFs): stapled booklets, and perfect-bound sections with 2, 4, 8 or 16 pages a side; creep, binding gutter, marks, right-bound books | 5.5, 5.10 | O | Page order, rotation and creep are easy to get wrong; needs an ADR | A test that folds the sheets reads pages 1, 2, 3 and so on for every scheme; hostile PDFs fail cleanly |
+| 5.12 | Letters of every supported script as counter styles, such as অ, আ and ক, খ, for lists, headings and page numbers | 5.1 | S | Tables of letters in the existing counter code | Each script has its letters in the usual order, from a named source; a reader has checked them |
+| 5.13 | Words for the parts of a book in every supported language (chapter, part, appendix, annex, figure, table and others), and a setting that numbers headings with them | 5.12 | S | A table of words and the existing counters | "অধ্যায় ১", "পরিশিষ্ট ক" and "第1章" come from one setting each; a reader has checked the words |
 
 ## Phase 6: archives and e-invoices
 
