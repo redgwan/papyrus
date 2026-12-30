@@ -886,14 +886,107 @@ final class FloatLayoutTest extends FloatTestCase
                 '5: F1 0, d4 20 # 0,0 100×5 & 0,5 20×10',
             ],
         ];
-        yield 'a float met in a list item for which another leaves no room' => [
-            '<div style="float:left;width:30px;padding:4px">A1x A2xx A3xx A4xx</div><b style="float:right;width:90px"><table style="float:right;padding:4px"><tr><td>B1xxx B2xxxx B3xxx B4x B5xxxx</table><li><b style="float:right">F1x F2xxxxx</b> c1xxx</li></b>',
+        yield 'a float met in a box for which another leaves no room' => [
+            '<div style="float:right;width:30px">F1<br>F2<br>F3<br>F4</div><div style="overflow:hidden"><div style="float:left;width:50px">G1<br>G2<br>G3<br>G4</div><div style="break-inside:avoid"><div style="float:left;width:50px">H1<br>H2<br>H3<br>H4</div></div></div>',
             200,
+            30,
+            [
+                '0: G1 0, F1 170 | 10: G2 0, F2 170 | 20: G3 0, F3 170 # 170,0 30×30 & 0,0 50×30',
+                '0: G4 0, F4 170 # 170,0 30×10 & 0,0 50×10',
+                '0: H1 0 | 10: H2 0 | 20: H3 0 # 0,0 50×30',
+                '0: H4 0 # 0,0 50×10',
+            ],
+        ];
+        yield 'higher than a page with "avoid", beside another at the page top' => [
+            '<b style="float:left;width:20px;height:10px"></b><b style="float:left;width:30px;break-inside:avoid">F1<br>F2<br>F3</b><p>a1 b2 c3 d4</p>',
+            100,
+            20,
+            [
+                '0: F1 20, a1 50, b2 80 | 10: F2 20, c3 50, d4 80 # 0,0 20×10 & 20,0 30×20',
+                '0: F3 0 # 0,0 30×10',
+            ],
+        ];
+        yield 'a float that begins a paragraph fills the page, and text follows it (30)' => [
+            '<p>x1<br>x2</p><p><b style="float:left;width:100px">F1<br>F2<br>F3<br>F4</b>a1<br>a2</p>',
+            100,
+            30,
+            [
+                '0: x1 0 | 10: x2 0 | 20: F1 0 # 0,20 100×10',
+                '0: F2 0 | 10: F3 0 | 20: F4 0 # 0,0 100×30',
+                '0: a1 0 | 10: a2 0 # ',
+            ],
+        ];
+        yield 'a float that begins a paragraph fills the page, and text follows it (40)' => [
+            '<p>x1<br>x2</p><p><b style="float:left;width:100px">F1<br>F2<br>F3<br>F4</b>a1<br>a2</p>',
+            100,
             40,
             [
-                '4: A1x 4, B1xxx 114 | 14: A2xx 4, B2xxxx 114 | 24: A3xx 4, B3xxx 114 # 0,0 38×40 & 110,0 90×40 & 110,0 90×40',
-                '0: A4xx 4, B4x 114 | 10: B5xxxx 114 # 0,0 38×14 & 110,0 90×40 & 110,0 90×24',
-                '0: F1x 110 | 10: F2xxxxx 110 | 20: c1xxx 110 # 110,0 90×30 & 110,0 90×20',
+                '0: x1 0 | 10: x2 0 | 20: F1 0 | 30: F2 0 # 0,20 100×20',
+                '0: F3 0 | 10: F4 0 | 20: a1 0 | 30: a2 0 # 0,0 100×20',
+            ],
+        ];
+        yield 'the same in the middle of a paragraph (30)' => [
+            '<p>x1<br>x2<br><b style="float:left;width:100px">F1<br>F2<br>F3<br>F4</b>a1<br>a2</p>',
+            100,
+            30,
+            [
+                '0: x1 0 | 10: x2 0 | 20: F1 0 # 0,20 100×10',
+                '0: F2 0 | 10: F3 0 | 20: F4 0 # 0,0 100×30',
+                '0: a1 0 | 10: a2 0 # ',
+            ],
+        ];
+        yield 'the same in the middle of a paragraph (40)' => [
+            '<p>x1<br>x2<br><b style="float:left;width:100px">F1<br>F2<br>F3<br>F4</b>a1<br>a2</p>',
+            100,
+            40,
+            [
+                '0: x1 0 | 10: x2 0 | 20: F1 0 | 30: F2 0 # 0,20 100×20',
+                '0: F3 0 | 10: F4 0 | 20: a1 0 | 30: a2 0 # 0,0 100×20',
+            ],
+        ];
+        yield 'the same after a heading' => [
+            '<p>x1<br>x2</p><h1>h1</h1><p><b style="float:left;width:100px">F1<br>F2</b>a1<br>a2</p>',
+            100,
+            40,
+            [
+                '0: x1 0 | 10: x2 0 | 20: h1 0 | 30: F1 0 # 0,30 100×10',
+                '0: F2 0 | 10: a1 0 | 20: a2 0 # 0,0 100×10',
+            ],
+        ];
+        yield 'the same with "avoid"' => [
+            '<p>x1<br>x2</p><p style="break-inside:avoid"><b style="float:left;width:100px">F1<br>F2</b>a1</p>',
+            100,
+            30,
+            [
+                '0: x1 0 | 10: x2 0 # ',
+                '0: F1 0 | 10: F2 0 | 20: a1 0 # 0,0 100×20',
+            ],
+        ];
+        yield 'a box with "avoid" beside a float at the page top' => [
+            '<b style="float:right;width:50px">F1</b><div><div style="break-inside:avoid"><p>l1<br>l2<br>l3<br>l4<br>l5<br>l6<br></p></div></div>',
+            100,
+            40,
+            [
+                '0: l1 0, F1 50 | 10: l2 0 | 20: l3 0 | 30: l4 0 # 50,0 50×10',
+                '0: l5 0 | 10: l6 0 # ',
+            ],
+        ];
+        yield 'a paragraph with "avoid" beside a float at the page top' => [
+            '<b style="float:right;width:50px">F1</b><p style="break-inside:avoid">l1<br>l2<br>l3<br>l4<br>l5<br>l6<br></p>',
+            100,
+            40,
+            [
+                '0: l1 0, F1 50 | 10: l2 0 | 20: l3 0 | 30: l4 0 # 50,0 50×10',
+                '0: l5 0 | 10: l6 0 # ',
+            ],
+        ];
+        yield 'more orphans than the page has lines, beside a float at its top' => [
+            '<b style="float:right;width:50px">F1</b><p style="orphans:9">l1<br>l2<br>l3<br>l4<br>l5<br>l6<br></p>',
+            100,
+            40,
+            [
+                '0: l1 0, F1 50 | 10: l2 0 | 20: l3 0 | 30: l4 0 # 50,0 50×10',
+                '0: l5 0 | 10: l6 0 # ',
             ],
         ];
         yield 'clear while floats of both sides wait' => [

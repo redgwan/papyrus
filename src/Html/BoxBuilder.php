@@ -248,6 +248,9 @@ final class BoxBuilder
         }
         foreach (array_reverse($boxes) as $box) {
             if ($box->kind === BoxKind::Block) {
+                if ($box->style->breakBefore === 'page' || $box->style->breakAfter === 'page') {
+                    $this->warnings->add('Ignored a page break before or after a float');
+                }
                 $holder = new Box(BoxKind::Float, $this->holders[$parent] ??= $this->emptyAnchor(null, $parent)->style);
                 $holder->children = [$box];
                 $box = $holder;

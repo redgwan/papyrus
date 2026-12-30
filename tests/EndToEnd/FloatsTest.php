@@ -111,6 +111,15 @@ final class FloatsTest extends TestCase
         self::assertSame(['f'], PdfInspector::destinations($result->bytes()));
     }
 
+    #[Test]
+    public function a_page_break_at_a_float_is_ignored_with_a_warning(): void
+    {
+        $result = self::render('<p>a</p><div style="float:left;break-before:page">b</div><p>c</p>');
+
+        self::assertSame(1, $result->pageCount());
+        self::assertSame(['Ignored a page break before or after a float'], $result->warnings());
+    }
+
     /** The float has left its ancestor behind, but is drawn as one with it still. */
     #[Test]
     public function effects_of_an_ancestor_go_with_a_float_to_the_next_page(): void

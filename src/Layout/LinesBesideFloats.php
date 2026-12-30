@@ -112,7 +112,9 @@ final class LinesBesideFloats
             $wanted = 0;
         }
         if ($wanted === 0) {
-            if (! $this->isAlone) {
+            $isStuck = $count === 0 && $fragment->floats === [];
+            $mayMove = ($count > 0 || $style->breakInside === 'avoid') && ! $this->context->isTop($this->space->y);
+            if (! $this->isAlone && ($isStuck || $mayMove)) {
                 $fragment->defer();
 
                 return $top;
@@ -120,9 +122,9 @@ final class LinesBesideFloats
             // Orphans, widows and "avoid" give way when a whole page is not enough.
             $wanted = $count;
         }
-        if ($wanted === 0) {
-            // The floats before the first line leave it no room, so they stand here without it.
-            $starts[0] = [$this->position, count($fragment->floats), count($this->context->open)];
+        if ($wanted === $count && ($count === 0 || count($fragment->floats) > $starts[$count][1])) {
+            // The floats before a line leave it no room, so they stand here without it.
+            $starts[$count] = [$this->position, count($fragment->floats), count($this->context->open)];
         }
         [$position, $floats, $open] = $starts[$wanted];
         $fragment->lines = array_slice($fragment->lines, 0, $wanted);

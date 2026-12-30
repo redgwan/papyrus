@@ -391,7 +391,7 @@ final class BlockLayout
                 $splitsAvoid = $splitsAvoid || $child->style->breakInside === 'avoid';
                 $context->keepEffects($open[$i], $child->style);
             }
-            if ($placed->moveToNextPage || ($splitsAvoid && $inner === null && ! $childAtTop)) {
+            if ($placed->moveToNextPage || ($splitsAvoid && $inner === null && ! $childAtTop && ($context === null || ! $context->isTop($space->y + $childY)))) {
                 return $this->breakBefore($fragment, $i, $start, $constraints, $y, $token, $open);
             }
             if ($through === null && $empty !== null && $placed->height <= 0.0 && $placed->breakToken === null) {

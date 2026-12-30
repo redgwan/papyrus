@@ -51,6 +51,12 @@ final class FloatContext
         return $this->area->top === -INF;
     }
 
+    /** Whether a box here has only floats beside it, so that the next page has no more room for it. */
+    public function isTop(float $y): bool
+    {
+        return $this->isAtPageTop && $y <= 0.01;
+    }
+
     /** Whether a float stands beside or below this height. */
     public function reaches(float $y): bool
     {

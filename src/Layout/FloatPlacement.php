@@ -44,7 +44,7 @@ final class FloatPlacement
         $outer = $before + $width + $after;
         $band = $context->area->find($y, $outer, $float->left, $float->right);
         $room = $context->limit - $band->y;
-        $isAlone = $isAlone && $context->isEmpty();
+        $isAlone = ($isAlone && $context->isEmpty()) || $context->isTop($band->y);
         $margin = $token === null ? $style->marginTop?->resolve($container) ?? 0.0 : 0.0;
         if ($isAlone && $margin > 0 && $margin + $this->blocks->leastHeight($box, $container) >= $room) {
             // A margin must not push the first content off the page.
