@@ -30,6 +30,7 @@ final class VariableBudget
     public function chargeUse(int $cost): void
     {
         Budget::check();
+        Budget::need($cost * Compiler::TOKEN_BYTES);
         $this->passed += $cost;
         if ($this->passed > 10 * $this->limit) {
             throw new PapyrusException("var() is used to produce too many tokens (Limits::\$maxVariableCost)");

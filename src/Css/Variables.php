@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Css;
 
+use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 
 /**
@@ -74,6 +75,7 @@ final class Variables
      */
     private function range(array $tokens, int $i, int $end): ?array
     {
+        Budget::need(($end - $i) * Compiler::TOKEN_BYTES);
         $result = [];
         $start = $i;
         for (; $i < $end; $i++) {
