@@ -101,16 +101,17 @@ final class Matcher
 
     /**
      * @param  list<Token>  $tokens  one complex selector without a pseudo-element
+     * @param  string|null  $query  The same as DomSelector gives it, if it is at hand
      * @return NodeList<Element>|array<int, Element>|null null if it looks for too long a text
      *
      * @throws \DOMException if the DOM does not know the selector
      */
-    public function find(array $tokens): NodeList|array|null
+    public function find(array $tokens, ?string $query = null): NodeList|array|null
     {
         if ($this->isQuick($tokens)) {
             Budget::need($this->count * self::RESULT_BYTES);
 
-            return $this->document->querySelectorAll(DomSelector::from($tokens));
+            return $this->document->querySelectorAll($query ?? DomSelector::from($tokens));
         }
         $this->list();
         $places = $this->chain($tokens);
@@ -125,6 +126,9 @@ final class Matcher
      */
     private function isQuick(array $tokens): bool
     {
+        if (count($tokens) <= 2 && ($tokens[0] ?? null)?->type !== ':') {
+            return $this->quick > 0; // One type, class or id, as most are
+        }
         $parts = 0;
         $combinators = ['ws' => 0, '>' => 0, '+' => 0, '~' => 0];
         $combinator = null;

@@ -28,6 +28,9 @@ final class Parser
 
     private const int MAX_PRELUDE_TOKENS = 10_000;
 
+    /** Memory for a token in the four lists made on the way from the stylesheet to a value */
+    private const int COPY_BYTES = 64;
+
     private int $anonymousLayers = 0;
 
     private int $expandedBytes = 0;
@@ -174,6 +177,7 @@ final class Parser
      */
     private function rule(int $i, int $stop, int $end): array
     {
+        Budget::need(self::COPY_BYTES * ($stop - $i));
         $prelude = self::trim(array_slice($this->tokens, $i, $stop - $i));
         if ($stop >= $end || $this->tokens[$stop]->type !== '{') {
             return [[$prelude, null, 0], $stop + 1];
@@ -489,6 +493,7 @@ final class Parser
 
     private function declaration(int $start, int $end): ?Declaration
     {
+        Budget::need(self::COPY_BYTES * ($end - $start));
         $tokens = array_slice($this->tokens, $start, $end - $start);
         $name = $tokens[0];
         $colon = 1;
@@ -576,6 +581,11 @@ final class Parser
             $end--;
         }
 
-        return $start === 0 && $end === count($tokens) ? $tokens : array_slice($tokens, $start, $end - $start);
+        if ($start === 0 && $end === count($tokens)) {
+            return $tokens;
+        }
+        Budget::need(16 * ($end - $start));
+
+        return array_slice($tokens, $start, $end - $start);
     }
 }

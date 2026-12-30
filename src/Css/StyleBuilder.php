@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Css;
 
+use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Style\BorderStyle;
 use Papyrus\Style\Color;
@@ -82,6 +83,8 @@ final class StyleBuilder
      */
     public function build(array $winners, array $userAgent, ?ComputedStyle $parent, bool $root): ComputedStyle
     {
+        // Several lists of the custom properties
+        Budget::needItems(count($winners));
         $declared = [];
         foreach ($winners as $name => $entry) {
             if (str_starts_with($name, '--')) {
@@ -308,6 +311,9 @@ final class StyleBuilder
                 return ['unset', null];
             }
             $value = $substituted;
+        }
+        if (count($value) > 100) {
+            Budget::need(count($value) * Compiler::TOKEN_BYTES);
         }
         try {
             if ($source !== null && $source !== $name && ! Compiler::isKeyword(Values::keyword($value))) {

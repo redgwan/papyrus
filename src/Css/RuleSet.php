@@ -173,7 +173,7 @@ final class RuleSet
             return $this->groups[$key];
         }
         try {
-            $elements = $this->matcher?->find($tokens);
+            $elements = $this->matcher?->find($tokens, $query);
         } catch (\DOMException) {
             $elements = null;
         }

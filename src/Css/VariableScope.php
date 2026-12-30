@@ -43,6 +43,7 @@ final readonly class VariableScope
         if ($changes === []) {
             return $this;
         }
+        Budget::need(self::ENTRY_BYTES * (count($this->overlay) + count($changes)));
         $overlay = array_replace($this->overlay, $changes);
         $budget->charge(count($overlay));
         if (count($overlay) <= self::MAX_OVERLAY) {

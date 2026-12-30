@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Css;
 
+use Papyrus\Budget;
 use Papyrus\Style\Color;
 use Papyrus\Style\Length;
 
@@ -19,6 +20,9 @@ final class Values
      */
     public static function components(array $tokens): array
     {
+        if (count($tokens) > 100) {
+            Budget::needItems(count($tokens));
+        }
         $result = [];
         $current = [];
         $depth = 0;
