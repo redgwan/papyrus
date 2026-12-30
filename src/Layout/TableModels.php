@@ -57,6 +57,9 @@ final class TableModels
     /** @var \WeakMap<Box, array<int, array{float, float}>> without and with broken words */
     private \WeakMap $outer;
 
+    /** @var \WeakMap<Box, array{float, float}> By float: the width of its container and its own */
+    private \WeakMap $fitted;
+
     public function __construct(
         private readonly InlineLayout $inline,
         private readonly Limits $limits = new Limits,
@@ -73,6 +76,7 @@ final class TableModels
         $this->unrepeatable = new \WeakMap;
         $this->captions = new \WeakMap;
         $this->outer = new \WeakMap;
+        $this->fitted = new \WeakMap;
     }
 
     public function grid(Box $table): TableGrid
@@ -221,6 +225,31 @@ final class TableModels
         }
 
         return $known[(int) $breakWords];
+    }
+
+    /**
+     * The width of a float without a set one: that of its content, as far as there is room
+     * (CSS 2.2, 10.3.5). Kept from page to page, as it is asked for wherever the float goes on.
+     *
+     * @return float Of the border box
+     */
+    public function shrinkToFit(Box $box, float $container): float
+    {
+        $known = $this->fitted[$box] ?? null;
+        if ($known === null || $known[0] !== $container) {
+            $style = $box->style;
+            $edges = BoxSizes::horizontalEdges($style, $container);
+            $available = $container - ($style->marginLeft?->resolve($container) ?? 0.0) - ($style->marginRight?->resolve($container) ?? 0.0);
+            [$min, $max] = $this->contentWidths($box, false);
+            if ($min + $edges > $available + self::EPSILON) {
+                // As in tables, better to break words where the document allows it.
+                $min = $this->contentWidths($box, true)[0];
+            }
+            $known = [$container, BoxSizes::within($style, min(max($min + $edges, $available), $max + $edges), $container)];
+            $this->fitted[$box] = $known;
+        }
+
+        return $known[1];
     }
 
     /** @return array{float, float} */

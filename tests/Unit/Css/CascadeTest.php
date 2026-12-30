@@ -239,13 +239,13 @@ final class CascadeTest extends CascadeTestCase
     {
         $this->load(
             '<p>x</p><p>y</p>',
-            'p { float: left; cursor: pointer; transition: all 1s; -webkit-box-shadow: none; scroll-margin: 1px; width: soon }
-             div { float: right; width: soon }',
+            'p { word-spacing: 1px; cursor: pointer; transition: all 1s; -webkit-box-shadow: none; scroll-margin: 1px; width: soon }
+             div { word-spacing: 2px; width: soon }',
         );
         $this->style('p');
 
         self::assertSame(
-            ['Ignored unsupported CSS property "float"', 'Ignored invalid value for "width": soon'],
+            ['Ignored unsupported CSS property "word-spacing"', 'Ignored invalid value for "width": soon'],
             $this->warnings->all(),
         );
     }

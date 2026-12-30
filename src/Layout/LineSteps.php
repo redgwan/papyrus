@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Papyrus\Layout;
 
 use Papyrus\Budget;
+use Papyrus\Style\Side;
 
 /**
  * Breaks inline content one line at a time, each in the room it is given. At one width the lines
@@ -87,6 +88,20 @@ final class LineSteps
     public function position(): ?InlinePosition
     {
         return $this->word()?->start?->with($this->atoms, $this->floats, $this->isStart);
+    }
+
+    /** The position after everything, floats included. */
+    public function end(): InlinePosition
+    {
+        return new InlinePosition(count($this->text->pieces), floats: PHP_INT_MAX, isStart: false);
+    }
+
+    /** What the line break before this position clears, if there is one. */
+    public function clearAt(InlinePosition $position): ?Side
+    {
+        $before = $position->offset === 0 && $position->atoms === 0 ? $this->text->pieces[$position->piece - 1] ?? null : null;
+
+        return $before?->kind === InlinePieceKind::Break ? $before->box->style->placement?->clear : null;
     }
 
     /** Whether the line returned last is the end of the block, floats aside. */

@@ -4,25 +4,12 @@ declare(strict_types=1);
 
 namespace Papyrus\Tests\Unit\Css;
 
-use Papyrus\Css\Compiler;
 use Papyrus\Style\Side;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 final class FloatStyleTest extends CascadeTestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-        Compiler::$floats = true;
-    }
-
-    protected function tearDown(): void
-    {
-        Compiler::$floats = false;
-        parent::tearDown();
-    }
-
     /** @return iterable<string, array{string, Side|null, Side|null, bool, string}> CSS, float, clear, own context, display */
     public static function values(): iterable
     {

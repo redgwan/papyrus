@@ -353,7 +353,7 @@ final class TableLayout
                     ? $this->cell($cell, $shape, $room, $atTop, $cell->cell->lastRow() === $r ? $reserve : 0.0)
                     : $placed[$id];
                 $isDeferred = $isDeferred || $cut[$id]->moveToNextPage;
-                $hasContent = $hasContent || (! $cut[$id]->moveToNextPage && ($cut[$id]->lines !== [] || $cut[$id]->children !== []));
+                $hasContent = $hasContent || (! $cut[$id]->moveToNextPage && ($cut[$id]->lines !== [] || $cut[$id]->children !== [] || $cut[$id]->floats !== []));
             }
             if (! $atTop && $isDeferred && ! $hasContent) {
                 return $this->backUp($part, $grid, $shape, $r, $start, $open, $atPageTop);
@@ -643,7 +643,7 @@ final class TableLayout
         foreach ($fragment->lines as $line) {
             $height = max($height, self::topOf($fragment) + $line->y + $line->height);
         }
-        foreach ($fragment->children as $child) {
+        foreach ([...$fragment->children, ...$fragment->floats] as $child) {
             $height = max($height, $child->y + ($child->isLast ? $child->height : self::contentHeight($child)));
         }
 
@@ -781,7 +781,7 @@ final class TableLayout
         foreach ($fragment->lines as $line) {
             $line->y += $distance;
         }
-        foreach ($fragment->children as $child) {
+        foreach ([...$fragment->children, ...$fragment->floats] as $child) {
             $child->y += $distance;
         }
     }

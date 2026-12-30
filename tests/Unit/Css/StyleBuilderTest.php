@@ -24,7 +24,7 @@ final class StyleBuilderTest extends CascadeTestCase
     {
         $this->load(
             '<div id="a"></div><div id="b"></div><div id="c"></div>',
-            '#a { display: flex } #b { display: inline-block } #c { display: flow-root } html { display: inline }',
+            '#a { display: flex } #b { display: inline-block } #c { display: grid } html { display: inline }',
         );
 
         self::assertSame('block', $this->style('html')->display);

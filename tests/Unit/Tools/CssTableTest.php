@@ -29,11 +29,11 @@ final class CssTableTest extends TestCase
         self::assertSame(0, $status, implode("\n", $output));
     }
 
-    public function testFloatIsIgnored(): void
+    public function testWordSpacingIsIgnored(): void
     {
         self::assertSame(
-            ['Ignored unsupported CSS property "float"'],
-            $this->warningsOf('<div style="float: left">x</div>'),
+            ['Ignored unsupported CSS property "word-spacing"'],
+            $this->warningsOf('<div style="word-spacing: 2px">x</div>'),
         );
     }
 

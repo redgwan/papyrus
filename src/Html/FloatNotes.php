@@ -47,6 +47,7 @@ final class FloatNotes
             $notes->clears = $clears;
         }
 
-        return [$floats && ! $isContext, $clears];
+        // A box that must not overlap floats may move below them like one that clears them.
+        return [$floats && ! $isContext, $clears || $isContext];
     }
 }

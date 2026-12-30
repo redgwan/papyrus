@@ -17,6 +17,14 @@ final class BoxSizes
         $width = $style->width === null
             ? $container - $margins
             : self::toBorderBox($style->width->resolve($container), $edges, $style);
+
+        return self::within($style, $width, $container);
+    }
+
+    /** A border-box width as min-width and max-width allow it. */
+    public static function within(ComputedStyle $style, float $width, float $container): float
+    {
+        $edges = self::horizontalEdges($style, $container);
         if ($style->maxWidth !== null) {
             $width = min($width, self::toBorderBox($style->maxWidth->resolve($container), $edges, $style));
         }

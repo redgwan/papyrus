@@ -14,9 +14,6 @@ use Papyrus\Diagnostics\Warnings;
  */
 final class Compiler
 {
-    /** Floats are built but not finished: docs/adr/0019-floats.md. Tests switch them on. */
-    public static bool $floats = false;
-
     private const string KEYWORDS = '/^(?:inherit|initial|unset|revert|revert-layer)$/';
 
     /** Interactive properties, which mean nothing on paper. */
@@ -76,12 +73,11 @@ final class Compiler
             return [];
         }
         $longhands = Shorthands::longhands($name);
-        $isPending = ! self::$floats && in_array($name, ['float', 'clear', 'overflow', 'overflow-x', 'overflow-y'], true);
         // Of "position", only running() and "static" are supported.
         $positioned = $name === 'position' && ! $declaration->hasVar && Values::keyword($value) !== 'static'
             && ! self::isKeyword(Values::keyword($value))
             && ($value[0]->type !== 'function' || $value[0]->value !== 'running');
-        if ($positioned || $isPending || ($longhands === null && ! Properties::has($name))) {
+        if ($positioned || ($longhands === null && ! Properties::has($name))) {
             $this->warnings->add("Ignored unsupported CSS property \"$name\"");
 
             return [];

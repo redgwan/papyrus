@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Papyrus\Tests\Unit\Html;
 
-use Papyrus\Css\Compiler;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -12,17 +11,6 @@ use PHPUnit\Framework\Attributes\Test;
 
 final class FloatBoxTest extends HtmlTestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-        Compiler::$floats = true;
-    }
-
-    protected function tearDown(): void
-    {
-        Compiler::$floats = false;
-    }
-
     /** @return iterable<string, array{string, string}> */
     public static function trees(): iterable
     {

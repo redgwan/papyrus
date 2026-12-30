@@ -407,13 +407,13 @@ final class Properties
 
     private static function display(?string $keyword, PropertyContext $context): string
     {
-        if (in_array($keyword, ['block', 'inline', 'list-item', 'none', ...self::TABLE_PARTS], true) || ($keyword === 'flow-root' && Compiler::$floats)) {
+        if (in_array($keyword, ['block', 'inline', 'list-item', 'flow-root', 'none', ...self::TABLE_PARTS], true)) {
             return $keyword;
         }
         $used = match (true) {
             $keyword === 'inline-table' => 'table',
             in_array($keyword, ['inline-block', 'inline-flex', 'inline-grid', 'contents'], true) => 'inline',
-            in_array($keyword, ['flow-root', 'flex', 'grid'], true) => 'block',
+            in_array($keyword, ['flex', 'grid'], true) => 'block',
             default => throw new InvalidValue(),
         };
         $context->warnings->add("Unsupported display value \"$keyword\"; treated as $used");

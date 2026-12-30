@@ -6,7 +6,7 @@ What Papyrus supports, described by hand: [css-support.md](css-support.md). The 
 Only the values listed here were tried, on a small test element. A value is **accepted** when Papyrus reads it and uses it. That does not mean every detail matches a browser. A value is **ignored** when Papyrus leaves it out, nearly always with a warning; "partly" means that it still changes something, because a part of it is used or another value takes its place. All values and their limits are in [css-support.md](css-support.md).
 
 - Some accepted values act like another one: `blink` in `text-decoration` like `none`; `oblique` like `italic`; `hidden` borders like `none` outside collapsed tables; `anywhere` like `break-word` in `overflow-wrap`; all page breaks, `left`, `right` and `always` too, like `page`; `avoid-page` like `avoid`; `column` breaks like `auto`. The bundled fonts have two weights, so `font-weight` gives normal or bold.
-- † The accepted values make no difference on the test element. For `background-attachment` that is right: `scroll` is what always happens. Counters, running elements, breaks, `orphans`, `widows` and `line-break` were not compared, because one element cannot show them.
+- † The accepted values make no difference on the test element. For `background-attachment` that is right: `scroll` is what always happens. Counters, running elements, breaks, `orphans`, `widows`, `clear` and `line-break` were not compared, because one element cannot show them.
 - Every supported property also accepts `inherit`, `initial`, `unset` and `revert`, and `!important`; they are not listed. So does `all`.
 - Browser tests: "passed / judged" counts the chosen web-platform-tests that use the property in their source or in their reference, of those that passed or failed. A passed test may be about something else. Unsupported and blank tests are not counted. "-" means none was judged.
 - Not in this table: `content`, which is set on pseudo-elements, and screen-only properties such as `cursor`, which are dropped without a warning.
@@ -85,7 +85,7 @@ The table is in alphabetical order.
 | `break-before` | `auto`, `avoid`, `avoid-page`, `page`, `always`, `left`, `right`, `column` | - | 1 / 1 |
 | `break-inside` | `auto`, `avoid`, `avoid-page` | `always` | - |
 | `caption-side` | `top`, `bottom` | `left`, `block-start` | 2 / 2 |
-| `clear` | - | `left`, `right`, `both`, `none` | - |
+| `clear` | `left`, `right`, `both`, `none`, `inline-start`, `inline-end` | - | - |
 | `clip-path` | - | `circle(50%)`, `none` | - |
 | `color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `hsl(0 100% 50%)`, `oklch(60% 0.2 30)`, `currentcolor` | - | 49 / 53 |
 | `column-count` | - | `2`, `auto` | - |
@@ -98,7 +98,7 @@ The table is in alphabetical order.
 | `counter-reset` | `none`, `item`, `item 2`, `item -1` | - | 12 / 12 |
 | `counter-set` | `none`, `item`, `item 2` | - | - |
 | `direction` | `ltr`, `rtl` | `all`, `ltr rtl` | 8 / 10 |
-| `display` | `block`, `inline`, `list-item`, `none`, `table`, `table-row`, `table-cell`, `table-caption` | `inline-block` (partly), `flex`, `grid`, `flow-root`, `contents` (partly), `inline-table` (partly) | 100 / 104 |
+| `display` | `block`, `inline`, `list-item`, `none`, `table`, `table-row`, `table-cell`, `table-caption`, `flow-root` | `inline-block` (partly), `flex`, `grid`, `contents` (partly), `inline-table` (partly) | 100 / 104 |
 | `empty-cells` | `show`, `hide` | - | 6 / 6 |
 | `filter` | - | `blur(2px)`, `none` | - |
 | `flex` | - | `1`, `none`, `1 1 auto` | - |
@@ -107,7 +107,7 @@ The table is in alphabetical order.
 | `flex-grow` | - | `1`, `0` | - |
 | `flex-shrink` | - | `0`, `1` | - |
 | `flex-wrap` | - | `wrap`, `nowrap` | - |
-| `float` | - | `left`, `right`, `none`, `inline-start` | - |
+| `float` | `left`, `right`, `none`, `inline-start`, `inline-end` | `footnote` | - |
 | `font` | `12px serif`, `italic bold 12px/1.5 serif`, `bold 1em sans-serif` | `small-caps 12px serif` (partly), `condensed 12px serif` (partly) | 53 / 59 |
 | `font-family` | `serif`, `sans-serif`, `monospace`, `"Noto Nastaliq Urdu"`, `Arial, serif` | `no-such-font` | 8 / 9 |
 | `font-feature-settings` | - | `"liga" 0`, `normal` | - |
@@ -146,10 +146,10 @@ The table is in alphabetical order.
 | `object-fit` | - | `cover`, `contain`, `fill` | - |
 | `opacity` | `0`, `0.5`, `50%`, `1`, `1.5` | `auto` | - |
 | `orphans` | `1`, `2` | `0`, `-1`, `2.5` | - |
-| `overflow` | - | `hidden`, `visible`, `scroll`, `auto`, `clip` | - |
+| `overflow` † | `visible` | `hidden`, `scroll`, `auto`, `clip` | - |
 | `overflow-wrap` | `normal`, `break-word`, `anywhere` | - | - |
-| `overflow-x` | - | `hidden`, `auto` | - |
-| `overflow-y` | - | `hidden`, `auto` | - |
+| `overflow-x` † | `visible` | `hidden`, `scroll`, `auto`, `clip` | - |
+| `overflow-y` † | `visible` | `hidden`, `scroll`, `auto`, `clip` | - |
 | `padding` | `0`, `4px 8px`, `1px 2px 3px 4px`, `calc(4px + 2%)` | `10% auto`, `-5px` | 35 / 44 |
 | `padding-block` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | - |
 | `padding-block-end` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | - |

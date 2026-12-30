@@ -30,6 +30,8 @@ final class Stamp
         $style = new ComputedStyle(display: 'block');
         $wrapper = new Box(BoxKind::Block, $style);
         $wrapper->children = [self::unbroken($box)];
+        // The floats in the box stand in the context that the wrapper starts.
+        $wrapper->notes = $box->notes;
 
         return (new BlockLayout($this->inline))->layoutRoot($wrapper, new Constraints($width, 1e9, true));
     }

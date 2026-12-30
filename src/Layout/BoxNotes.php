@@ -36,7 +36,7 @@ final class BoxNotes
     /** Whether floats stand in this box, those in a formatting context inside it aside */
     public bool $floats = false;
 
-    /** Whether this box clears floats, or one in it that is not in a context of its own */
+    /** Whether this box or one in it may move below a float around it, those in a context inside it aside */
     public bool $clears = false;
 
     /** On a floated image, a block around the image itself: percentages are of the block outside */

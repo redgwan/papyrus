@@ -6,6 +6,7 @@ namespace Papyrus\Layout;
 
 use Papyrus\Budget;
 use Papyrus\Style\ComputedStyle;
+use Papyrus\Style\Side;
 
 /** Lays out block containers one page at a time. See docs/architecture.md for the contract. */
 final class BlockLayout
@@ -21,6 +22,15 @@ final class BlockLayout
 
     /** @var \WeakMap<Box, array{float, int}> */
     private \WeakMap $lastSolid;
+
+    /** @var \WeakMap<Box, array{float, Line|null}> First lines of blocks that are not laid out as a whole */
+    private \WeakMap $firstLines;
+
+    /** @var \WeakMap<Box, true> Blocks that end below a float, so that margins do not reach through their bottom */
+    private \WeakMap $endsCleared;
+
+    /** Whether floats have been met, so that the lines of a block may depend on its place */
+    private bool $hasFloats = false;
 
     private readonly TableModels $models;
 
@@ -41,12 +51,20 @@ final class BlockLayout
         $this->lastSolid = $lastSolid;
         $this->lines = new \WeakMap;
         $this->throughMargins = new \WeakMap;
+        $this->firstLines = new \WeakMap;
+        $this->endsCleared = new \WeakMap;
     }
 
     /** Not kept, as the two would hold each other in memory until PHP looks for cycles. */
     private function tables(): TableLayout
     {
         return new TableLayout($this, $this->models, $this->page);
+    }
+
+    /** Likewise not kept. */
+    private function floats(): FloatPlacement
+    {
+        return new FloatPlacement($this, $this->models);
     }
 
     /** Lays out the root box, whose margins do not collapse with its children's. Its y is its top margin. */
@@ -75,6 +93,23 @@ final class BlockLayout
         return $this->layout($cell, $constraints, $token, true, $width);
     }
 
+    /**
+     * A box out of the flow. Its margins and place are up to the caller.
+     *
+     * @param  float|null  $width  Border-box width, unless the box finds out itself
+     * @param  Constraints  $constraints  The width is the container's, for percentages
+     */
+    public function layoutIndependent(Box $box, ?float $width, Constraints $constraints, ?BreakToken $token): Fragment
+    {
+        return $this->layout($box, $constraints, $token, true, $width);
+    }
+
+    /** Width of the image in a block made for it. */
+    public function imageWidth(Box $wrapper, float $container): float
+    {
+        return $this->firstLine($wrapper, BoxSizes::contentWidthFor($wrapper->style, $container))->items[0]->width ?? 0.0;
+    }
+
     /** What a cell needs at the top of a page. */
     public function leastCellHeight(Box $cell, float $width, float $tableWidth): float
     {
@@ -85,16 +120,16 @@ final class BlockLayout
     }
 
     /** The first or resumed fragment of a box. Its x and its vertical margins are up to the parent. */
-    private function layout(Box $box, Constraints $constraints, ?BreakToken $token, bool $isRoot = false, ?float $cellWidth = null): Fragment
+    private function layout(Box $box, Constraints $constraints, ?BreakToken $token, bool $isRoot = false, ?float $ownWidth = null): Fragment
     {
-        $fragment = $this->part($box, $constraints, $token, $isRoot, $cellWidth);
+        $fragment = $this->part($box, $constraints, $token, $isRoot, $ownWidth);
         if ($box->marker === null || ($token !== null && ! $token->marker)) {
             return $fragment;
         }
         $next = $fragment->breakToken;
         if ($next !== null && $next->remaining === null && ! self::hasLines($fragment)) {
             // A number stays with the first line.
-            $fragment->breakToken = new BreakToken($next->child, $next->inner, $next->consumed, $next->forced, marker: true);
+            $fragment->breakToken = new BreakToken($next->child, $next->inner, $next->consumed, $next->forced, marker: true, resume: $next->resume);
             $fragment->hasMarker = false;
         } else {
             $fragment->hasMarker = true;
@@ -108,14 +143,15 @@ final class BlockLayout
         return $fragment->lines !== [] || array_any($fragment->children, self::hasLines(...));
     }
 
-    private function part(Box $box, Constraints $constraints, ?BreakToken $token, bool $isRoot, ?float $cellWidth): Fragment
+    private function part(Box $box, Constraints $constraints, ?BreakToken $token, bool $isRoot, ?float $ownWidth): Fragment
     {
         Budget::check();
         if (self::isTable($box)) {
             return $this->tables()->layout($box, $constraints, $token);
         }
         $style = $box->style;
-        $width = $cellWidth ?? BoxSizes::borderBoxWidth($style, $constraints->width);
+        $isCell = $ownWidth !== null && $style->display === 'table-cell';
+        $width = $ownWidth ?? BoxSizes::borderBoxWidth($style, $constraints->width);
         $fragment = new Fragment($box, width: $width, isFirst: $token === null);
         if ($token?->remaining !== null) {
             return $this->fill($fragment, $token->remaining, $constraints->available, $token->consumed);
@@ -125,10 +161,20 @@ final class BlockLayout
         $top = $token === null ? $style->borderTopWidth + $style->paddingTop->resolve($constraints->width) : 0.0;
         $bottom = $style->borderBottomWidth + $style->paddingBottom->resolve($constraints->width);
         // A set height that ends on this page is not longer for what its content runs over it.
-        $endsHere = $cellWidth === null && $style->height !== null && $style->height->percent === 0.0
+        $endsHere = ! $isCell && $style->height !== null && $style->height->percent === 0.0
             && BoxSizes::borderBoxHeight($style, $constraints->width, 0.0) - ($token->consumed ?? 0.0) <= $constraints->available - $constraints->reserve + self::EPSILON;
         $reserve = $endsHere ? 0.0 : $bottom + $constraints->reserve;
-        $inner = new Constraints($contentWidth, $constraints->available, $constraints->atPageTop, $reserve);
+        $resume = $token?->resume;
+        $space = $constraints->floats;
+        $context = null;
+        if ((($box->notes->floats ?? false) && ($isRoot || $box->startsContext())) || ($resume !== null && $resume->floats !== [])) {
+            $this->hasFloats = true;
+            $context = new FloatContext($constraints->available, $reserve, $constraints->atPageTop);
+            $space = new FloatSpace($context, 0.0, 0.0);
+        } elseif ($space !== null && ($isRoot || $box->startsContext())) {
+            $space = null;
+        }
+        $inner = new Constraints($contentWidth, $constraints->available, $constraints->atPageTop, $reserve, $space);
         if ($top > 0 && $constraints->atPageTop && $box->children !== [] && $constraints->available > self::EPSILON) {
             $least = $this->leastHeight($box, $constraints->width, $contentWidth);
             if ($least > $constraints->available && $least - $top <= $constraints->available) {
@@ -141,14 +187,42 @@ final class BlockLayout
                 return $fragment;
             }
         }
-        if ($box->hasInlineChildren()) {
+        $left = $style->borderLeftWidth + $style->paddingLeft->resolve($constraints->width);
+        $carried = $context === null || $resume === null ? [] : $this->floats()->carry($context, $resume->floats);
+        $fragment->floats = $carried;
+        $open = $context === null ? 0 : count($context->open);
+        if ($resume !== null && $resume->isDone) {
+            $end = $top;
+        } elseif ($space !== null && $box->hasInlineChildren()
+            && (($box->notes->floats ?? false) || $resume?->position !== null || $space->context->reaches($space->y + $top))) {
+            $end = (new LinesBesideFloats($this->inline, $this->floats(), $fragment, $inner, $space, $left, $token))->place($top);
+        } elseif ($box->hasInlineChildren()) {
             $end = LinePlacement::place($fragment, $this->linesOf($box, $contentWidth), $inner, $top, $token);
         } else {
-            $left = $style->borderLeftWidth + $style->paddingLeft->resolve($constraints->width);
             $end = $this->placeChildren($fragment, $inner, $left, $top, $token, $isRoot, $endsHere);
         }
         if ($fragment->moveToNextPage) {
-            return $fragment;
+            if ($context === null || $token === null || $carried === []) {
+                return $fragment;
+            }
+            // Floats from the page before leave no room for anything else, which stays as it was.
+            $fragment->moveToNextPage = false;
+            $fragment->floats = $carried;
+            $fragment->breakToken = $token;
+            $context->open = array_slice($context->open, 0, $open);
+            $end = $top;
+        }
+        if ($context !== null) {
+            if ($context->open !== [] && $context->isEmpty() && $end <= $top && ! $constraints->atPageTop) {
+                // All there is are floats that do not fit here.
+                return $fragment->defer();
+            }
+            $end = $context->end($end);
+            $next = $fragment->breakToken;
+            if ($context->open !== [] || $next?->resume?->floats) {
+                $next ??= new BreakToken(0, resume: new Resume(isDone: true));
+                $fragment->breakToken = new BreakToken($next->child, $next->inner, 0.0, $next->forced, null, $next->marker, ($next->resume ?? new Resume)->withFloats($context->open));
+            }
         }
         if ($fragment->breakToken !== null) {
             return $this->split($fragment, $fragment->breakToken, $constraints->available, $end, $token->consumed ?? 0.0);
@@ -157,7 +231,7 @@ final class BlockLayout
             $end += $this->inline->strutHeight($style);
         }
 
-        return $this->finish($fragment, $constraints, $end, $end + $bottom, $token->consumed ?? 0.0, $cellWidth !== null);
+        return $this->finish($fragment, $constraints, $end, $end + $bottom, $token->consumed ?? 0.0, $isCell);
     }
 
     /** Content continues on the next page: the fragment fills the rest of this one. */
@@ -165,7 +239,7 @@ final class BlockLayout
     {
         $fragment->height = max($available, $end);
         $fragment->isLast = false;
-        $fragment->breakToken = new BreakToken($token->child, $token->inner, $consumed + $fragment->height, $token->forced);
+        $fragment->breakToken = new BreakToken($token->child, $token->inner, $consumed + $fragment->height, $token->forced, null, $token->marker, $token->resume);
 
         return $fragment;
     }
@@ -232,6 +306,12 @@ final class BlockLayout
         $hasCaption = array_any($box->children, self::isCaption(...));
         $caption = $hasCaption ? $this->captionArea($box, $width) : null;
         $outer = [$left, $width];
+        $space = $constraints->floats;
+        $context = $space?->context;
+        /** @var array<int, int> $open by child: how many floats were open before it */
+        $open = [];
+        // The last box is empty and stands below a float that it clears.
+        $isCleared = false;
 
         for ($i = $start; $i < $count; $i++) {
             $child = $box->children[$i];
@@ -245,28 +325,89 @@ final class BlockLayout
             }
 
             $through = $inner === null ? $this->throughMargins($child, $width) : null;
-            if ($inner === null && ! $dropMargins) {
-                $pending = $pending->with($through ?? $this->topMargins($child, $width));
+            $before = $pending;
+            $own = null;
+            $empty = $through;
+            if ($context !== null) {
+                $open[$i] = count($context->open);
+                if ($inner === null && ($child->notes->clears ?? false)) {
+                    if (($child->notes->floats ?? false) || ($child->style->placement?->clear === null && ! $context->isEmpty())) {
+                        // Whether it has a height depends on the floats.
+                        $through = null;
+                    }
+                    $own = $through ?? $this->marginsAboveClear($child, $width, $space->at($left, $y), $pending);
+                }
             }
-            $childAtTop = $constraints->atPageTop && ! $hasContent;
+            if ($inner === null && ! $dropMargins) {
+                $pending = $pending->with($own ?? $through ?? $this->topMargins($child, $width));
+            }
+            $childAtTop = $constraints->atPageTop && ! $hasContent && ($context === null || $context->isEmpty());
             $childY = $adjoinsTop ? $y : $y + $pending->sum();
-            if ($through !== null) {
+            if ($through !== null && $context !== null && ($child->notes->floats ?? false) && ! $adjoinsTop && ! $dropMargins) {
+                // Floats in a box without a height stand where its content would, above its bottom margin.
+                $childY = $y + $before->with($this->topMargins($child, $width))->sum();
+            }
+            if ($empty !== null || $this->isHollow($child, $width)) {
                 $childY = min($childY, max($y, $limit));
             } elseif ($childAtTop && $childY > $y && $limit < TableLayout::ENDLESS / 2 && $childY + $this->leastHeight($child, $width) >= $limit) {
                 // A margin must not push the first content off the page.
                 $childY = $y;
             }
-            $room = $through === null ? $limit - $childY : max(0.0, $limit - $childY);
+            $origin = $left;
+            $container = $used = $width;
+            $childSpace = null;
+            $isMoved = false;
+            if ($context !== null) {
+                $clear = $inner === null ? $child->style->placement?->clear : null;
+                $bottom = $clear === null ? -INF : $context->clear($clear) - $space->y;
+                $isMoved = $bottom > $childY;
+                if ($isMoved) {
+                    // The page cuts off the margin of a float.
+                    $childY = $bottom === INF ? INF : min($bottom, max($childY, $limit));
+                }
+                if ($childY < INF && $child->startsContext()) {
+                    $known = $inner === null ? null : $token?->resume->width ?? $width;
+                    $spot = $context->isEmpty() ? [$space->y + $childY, $space->x + $left, $width, $known ?? $width]
+                        : $this->floats()->beside($context, $child, $space->y + $childY, $space->x + $left, $width, $known);
+                    [$childY, $origin, $container, $used] = $spot ?? [INF, 0.0, $width, $width];
+                    $childY -= $space->y;
+                    $origin -= $space->x;
+                }
+                if ($childY === INF) {
+                    return $this->breakBefore($fragment, $i, $start, $constraints, $y, $token, $open);
+                }
+                $childSpace = $child->startsContext() ? null : $space->at(
+                    $left + BoxSizes::offsetX($child->style, $width, BoxSizes::borderBoxWidth($child->style, $width), $box->style->textAlign === '-webkit-center', $box->style->direction === 'rtl'),
+                    $childY,
+                );
+            }
+            $room = $empty === null ? $limit - $childY : max(0.0, $limit - $childY);
             $reserve = $i === $last ? $constraints->reserve : 0.0;
-            $placed = $this->layout($child, new Constraints($width, $room, $childAtTop, $reserve), $inner);
+            $placed = $this->layout($child, new Constraints($used, $room, $childAtTop, $reserve, $childSpace), $inner);
 
             $splitsAvoid = $placed->breakToken !== null && ! $placed->breakToken->forced && $child->style->breakInside === 'avoid';
+            if ($context !== null && count($context->open) > $open[$i]) {
+                $splitsAvoid = $splitsAvoid || $child->style->breakInside === 'avoid';
+                $context->keepEffects($open[$i], $child->style);
+            }
             if ($placed->moveToNextPage || ($splitsAvoid && $inner === null && ! $childAtTop)) {
-                return $this->breakBefore($fragment, $i, $start, $constraints, $y);
+                return $this->breakBefore($fragment, $i, $start, $constraints, $y, $token, $open);
+            }
+            if ($through === null && $empty !== null && $placed->height <= 0.0 && $placed->breakToken === null) {
+                // Nothing in it had to clear a float after all.
+                $through = $empty;
+                $pending = $dropMargins ? $before : $before->with($empty);
+            }
+            if ($through !== null && $isMoved) {
+                // What follows is as far from the floats as this box's own margins say.
+                $isCleared = $hasContent = true;
+                $adjoinsTop = $dropMargins = false;
+                $y = $childY - $through->sum();
+                $pending = $through;
             }
 
             $centre = $box->style->textAlign === '-webkit-center';
-            $placed->x = $left + BoxSizes::offsetX($child->style, $width, $placed->width, $centre, $box->style->direction === 'rtl');
+            $placed->x = $origin + BoxSizes::offsetX($child->style, $container, $placed->width, $centre, $box->style->direction === 'rtl');
             $placed->y = $childY;
             $fragment->children[] = $placed;
             if ($endsHere && $i >= $last && $placed->breakToken !== null && self::isEmptyRest($child, $placed->breakToken)) {
@@ -274,7 +415,7 @@ final class BlockLayout
                 $placed->breakToken = null;
             }
             if ($placed->breakToken !== null) {
-                $fragment->breakToken = new BreakToken($i, $placed->breakToken, 0.0, $placed->breakToken->forced);
+                $fragment->breakToken = new BreakToken($i, $placed->breakToken, 0.0, $placed->breakToken->forced, resume: $used === $outer[1] || $caption !== null ? null : new Resume(width: $used));
 
                 return $childY + $placed->height;
             }
@@ -282,14 +423,18 @@ final class BlockLayout
                 $adjoinsTop = false;
                 $dropMargins = false;
                 $hasContent = true;
+                $isCleared = false;
                 $y = $childY + $placed->height;
                 $pending = $this->bottomMargins($child, $width);
             }
         }
 
         // A margin that adjoins the bottom edge moves outside, unless it still adjoins the top.
-        if ($adjoinsTop || (! $isRoot && $this->collapsesThroughBottom($box))) {
+        if ($adjoinsTop || (! $isRoot && ! $isCleared && $this->collapsesThroughBottom($box))) {
             return $y;
+        }
+        if ($isCleared) {
+            $this->endsCleared[$box] = true;
         }
 
         // Margins are cut off at the end of the page.
@@ -300,7 +445,7 @@ final class BlockLayout
     private static function isEmptyRest(Box $box, BreakToken $token): bool
     {
         while ($token->remaining === null) {
-            if ($token->inner === null || $token->marker || $token->child !== count($box->children) - 1) {
+            if ($token->inner === null || $token->marker || $token->resume !== null || $token->child !== count($box->children) - 1) {
                 return false;
             }
             $box = $box->children[$token->child];
@@ -326,16 +471,22 @@ final class BlockLayout
         return $cached[1];
     }
 
-    /** Child $i does not fit. Breaks before it, or earlier when "avoid" ties it to the boxes above. */
-    private function breakBefore(Fragment $fragment, int $i, int $start, Constraints $constraints, float $y): float
+    /**
+     * Child $i does not fit. Breaks before it, or earlier when "avoid" ties it to the boxes above.
+     *
+     * @param  array<int, int>  $open  By child: how many floats were open before it
+     */
+    private function breakBefore(Fragment $fragment, int $i, int $start, Constraints $constraints, float $y, ?BreakToken $token, array $open): float
     {
+        $context = $constraints->floats?->context;
         $children = $fragment->box->children;
         $at = $i;
-        while ($at > $start && $this->avoidBetween($children[$at - 1], $children[$at])) {
-            $at--;
+        while (($above = $this->above($children, $at, $start)) !== null && $this->avoidBetween($children[$above], $children[$at])) {
+            $at = $above;
         }
         $first = $start;
-        while ($first < $at && $this->throughMargins($children[$first], $constraints->width) !== null) {
+        while ($first < $at && $this->throughMargins($children[$first], $constraints->width) !== null
+            && $fragment->children[$first - $start]->height <= 0.0 && ! self::holdsFloats($fragment->children[$first - $start])) {
             $first++;
         }
         if ($first === $at) {
@@ -345,13 +496,60 @@ final class BlockLayout
 
                 return $y;
             }
-            $at = $i;
+            // Floats from the page before are enough for a page.
+            $at = $context !== null && $context->isResumed ? $at : $i;
+        }
+        if ($context !== null) {
+            $context->open = array_slice($context->open, 0, $open[$at]);
         }
         $fragment->children = array_slice($fragment->children, 0, $at - $start);
-        $fragment->breakToken = new BreakToken($at);
+        // A child that has begun, but has no room on this page, goes on from where it was.
+        $fragment->breakToken = $at === $start && $token !== null
+            ? new BreakToken($at, $token->inner, 0.0, $token->forced, null, $token->marker, $token->resume?->withFloats([]))
+            : new BreakToken($at);
         $last = $fragment->children[count($fragment->children) - 1] ?? null;
 
         return $last === null ? $y : $last->y + $last->height;
+    }
+
+    /**
+     * The box before child $at. Blocks that hold floats alone are looked through, as CSS has none there.
+     *
+     * @param  list<Box>  $children
+     */
+    private function above(array $children, int $at, int $start): ?int
+    {
+        for ($i = $at - 1; $i > $start && self::isOnlyFloats($children[$i]); $i--);
+
+        return $i >= $start ? $i : null;
+    }
+
+    private static function isOnlyFloats(Box $box): bool
+    {
+        return ($box->notes->floats ?? false) && $box->hasInlineChildren()
+            && array_all($box->children, static fn (Box $child): bool => $child->kind === BoxKind::Float || ($child->kind === BoxKind::Text && trim($child->text) === ''));
+    }
+
+    /** Whether a box shows nothing and has no height, though its margins do not collapse through it. */
+    private function isHollow(Box $box, float $width): bool
+    {
+        $style = $box->style;
+
+        return $style->placement?->isContext && $this->isEmptyInside($box, $width) && ! $style->hasSpacingAbove() && ! $style->hasSpacingBelow()
+            && BoxSizes::isZeroOrIndefinite($style->minHeight) && ($style->height === null || BoxSizes::isZeroOrIndefinite($style->height));
+    }
+
+    private function isEmptyInside(Box $box, float $width): bool
+    {
+        $inner = BoxSizes::contentWidthFor($box->style, $width);
+
+        return ! $box->hasInlineChildren() && array_all($box->children, fn (Box $child): bool => $this->throughMargins($child, $inner) !== null && ! ($child->notes->floats ?? false));
+    }
+
+    /** Whether floats stand in the text of a box, so that it shows something without having a height. */
+    private static function holdsFloats(Fragment $fragment): bool
+    {
+        return $fragment->floats !== [] || array_any($fragment->children, self::holdsFloats(...));
     }
 
     private function forcedBetween(Box $before, Box $after): bool
@@ -419,12 +617,15 @@ final class BlockLayout
     {
         $style = $box->style;
         $strut = MarginStrut::of(($top ? $style->marginTop : $style->marginBottom)?->resolve($width) ?? 0.0);
+        if (! $top && isset($this->endsCleared[$box])) {
+            return $strut;
+        }
         if (self::isTable($box) || $box->hasInlineChildren() || ! ($top ? $this->collapsesThroughTop($box) : $this->collapsesThroughBottom($box))) {
             return $strut;
         }
         $inner = BoxSizes::contentWidthFor($style, $width);
         foreach ($top ? $box->children : array_reverse($box->children) as $child) {
-            $through = $this->throughMargins($child, $inner);
+            $through = ! $top && isset($this->endsCleared[$child]) ? null : $this->throughMargins($child, $inner);
             if ($through === null) {
                 return $strut->with($this->edgeMargins($child, $inner, $top));
             }
@@ -432,6 +633,74 @@ final class BlockLayout
         }
 
         return $strut;
+    }
+
+    /**
+     * Like topMargins(), but a box that moves below a float leaves the margins it would collapse
+     * with (CSS 2.2, 9.5.2 and 8.3.1). Whether it moves depends on where those margins lead.
+     *
+     * @param  FloatSpace  $space  The left edge of the box's container, and where the margins begin
+     * @param  MarginStrut  $above  Margins that collapse with them
+     * @param  list<Box>  $passed  Floats met on the way
+     * @param  bool  $stops  Set when a box moves
+     */
+    private function marginsAboveClear(Box $box, float $width, FloatSpace $space, MarginStrut $above, array &$passed = [], bool &$stops = false): MarginStrut
+    {
+        $style = $box->style;
+        $strut = MarginStrut::of($style->marginTop?->resolve($width) ?? 0.0);
+        if ($box->startsContext() || $box->hasInlineChildren() || ! $this->collapsesThroughTop($box)) {
+            return $strut;
+        }
+        $inner = BoxSizes::contentWidthFor($style, $width);
+        $space = $space->at(BoxSizes::offsetX($style, $width, BoxSizes::borderBoxWidth($style, $width), false, false) + $style->paddingLeft->resolve($width), 0.0);
+        foreach ($box->children as $child) {
+            $through = $this->throughMargins($child, $inner);
+            $y = $above->with($strut)->with($through ?? $this->topMargins($child, $inner))->sum();
+            if ($this->moves($child, $inner, $space->at(0.0, $y), $passed)) {
+                $stops = true;
+
+                return $strut;
+            }
+            if ($through === null || ($child->notes->clears ?? false)) {
+                $strut = $strut->with($this->marginsAboveClear($child, $inner, $space, $above->with($strut), $passed, $stops));
+                if ($through === null || $stops) {
+                    return $strut;
+                }
+            }
+            $strut = $strut->with($through);
+            if ($child->notes->floats ?? false) {
+                array_push($passed, ...self::floatsIn($child));
+            }
+        }
+
+        return $strut;
+    }
+
+    /**
+     * Whether a box has to go below floats.
+     *
+     * @param  list<Box>  $passed  Those that have no place yet
+     */
+    private function moves(Box $box, float $width, FloatSpace $space, array $passed): bool
+    {
+        $clear = $box->style->placement?->clear;
+        if ($clear !== null && ($space->context->clear($clear) > $space->y
+            || array_any($passed, static fn (Box $float): bool => $clear->holds($float->style->placement->float ?? Side::Left)))) {
+            return true;
+        }
+
+        return $box->startsContext() && ($passed !== [] || $space->context->reaches($space->y))
+            && ! $this->floats()->fitsBeside($space, $box, $width, $passed);
+    }
+
+    /**
+     * The floats in a box without a height.
+     *
+     * @return list<Box>
+     */
+    private static function floatsIn(Box $box): array
+    {
+        return $box->hasInlineChildren() ? iterator_to_array(Floats::in($box), false) : array_merge(...array_map(self::floatsIn(...), $box->children));
     }
 
     private function collapsesThroughTop(Box $box): bool
@@ -475,7 +744,7 @@ final class BlockLayout
             ->with(MarginStrut::of($style->marginBottom?->resolve($width) ?? 0.0));
         $inner = BoxSizes::contentWidthFor($style, $width);
         if ($box->hasInlineChildren()) {
-            return $this->linesOf($box, $inner) === [] ? $strut : null;
+            return $this->firstLine($box, $inner) === null ? $strut : null;
         }
         foreach ($box->children as $child) {
             $through = $this->throughMargins($child, $inner);
@@ -489,7 +758,7 @@ final class BlockLayout
     }
 
     /** What a box needs at the top of a page: its top edges and its first line, without margins. */
-    private function leastHeight(Box $box, float $width, ?float $contentWidth = null): float
+    public function leastHeight(Box $box, float $width, ?float $contentWidth = null): float
     {
         $height = 0.0;
         while (true) {
@@ -501,7 +770,7 @@ final class BlockLayout
             $width = $contentWidth ?? BoxSizes::contentWidthFor($style, $width);
             $contentWidth = null;
             if ($box->hasInlineChildren()) {
-                return $height + (($this->linesOf($box, $width)[0] ?? null)->height ?? 0.0);
+                return $height + ($this->firstLine($box, $width)->height ?? 0.0);
             }
             $next = array_find($box->children, fn (Box $child): bool => $this->throughMargins($child, $width) === null);
             if ($next === null) {
@@ -521,11 +790,10 @@ final class BlockLayout
         return $box->style->display === 'table-caption';
     }
 
-    /** Captions, and the block around a table and its captions, start a formatting context of their own. */
+    /** Captions, the block around a table and its captions, and what CSS makes one start a formatting context of their own. */
     private static function keepsMargins(Box $box): bool
     {
-        return self::isCaption($box) || ($box->children !== []
-            && (self::isCaption($box->children[0]) || self::isCaption($box->children[count($box->children) - 1])));
+        return $box->style->display !== 'table' && $box->startsContext();
     }
 
     /**
@@ -533,7 +801,7 @@ final class BlockLayout
      *
      * @return array{float, float}
      */
-    private function captionArea(Box $wrapper, float $width): array
+    public function captionArea(Box $wrapper, float $width): array
     {
         $table = array_find($wrapper->children, self::isTable(...));
         $tableWidth = $table === null ? $width : $this->models->shape($table, $width)->width;
@@ -544,6 +812,22 @@ final class BlockLayout
 
         // Captions wider than their table stick out at its end.
         return [$rtl ? $left - ($captionWidth - $tableWidth) : $left, $captionWidth];
+    }
+
+    /** The first line in the whole width. Beside floats it may come out differently. */
+    private function firstLine(Box $box, float $width): ?Line
+    {
+        $cached = $this->lines[$box] ?? null;
+        if (! $this->hasFloats || ($cached !== null && $cached[0] === $width)) {
+            return $this->linesOf($box, $width)[0] ?? null;
+        }
+        $first = $this->firstLines[$box] ?? null;
+        if ($first === null || $first[0] !== $width) {
+            $first = [$width, $this->inline->steps($this->inline->text($box, $width))->next(new LineRoom($width))];
+            $this->firstLines[$box] = $first;
+        }
+
+        return $first[1];
     }
 
     /** @return list<Line> */

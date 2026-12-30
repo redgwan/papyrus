@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Papyrus\Tests\Unit\Layout;
 
-use Papyrus\Css\Compiler;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\LineBuilder;
@@ -15,17 +14,6 @@ use PHPUnit\Framework\Attributes\Test;
 /** The narrowest and widest that floats can be. Letters are 10 by 10 pixels. */
 final class FloatWidthTest extends TableTestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-        Compiler::$floats = true;
-    }
-
-    protected function tearDown(): void
-    {
-        Compiler::$floats = false;
-    }
-
     /** @return iterable<string, array{string, float, float}> */
     public static function floats(): iterable
     {

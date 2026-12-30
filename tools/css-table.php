@@ -29,8 +29,8 @@ use Papyrus\Tests\Wpt\TestList;
 
 /** Well-known properties that Papyrus does not support, which authors use often */
 const UNSUPPORTED = [
-    'float', 'clear', 'columns', 'column-count', 'column-width', 'column-gap', 'column-rule', 'column-fill',
-    'z-index', 'overflow', 'overflow-x', 'overflow-y', 'text-shadow', 'word-spacing', 'font-variant', 'hyphens',
+    'columns', 'column-count', 'column-width', 'column-gap', 'column-rule', 'column-fill',
+    'z-index', 'text-shadow', 'word-spacing', 'font-variant', 'hyphens',
     'tab-size', 'flex', 'flex-direction', 'flex-wrap', 'flex-grow', 'flex-shrink', 'flex-basis', 'justify-content',
     'align-items', 'align-self', 'gap', 'row-gap', 'grid-template-columns', 'quotes', 'text-overflow', 'top',
     'right', 'bottom', 'left', 'inset', 'object-fit', 'aspect-ratio', 'writing-mode', 'font-feature-settings',
@@ -41,7 +41,7 @@ const UNSUPPORTED = [
 const SHORTHANDS = [
     'margin', 'padding', 'border', 'border-top', 'border-right', 'border-bottom', 'border-left', 'border-width',
     'border-style', 'border-color', 'border-radius', 'background', 'font', 'list-style', 'text-decoration',
-    'page-break-before', 'page-break-after', 'page-break-inside', 'word-wrap',
+    'page-break-before', 'page-break-after', 'page-break-inside', 'word-wrap', 'overflow',
 ];
 
 /** Longhands of Properties::FIELDS that are not written in CSS */
@@ -49,11 +49,11 @@ const NOT_CSS = ['-x-lang'];
 
 /**
  * Properties whose effect one test element cannot show: counters, running elements, breaks, orphans
- * and widows, and line-break, which needs Chinese, Japanese or Korean text. They are not marked.
+ * and widows, clear, and line-break, which needs Chinese, Japanese or Korean text. They are not marked.
  */
 const UNSEEN = [
     'counter-reset', 'counter-increment', 'counter-set', 'string-set', 'position', 'break-before', 'break-after',
-    'break-inside', 'page-break-before', 'page-break-after', 'page-break-inside', 'orphans', 'widows', 'line-break',
+    'break-inside', 'page-break-before', 'page-break-after', 'page-break-inside', 'orphans', 'widows', 'line-break', 'clear',
 ];
 
 /** A 1 x 1 PNG as a data URL, the same one that tools/css-table/values.php tries */
@@ -301,7 +301,7 @@ What Papyrus supports, described by hand: [css-support.md](css-support.md). The 
 Only the values listed here were tried, on a small test element. A value is **accepted** when Papyrus reads it and uses it. That does not mean every detail matches a browser. A value is **ignored** when Papyrus leaves it out, nearly always with a warning; "partly" means that it still changes something, because a part of it is used or another value takes its place. All values and their limits are in [css-support.md](css-support.md).
 
 - Some accepted values act like another one: `blink` in `text-decoration` like `none`; `oblique` like `italic`; `hidden` borders like `none` outside collapsed tables; `anywhere` like `break-word` in `overflow-wrap`; all page breaks, `left`, `right` and `always` too, like `page`; `avoid-page` like `avoid`; `column` breaks like `auto`. The bundled fonts have two weights, so `font-weight` gives normal or bold.
-- † The accepted values make no difference on the test element. For `background-attachment` that is right: `scroll` is what always happens. Counters, running elements, breaks, `orphans`, `widows` and `line-break` were not compared, because one element cannot show them.
+- † The accepted values make no difference on the test element. For `background-attachment` that is right: `scroll` is what always happens. Counters, running elements, breaks, `orphans`, `widows`, `clear` and `line-break` were not compared, because one element cannot show them.
 - Every supported property also accepts `inherit`, `initial`, `unset` and `revert`, and `!important`; they are not listed. So does `all`.
 - Browser tests: "passed / judged" counts the chosen web-platform-tests that use the property in their source or in their reference, of those that passed or failed. A passed test may be about something else. Unsupported and blank tests are not counted. "-" means none was judged.
 - Not in this table: `content`, which is set on pseudo-elements, and screen-only properties such as `cursor`, which are dropped without a warning.
