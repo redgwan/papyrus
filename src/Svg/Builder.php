@@ -705,6 +705,8 @@ final class Builder
             if ($outline === null || $outline->path === '') {
                 continue;
             }
+            // Growing copies the whole, which may be large.
+            Budget::need(2 * (strlen($path) + strlen($outline->path)));
             $path .= $outline->path;
             if ($evenOdd !== null && $evenOdd !== $inner->clipEvenOdd) {
                 $this->warnings->add('SVG: different "clip-rule" in one clip path is not supported; the last one is used for all');

@@ -29,6 +29,9 @@ final class SvgImages
 {
     private const string SVG = 'http://www.w3.org/2000/svg';
 
+    /** Bytes of a <style media="">: reading a query takes many times its size */
+    private const int MAX_MEDIA = 1000;
+
     /** Elements whose text is drawn or read */
     private const array WITH_TEXT = ['text', 'tspan', 'style', 'a', 'textPath'];
 
@@ -139,9 +142,9 @@ final class SvgImages
         ['rules' => $rules, 'drawn' => $drawn, 'shared' => $shared] = $this->documents[$document];
         $this->building = true;
         try {
-            $count = 0;
+            $count = $bytes = 0;
             $hash = hash_init('xxh128');
-            $root = $this->convert($element, $rules, $count, 1, $hash);
+            $root = $this->convert($element, $rules, $count, $bytes, 1, $hash);
             $context = new SvgStyle();
             $context->color = $style->color;
             $context->fontFamily = $style->fontFamily === [] ? $context->fontFamily : $style->fontFamily;
@@ -181,8 +184,8 @@ final class SvgImages
                         $target = $document->getElementById($id);
                         $shared[$id] = false;
                         if ($target !== null && $target->namespaceURI === self::SVG) {
-                            $count = 0;
-                            $shared[$id] = $this->convert($target, $rules, $count, 1, null);
+                            $count = $bytes = 0;
+                            $shared[$id] = $this->convert($target, $rules, $count, $bytes, 1, null);
                             $this->spend($count, 0, 0);
                         }
                     }
@@ -265,9 +268,7 @@ final class SvgImages
         $stack = [$root];
         while (($node = array_pop($stack)) !== null) {
             Budget::check();
-            // For print, as the style sheets of the page are read.
-            $style = $node->name === 'style'
-                && MediaQuery::matches(Parser::trim(Tokenizer::tokenize($node->attributes['media'] ?? '')), $this->warnings, $this->media);
+            $style = $node->name === 'style' && $this->forPrint($node->attributes['media'] ?? '');
             foreach ($node->children as $child) {
                 if ($child instanceof Node) {
                     $stack[] = $child;
@@ -295,6 +296,18 @@ final class SvgImages
         return $rules;
     }
 
+    /** As the style sheets of the page are read. */
+    private function forPrint(string $media): bool
+    {
+        if (strlen($media) > self::MAX_MEDIA) {
+            $this->warnings->add('SVG: a <style> with a media attribute over '.self::MAX_MEDIA.' bytes is ignored');
+
+            return false;
+        }
+
+        return MediaQuery::matches(Parser::trim(Tokenizer::tokenize($media)), $this->warnings, $this->media);
+    }
+
     /** @param list<Node> $ancestors */
     private function apply(SheetRules $rules, Node $node, array $ancestors): void
     {
@@ -309,7 +322,7 @@ final class SvgImages
     }
 
     /** An element of the HTML document and what is in it, as an SVG file would give it. */
-    private function convert(Element $element, SheetRules $rules, int &$count, int $depth, ?\HashContext $hash): Node
+    private function convert(Element $element, SheetRules $rules, int &$count, int &$bytes, int $depth, ?\HashContext $hash): Node
     {
         Budget::check();
         if (++$count > $this->limits->maxSvgElements) {
@@ -321,6 +334,7 @@ final class SvgImages
         $attributes = [];
         foreach ($element->attributes as $attribute) {
             $name = $attribute->name;
+            $this->weigh($bytes, strlen($attribute->value));
             if ($name === 'xlink:href') {
                 $attributes['href'] ??= $attribute->value;
             } elseif ($name === 'xml:space' || ! str_contains($name, ':')) {
@@ -330,17 +344,27 @@ final class SvgImages
         $node = new Node((string) $element->localName, $attributes);
         $rules->apply($node, $element);
         if ($hash !== null) {
-            hash_update($hash, serialize([$node->name, $node->attributes, $node->sheet, $node->important]));
+            // Value by value: serialize() would copy what may be most of the memory.
+            self::hashed($hash, $node->name);
+            foreach ([$node->attributes, $node->sheet, $node->important] as $values) {
+                hash_update($hash, count($values).':');
+                foreach ($values as $name => $value) {
+                    self::hashed($hash, (string) $name);
+                    self::hashed($hash, $value);
+                }
+            }
         }
         foreach ($element->childNodes as $child) {
             if ($child instanceof Element) {
                 if ($child->namespaceURI === self::SVG) {
-                    $node->children[] = $this->convert($child, $rules, $count, $depth + 1, $hash);
+                    $node->children[] = $this->convert($child, $rules, $count, $bytes, $depth + 1, $hash);
                 }
             } elseif ($child instanceof Text && in_array($node->name, self::WITH_TEXT, true)) {
+                $this->weigh($bytes, strlen($child->data));
                 $node->addText($child->data);
                 if ($hash !== null) {
-                    hash_update($hash, serialize($child->data));
+                    hash_update($hash, 't');
+                    self::hashed($hash, $child->data);
                 }
             }
         }
@@ -349,6 +373,22 @@ final class SvgImages
         }
 
         return $node;
+    }
+
+    /** An inline <svg> may have no more in its attributes and texts than a file may have at all. */
+    private function weigh(int &$bytes, int $more): void
+    {
+        $bytes += $more;
+        if ($bytes > $this->limits->maxSvgBytes) {
+            throw new SvgRefused('SVG is too large (over Limits::maxSvgBytes)');
+        }
+    }
+
+    /** With its length, so that where one value ends is part of what is hashed. */
+    private static function hashed(\HashContext $hash, string $value): void
+    {
+        hash_update($hash, strlen($value).':');
+        hash_update($hash, $value);
     }
 
     private static function image(Drawing $drawing): Image

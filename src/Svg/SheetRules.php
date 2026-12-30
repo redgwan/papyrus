@@ -46,6 +46,9 @@ final class SheetRules
     /** Classes of one element that selectors are tried against */
     private const int MAX_CLASSES = 1000;
 
+    /** Tokens of a font shorthand */
+    private const int MAX_FONT = 1000;
+
     /** A class="" longer than this is read once and kept */
     private const int LONG = 200;
 
@@ -156,6 +159,12 @@ final class SheetRules
         }
         if ($name !== 'font') {
             return [$name => Tokenizer::serialize($declaration->value)];
+        }
+        // Reading the shorthand copies what is left of it many times.
+        if (count($declaration->value) > self::MAX_FONT) {
+            $warnings->add('SVG: ignored invalid value for "font"');
+
+            return [];
         }
         $read = ['font-style', 'font-weight', 'font-size', 'font-family'];
         $keyword = strtolower(trim(Tokenizer::serialize($declaration->value)));

@@ -42,6 +42,10 @@ final class SvgHostileTest extends TestCase
         yield 'long switch used often' => [$img('"<switch id=\'s\'>".str_repeat("<g systemLanguage=\'fr\'/>", 30000)."</switch>".str_repeat("<use href=\'#s\'/>", 9000)'), 'PDF'];
         yield 'long style used often' => [$img('"<rect id=\'r\' width=\'9\' height=\'9\' style=\'".str_repeat("fill:red;", 40000)."\'/>".str_repeat("<use href=\'#r\'/>", 40000)'), 'PDF'];
         yield 'gradients that share many children' => [$img('"<linearGradient id=\'z\'>".str_repeat("<desc/>", 24000)."<stop/></linearGradient>".implode("", array_map(fn ($i) => "<linearGradient id=\'g$i\' href=\'#z\'/><rect width=\'9\' height=\'9\' fill=\'url(#g$i)\'/>", range(1, 12000)))'), 'PDF'];
+        yield 'long media' => [$img('"<style media=\'".str_repeat("(not ", 700000)."\'>rect{fill:red}</style><rect/>"'), 'media attribute'];
+        yield 'long media list' => [$img('"<style media=\'".str_repeat("a,", 1950000)."\'>rect{fill:red}</style><rect/>"'), 'media attribute'];
+        yield 'long font shorthand' => [$img('"<text y=\'9\' style=\'font:12px ".str_repeat("a,", 240000)."a\'>a</text>"'), 'font'];
+        yield 'long attributes inline' => ['"<svg><g data-x=\'".str_repeat("abcdefg ", 1500000)."\'/></svg>"', 'maxSvgBytes'];
         yield 'entities that grow' => ['img(\'<!DOCTYPE svg [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]><svg xmlns="http://www.w3.org/2000/svg"><text>&b;&b;</text></svg>\')', 'entities'];
     }
 

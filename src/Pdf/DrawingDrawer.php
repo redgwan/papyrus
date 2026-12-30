@@ -68,6 +68,7 @@ final class DrawingDrawer
                 return true;
 
             case $command instanceof BeginPathClip:
+                $this->room($command->path);
                 $this->open();
                 $this->pdf->rawContentStream()->raw($command->path.($command->evenOdd ? "W* n\n" : "W n\n"));
 
@@ -95,6 +96,13 @@ final class DrawingDrawer
         return false;
     }
 
+    /** The stream grows by copying itself, which one check between two paths would not see. */
+    private function room(string $path): void
+    {
+        $this->written += strlen($path);
+        Budget::need($this->written + 3 * strlen($path));
+    }
+
     private function open(): void
     {
         $this->scopes[] = $this->pdf->rawContentStream()->openScope();
@@ -102,9 +110,7 @@ final class DrawingDrawer
 
     private function path(DrawPath $command): void
     {
-        // The stream grows by copying itself, which one check between two paths would not see.
-        $this->written += strlen($command->path);
-        Budget::need($this->written + 3 * strlen($command->path));
+        $this->room($command->path);
         $stream = $this->pdf->rawContentStream();
         $fill = $command->fill;
         $stroke = $command->stroke;
