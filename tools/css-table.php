@@ -34,7 +34,7 @@ const UNSUPPORTED = [
     'tab-size', 'flex', 'flex-direction', 'flex-wrap', 'flex-grow', 'flex-shrink', 'flex-basis', 'justify-content',
     'align-items', 'align-self', 'gap', 'row-gap', 'grid-template-columns', 'quotes', 'text-overflow', 'top',
     'right', 'bottom', 'left', 'inset', 'object-fit', 'aspect-ratio', 'writing-mode', 'font-feature-settings',
-    'clip-path', 'filter', 'text-wrap',
+    'clip-path', 'filter', 'text-wrap', 'image-orientation',
 ];
 
 /** Shorthands and aliases that Shorthands::longhands() knows, which are not in Properties::FIELDS */
