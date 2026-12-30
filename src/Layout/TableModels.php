@@ -10,11 +10,12 @@ use Papyrus\Limits;
 use Papyrus\Style\BorderStyle;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Style\Length;
+use Papyrus\Style\Side;
 
 /**
  * What is worked out once per table and holds for all pages: its grid, its collapsed borders and
  * its widths. A nested table's measures are kept as well, so that deep nesting does not multiply
- * the work.
+ * the work. The same goes for the widths of floats and of other boxes beside them.
  */
 final class TableModels
 {
@@ -53,6 +54,9 @@ final class TableModels
     /** @var \WeakMap<Box, array{float, float}> By the block around a table: its width and the least width of its captions */
     private \WeakMap $captions;
 
+    /** @var \WeakMap<Box, array<int, array{float, float}>> without and with broken words */
+    private \WeakMap $outer;
+
     public function __construct(
         private readonly InlineLayout $inline,
         private readonly Limits $limits = new Limits,
@@ -68,6 +72,7 @@ final class TableModels
         $this->least = new \WeakMap;
         $this->unrepeatable = new \WeakMap;
         $this->captions = new \WeakMap;
+        $this->outer = new \WeakMap;
     }
 
     public function grid(Box $table): TableGrid
@@ -157,7 +162,9 @@ final class TableModels
     {
         Budget::check();
         if ($box->hasInlineChildren()) {
-            return $this->inline->widths($box, $breakWords);
+            $widths = $this->inline->widths($box, $breakWords);
+
+            return $box->notes !== null && $box->notes->floats ? $this->withFloats($box, $widths, $breakWords) : $widths;
         }
         $min = $max = 0.0;
         foreach ($box->children as $child) {
@@ -168,6 +175,52 @@ final class TableModels
         }
 
         return [$min, $max];
+    }
+
+    /**
+     * Floats stand side by side, and beside the text of their own paragraph.
+     *
+     * @param  array{float, float}  $text
+     * @return array{float, float}
+     */
+    private function withFloats(Box $box, array $text, bool $breakWords): array
+    {
+        [$min, $max] = $text;
+        $left = $right = 0.0;
+        foreach (Floats::in($box) as $float) {
+            [$floatMin, $floatMax] = $this->floatWidths($float, $breakWords);
+            $clear = $float->style->placement?->clear;
+            if ($clear !== null) {
+                $left = $clear->holds(Side::Left) ? 0.0 : $left;
+                $right = $clear->holds(Side::Right) ? 0.0 : $right;
+            }
+            if ($float->style->placement?->float === Side::Right) {
+                $right += $floatMax;
+            } else {
+                $left += $floatMax;
+            }
+            $min = max($min, $floatMin);
+            $max = max($max, $text[1] + $left + $right);
+        }
+
+        return [$min, $max];
+    }
+
+    /**
+     * The narrowest and widest margin box of a float, or of another box that is as wide as its
+     * content. Percentages count as auto.
+     *
+     * @return array{float, float}
+     */
+    public function floatWidths(Box $box, bool $breakWords): array
+    {
+        $known = $this->outer[$box] ?? [];
+        if (! isset($known[(int) $breakWords])) {
+            $known[(int) $breakWords] = $this->outerWidths($box, $breakWords);
+            $this->outer[$box] = $known;
+        }
+
+        return $known[(int) $breakWords];
     }
 
     /** @return array{float, float} */

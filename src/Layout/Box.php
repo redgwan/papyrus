@@ -66,6 +66,20 @@ final class Box
         return $copy;
     }
 
+    /**
+     * Whether the box starts a block formatting context of its own, wherever it stands. The root,
+     * floats and table cells do so as well, which is up to those who lay them out.
+     */
+    public function startsContext(): bool
+    {
+        $display = $this->style->display;
+
+        // The block around a table and its captions
+        return $display === 'table' || $display === 'table-caption' || $this->style->placement?->isContext
+            || ($this->children !== [] && ($this->children[0]->style->display === 'table-caption'
+                || $this->children[count($this->children) - 1]->style->display === 'table-caption'));
+    }
+
     public function hasInlineChildren(): bool
     {
         return $this->children !== [] && $this->children[0]->kind->isInlineLevel();

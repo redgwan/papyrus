@@ -57,6 +57,10 @@ final class PresentationalHints
         }
         if ($name === 'img') {
             array_push($css, ...self::size($element, 'width'), ...self::size($element, 'height'));
+            $side = strtolower($element->getAttribute('align') ?? '');
+            if ($side === 'left' || $side === 'right') {
+                $css[] = "float:$side";
+            }
         } elseif (in_array($name, self::TABLE_PARTS, true)) {
             array_push($css, ...self::table($element, $name));
         }
@@ -74,6 +78,10 @@ final class PresentationalHints
         }
         if (in_array($name, self::COLOURED, true) && ($color = self::color($element->getAttribute('bgcolor'))) !== null) {
             $css[] = "background-color:$color";
+        }
+        $clear = $name === 'br' ? strtolower($element->getAttribute('clear') ?? '') : '';
+        if (in_array($clear, ['left', 'right', 'all', 'both'], true)) {
+            $css[] = 'clear:'.($clear === 'all' ? 'both' : $clear);
         }
         if ($name === 'font') {
             array_push($css, ...self::font($element));

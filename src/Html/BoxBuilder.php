@@ -18,6 +18,7 @@ use Papyrus\Diagnostics\Warnings;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\BoxNotes;
+use Papyrus\Layout\Floats;
 use Papyrus\Layout\PageNeeds;
 use Papyrus\Limits;
 use Papyrus\Paint\Image;
@@ -97,6 +98,12 @@ final class BoxBuilder
     /** @var array<string, true>|null every id and anchor name in the document, once a link asks */
     private ?array $targets = null;
 
+    /** Whether anything floats or clears floats */
+    private bool $floats = false;
+
+    /** @var \WeakMap<ComputedStyle, ComputedStyle> style of the element around a float => style of what stands for it in the text */
+    private \WeakMap $holders;
+
     private readonly PercentageHeights $heights;
 
     private int $elements = 0;
@@ -144,6 +151,8 @@ final class BoxBuilder
         $this->cascade = $cascade;
         $this->anonymous = new \WeakMap();
         $this->unindented = new \WeakMap();
+        $this->holders = new \WeakMap();
+        $this->floats = false;
         $this->ids = [];
         $this->targets = null;
         $this->elements = $this->number = 0;
@@ -176,7 +185,12 @@ final class BoxBuilder
         }
 
         // Last, as it replaces boxes: the steps above look for some of them.
-        return $this->heights->resolve($root);
+        $root = $this->heights->resolve($root);
+        if ($this->floats) {
+            FloatNotes::mark($root);
+        }
+
+        return $root;
     }
 
     /** @param list<Box> $out receives the element's boxes: none, one, or the parts of a split inline */
@@ -198,7 +212,7 @@ final class BoxBuilder
         if ($style->display === 'none' || ($name === 'dialog' && ! $element->hasAttribute('open'))) {
             return;
         }
-        if ($style->running !== null && ! $this->running && $parent !== null && $name !== 'body') {
+        if (($style->placement->running ?? null) !== null && ! $this->running && $parent !== null && $name !== 'body') {
             $this->running($element, $style, $parent, $depth, $out);
 
             return;
@@ -206,6 +220,9 @@ final class BoxBuilder
         $this->generator->counters->apply($style, $depth);
         $start = count($out);
         $this->generate($element, $style, $parent, $depth, $out);
+        if ($style->placement?->float !== null) {
+            $this->float($out, $start, $parent ?? $style);
+        }
         // Elements without content still set their strings.
         if ($style->stringSet !== [] && $isHtml && in_array($name, ['img', 'br', 'wbr', 'barcode'], true)) {
             $anchor = $this->emptyAnchor(null, $style);
@@ -214,6 +231,24 @@ final class BoxBuilder
             array_splice($out, $start, 0, [$anchor]);
         }
         $this->generator->counters->leave($depth);
+    }
+
+    /**
+     * A float stands in the text around it, or between blocks in a block made for such text
+     * (CSS 2.2, 9.5.1, rule 4).
+     *
+     * @param  list<Box>  $out
+     * @param  int  $from  The first box of the element
+     */
+    private function float(array &$out, int $from, ComputedStyle $parent): void
+    {
+        foreach (array_slice($out, $from) as $i => $box) {
+            if ($box->kind === BoxKind::Block) {
+                $holder = new Box(BoxKind::Float, $this->holders[$parent] ??= $this->emptyAnchor(null, $parent)->style);
+                $holder->children = [$box];
+                array_splice($out, $from + $i, 1, [$holder]);
+            }
+        }
     }
 
     /** @param list<Box> $out */
@@ -258,12 +293,12 @@ final class BoxBuilder
      */
     private function running(Element $element, ComputedStyle $style, ComputedStyle $parent, int $depth, array &$out): void
     {
-        $name = (string) $style->running;
+        $name = (string) $style->placement?->running;
         $display = $style->display === 'table' ? 'table' : 'block';
         $boxes = [];
         $this->running = true;
         $this->generator->counters->apply($style, $depth);
-        $this->generate($element, $this->restyle($style, ['display' => $display, 'running' => null]), $parent, $depth, $boxes);
+        $this->generate($element, $this->restyle($style, ['display' => $display, 'placement' => null]), $parent, $depth, $boxes);
         $this->generator->counters->leave($depth);
         $this->running = false;
         if (count($boxes) === 1 && $boxes[0]->kind === BoxKind::Block) {
@@ -273,6 +308,9 @@ final class BoxBuilder
             $holder->children = $this->normalize($parent, $boxes);
         }
         $holder = $this->heights->apart($holder);
+        if ($this->floats) {
+            FloatNotes::mark($holder);
+        }
 
         // The running element repeats on pages, so links lead to where it stood.
         $marks = [];
@@ -463,6 +501,13 @@ final class BoxBuilder
                 }
             }
         }
+        if ($link !== null && $this->floats) {
+            foreach ($boxes as $box) {
+                foreach ($box->kind === BoxKind::Inline ? Floats::in($box) : [] as $float) {
+                    $float->link ??= $link;
+                }
+            }
+        }
         if ($title !== '' && $boxes !== []) {
             $boxes[0]->bookmarkLevel = $level;
             $boxes[0]->bookmarkTitle = $title;
@@ -499,9 +544,15 @@ final class BoxBuilder
     private function style(Element $element, ?ComputedStyle $parent): ComputedStyle
     {
         $style = $this->cascade->style($element, $parent, PresentationalHints::of($element));
-        $this->heights->note($style);
+        $this->note($style);
 
         return $style;
+    }
+
+    private function note(ComputedStyle $style): void
+    {
+        $this->heights->note($style);
+        $this->floats = $this->floats || $style->placement?->float !== null || $style->placement?->clear !== null;
     }
 
     private function summary(Element $details): ?Element
@@ -533,7 +584,7 @@ final class BoxBuilder
         $zero = new Length(0);
         $box = new Box(BoxKind::Inline, $this->restyle($style, [
             'display' => 'inline', 'marginLeft' => $zero, 'marginRight' => $zero, 'paddingLeft' => $zero,
-            'paddingRight' => $zero, 'borderLeftWidth' => 0.0, 'borderRightWidth' => 0.0,
+            'paddingRight' => $zero, 'borderLeftWidth' => 0.0, 'borderRightWidth' => 0.0, 'placement' => null,
         ]));
         $box->id = $id;
 
@@ -557,7 +608,7 @@ final class BoxBuilder
             return;
         }
         ['style' => $style, 'content' => $content] = $pseudo;
-        $this->heights->note($style);
+        $this->note($style);
         $box = new Box($style->display === 'inline' ? BoxKind::Inline : BoxKind::Block, $style);
         $notes = $box->notes = new BoxNotes;
         $notes->pseudo = $which;
@@ -573,6 +624,9 @@ final class BoxBuilder
             $box->children = $this->tables->children($style, $box->children);
         }
         $out[] = $style->display === 'table' ? $this->tables->wrap($box, $parent->direction) : $box;
+        if ($style->placement?->float !== null) {
+            $this->float($out, count($out) - 1, $parent);
+        }
     }
 
     /**
@@ -943,11 +997,12 @@ final class BoxBuilder
             return;
         }
 
+        $isFloat = $style->placement?->float !== null;
         // A block image is a block, which has the margins, around the image, which has the rest.
         $zero = new Length(0);
         $inner = new Box(BoxKind::Image, $this->restyle($style, [
             'display' => 'inline', 'marginTop' => $zero, 'marginRight' => $zero,
-            'marginBottom' => $zero, 'marginLeft' => $zero, 'baselineShift' => 0.0,
+            'marginBottom' => $zero, 'marginLeft' => $zero, 'baselineShift' => 0.0, 'placement' => null,
         ]));
         $inner->image = $image;
         $inner->barcode = $symbol;
@@ -961,7 +1016,10 @@ final class BoxBuilder
             'breakAfter' => $style->breakAfter,
             'breakInside' => $style->breakInside,
             'visible' => $style->visible,
+            'placement' => $style->placement,
+            'direction' => $isFloat ? 'ltr' : $parent->direction,
             'textAlign' => match (true) {
+                $isFloat => 'left',
                 $style->marginLeft !== null && $style->marginRight !== null && $parent->textAlign === '-webkit-center' => 'center',
                 $style->marginLeft !== null && $style->marginRight !== null => $parent->direction === 'rtl' ? 'right' : 'left',
                 $style->marginLeft !== null => 'left',
@@ -975,6 +1033,10 @@ final class BoxBuilder
         ]));
         $wrapper->id = $id;
         $wrapper->children = [$inner];
+        if ($isFloat) {
+            $notes = $wrapper->notes = new BoxNotes;
+            $notes->isReplaced = true;
+        }
         $out[] = $this->heights->lookThrough($wrapper);
     }
 

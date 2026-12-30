@@ -64,9 +64,13 @@ final class Painter
         $close = $this->layers->open($page, $root->box->style, $x, $y, $root->width, $root->height);
         if ($close !== null) {
             // Every block's background and borders come first, then the content.
-            $inside = [];
+            $inside = $floats = [];
             $page->anchors = $blockAnchors;
-            $content = $this->blocks($root, $page, $x, $y, $containerWidth, $canvas, $repeated, $inside);
+            $content = $this->blocks($root, $page, $x, $y, $containerWidth, $canvas, $repeated, $inside, $floats);
+            foreach ($floats as [$fragment, $left, $top, $container, $again, $blocks, $lines]) {
+                $this->stacked($fragment, $page, $left, $top, $container, $canvas, $again, $blocks, $lines);
+            }
+            $page->isRepeat = false;
             $page->anchors = $lineAnchors;
             $this->content($content, $page);
             foreach ($inside as [$fragment, $left, $top, $container, $again, $blocks, $lines]) {
@@ -89,8 +93,9 @@ final class Painter
      *                                                         around it
      *
      * @param  list<array{Fragment, float, float, float, bool, AnchorList, AnchorList}>  $layered  Receives the boxes to paint on their own
+     * @param  list<array{Fragment, float, float, float, bool, AnchorList, AnchorList}>  $floats  Receives those to paint under the text
      */
-    private function blocks(Fragment $root, Page $page, float $x, float $y, float $containerWidth, ?Box $canvas, bool $isRepeat, array &$layered): array
+    private function blocks(Fragment $root, Page $page, float $x, float $y, float $containerWidth, ?Box $canvas, bool $isRepeat, array &$layered, array &$floats): array
     {
         $content = [];
         $stack = [[$root, $x, $y, $containerWidth, $isRepeat]];
@@ -136,6 +141,20 @@ final class Painter
             }
             foreach ($this->anchors->of($fragment) as $anchor) {
                 $this->anchor($anchor, $page, $left, $top);
+            }
+            foreach ($fragment->floats as $float) {
+                // Each is painted as a whole, as if it stood alone (CSS 2.2 appendix E, step 5).
+                $blocks = new AnchorList;
+                $lines = new AnchorList;
+                if ($page->anchors !== null) {
+                    array_push($page->anchors->items, $blocks, $lines);
+                }
+                $entry = [$float, $left + $float->x, $top + $float->y, $contentWidth, $repeated || $float->repeated, $blocks, $lines];
+                if ($this->layers->isLayer($float->box->style)) {
+                    $layered[] = $entry;
+                } else {
+                    $floats[] = $entry;
+                }
             }
             for ($i = count($fragment->children) - 1; $i >= 0; $i--) {
                 $child = $fragment->children[$i];
@@ -221,7 +240,8 @@ final class Painter
                 $lineTop = $top + $line->y;
                 $this->lines->paint($line, $page, $left, $lineTop, $width);
                 foreach ($markers as [$item, $itemLeft, , $itemWidth]) {
-                    $this->marker($item->box, $page, $itemLeft, $itemWidth, $lineTop + $line->baseline);
+                    $shift = $fragment->intrusion;
+                    $this->marker($item->box, $page, $itemLeft + $shift, $itemWidth - 2 * $shift, $lineTop + $line->baseline);
                 }
                 $markers = [];
             }

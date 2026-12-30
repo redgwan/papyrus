@@ -6,7 +6,7 @@ namespace Papyrus\Tests\Unit\Layout;
 
 use Papyrus\Layout\Band;
 use Papyrus\Layout\FloatArea;
-use Papyrus\Layout\Side;
+use Papyrus\Style\Side;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;

@@ -32,4 +32,13 @@ final class BoxNotes
 
     /** The id a row of the table of contents leads to; empty for the contents as a whole */
     public ?string $contentsRow = null;
+
+    /** Whether floats stand in this box, those in a formatting context inside it aside */
+    public bool $floats = false;
+
+    /** Whether this box clears floats, or one in it that is not in a context of its own */
+    public bool $clears = false;
+
+    /** On a floated image, a block around the image itself: percentages are of the block outside */
+    public bool $isReplaced = false;
 }

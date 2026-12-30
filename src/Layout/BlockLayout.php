@@ -6,7 +6,6 @@ namespace Papyrus\Layout;
 
 use Papyrus\Budget;
 use Papyrus\Style\ComputedStyle;
-use Papyrus\Style\Length;
 
 /** Lays out block containers one page at a time. See docs/architecture.md for the contract. */
 final class BlockLayout
@@ -81,7 +80,7 @@ final class BlockLayout
     {
         $style = $cell->style;
 
-        return $this->leastHeight($cell, $tableWidth, max(0.0, $width - $this->horizontalEdges($style, $tableWidth)))
+        return $this->leastHeight($cell, $tableWidth, max(0.0, $width - BoxSizes::horizontalEdges($style, $tableWidth)))
             + $style->borderBottomWidth + $style->paddingBottom->resolve($tableWidth);
     }
 
@@ -116,18 +115,18 @@ final class BlockLayout
             return $this->tables()->layout($box, $constraints, $token);
         }
         $style = $box->style;
-        $width = $cellWidth ?? $this->borderBoxWidth($style, $constraints->width);
+        $width = $cellWidth ?? BoxSizes::borderBoxWidth($style, $constraints->width);
         $fragment = new Fragment($box, width: $width, isFirst: $token === null);
         if ($token?->remaining !== null) {
             return $this->fill($fragment, $token->remaining, $constraints->available, $token->consumed);
         }
 
-        $contentWidth = max(0.0, $width - $this->horizontalEdges($style, $constraints->width));
+        $contentWidth = max(0.0, $width - BoxSizes::horizontalEdges($style, $constraints->width));
         $top = $token === null ? $style->borderTopWidth + $style->paddingTop->resolve($constraints->width) : 0.0;
         $bottom = $style->borderBottomWidth + $style->paddingBottom->resolve($constraints->width);
         // A set height that ends on this page is not longer for what its content runs over it.
         $endsHere = $cellWidth === null && $style->height !== null && $style->height->percent === 0.0
-            && $this->borderBoxHeight($style, $constraints->width, 0.0) - ($token->consumed ?? 0.0) <= $constraints->available - $constraints->reserve + self::EPSILON;
+            && BoxSizes::borderBoxHeight($style, $constraints->width, 0.0) - ($token->consumed ?? 0.0) <= $constraints->available - $constraints->reserve + self::EPSILON;
         $reserve = $endsHere ? 0.0 : $bottom + $constraints->reserve;
         $inner = new Constraints($contentWidth, $constraints->available, $constraints->atPageTop, $reserve);
         if ($top > 0 && $constraints->atPageTop && $box->children !== [] && $constraints->available > self::EPSILON) {
@@ -176,7 +175,7 @@ final class BlockLayout
     {
         $style = $fragment->box->style;
         $available = $constraints->available;
-        $height = $isCell ? $natural : $this->borderBoxHeight($style, $constraints->width, $natural + $consumed) - $consumed;
+        $height = $isCell ? $natural : BoxSizes::borderBoxHeight($style, $constraints->width, $natural + $consumed) - $consumed;
         if ($consumed > 0) {
             // Content that outgrew a fixed height keeps its place, so nothing is drawn over it.
             $height = max($height, $natural);
@@ -267,7 +266,7 @@ final class BlockLayout
             }
 
             $centre = $box->style->textAlign === '-webkit-center';
-            $placed->x = $left + $this->offsetX($child->style, $width, $placed->width, $centre, $box->style->direction === 'rtl');
+            $placed->x = $left + BoxSizes::offsetX($child->style, $width, $placed->width, $centre, $box->style->direction === 'rtl');
             $placed->y = $childY;
             $fragment->children[] = $placed;
             if ($endsHere && $i >= $last && $placed->breakToken !== null && self::isEmptyRest($child, $placed->breakToken)) {
@@ -423,7 +422,7 @@ final class BlockLayout
         if (self::isTable($box) || $box->hasInlineChildren() || ! ($top ? $this->collapsesThroughTop($box) : $this->collapsesThroughBottom($box))) {
             return $strut;
         }
-        $inner = $this->contentWidthFor($style, $width);
+        $inner = BoxSizes::contentWidthFor($style, $width);
         foreach ($top ? $box->children : array_reverse($box->children) as $child) {
             $through = $this->throughMargins($child, $inner);
             if ($through === null) {
@@ -445,7 +444,7 @@ final class BlockLayout
         $style = $box->style;
 
         return ! $style->hasSpacingBelow() && ! self::keepsMargins($box) && ($style->height === null || $style->height->percent !== 0.0)
-            && self::isZeroOrIndefinite($style->minHeight);
+            && BoxSizes::isZeroOrIndefinite($style->minHeight);
     }
 
     /** All margins of a box that has no height, so its top and bottom margins adjoin; otherwise null. */
@@ -468,13 +467,13 @@ final class BlockLayout
             return null;
         }
         if ($style->hasSpacingAbove() || $style->hasSpacingBelow() || $box->marker !== null
-            || ! self::isZeroOrIndefinite($style->minHeight)
-            || ($style->height !== null && ! self::isZeroOrIndefinite($style->height))) {
+            || ! BoxSizes::isZeroOrIndefinite($style->minHeight)
+            || ($style->height !== null && ! BoxSizes::isZeroOrIndefinite($style->height))) {
             return null;
         }
         $strut = MarginStrut::of($style->marginTop?->resolve($width) ?? 0.0)
             ->with(MarginStrut::of($style->marginBottom?->resolve($width) ?? 0.0));
-        $inner = $this->contentWidthFor($style, $width);
+        $inner = BoxSizes::contentWidthFor($style, $width);
         if ($box->hasInlineChildren()) {
             return $this->linesOf($box, $inner) === [] ? $strut : null;
         }
@@ -499,7 +498,7 @@ final class BlockLayout
             }
             $style = $box->style;
             $height += $style->borderTopWidth + $style->paddingTop->resolve($width);
-            $width = $contentWidth ?? $this->contentWidthFor($style, $width);
+            $width = $contentWidth ?? BoxSizes::contentWidthFor($style, $width);
             $contentWidth = null;
             if ($box->hasInlineChildren()) {
                 return $height + (($this->linesOf($box, $width)[0] ?? null)->height ?? 0.0);
@@ -540,7 +539,7 @@ final class BlockLayout
         $tableWidth = $table === null ? $width : $this->models->shape($table, $width)->width;
         $least = $this->models->captionWidth($wrapper, $width);
         $rtl = $wrapper->style->direction === 'rtl';
-        $left = $table === null ? 0.0 : $this->offsetX($table->style, $width, $tableWidth, $wrapper->style->textAlign === '-webkit-center', $rtl);
+        $left = $table === null ? 0.0 : BoxSizes::offsetX($table->style, $width, $tableWidth, $wrapper->style->textAlign === '-webkit-center', $rtl);
         $captionWidth = max($tableWidth, min($width, $least));
 
         // Captions wider than their table stick out at its end.
@@ -557,75 +556,5 @@ final class BlockLayout
         }
 
         return $cached[1];
-    }
-
-    private function borderBoxWidth(ComputedStyle $style, float $container): float
-    {
-        $edges = $this->horizontalEdges($style, $container);
-        $margins = ($style->marginLeft?->resolve($container) ?? 0.0) + ($style->marginRight?->resolve($container) ?? 0.0);
-        $width = $style->width === null
-            ? $container - $margins
-            : $this->toBorderBox($style->width->resolve($container), $edges, $style);
-        if ($style->maxWidth !== null) {
-            $width = min($width, $this->toBorderBox($style->maxWidth->resolve($container), $edges, $style));
-        }
-
-        return max($edges, $width, $this->toBorderBox($style->minWidth->resolve($container), $edges, $style));
-    }
-
-    /** BoxBuilder has resolved the percentages that refer to a set height. The others count as auto. */
-    private function borderBoxHeight(ComputedStyle $style, float $container, float $natural): float
-    {
-        $edges = $style->borderTopWidth + $style->borderBottomWidth
-            + $style->paddingTop->resolve($container) + $style->paddingBottom->resolve($container);
-        $definite = static fn (?Length $length): bool => $length !== null && $length->percent === 0.0;
-        $height = $style->height !== null && $definite($style->height)
-            ? $this->toBorderBox($style->height->px, $edges, $style)
-            : $natural;
-        if ($style->maxHeight !== null && $definite($style->maxHeight)) {
-            $height = min($height, $this->toBorderBox($style->maxHeight->px, $edges, $style));
-        }
-        if ($definite($style->minHeight)) {
-            $height = max($height, $this->toBorderBox($style->minHeight->px, $edges, $style));
-        }
-
-        return max($edges, $height);
-    }
-
-    private function toBorderBox(float $size, float $edges, ComputedStyle $style): float
-    {
-        return $style->borderBox ? max($size, $edges) : $size + $edges;
-    }
-
-    private function horizontalEdges(ComputedStyle $style, float $container): float
-    {
-        return $style->borderLeftWidth + $style->borderRightWidth
-            + $style->paddingLeft->resolve($container) + $style->paddingRight->resolve($container);
-    }
-
-    private function contentWidthFor(ComputedStyle $style, float $container): float
-    {
-        return max(0.0, $this->borderBoxWidth($style, $container) - $this->horizontalEdges($style, $container));
-    }
-
-    /** Where a block child sits across its container, whose direction says which margin gives way. */
-    private function offsetX(ComputedStyle $style, float $container, float $width, bool $centre, bool $rtl): float
-    {
-        $start = ($rtl ? $style->marginRight : $style->marginLeft)?->resolve($container);
-        $end = ($rtl ? $style->marginLeft : $style->marginRight)?->resolve($container);
-        $free = $container - $width - ($start ?? 0.0) - ($end ?? 0.0);
-        if ($start !== null) {
-            $offset = $centre && $end !== null ? $start + max(0.0, $free / 2) : $start;
-        } else {
-            $offset = max(0.0, $end === null ? $free / 2 : $free);
-        }
-
-        return $rtl ? $container - $width - $offset : $offset;
-    }
-
-    /** Percentages left by BoxBuilder have nothing to refer to and count as unset. */
-    private static function isZeroOrIndefinite(Length $length): bool
-    {
-        return $length->percent !== 0.0 || $length->px === 0.0;
     }
 }

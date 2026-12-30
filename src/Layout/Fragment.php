@@ -13,6 +13,17 @@ final class Fragment
     /** @var list<Line> */
     public array $lines = [];
 
+    /**
+     * Floats whose place in the text is in this box, painted over the backgrounds of all blocks and
+     * under the text. The box need not contain them.
+     *
+     * @var list<Fragment>
+     */
+    public array $floats = [];
+
+    /** How far floats push the first line away from the side it starts on. A list marker follows it. */
+    public float $intrusion = 0.0;
+
     /** Set when the box continues on the next page */
     public ?BreakToken $breakToken = null;
 
@@ -46,6 +57,7 @@ final class Fragment
     {
         $this->children = [];
         $this->lines = [];
+        $this->floats = [];
         $this->breakToken = null;
         $this->moveToNextPage = true;
 

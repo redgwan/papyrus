@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Papyrus\Layout;
 
 use Papyrus\Budget;
+use Papyrus\Style\Side;
 
 /**
  * The floats of one formatting context on one page (CSS 2.2, 9.5.1). The origin is the top left

@@ -8,7 +8,10 @@ use Papyrus\Style\BorderStyle;
 use Papyrus\Style\Color;
 use Papyrus\Style\Length;
 
-/** The supported longhands: the ComputedStyle field each one sets, and how its value is computed. */
+/**
+ * The supported longhands: the ComputedStyle field each one sets, and how its value is computed.
+ * StyleBuilder joins the fields of "position", "float", "clear" and "overflow" into one.
+ */
 final class Properties
 {
     /** @var array<string, array{string, bool}> longhand => [field, inherited] */
@@ -19,6 +22,10 @@ final class Properties
         'counter-set' => ['counterSet', false],
         'string-set' => ['stringSet', false],
         'position' => ['running', false],
+        'float' => ['float', false],
+        'clear' => ['clear', false],
+        'overflow-x' => ['overflowX', false],
+        'overflow-y' => ['overflowY', false],
         'margin-top' => ['marginTop', false],
         'margin-right' => ['marginRight', false],
         'margin-bottom' => ['marginBottom', false],
@@ -220,6 +227,9 @@ final class Properties
             '-x-lang' => self::language($part[0]),
             'unicode-bidi' => self::oneOf($keyword, ['normal', 'embed', 'isolate', 'bidi-override', 'isolate-override', 'plaintext']),
             'display' => self::display($keyword, $context),
+            'float' => self::oneOf($keyword, ['none', 'left', 'right', 'inline-start', 'inline-end']),
+            'clear' => self::oneOf($keyword, ['none', 'left', 'right', 'both', 'inline-start', 'inline-end']),
+            'overflow-x', 'overflow-y' => self::overflow($keyword, $context),
             'mix-blend-mode' => self::oneOf($keyword, self::BLEND_MODES),
             'opacity' => max(0.0, min(1.0, $part[0]->type === 'percentage' && count($part) === 1
                 ? Calc::finite($part[0]->number) / 100
@@ -397,7 +407,7 @@ final class Properties
 
     private static function display(?string $keyword, PropertyContext $context): string
     {
-        if (in_array($keyword, ['block', 'inline', 'list-item', 'none', ...self::TABLE_PARTS], true)) {
+        if (in_array($keyword, ['block', 'inline', 'list-item', 'none', ...self::TABLE_PARTS], true) || ($keyword === 'flow-root' && Compiler::$floats)) {
             return $keyword;
         }
         $used = match (true) {
@@ -409,6 +419,17 @@ final class Properties
         $context->warnings->add("Unsupported display value \"$keyword\"; treated as $used");
 
         return $used;
+    }
+
+    private static function overflow(?string $keyword, PropertyContext $context): string
+    {
+        // "overlay" is an old name of "auto".
+        $keyword = $keyword === 'overlay' ? 'auto' : self::oneOf($keyword, ['visible', 'hidden', 'scroll', 'auto', 'clip']);
+        if ($keyword !== 'visible') {
+            $context->warnings->add('"overflow" cuts nothing off: content that does not fit stays visible');
+        }
+
+        return $keyword;
     }
 
     /** @param non-empty-list<Token> $part */

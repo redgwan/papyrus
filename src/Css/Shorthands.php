@@ -48,6 +48,7 @@ final class Shorthands
             'page-break-after' => ['break-after'],
             'page-break-inside' => ['break-inside'],
             'word-wrap' => ['overflow-wrap'],
+            'overflow' => ['overflow-x', 'overflow-y'],
             'all' => Properties::names(),
             default => self::logical($name),
         };

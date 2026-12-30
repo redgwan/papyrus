@@ -79,8 +79,10 @@ final class PageMarks
                 }
                 $this->hasContent = $this->hasContent || $line->items !== [];
             }
-            for ($i = count($fragment->children) - 1; $i >= 0; $i--) {
-                $stack[] = $fragment->children[$i];
+            foreach ([$fragment->children, $fragment->floats] as $fragments) {
+                for ($i = count($fragments) - 1; $i >= 0; $i--) {
+                    $stack[] = $fragments[$i];
+                }
             }
         }
         if ($root->isLast) {

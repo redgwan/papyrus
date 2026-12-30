@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Papyrus\Layout;
+namespace Papyrus\Style;
 
 /** The side a box floats to, or the floats that a box clears. */
 enum Side
