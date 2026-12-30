@@ -7,41 +7,66 @@ namespace Papyrus\Css;
 use Dom\Element;
 use Dom\HTMLDocument;
 use Dom\NodeList;
+use Dom\XPath;
 use Papyrus\Budget;
 
 /**
- * Finds the elements that a selector matches. PHP's DOM tries every combination of ancestors and
- * siblings, and cannot be interrupted. A selector for which that could take long is matched one
- * compound at a time instead, in time that grows only with the document and the selector.
+ * Finds the elements that a selector matches.
+ *
+ * PHP's DOM tries every combination of ancestors and siblings, and cannot be interrupted. It is
+ * therefore asked only for what is cheap by its form:
+ *
+ * - chains of types, classes, ids, attributes and simple pseudo-classes, if the elements, their
+ *   ancestors and siblings, and the length of their attributes allow at most QUICK steps;
+ * - one compound of at most MAX_PARTS of these, also inside :is(), :where() and :not(). That is
+ *   one pass over the document for each of them.
+ *
+ * Both take about a second at the very most. Everything else is matched here, one such compound
+ * at a time, in time that grows only with the document and the selector.
  */
 final class Matcher
 {
-    /** Steps of a few nanoseconds that the DOM may need for one selector; about a second */
+    /** Steps of about five nanoseconds that one call of the DOM may take */
     private const float QUICK = 2e8;
 
-    /** The same for one compound that nothing else can match; fits one :nth-child() on 100,000 siblings */
-    private const float MAX = 5e9;
+    private const int MAX_PARTS = 20;
 
-    private const float SECONDS_PER_STEP = 5e-9;
+    /** Longest value that is looked for inside attributes */
+    private const int MAX_VALUE = 1000;
 
-    /** Memory for one element in the lists below */
+    /** Attributes of one element that a step below allows for */
+    private const int ATTRIBUTES = 20;
+
+    /** Memory for one element in the lists below, and in the sets made of them for one compound */
     private const int ELEMENT_BYTES = 300;
+
+    private const int SET_BYTES = 100;
+
+    /** Elements in all sets that are kept */
+    private const int MAX_CACHED = 100_000;
 
     private const array COMBINATORS = ['ws', '>', '+', '~'];
 
+    /** Pseudo-classes that need to know the siblings of the same type: [from the start, from the end] */
+    private const array OF_TYPE = ['first-of-type' => [true, false], 'last-of-type' => [false, true], 'only-of-type' => [true, true]];
+
+    /** Pseudo-classes that need only the element; ":first-child" steps over text, ":disabled" looks for a fieldset */
+    private const array AT_ONCE = ['root', 'link', 'any-link', 'hover', 'focus', 'active', 'visited'];
+
     private int $count;
 
-    /** Most ancestors and most siblings of an element, at first the most there can be */
-    private int $depth;
+    /** Most ancestors of an element, and most children of one, text and comments included */
+    private int $depth = 0;
 
-    private int $siblings;
+    private int $siblings = 0;
 
-    /** Pairs of siblings, which is what counting positions costs */
-    private float $pairs;
+    /** Most text nodes and comments of one element */
+    private int $gap = 0;
+
+    /** Steps to test one simple selector on one element */
+    private float $test = 0.0;
 
     private bool $measured = false;
-
-    private ?int $attributeBytes = null;
 
     /** @var list<Element> all elements in document order, once they are needed */
     private array $elements = [];
@@ -55,17 +80,23 @@ final class Matcher
     /** @var list<int> place of the previous sibling, or -1 */
     private array $previous = [];
 
+    /** @var array<string, array<int, int>> place => position among its siblings, by how they are counted */
+    private array $positions = [];
+
+    /** @var array<string, array<int, true>> what compounds match, by their text */
+    private array $sets = [];
+
+    private int $cached = 0;
+
     /** @param float $quick  Steps that are left to the DOM */
     public function __construct(private readonly HTMLDocument $document, private readonly float $quick = self::QUICK)
     {
         $this->count = $document->querySelectorAll('*')->length;
-        $this->depth = $this->siblings = $this->count;
-        $this->pairs = $this->count ** 2 / 2;
     }
 
     /**
      * @param  list<Token>  $tokens  one complex selector without a pseudo-element
-     * @return NodeList<Element>|array<int, Element>|null null if it would take too long
+     * @return NodeList<Element>|array<int, Element>|null null if it looks for too long a text
      *
      * @throws \DOMException if the DOM does not know the selector
      */
@@ -80,132 +111,123 @@ final class Matcher
         return $places === null ? null : array_intersect_key($this->elements, $places);
     }
 
-    /** @param list<Token> $tokens */
+    /**
+     * Whether the selector has one of the two forms above.
+     *
+     * @param  list<Token>  $tokens
+     */
     private function isQuick(array $tokens): bool
     {
-        if ($this->attributeCost($tokens) > $this->quick) {
-            return false;
+        $parts = 0;
+        $combinators = ['ws' => 0, '>' => 0, '+' => 0, '~' => 0];
+        $combinator = null;
+        $functions = false;
+        $walks = false;
+        $start = true; // of the selector, or of a selector inside a function
+        for ($i = 0, $count = count($tokens); $i < $count; $i++) {
+            $type = $tokens[$i]->type;
+            if (isset($combinators[$type])) {
+                $combinator = $type === 'ws' ? $combinator ?? 'ws' : $type;
+
+                continue;
+            }
+            if ($type === ',' || $type === ')') {
+                $combinator = null;
+                $start = $type === ',';
+
+                continue;
+            }
+            if ($combinator !== null && ! $start) {
+                $combinators[$combinator]++;
+            }
+            $combinator = null;
+            $start = false;
+            $parts++;
+            if ($type === '[') {
+                for ($value = 0; isset($tokens[$i]) && $tokens[$i]->type !== ']'; $i++) {
+                    $value += strlen($tokens[$i]->value);
+                }
+                if ($value > 100) {
+                    return false;
+                }
+            } elseif ($type === '.') {
+                $i++;
+            } elseif ($type === ':') {
+                $token = $tokens[++$i] ?? null;
+                $name = strtolower($token->value ?? '');
+                if ($token?->type === 'function' && in_array($name, ['is', 'where', 'not'], true)) {
+                    $functions = true;
+                    $start = true;
+                } elseif ($token?->type !== 'ident' || $name === 'empty' || isset(self::OF_TYPE[$name])) {
+                    return false;
+                }
+                $walks = $walks || ! in_array($name, self::AT_ONCE, true);
+            }
         }
-        if ($this->count * $this->steps($tokens) <= $this->quick) {
-            return true;
+        if (array_sum($combinators) === 0) {
+            return $this->quick > 0 && $parts <= self::MAX_PARTS;
         }
+
+        return ! $functions && $this->steps($parts, $combinators, $walks) <= $this->quick;
+    }
+
+    /**
+     * The most that a chain can take: each part is tested on each element, for each way to choose
+     * the ancestors and siblings before it.
+     *
+     * @param  array{ws: int, '>': int, '+': int, '~': int}  $combinators
+     * @param  bool  $walks  Whether a pseudo-class looks at the siblings or ancestors
+     */
+    private function steps(int $parts, array $combinators, bool $walks): float
+    {
         $this->measure();
-
-        return $this->count * $this->steps($tokens) <= $this->quick;
-    }
-
-    /**
-     * Upper estimate of what the DOM does to test one element.
-     *
-     * @param  list<Token>  $tokens
-     */
-    private function steps(array $tokens): float
-    {
-        [$compounds, $combinators] = self::split($tokens);
-        $steps = 0.0;
-        $ways = 1.0;
-        $up = 0;
-        $back = 0;
-        for ($i = count($compounds) - 1; $i >= 0; $i--) {
-            $cost = 0.0;
-            foreach (self::simple($compounds[$i]) as [$name, $arguments]) {
-                $cost += 4;
-                if (str_starts_with($name, 'nth-')) {
-                    $cost += $this->pairs / max(1, $this->count) * (1 + count($arguments));
-                } elseif ($arguments !== []) {
-                    foreach (Selector::split($arguments) as $selector) {
-                        $first = $selector[0]->type ?? '';
-                        $cost += $this->steps($selector)
-                            * ($name === 'has' ? ($first === '+' || $first === '~' ? $this->siblings : $this->depth) : 1);
-                    }
-                }
-            }
-            $steps += $ways * $cost;
-            // The nth ancestor or sibling is chosen among fewer each time.
-            if ($combinators[$i] === 'ws') {
-                $ways *= max(1, ($this->depth - $up) / ++$up);
-                $back = 0;
-            } elseif ($combinators[$i] === '~') {
-                $ways *= max(1, ($this->siblings - $back) / ++$back);
-            } elseif ($combinators[$i] === '>') {
-                $back = 0;
-            }
+        // Text and comments between two siblings are stepped over.
+        $ways = max(1, $this->siblings) ** $combinators['~'] * (1 + $this->gap) ** $combinators['+'];
+        for ($i = 0; $i < $combinators['ws']; $i++) {
+            $ways *= max(1, ($this->depth - $i) / ($i + 1));
         }
 
-        return $steps;
+        return $this->count * $parts * $ways * ($this->test + ($walks ? $this->siblings + $this->depth : 0));
     }
 
-    /**
-     * What reading the attributes costs: long values, or very many tests of them.
-     *
-     * @param  list<Token>  $tokens
-     */
-    private function attributeCost(array $tokens): float
-    {
-        $tests = 0;
-        $bytes = 0;
-        foreach ($tokens as $i => $token) {
-            if ($token->type === '.') {
-                $tests++;
-            } elseif ($token->type === '[') {
-                $tests++;
-                for ($j = $i + 1; isset($tokens[$j]) && $tokens[$j]->type !== ']'; $j++) {
-                    $bytes += strlen($tokens[$j]->value);
-                }
-            }
-        }
-        if ($tests <= 20 && $bytes <= 1000) {
-            return 0.0;
-        }
-
-        return ($tests + $bytes / 100) * $this->attributeBytes();
-    }
-
-    private function attributeBytes(): int
-    {
-        if ($this->attributeBytes === null) {
-            $this->attributeBytes = 0;
-            foreach ($this->document->querySelectorAll('*') as $element) {
-                foreach ($element->getAttributeNames() as $name) {
-                    $this->attributeBytes += strlen($element->getAttribute($name) ?? '');
-                }
-                Budget::check();
-            }
-        }
-
-        return $this->attributeBytes;
-    }
-
-    /** Finds out how deep and wide the document really is. */
     private function measure(): void
     {
         if ($this->measured) {
             return;
         }
         $this->measured = true;
-        $this->depth = $this->siblings = 0;
-        $this->pairs = 0.0;
-        $counts = [1];
+        // How long attributes are is asked rather than read, as reading copies them.
+        $path = new XPath($this->document);
+        $this->test = INF;
+        foreach ([100, 1000] as $length) {
+            if ($path->evaluate('boolean(//@*[string-length() > '.$length.'])') === false) {
+                // Each attribute is compared by its name, and one value is read.
+                $this->test = 1 + self::ATTRIBUTES + $length / 4;
+                break;
+            }
+        }
+        if ($path->evaluate('boolean(//*[count(@*) > '.self::ATTRIBUTES.'])') !== false) {
+            $this->test = INF;
+        }
         $level = 0;
         $element = $this->document->documentElement;
         while ($element !== null) {
             $next = $element->firstElementChild;
             if ($next !== null) {
-                $counts[++$level] = 1;
-                $this->depth = max($this->depth, $level);
+                $nodes = $element->childNodes->length;
+                $this->siblings = max($this->siblings, $nodes);
+                $this->gap = max($this->gap, $nodes - $element->childElementCount);
+                $this->depth = max($this->depth, ++$level);
                 $element = $next;
 
                 continue;
             }
             while (($next = $element->nextElementSibling) === null) {
-                $this->siblings = max($this->siblings, $counts[$level]);
-                $this->pairs += $counts[$level] ** 2 / 2;
                 $element = $element->parentElement;
                 if ($element === null || --$level < 0) {
                     return;
                 }
             }
-            $counts[$level]++;
             $element = $next;
         }
     }
@@ -233,13 +255,22 @@ final class Matcher
     private function chain(array $tokens): ?array
     {
         [$compounds, $combinators] = self::split($tokens);
-        $found = null;
+        // The last one first, as often nothing matches it.
+        $last = count($compounds) - 1;
+        $ends = $this->compound($compounds[$last]);
+        if ($ends === null || $ends === []) {
+            return $ends;
+        }
+        $found = [];
         foreach ($compounds as $i => $compound) {
-            $matching = $this->compound($compound);
+            $matching = $i === $last ? $ends : $this->compound($compound);
             if ($matching === null) {
                 return null;
             }
-            $found = $found === null ? $matching : array_intersect_key($matching, $this->after($found, $combinators[$i]));
+            $found = $i === 0 ? $matching : $this->after($matching, $found, $combinators[$i]);
+            if ($found === []) {
+                break;
+            }
         }
 
         return $found;
@@ -273,53 +304,231 @@ final class Matcher
     private function compound(array $tokens): ?array
     {
         Budget::check();
+        $text = Tokenizer::serialize($tokens);
+        if (isset($this->sets[$text])) {
+            return $this->sets[$text];
+        }
+        Budget::need($this->count * self::SET_BYTES);
         $native = [];
-        $lists = [];
+        $parts = 0;
+        $found = null;
+        $seen = [];
         foreach (self::simple($tokens) as [$name, $arguments, $own]) {
-            $nested = $name === 'has' || (in_array($name, ['is', 'where', 'not'], true)
-                && array_any($arguments, static fn (Token $t): bool => in_array($t->type, self::COMBINATORS, true) || $t->value === 'has'));
-            if ($nested) {
-                $lists[] = [$name, $arguments];
-            } else {
-                array_push($native, ...$own);
+            // Saying it again changes nothing.
+            $same = Tokenizer::serialize($own);
+            if (isset($seen[$same])) {
+                continue;
             }
-        }
-        $steps = $this->count * $this->steps($native) + $this->attributeCost($native);
-        if ($steps > self::MAX) {
-            return null;
-        }
-        Budget::needTime($steps * self::SECONDS_PER_STEP);
-        $found = [];
-        foreach ($this->document->querySelectorAll($native === [] ? '*' : DomSelector::from($native)) as $element) {
-            $found[$this->places[spl_object_id($element)]] = true;
-        }
-        foreach ($lists as [$name, $arguments]) {
-            $any = [];
-            foreach (Selector::split($arguments) as $selector) {
-                $matching = $name === 'has' ? $this->having($selector) : $this->chain($selector);
+            $seen[$same] = true;
+            if ($name === 'has' || str_starts_with($name, 'nth-') || isset(self::OF_TYPE[$name])
+                || (in_array($name, ['is', 'where', 'not'], true) && ! $this->isPlain($arguments))) {
+                $matching = $this->special($name, $arguments);
                 if ($matching === null) {
                     return null;
                 }
-                $any += $matching;
+                $found = $found === null ? $matching : array_intersect_key($found, $matching);
+
+                continue;
             }
-            $found = $name === 'not' ? array_diff_key($found, $any) : array_intersect_key($found, $any);
+            if ($own[0]->type === '[' && ! self::isShort($own)) {
+                return null;
+            }
+            array_push($native, ...$own);
+            $parts += 1 + count($arguments);
+            if ($parts >= self::MAX_PARTS) {
+                $found = $this->query($native, $found);
+                $native = [];
+                $parts = 0;
+            }
+        }
+        if ($native !== [] || $found === null) {
+            $found = $this->query($native, $found);
+        }
+        if ($this->cached + count($found) > self::MAX_CACHED) {
+            $this->sets = [];
+            $this->cached = 0;
+        }
+        if (count($found) <= self::MAX_CACHED) {
+            // One more for the text, so that empty sets are bounded as well.
+            $this->cached += count($found) + 1;
+            $this->sets[$text] = $found;
         }
 
         return $found;
     }
 
     /**
-     * The elements that a combinator leads to from any of those given.
+     * Asks the DOM, which takes one pass over the document for each simple selector.
      *
+     * @param  list<Token>  $tokens
+     * @param  array<int, true>|null  $among
+     * @return array<int, true>
+     */
+    private function query(array $tokens, ?array $among): array
+    {
+        Budget::check();
+        $found = [];
+        foreach ($this->document->querySelectorAll($tokens === [] ? '*' : DomSelector::from($tokens)) as $element) {
+            $place = $this->places[spl_object_id($element)];
+            if ($among === null || isset($among[$place])) {
+                $found[$place] = true;
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * A pseudo-class that the DOM would need too long for.
+     *
+     * @param  list<Token>  $arguments
+     * @return array<int, true>|null
+     */
+    private function special(string $name, array $arguments): ?array
+    {
+        if (isset(self::OF_TYPE[$name])) {
+            [$first, $last] = self::OF_TYPE[$name];
+            $found = $this->nth($this->positions(true, ! $first), 0, 1);
+
+            return $first && $last ? array_intersect_key($found, $this->nth($this->positions(true, true), 0, 1)) : $found;
+        }
+        if (str_starts_with($name, 'nth-')) {
+            $of = array_find_key($arguments, static fn (Token $t): bool => $t->isIdent('of'));
+            $among = $of === null ? null : $this->chain(Parser::trim(array_slice($arguments, $of + 1)));
+            if ($of !== null && $among === null) {
+                return null;
+            }
+            [$step, $offset] = self::formula(Tokenizer::serialize(array_slice($arguments, 0, $of)));
+
+            return $this->nth($this->positions(str_ends_with($name, 'of-type'), str_contains($name, 'last'), $among), $step, $offset);
+        }
+        $any = [];
+        foreach (Selector::split($arguments) as $selector) {
+            $matching = $name === 'has' ? $this->having($selector) : $this->chain($selector);
+            if ($matching === null) {
+                return null;
+            }
+            $any += $matching;
+        }
+
+        return $name === 'not' ? array_fill_keys(array_keys(array_diff_key($this->elements, $any)), true) : $any;
+    }
+
+    /**
+     * The position of each element among its siblings, from 1.
+     *
+     * @param  array<int, true>|null  $among  The elements that count, if not all
+     * @return array<int, int>
+     */
+    private function positions(bool $sameType, bool $fromEnd, ?array $among = null): array
+    {
+        $key = ($sameType ? 'type' : 'child').($fromEnd ? ' last' : '');
+        if ($among === null && isset($this->positions[$key])) {
+            return $this->positions[$key];
+        }
+        $counts = [];
+        $result = $among === null ? array_fill(0, $this->count, 0) : array_fill_keys(array_keys($among), 0);
+        for ($i = 0; $i < $this->count; $i++) {
+            $place = $fromEnd ? $this->count - 1 - $i : $i;
+            if ($among !== null && ! isset($among[$place])) {
+                continue;
+            }
+            $siblings = $this->parents[$place].($sameType ? $this->elements[$place]->nodeName : '');
+            $result[$place] = $counts[$siblings] = ($counts[$siblings] ?? 0) + 1;
+        }
+
+        return $among === null ? $this->positions[$key] = $result : $result;
+    }
+
+    /**
+     * @param  array<int, int>  $positions
+     * @return array<int, true> the places whose position is $offset, or that and a multiple of $step
+     */
+    private function nth(array $positions, int $step, int $offset): array
+    {
+        $found = [];
+        foreach ($positions as $place => $position) {
+            $rest = $position - $offset;
+            if ($step === 0 ? $rest === 0 : $rest % $step === 0 && $rest / $step >= 0) {
+                $found[$place] = true;
+            }
+        }
+
+        return $found;
+    }
+
+    /** @return array{int, int} step and offset of "2n+1" */
+    private static function formula(string $text): array
+    {
+        $text = strtolower(str_replace(' ', '', $text));
+        if ($text === 'odd' || $text === 'even') {
+            return [2, $text === 'odd' ? 1 : 0];
+        }
+        // More than there can be elements is as good as more than that.
+        $number = static fn (string $digits): int => max(-1_000_000_000, min(1_000_000_000, (int) $digits));
+        [$step, $offset] = str_contains($text, 'n') ? explode('n', $text, 2) : ['0', $text];
+
+        return [$number(in_array($step, ['', '+', '-'], true) ? $step.'1' : $step), $number($offset)];
+    }
+
+    /**
+     * Whether one pass of the DOM can match these selectors inside a function.
+     *
+     * @param  list<Token>  $arguments
+     */
+    private function isPlain(array $arguments): bool
+    {
+        if (count($arguments) > self::MAX_PARTS) {
+            return false;
+        }
+        foreach (Selector::split($arguments) as $selector) {
+            foreach ($selector as $token) {
+                if (in_array($token->type, ['function', '[', ...self::COMBINATORS], true) || ($token->type === 'ident' && isset(self::OF_TYPE[strtolower($token->value)]))) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /** @param list<Token> $tokens an attribute selector */
+    private static function isShort(array $tokens): bool
+    {
+        $length = 0;
+        foreach ($tokens as $token) {
+            $length += strlen($token->value);
+        }
+
+        return $length <= self::MAX_VALUE;
+    }
+
+    /**
+     * Those of the given elements that a combinator leads to from any of $from.
+     *
+     * @param  array<int, true>  $elements
      * @param  array<int, true>  $from
      * @return array<int, true>
      */
-    private function after(array $from, string $combinator): array
+    private function after(array $elements, array $from, string $combinator): array
     {
+        $origins = $combinator === 'ws' || $combinator === '>' ? $this->parents : $this->previous;
         $far = $combinator === 'ws' || $combinator === '~';
+        $known = [];
         $result = [];
-        foreach ($combinator === 'ws' || $combinator === '>' ? $this->parents : $this->previous as $place => $origin) {
-            if (isset($from[$origin]) || ($far && isset($result[$origin]))) {
+        foreach ($elements as $place => $true) {
+            $passed = [];
+            $at = $origins[$place];
+            // Goes no further than an element for which the answer is known.
+            while ($far && $at >= 0 && ! isset($from[$at]) && ! isset($known[$at])) {
+                $passed[] = $at;
+                $at = $origins[$at];
+            }
+            $reached = isset($from[$at]) || ($known[$at] ?? false);
+            foreach ($passed as $at) {
+                $known[$at] = $reached;
+            }
+            if ($reached) {
                 $result[$place] = true;
             }
         }
@@ -335,6 +544,9 @@ final class Matcher
      */
     private function before(array $to, string $combinator): array
     {
+        if ($to === []) {
+            return [];
+        }
         $far = $combinator === 'ws' || $combinator === '~';
         $origins = $combinator === 'ws' || $combinator === '>' ? $this->parents : $this->previous;
         $result = [];
@@ -405,10 +617,12 @@ final class Matcher
             for ($depth = 0; $i < $count && ($depth += self::nesting($tokens[$i])) > 0; $i++);
             if (($tokens[$open] ?? null)?->type === 'function') {
                 $name = strtolower($tokens[$open]->value);
+            } elseif ($open > $start && $tokens[$start]->type === ':' && isset(self::OF_TYPE[strtolower($tokens[$open]->value ?? '')])) {
+                $name = strtolower($tokens[$open]->value);
             }
             $result[] = [
                 $name,
-                $name === '' ? [] : Parser::trim(array_slice($tokens, $open + 1, $i - $open - 1)),
+                $name === '' || isset(self::OF_TYPE[$name]) ? [] : Parser::trim(array_slice($tokens, $open + 1, $i - $open - 1)),
                 array_slice($tokens, $start, $i - $start + 1),
             ];
         }

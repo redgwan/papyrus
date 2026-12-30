@@ -51,20 +51,12 @@ final class Budget
 
     public static function check(): void
     {
-        if (self::$end !== null) {
-            self::needTime(0);
+        if (self::$end !== null && hrtime(true) > self::$end) {
+            $seconds = self::$seconds;
+            throw new PapyrusException("Rendering took longer than $seconds seconds (Limits::\$maxSeconds, or max_execution_time in PHP).");
         }
         if (memory_get_usage(true) > self::$memory) {
             self::need(0);
-        }
-    }
-
-    /** Fails unless $seconds more are left, for work that cannot be interrupted. */
-    public static function needTime(float $seconds): void
-    {
-        if (self::$end !== null && hrtime(true) + $seconds * 1e9 > self::$end) {
-            $seconds = self::$seconds;
-            throw new PapyrusException("Rendering took longer than $seconds seconds (Limits::\$maxSeconds, or max_execution_time in PHP).");
         }
     }
 

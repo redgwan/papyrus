@@ -67,8 +67,8 @@ Hostile HTML must end in a finished render or a `PapyrusException`, never in a f
 
 - `Limits::$maxSeconds` is the time for one render, 120 by default: room for thousands of pages on a slow host. Change it with `Document::limits(new Limits(maxSeconds: 30))`; 0 means no limit. PHP's `max_execution_time` still applies and cannot be caught, so keep it above `maxSeconds`.
 - Long loops call `Budget::check()`, which tests the clock and also throws when less than a tenth of `memory_limit` (at least 8 MB) is left. A new loop over document content needs the call too.
-- Before a native call or a copy that may need more than that at once, `Budget::need()` checks that the bytes are there. `Budget::needTime()` does the same for a call that takes seconds.
-- A single native call, such as parsing the HTML or running one selector, cannot be interrupted. `Css\Matcher` therefore estimates what a selector costs, and matches a costly one compound by compound.
+- Before a native call or a copy that may need more than that at once, `Budget::need()` checks that the bytes are there.
+- A single native call, such as parsing the HTML or running one selector, cannot be interrupted. `Css\Matcher` therefore gives PHP's DOM only selectors of a few simple forms, which take about a second at most, and matches all others compound by compound.
 - A page is compressed as soon as it is complete (`Page::finish()`), so a document holds only the page in progress in full.
 - `php tools/fuzz.php` renders random documents, each in a process with 128 MB.
 - Text longer than 4 KB with no place to cut it into items is measured and drawn in chunks, split between grapheme clusters.

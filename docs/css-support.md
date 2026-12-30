@@ -85,7 +85,7 @@ Arabic, Urdu, Persian and Hebrew are shaped with the font's own rules. Noto Nask
 
 `:hover`, `:focus`, `::selection` and other screen-only selectors never match and are not reported.
 
-A selector that counts positions many times among tens of thousands of siblings, or tests very long attributes over and over, is ignored with a warning.
+An attribute selector that looks for more than 1000 characters is ignored with a warning.
 
 ## At-rules
 

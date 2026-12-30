@@ -70,6 +70,7 @@ final class Cascade
         $this->ruleSet = new RuleSet($document, $this->compiler, $warnings, $limits);
         $this->ruleSet->add($userAgent, RuleSet::USER_AGENT);
         $this->ruleSet->add($author, RuleSet::AUTHOR);
+        $this->ruleSet->finish();
         $this->cache = new \WeakMap();
     }
 

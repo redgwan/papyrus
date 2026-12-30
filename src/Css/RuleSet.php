@@ -52,7 +52,7 @@ final class RuleSet
 
     private int $matches = 0;
 
-    private readonly Matcher $matcher;
+    private ?Matcher $matcher;
 
     public function __construct(
         HTMLDocument $document,
@@ -88,6 +88,13 @@ final class RuleSet
                 }
             }
         }
+    }
+
+    /** Frees what is only needed to match. No stylesheet can be added after it. */
+    public function finish(): void
+    {
+        $this->matcher = null;
+        $this->groups = [];
     }
 
     /** Identifies which non-universal rules apply; 0 for none. */
@@ -166,7 +173,7 @@ final class RuleSet
             return $this->groups[$key];
         }
         try {
-            $elements = $this->matcher->find($tokens);
+            $elements = $this->matcher?->find($tokens);
         } catch (\DOMException) {
             $elements = null;
         }
