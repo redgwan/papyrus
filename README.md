@@ -240,6 +240,7 @@ There are more tools, such as [WeasyPrint](https://weasyprint.org) in Python and
 | <img src="docs/images/icons/palette.svg" alt="" width="20" height="20"> | CMYK colours and PDF/X for the press | Planned |
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Maths and science formulas | Planned |
 | <img src="docs/images/icons/file-text.svg" alt="" width="20" height="20"> | Markdown as input | Planned |
+| <img src="docs/images/icons/shield-check.svg" alt="" width="20" height="20"> | Digitally signed PDFs | Planned |
 
 ## Documentation
 
