@@ -38,9 +38,18 @@ final class Counters
     {
     }
 
-    /** Resets, increments and sets for an element or pseudo-element at this depth. */
-    public function apply(ComputedStyle $style, int $depth): void
+    /**
+     * Resets, increments and sets for an element or pseudo-element at this depth.
+     *
+     * @param  string|null  $also  a counter to increment by one, unless the style increments it itself
+     */
+    public function apply(ComputedStyle $style, int $depth, ?string $also = null): void
     {
+        $increments = $style->counterIncrement;
+        // An increment of the author's replaces ours, as 0 to skip a heading.
+        if ($also !== null && ! in_array($also, array_column($increments, 0), true)) {
+            $increments[] = [$also, 1];
+        }
         foreach ($style->counterReset as [$name, $value]) {
             if ($this->isListItem($name)) {
                 continue;
@@ -49,7 +58,7 @@ final class Counters
             // A sibling's instance of the same name is replaced, not hidden.
             $this->change($name, new CounterNode($value, $depth, $head?->level === $depth ? $head->outer : $head), $depth);
         }
-        foreach ([[$style->counterIncrement, true], [$style->counterSet, false]] as [$list, $adds]) {
+        foreach ([[$increments, true], [$style->counterSet, false]] as [$list, $adds]) {
             foreach ($list as [$name, $value]) {
                 if ($this->isListItem($name)) {
                     continue;

@@ -6,6 +6,7 @@ namespace Papyrus\Tests\EndToEnd;
 
 use Papyrus\AfRelationship;
 use Papyrus\Attachment;
+use Papyrus\BookWord;
 use Papyrus\Document;
 use Papyrus\NumberedPart;
 use Papyrus\PageNumbering;
@@ -65,6 +66,9 @@ final class ArchiveSamples
             .' h2::before { content: counter(c, bengali-consonants) ") " } .ar { list-style-type: arabic-abjad }</style>'
             .'<h2>তালিকা</h2><ol><li>এক<li>দুই</ol><ol class="ar" dir="rtl" start="5"><li>مرحبا</ol>'
             .'<ol style="list-style-type: upper-ukrainian" start="28"><li>так<li>ні</ol>')->pdfA(PdfA::A2b);
+        $documents['numbered-headings-2B'] = Papyrus::html('<section><h1>ভূমিকা</h1><p>লেখা</p></section><div class="a"><h1>তথ্য</h1></div>')
+            ->numberHeadings('section > h1', BookWord::Chapter)->numberHeadings('.a > h1', BookWord::Appendix, inline: true)
+            ->tableOfContents(1)->language('bn')->pdfA(PdfA::A2b);
         $documents['invoice'] = self::invoice();
         // Page labels of every kind: roman, restarted, and a number that only text can give.
         $documents['page-numbers-2B'] = Papyrus::html('<style>@page { @bottom-center { content: counter(page, lower-roman) } }'

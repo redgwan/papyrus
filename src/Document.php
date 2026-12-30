@@ -18,6 +18,8 @@ use Papyrus\EInvoice\FacturXProfile;
 use Papyrus\Html\BoxBuilder;
 use Papyrus\Html\Contents;
 use Papyrus\Html\FontFaces;
+use Papyrus\Html\HeadingLabels;
+use Papyrus\Html\HeadingSetting;
 use Papyrus\Html\HtmlLoader;
 use Papyrus\Html\LoadedDocument;
 use Papyrus\Html\PartStarts;
@@ -50,6 +52,8 @@ final class Document
 
     /** Largest page a PDF can have, in CSS pixels */
     private const float MAX_SIZE = 19200.0;
+
+    private const int MAX_HEADING_SETTINGS = 100;
 
     /** Sizes in millimetres */
     private const array SIZES = [
@@ -99,6 +103,9 @@ final class Document
     private ?int $tocDepth = null;
 
     private ?PdfA $pdfA = null;
+
+    /** @var list<HeadingSetting> */
+    private array $headings = [];
 
     private ?PageNumbering $numbering = null;
 
@@ -272,6 +279,29 @@ final class Document
             throw new PapyrusException("The depth of a table of contents is 1 to 6, not $depth.");
         }
         $this->tocDepth = $depth;
+
+        return $this;
+    }
+
+    /**
+     * Numbers the headings that a selector matches, such as "অধ্যায় ১" above each chapter. The
+     * label is the heading's ::before with a CSS counter named after the word ("papyrus-chapter"),
+     * so the author's CSS styles it. Of two calls that match one element, the later one wins.
+     *
+     * @param  string  $selector  A CSS selector
+     * @param  BookWord|string  $word  Or your own pattern with "{n}", such as "পাঠ {n}"
+     * @param  string|null  $format  A counter style such as "bengali-consonants"; null for the usual one of the language
+     * @param  string|null  $language  Such as "bn"; null takes the lang attribute around each element, or language()
+     * @param  bool  $inline  Before the title on its line, rather than on a line above it
+     *
+     * @throws PapyrusException for a selector, word, format or language that cannot be used
+     */
+    public function numberHeadings(string $selector, BookWord|string $word, ?string $format = null, ?string $language = null, bool $inline = false): self
+    {
+        if (count($this->headings) >= self::MAX_HEADING_SETTINGS) {
+            throw new PapyrusException('A document takes at most '.self::MAX_HEADING_SETTINGS.' calls of numberHeadings().');
+        }
+        $this->headings[] = new HeadingSetting($selector, $word, $format, $language, $inline);
 
         return $this;
     }
@@ -565,6 +595,14 @@ final class Document
         }
         // After the contents are added, so that a selector sees what the stylesheet sees.
         $parts = $this->numbering === null ? null : PartStarts::find($doc->document, $this->numbering, $warnings);
+        $labels = $this->headings === [] ? null : HeadingLabels::apply($doc->document, $this->headings, $this->language ?? self::nonEmpty($doc->language), $warnings);
+        if ($labels !== null) {
+            if ($documentUa === $ua) {
+                $documentUa = new StyleSheet();
+                (new Parser($warnings, $this->limits, $media))->parse((string) file_get_contents(dirname(__DIR__).'/resources/ua.css'), $documentUa);
+            }
+            (new Parser($warnings, $this->limits, $media))->parse($labels->css(), $documentUa);
+        }
         // Before any layout, so that the header and footer can use the same faces.
         (new FontFaces($doc->styles, $assets, $fonts, $warnings, $this->limits))->register();
         $root = count($chain) === 1;
@@ -579,13 +617,13 @@ final class Document
         $first = $styles->page(1);
         $width = $styles->contentWidth();
         $height = $first->height - $first->marginTop - $first->marginBottom;
-        $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height, $contents, $parts);
+        $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height, $contents, $parts, $labels);
 
         // Root style: @page margins may use var() and em, so the page is set up again from it.
         $checked = (new PageStyles($this->setup($doc->styles->pages, $box->style), new Warnings()))->contentWidth();
         if (abs($checked - $width) > 0.01) {
             $width = $checked;
-            $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height, $contents, $parts);
+            $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height, $contents, $parts, $labels);
         }
 
         $header = $this->band($this->header, $ua, $assets, $warnings, $width, $height);
@@ -706,11 +744,11 @@ final class Document
     }
 
     /** @param \SplObjectStorage<Element, array{int|null, string}>|null $parts */
-    private function box(LoadedDocument $loaded, StyleSheet $ua, AssetLoader $assets, Warnings $warnings, float $width, float $height, ?Contents $contents = null, ?\SplObjectStorage $parts = null): Box
+    private function box(LoadedDocument $loaded, StyleSheet $ua, AssetLoader $assets, Warnings $warnings, float $width, float $height, ?Contents $contents = null, ?\SplObjectStorage $parts = null, ?HeadingLabels $labels = null): Box
     {
         $cascade = new Cascade($loaded->document, $ua, $loaded->styles, $warnings, $width, $height, $this->limits);
 
-        return (new BoxBuilder($assets, $warnings, $this->limits, $this->baseUrl))->build($loaded->document, $cascade, $contents, $parts);
+        return (new BoxBuilder($assets, $warnings, $this->limits, $this->baseUrl))->build($loaded->document, $cascade, $contents, $parts, $labels);
     }
 
     private function band(?string $html, StyleSheet $ua, AssetLoader $assets, Warnings $warnings, float $width, float $height): ?Box

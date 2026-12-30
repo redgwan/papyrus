@@ -9,8 +9,8 @@ Papyrus writes numbers, letters and words in many languages: ১, ২, ৩ for p
 | What | State |
 |---|---|
 | Text: joined letters, marks, line breaks | Works for the scripts in the [README](README.md#at-a-glance). A reader has checked Bangla. |
-| Letters for counting, such as ক, খ, গ | Being built |
-| Words for the parts of a book, such as "Chapter" and "Appendix" | Being built. A reader has checked the Bangla words. |
+| Letters for counting, such as ক, খ, গ | Built. A reader has checked the Bangla letters. |
+| Words for the parts of a book, such as "Chapter" and "Appendix" | Built for 32 languages ([table](docs/languages-table.md)). A reader has checked the Bangla words. |
 
 ### Tell us about a language
 
@@ -22,6 +22,8 @@ Open an [issue with the language form](https://github.com/redgwan/papyrus/issues
 4. **A source** if you have one: a printed book, a school grammar, a style guide.
 
 Part of the list is fine too, and so is a single correction. If printed books in your language differ, say which form is more common.
+
+You can also change the file of your language yourself: [docs/languages.md](docs/languages.md) says how, step by step.
 
 ### What happens then
 
