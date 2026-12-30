@@ -115,6 +115,12 @@ final class MarkupGuard
 
     private int $longest = 0;
 
+    /** Bytes of text since the last start tag */
+    private int $loose = 0;
+
+    /** Bytes that the parser copies to put such text together */
+    private int $joined = 0;
+
     /** Whether there was text or a start tag since reopened elements were last counted */
     private bool $progress = false;
 
@@ -148,12 +154,15 @@ final class MarkupGuard
         while (preg_match(self::TOKEN, $html, $match, PREG_OFFSET_CAPTURE, $offset) === 1) {
             Budget::check();
             $at = $match[0][1];
-            $this->progress = $this->progress || strspn($html, "\t\n\f\r ", $offset, $at - $offset) < $at - $offset;
+            $isText = strspn($html, "\t\n\f\r ", $offset, $at - $offset) < $at - $offset;
+            $this->progress = $this->progress || $isText;
+            $this->loose += $isText ? $at - $offset : 0;
             $this->longest = max($this->longest, $at - $offset);
             $offset = $at + strlen($match[0][0]);
             if (! isset($match[5])) {
                 $this->odd(1);
                 $this->halves++;
+                $this->join();
                 $this->count(0, $limits);
                 $offset = $this->comment($html, $at, $offset, $match[1][0] !== '', ($match[2][0] ?? '') !== '');
 
@@ -180,6 +189,11 @@ final class MarkupGuard
                 continue;
             }
             $this->count(1, $limits);
+            if ($name === 'input') {
+                $this->join();
+            } else {
+                $this->loose = 0;
+            }
             if ($attributes !== '') {
                 if (preg_match(self::CLEAN_ATTRIBUTES, $attributes) !== 1) {
                     $this->odd((int) preg_match_all('~["\'<=`/]~', (string) preg_replace('~[\t\n\f\r ]++[^\t\n\f\r />="\'<]++(?:="[^"]*+"|=\'[^\']*+\')?+(?=[\t\n\f\r ]|/?$)~', '', $attributes)));
@@ -236,11 +250,22 @@ final class MarkupGuard
         $this->longest = max($this->longest, strlen($html) - $offset);
         $markup = $this->copied === 0 ? $html : $this->output.substr($html, $this->copied);
         // The parser cannot be stopped once it runs.
-        Budget::need($this->elements * self::ELEMENT_BYTES + $this->halves * self::HALF_BYTES + 2 * strlen($markup));
+        Budget::need($this->elements * self::ELEMENT_BYTES + $this->halves * self::HALF_BYTES + $this->joined + 2 * strlen($markup));
         // The parser puts three bytes in place of an invalid one.
         Budget::expectValue(mb_check_encoding($markup, 'UTF-8') ? $this->longest : 3 * $this->longest);
 
         return $markup;
+    }
+
+    /**
+     * The parser moves text that stands in a table, but in no cell, in front of the table. Where
+     * a comment or hidden input parts it, it copies all of the text before again.
+     */
+    private function join(): void
+    {
+        if (($this->open['table'] ?? 0) > 0) {
+            $this->joined += $this->loose;
+        }
     }
 
     private function count(int $elements, Limits $limits): void

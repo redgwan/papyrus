@@ -98,7 +98,7 @@ final class MemorySteps
     public static function note(int $announced): void
     {
         $peak = memory_get_peak_usage(true);
-        $size = $peak - max(self::$before, 0, ...array_values(array_column(self::$announced, 0)));
+        $size = $peak - max(self::$before, 0, ...array_column(self::$announced, 0));
         self::$peak = max(self::$peak, $peak);
         // The call of Budget comes first, and then the function that it is in.
         $calls = array_slice(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), 1);

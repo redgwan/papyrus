@@ -29,6 +29,7 @@ final class MemoryLimitTest extends TestCase
         yield 'one long paragraph in a cell' => ['"<table><tr><td>".str_repeat("word ", 700_000)', '64M'];
         yield 'text with markup' => ['"<xmp>".str_repeat("<b>&", 4_000_000)'];
         yield 'title' => ['"<title>".str_repeat("wörd ", 3_000_000)."</title>x"'];
+        yield 'text between comments in a table' => ['"<table>".str_repeat("some text<!---->", 9000)'];
         yield 'link address' => ['"<a href=\"https://example.com/".str_repeat("x", 6_000_000)."\">".str_repeat("word ", 1000)."</a>"'];
         yield 'list of values' => ['"<style>p::before {content:".str_repeat("\"a\"", 400_000)."}</style><p>x"'];
         yield 'list of values with var()' => ['"<style>p {--x:b;font-family:".str_repeat("a,", 240_000)."var(--x)}</style><p>x"'];
@@ -47,7 +48,9 @@ final class MemoryLimitTest extends TestCase
     /** All of it is on one page, whose drawing instructions have to be moved as they grow. */
     public function testOneLongPageEndsCleanly(): void
     {
-        [$status, $output] = $this->render('"<pre>".str_repeat("\t", 600_000)', '48M');
+        $image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC';
+        $css = "@page{size:210mm 5000mm;margin:0}div{width:99px;height:99px;background:url($image) 0 0/1px 1px}";
+        [$status, $output] = $this->render('"<style>'.$css.'</style>".str_repeat("<div></div>", 50)', '48M');
 
         self::assertSame(0, $status, $output);
         self::assertSame('The document needs more memory than memory_limit allows.', $output);

@@ -133,7 +133,11 @@ final class BudgetTest extends TestCase
         ini_set('memory_limit', (string) max($free + 8 * self::MEGABYTE, (int) ceil($free / 0.9)));
         memory_reset_peak_usage();
         try {
-            Budget::run(0, $work);
+            Budget::run(0, static function () use ($work): bool {
+                $work();
+
+                return true;
+            });
             $message = '';
         } catch (PapyrusException $error) {
             $message = $error->getMessage();
