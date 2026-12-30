@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Papyrus\Tests\EndToEnd;
 
 use Papyrus\Document;
+use Papyrus\Limits;
 use Papyrus\NumberedPart;
 use Papyrus\PageNumbering;
 use Papyrus\Papyrus;
@@ -222,6 +223,168 @@ final class PageNumberingTest extends TestCase
             self::assertSame(CounterFormat::format(88 + $i, 'lower-roman'), implode('', array_column($rest, 'text')));
             self::assertLessThanOrEqual(min(array_column($rest, 'y0')), max(array_column($text, 'y1')));
         }
+    }
+
+    /** @return iterable<string, array{string, string}> the format, and the header around the number */
+    public static function letters(): iterable
+    {
+        // "D" and "W" are one letter each, but only the wider one wraps.
+        yield 'few texts' => ['upper-alpha', 'Page {page}'];
+        // More different numbers than are measured one by one.
+        yield 'many texts' => ['lower-roman', 'Page {page}'];
+    }
+
+    #[Test]
+    #[DataProvider('letters')]
+    public function a_header_has_room_for_the_widest_letters(string $format, string $header): void
+    {
+        $pages = $format === 'upper-alpha' ? 26 : 40;
+        $result = self::document(str_repeat('<div>text</div>', $pages))
+            ->header('<div style="break-before: auto; width: 66px; font-size: 20px; line-height: 40px">'.$header.'</div>')
+            ->pageNumbering(PageNumbering::continuous($format))
+            ->render();
+
+        foreach (PdfInspector::pages($result->bytes()) as $page) {
+            $text = array_filter($page['words'], static fn (array $word): bool => $word['text'] === 'text');
+            $rest = array_filter($page['words'], static fn (array $word): bool => $word['text'] !== 'text' && ! str_contains($word['text'], '['));
+            self::assertNotEmpty($text);
+            self::assertNotEmpty($rest);
+            self::assertLessThanOrEqual(min(array_column($text, 'y0')), max(array_column($rest, 'y1')));
+        }
+    }
+
+    #[Test]
+    public function parts_hold_when_the_tree_is_built_a_second_time(): void
+    {
+        // Margins in em of the root change the width, so the boxes are built again.
+        $result = self::document('<style>@page { margin: 2em 3em } html { font-size: 20px }</style><div>a</div><div class="x">b</div>')
+            ->pageNumbering(PageNumbering::parts(new NumberedPart('.x', start: 9)))
+            ->render();
+
+        self::assertSame(['a [1]', 'b [9]'], self::pages($result->bytes()));
+    }
+
+    #[Test]
+    public function a_reference_follows_the_page_rule_of_the_first_page(): void
+    {
+        $result = self::document('<style>@page :first { counter-set: page 20 }</style><div><a href="#y">see</a></div><div id="y">b</div>')
+            ->pageNumbering(PageNumbering::continuous('lower-roman'))
+            ->render();
+
+        self::assertSame(['see xxi [xx]', 'b [xxi]'], self::pages($result->bytes()));
+    }
+
+    #[Test]
+    public function a_reference_takes_the_format_of_the_page_it_points_to(): void
+    {
+        $result = self::document('<div class="f">front</div><div class="c"><a href="#">top</a> <a href="#f">front</a></div><style>.f {}</style>'
+            .'<span id="f"></span>')
+            ->pageNumbering(PageNumbering::fromChapterOne('.c', 'bengali', 'lower-roman'))
+            ->render();
+
+        self::assertSame(['front [i]', 'top i front ১ [১]'], self::pages($result->bytes()));
+        $result = self::document('<div id="front">front</div><div class="c"><a href="#front">see</a></div>')
+            ->pageNumbering(PageNumbering::fromChapterOne('.c', before: 'upper-alpha'))
+            ->render();
+
+        self::assertSame(['front [A]', 'see A [1]'], self::pages($result->bytes()));
+    }
+
+    #[Test]
+    public function a_part_that_counts_on_leaves_the_reset_of_the_element(): void
+    {
+        $result = self::document('<div>a</div><div class="x" style="counter-reset: page 30">b</div>')
+            ->pageNumbering(PageNumbering::parts(new NumberedPart('.x', 'lower-roman', null)))
+            ->render();
+
+        self::assertSame(['a [1]', 'b [xxx]'], self::pages($result->bytes()));
+    }
+
+    #[Test]
+    public function a_running_element_can_start_a_part(): void
+    {
+        $result = self::document('<div>a</div><div><p class="x" style="position: running(head)">head</p>b</div>')
+            ->pageNumbering(PageNumbering::parts(new NumberedPart('.x', start: 7)))
+            ->render();
+
+        self::assertSame(['a [1]', 'b [7]'], self::pages($result->bytes()));
+        self::assertSame([], $result->warnings());
+    }
+
+    #[Test]
+    public function of_two_selectors_for_one_element_the_later_part_wins(): void
+    {
+        $result = self::document('<div class="x y">a</div>')
+            ->pageNumbering(PageNumbering::parts(new NumberedPart('.x', start: 3), new NumberedPart('.y', 'upper-roman', 4)))
+            ->render();
+
+        self::assertSame(['a [IV]'], self::pages($result->bytes()));
+        self::assertSame([], $result->warnings());
+    }
+
+    #[Test]
+    public function the_ready_choices_pass_their_formats_on(): void
+    {
+        $front = self::document(self::BOOK)
+            ->pageNumbering(PageNumbering::frontAndChapters('.title-page', '.chapter', 'lower-roman', 'bengali'))
+            ->render();
+        $chapters = self::document(self::BOOK)->pageNumbering(PageNumbering::chaptersOnly('.chapter', 'upper-alpha'))->render();
+
+        self::assertSame(
+            ['Cover [i]', 'Title [i]', 'Contents one ১ [ii]', 'One [১]', 'Two [২]', 'end [৩]'],
+            self::pages($front->bytes()),
+        );
+        self::assertSame(['One [A]', 'Two [B]', 'end [C]'], array_slice(self::pages($chapters->bytes()), 3));
+    }
+
+    #[Test]
+    public function labels_follow_the_chosen_letters_and_are_digits_for_a_page_without_a_number(): void
+    {
+        $letters = self::document('<div>a</div><div>b</div>')->pageNumbering(PageNumbering::continuous('upper-alpha'))->render();
+        $none = self::document('<div>a</div><div class="x">b</div>')
+            ->pageNumbering(PageNumbering::parts(new NumberedPart('.x', 'none', 5)))
+            ->render();
+
+        self::assertSame([[0, 'A', 1]], self::labels($letters->bytes()));
+        self::assertSame(['a [1]', 'b []'], self::pages($none->bytes()));
+        self::assertSame([[0, 'D', 1], [1, 'D', 5]], self::labels($none->bytes()));
+    }
+
+    #[Test]
+    public function none_written_in_the_css_prints_nothing_and_keeps_the_labels(): void
+    {
+        $result = self::document('<style>@page { @bottom-center { content: "[" counter(page, none) "]" } }</style><div>a</div><div>b</div>')
+            ->pageNumbering(PageNumbering::continuous('lower-roman'))
+            ->render();
+
+        self::assertSame(['a []', 'b []'], self::pages($result->bytes()));
+        self::assertSame([[0, 'r', 1]], self::labels($result->bytes()));
+    }
+
+    #[Test]
+    public function parts_start_although_strings_used_up_their_limit(): void
+    {
+        $result = self::document('<style>p { string-set: s content() }</style><div><p>a</p></div><div class="x">b</div>')
+            ->limits(new Limits(maxStringSets: 1))
+            ->pageNumbering(PageNumbering::parts(new NumberedPart('.x', start: 9)))
+            ->render();
+
+        self::assertSame(['a [1]', 'b [9]'], self::pages($result->bytes()));
+    }
+
+    #[Test]
+    public function a_column_outside_a_table_is_warned_about(): void
+    {
+        $result = self::document('<div>a</div><div class="x" style="display: table-column">c</div><div>b</div>')
+            ->pageNumbering(PageNumbering::parts(new NumberedPart('.x', start: 9)))
+            ->render();
+        $inside = self::document('<div>a</div><table style="break-before: page"><col class="x"><tr><td>b</td></tr></table>')
+            ->pageNumbering(PageNumbering::parts(new NumberedPart('.x', start: 9)))
+            ->render();
+
+        self::assertSame(['Page numbering: an element that starts a part is not shown, so that part does not start'], $result->warnings());
+        self::assertSame([], $inside->warnings());
+        self::assertSame(['a [1]', 'b [9]'], self::pages($inside->bytes()));
     }
 
     /** @return iterable<string, array{\Closure(): mixed}> */
