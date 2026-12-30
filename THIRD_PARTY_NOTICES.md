@@ -86,7 +86,7 @@ Project Authors, <https://github.com/rsms/inter>), under the same licence.
 
 ## Unicode data
 
-`src/Text/Clusters.php`, `src/Text/LineBreakTable.php`, `src/Text/Bidi/BidiData.php` and `src/Text/Shaping/IndicTable.php` hold tables generated from the Unicode Character Database 18.0.0 (East Asian widths: 17.0.0), `tests/fixtures/GraphemeBreakTest.txt` and `tests/fixtures/LineBreakTest.txt` are copies of two of its files, and the files in `tests/fixtures/bidi/` are samples of two others. Most words in `tests/fixtures/shaping/*.txt.gz` come from the Unicode Common Locale Data Repository 48. They are used under the license below. The bundled fonts have their own license in `resources/fonts/OFL.txt`.
+`src/Text/Clusters.php`, `src/Text/LineBreakTable.php`, `src/Text/Bidi/BidiData.php` and `src/Text/Shaping/IndicTable.php` hold tables generated from the Unicode Character Database 18.0.0 (East Asian widths: 17.0.0), `tests/fixtures/GraphemeBreakTest.txt` and `tests/fixtures/LineBreakTest.txt` are copies of two of its files, and the files in `tests/fixtures/bidi/` are samples of two others. Most words in `tests/fixtures/shaping/*.txt.gz` come from the Unicode Common Locale Data Repository 48, and the choice of letters in the rows of `src/Style/CounterLetters.php` that the W3C note does not define follows its index characters. They are used under the license below. The bundled fonts have their own license in `resources/fonts/OFL.txt`.
 
 ```
 UNICODE LICENSE V3

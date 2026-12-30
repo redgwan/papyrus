@@ -14,7 +14,7 @@ final class CounterLetters
 {
     /**
      * Counted like CSS "alphabetic": after the last letter come pairs. The symbols are divided by
-     * spaces, as one letter may be several code points (ড়, a joining heh).
+     * spaces, as one letter may be several code points (a joining heh).
      */
     private const array ALPHABETIC = [
         // Bangla
