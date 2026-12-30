@@ -190,10 +190,13 @@ final class Properties
             return ShadowValues::parse($value, $context);
         }
         if (str_starts_with($name, 'counter-')) {
-            $counters = self::counters($value, $name === 'counter-increment' ? 1 : 0);
-            if ($name === 'counter-reset' && self::isUnnumbered($value, 'page')) {
-                // Right by CSS, but seldom what was meant.
-                $context->warnings->add('"counter-reset: page" means 0; write "counter-reset: page 1" to start at 1');
+            if ($name === 'counter-increment') {
+                return self::counters($value, 1);
+            }
+            // Unlike in CSS, pages start at 1: a missing number almost always means "start again".
+            $counters = self::counters($value, 0, ['page' => 1]);
+            if (self::isUnnumbered($value, 'page')) {
+                $context->warnings->add("\"$name: page\" has no number; Papyrus starts at 1, other tools may start at 0. Write \"$name: page 1\"");
             }
 
             return $counters;
@@ -305,9 +308,10 @@ final class Properties
      * Names, each with an optional whole number.
      *
      * @param  list<Token>  $value
+     * @param  array<string, int>  $defaults  for names that start elsewhere than the others
      * @return list<array{string, int}>
      */
-    private static function counters(array $value, int $default): array
+    private static function counters(array $value, int $default, array $defaults = []): array
     {
         if (Values::keyword($value) === 'none') {
             return [];
@@ -323,7 +327,7 @@ final class Properties
                 $result[] = [$name, (int) max(-2147483648.0, min(2147483647.0, $token->number))];
                 $numbered = true;
             } elseif ($token->type === 'ident' && strtolower($token->value) !== 'none' && count($result) < self::MAX_NAMES) {
-                $result[] = [$token->value, $default];
+                $result[] = [$token->value, $defaults[$token->value] ?? $default];
                 $numbered = false;
             } else {
                 throw new InvalidValue();

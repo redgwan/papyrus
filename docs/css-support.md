@@ -158,7 +158,15 @@ A book can count its front pages on their own and start at 1 with the first chap
 .chapter-one { counter-reset: page 1; break-before: page }
 ```
 
-- `counter-reset: page N` and `counter-set: page N` on an element make the page on which its first box starts show N; the pages after it count on. Write the number: as in CSS, `counter-reset: page` alone means 0, and a warning says so. `counter-increment: page N` adds N to the number of that page.
+The usual patterns, for a cover, a title page, the contents and then three pages of chapters:
+
+| Pattern | CSS | Numbers |
+|---|---|---|
+| Cover, front pages and chapters counted apart | `.title-page, .chapter-one { counter-reset: page 1 }` | 1, 1, 2, 1, 2, 3; the contents show chapter one on 1 |
+| Only chapter one starts again | `.chapter-one { counter-reset: page 1 }` | 1, 2, 3, 1, 2, 3 |
+| Straight through | none | 1, 2, 3, 4, 5, 6 |
+
+- `counter-reset: page N` and `counter-set: page N` on an element make the page on which its first box starts show N; the pages after it count on. Write the number. Unlike in CSS, where it means 0, `counter-reset: page` or `counter-set: page` without one starts at 1, with a warning: a missing number almost always means "start again at one". Other counters start at 0, as in CSS. `counter-increment: page N` adds N to the number of that page.
 - `html { counter-reset: page N }` shows N on the first page here, but N+1 in Chromium and Antenna House. `counter-set` is the portable way to say which number a page shows.
 - The whole page shows the number, also when the element is not first on it. Several changes on one page apply in document order (the order of the HTML, not the place on the page), so the last reset wins.
 - The page is the one the element lands on: after `break-before`, `break-inside`, `orphans` and `widows`, and when a table row moves. In a repeated table header it counts once, where the table starts; in a repeated footer where the table ends. A block split over pages counts where it starts. `::before` and `::after` work like elements. An element with `position: running()` counts for the page of what follows it, and so does an empty inline element that stands between blocks; an empty block counts where it stands. Changes inside a running element are ignored with a warning, as is any in a margin box.

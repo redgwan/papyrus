@@ -22,6 +22,7 @@
 
 The `page` counter is not one of the counters resolved while the box tree is built, as its value belongs to a page. What an element does to it is a mark on its box, like `string-set`, numbered in document order. `PageMarks` reads the marks of each finished page, takes the number of the page before plus one (or what `@page` says) and applies the changes in that order. So the number follows the element wherever page breaking puts it. `target-counter(…, page)` asks for this number, and the existing loop repeats the layout until it settles. Headers and footers are first measured with the widest number possible.
 
+- We depart from CSS on purpose: `counter-reset: page` and `counter-set: page` without a number give 1, not 0, with a warning. A missing number almost always means "start again at one". `page 0` written out gives 0, and other counters keep the default of CSS.
 - A change applies to the whole page, also above the element: a page has one number.
 - "Document order, last wins" does not depend on how layout arranges the boxes of a page.
 - That a page reset or set by `@page` shows N is our choice. CSS read literally counts the page after the reset and shows N+1. `counter-set` in `@page` says the number outright and is the one to recommend.

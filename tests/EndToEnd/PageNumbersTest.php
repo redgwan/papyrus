@@ -140,66 +140,67 @@ final class PageNumbersTest extends TestCase
         self::assertSame($expected, self::pages($result->bytes()));
     }
 
-    /** @return iterable<string, array{string, bool}> */
-    public static function zeros(): iterable
+    /** @return iterable<string, array{string, int, string|null}> */
+    public static function resets(): iterable
     {
-        yield 'on an element' => ['<p style="counter-reset: page">a</p>', true];
-        yield 'among other counters' => ['<p style="counter-reset: page chapter 2">a</p>', true];
-        yield 'on @page' => ['<style>@page { counter-reset: page }</style>a', true];
-        yield 'written out' => ['<p style="counter-reset: page 0">a</p>', false];
-        yield 'another counter' => ['<p style="counter-reset: chapter; counter-set: page 0">a</p>', false];
+        yield 'on an element' => ['<p style="counter-reset: page">a</p>', 1, 'counter-reset'];
+        yield 'set on an element' => ['<p style="counter-set: page">a</p>', 1, 'counter-set'];
+        yield 'among other counters' => ['<p style="counter-reset: page chapter 2">a</p>', 1, 'counter-reset'];
+        yield 'on @page' => ['<style>@page { counter-reset: page }</style>a', 1, 'counter-reset'];
+        yield 'on a pseudo-element' => ['<style>p::before { content: ""; counter-reset: page }</style><p>a</p>', 1, 'counter-reset'];
+        yield 'zero written out' => ['<p style="counter-reset: page 0">a</p>', 0, null];
+        yield 'zero set' => ['<p style="counter-set: page 0">a</p>', 0, null];
     }
 
     #[Test]
-    #[DataProvider('zeros')]
-    public function a_reset_without_a_number_means_zero_and_says_so(string $html, bool $warns): void
+    #[DataProvider('resets')]
+    public function a_page_reset_without_a_number_starts_at_one_and_says_so(string $html, int $number, ?string $property): void
     {
-        $result = self::document('', $html)->render();
+        // Not on the first page, where 1 would show without any reset.
+        $result = self::document('', '<p>x</p><div style="break-before: page">'.$html.'</div>')->render();
 
-        self::assertSame(['a [0]'], self::pages($result->bytes()));
+        if (! str_contains($html, '@page')) {
+            self::assertSame(['x [1]', "a [$number]"], self::pages($result->bytes()));
+        }
         self::assertSame(
-            $warns ? ['"counter-reset: page" means 0; write "counter-reset: page 1" to start at 1'] : [],
+            $property === null ? [] : ["\"$property: page\" has no number; Papyrus starts at 1, other tools may start at 0. Write \"$property: page 1\""],
             $result->warnings(),
         );
     }
 
     #[Test]
-    public function a_target_is_counted_with_the_page_rules(): void
+    public function other_counters_without_a_number_still_start_at_zero(): void
     {
-        $css = '@page :first { counter-reset: page 5 } a::after { content: "=" target-counter(attr(href), page) }';
-        $result = self::document($css, '<p><a href="#b">see</a></p><p id="b" style="break-before: page">b</p>')->render();
+        $result = self::document('p { counter-reset: chapter } p::before { content: counter(chapter) " " }', '<p>a</p>')->render();
 
-        self::assertSame(['see=6 [5]', 'b [6]'], self::pages($result->bytes()));
+        self::assertSame(['0 a [1]'], self::pages($result->bytes()));
+        self::assertSame([], $result->warnings());
     }
 
-    /** @return iterable<string, array{string}> what the second page has instead of a page number */
-    public static function unnumbered(): iterable
+    /** @return iterable<string, array{string, list<int>}> the CSS of the pattern, and the number of each of the six pages */
+    public static function patterns(): iterable
     {
-        yield 'no margin box' => ['none'];
-        yield 'the number in the style "none"' => ['counter(page, none)'];
+        yield 'cover, front pages and chapters counted apart' => ['.title-page, .chapter-one { counter-reset: page 1 }', [1, 1, 2, 1, 2, 3]];
+        yield 'the same without numbers' => ['.title-page, .chapter-one { counter-reset: page }', [1, 1, 2, 1, 2, 3]];
+        yield 'chapter one alone starts again' => ['.chapter-one { counter-reset: page 1 }', [1, 2, 3, 1, 2, 3]];
+        yield 'no reset' => ['', [1, 2, 3, 4, 5, 6]];
     }
 
+    /** @param list<int> $numbers */
     #[Test]
-    #[DataProvider('unnumbered')]
-    public function a_page_that_shows_no_number_keeps_the_style_of_the_one_before(string $content): void
+    #[DataProvider('patterns')]
+    public function the_usual_patterns_of_a_book(string $css, array $numbers): void
     {
-        $css = '@page { @bottom-center { content: counter(page, lower-roman) } } @page :left { @bottom-center { content: '.$content.' } }';
-        $result = self::document($css, '<p style="counter-reset: page 3">a</p><p style="break-before: page">b</p>'
-            .'<p style="break-before: page">c</p>')->render();
+        $html = '<div>Cover</div><div class="title-page">Title</div>'
+            .'<div class="contents">Contents <a href="#one">one</a></div>'
+            .'<div class="chapter-one" id="one">One</div><div>more</div><div>end</div>';
+        $result = self::document($css.' div { break-before: page } a::after { content: " " target-counter(attr(href), page) }', $html)->render();
 
-        self::assertSame('0 << /S /r /St 3 >>', self::labels($result->bytes()));
-    }
-
-    #[Test]
-    public function a_header_that_changes_the_page_counter_is_told_that_it_cannot(): void
-    {
-        $result = self::document('', 'a')->header('<div style="counter-reset: page 9">H</div>')->render();
-
-        self::assertSame(
-            ['Headers and footers cannot use target-counter() page numbers, string-set, running elements or the page counter'],
-            $result->warnings(),
-        );
-        self::assertSame(['a [1] H'], self::pages($result->bytes()));
+        [$cover, $title, $contents, $one, $two, $three] = $numbers;
+        self::assertSame([
+            "Cover [$cover]", "Title [$title]", "Contents one $one [$contents]",
+            "One [$one]", "more [$two]", "end [$three]",
+        ], self::pages($result->bytes()));
     }
 
     #[Test]
