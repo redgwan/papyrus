@@ -11,17 +11,18 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 4.3, 4.4 | merged | Done |
 | 2.8, 2.9 | merged | Done |
 | 5.1, 5.3 | merged | Done |
-| Hardening against hostile HTML | `task/hardening`, not pushed yet | Being built anew: the first attempt, in another session, was never pushed |
+| Hardening against hostile HTML | `task/hardening`, not pushed yet | In review |
 | 4.1, 4.6 | merged | Done |
 | 7.1, 7.2 | merged | Done |
 | 8.1 | merged | Done |
-| 8.2 | `task/svg`, not pushed yet | Being built |
+| 8.2 | `task/svg`, not pushed yet | In review |
 | 2.5, 2.6 | merged | Done |
 | Layout bugs found by the browser tests | merged | Done |
 | 2.7 | merged | Done |
 | 2.10 | merged | Done, with the layout bugs above |
-| 5.2 | design merged | ADR 0025. To be built after floats; the project owner decided not to wait for the external review |
-| 2.3 Floats | `task/floats`, not pushed yet | Being built after ADR 0019; the project owner decided not to wait for the external review |
+| 5.2 | design merged | ADR 0025, reviewed on 30 December. To be built after floats |
+| 5.6 | `task/page-numbers`, not pushed yet | Being built |
+| 2.3 Floats | `task/floats`, not pushed yet | Being built after ADR 0019, reviewed on 30 December |
 
 ## How each task runs
 
@@ -95,6 +96,11 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 5.3 | Running headers and `string-set` | 5.1 | S | Builds on margin boxes | Chapter title is right on each page |
 | 5.4 | Barcodes: QR, Code 128, EAN-13 | 1.9 | H | Wraps existing encoders | An independent decoder reads each one |
 | 5.5 | Merge, letterhead, watermark (**sec**, reads outside PDFs) | 1.11 | S | Uses the import tested in Phase 0 | Hostile PDFs fail cleanly |
+| 5.6 | Page numbers that start again: `counter-reset`, `counter-set` and `counter-increment` of `page` | 5.1 | S | One value carried through the page loop | Front pages and chapters count on their own; contents, links and margin boxes show the same numbers; other uses give a warning |
+| 5.7 | Named pages: the `page` property, `@page name`, `@page :blank`, and breaks to a left or right page | 2.3, 5.6 | O | Changes the width and margins between pages; needs an ADR | A picture page to the paper's edge, a title page without header and a chapter that starts on a right-hand page work in one document |
+| 5.8 | Drop caps: `::first-letter`, with `float` | 2.3 | S | Contained once floats exist | Right letter in Latin, Bangla and Arabic, joined letters kept whole |
+| 5.9 | `object-fit` and `object-position` for images | 1.9 | H | One calculation | Matches Chromium for all values |
+| 5.10 | Pages for the press: `bleed` and `marks` in `@page`, with the PDF's trim and bleed boxes | 5.7 | S | The page grows around an unchanged layout | Backgrounds reach the bleed edge, crop marks stand outside it, the boxes are right, the text does not move |
 
 ## Phase 6: archives and e-invoices
 
@@ -119,4 +125,4 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 
 - **A (decided):** keep our own MIT copy of php-pdf's PDF layer, with its notice, and make the changes there.
 - **B:** a real cPanel account for the speed test.
-- **C (Phase 4):** a fluent reader for Bangla, Hindi, Arabic and Urdu.
+- **C (Phase 4):** a fluent reader for Hindi, Arabic and Urdu. Bangla: the project owner checked the certificate and a sheet of difficult words on 30 December 2026 and found them correct.

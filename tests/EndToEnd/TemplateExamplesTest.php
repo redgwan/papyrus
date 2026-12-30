@@ -8,7 +8,7 @@ use Papyrus\Papyrus;
 use Papyrus\PdfResult;
 use PHPUnit\Framework\TestCase;
 
-/** The sample invoice and report of examples/, checked for warnings, pages, repeated headers and text. */
+/** The sample invoice, report and book of examples/, checked for warnings, pages, repeated headers and text. */
 final class TemplateExamplesTest extends TestCase
 {
     private const string EXAMPLES = __DIR__.'/../../examples';
@@ -44,6 +44,28 @@ final class TemplateExamplesTest extends TestCase
             'IBAN GB00 0000 0000 0000 0000 00', 'Payment reference INV-2026-0042', 'Terms.'] as $text) {
             self::assertStringContainsString($text, $pages[1], $text);
         }
+    }
+
+    public function testBookHasContentsWithPageNumbersAndRunningHeaders(): void
+    {
+        $result = self::rendered('book');
+        self::assertSame([], $result->warnings());
+        self::assertSame(8, $result->pageCount());
+        self::assertSame('', self::check($result));
+        if (! PdfInspector::has('pdftotext')) {
+            self::markTestSkipped('pdftotext is not installed');
+        }
+        $pages = self::pageTexts($result);
+
+        foreach (['The Last Boat 4', 'A Light Too Many 6', 'Morning 8'] as $line) {
+            self::assertStringContainsString($line, $pages[2]);
+        }
+        // The chapter's title is its heading on the first page, and stands in the header of the next.
+        self::assertStringStartsWith('The Last Boat Every evening', $pages[3]);
+        self::assertSame(1, substr_count($pages[3], 'The Last Boat'));
+        self::assertStringEndsWith('The Last Boat 5', trim($pages[4]));
+        self::assertStringEndsWith('A Light Too Many 7', trim($pages[6]));
+        self::assertStringNotContainsString('1', $pages[0]);
     }
 
     public function testReportRendersWithoutWarningsOnSevenPages(): void
