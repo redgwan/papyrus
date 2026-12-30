@@ -142,37 +142,35 @@ Differences from browsers: a table's `height` is shared equally, not in proporti
 
 Each script has its digits (`bengali`, `devanagari` …) and, as Latin has `lower-alpha`, its letters. The letter styles count like CSS `alphabetic`: after the last letter come pairs (কক, কখ …), and zero and negative numbers are decimals. A list marker ends in a full stop, whatever suffix the W3C style has, and takes no other prefix or suffix.
 
+Vowels suit short lists (up to 11 entries in Bangla), consonants long ones and appendices. The usual letter row of a language is its consonants: in Bangla, `bengali-consonants`.
+
+A script has one row of each kind, the one usual in print. The W3C styles that nearly repeat another row are left out on purpose: `bangla` (use `bengali-consonants`), `hindi` (`devanagari-consonants`), `gujarati-alpha` (`gujarati-consonants`), `kannada-alpha` (`kannada-vowels`, `kannada-consonants`), `malayalam-alpha` (`malayalam-consonants`), `odia` (`oriya-consonants`) and `telugu-alpha` (`telugu-consonants`). Such a name is an unknown style and warns like any other.
+
 Names that the W3C note [Ready-made Counter Styles](https://www.w3.org/TR/predefined-counter-styles/) or CSS Counter Styles 3 define carry their symbols unchanged. The names ending in `-vowels` and `-consonants`, `arabic-alphabetic` and `upper-greek` are Papyrus's own. "CLDR" is the list of index characters of Unicode CLDR 48 for the language.
 
 Fonts for Latin, Greek, Cyrillic, Bangla, Devanagari, Arabic, Urdu and Hebrew are bundled. The other scripts need a font given with `font()`.
 
 | Name | Letters | Count | Source and choice |
 |---|---|---:|---|
-| `bengali-vowels` | অ আ ই … ঔ | 11 | Own; CLDR `bn`. With ঋ; without ৠ ঌ ৡ, and without অং অঃ |
-| `bengali-consonants` | ক খ গ … হ | 32 | Own; CLDR `bn`, with ঙ and ঞ added. With ণ; without ক্ষ ড় ঢ় য় ৎ ং ঃ ঁ |
-| `bangla` | ক খ গ … হ | 36 | W3C note; unlike `bengali-consonants` it has ড় ঢ় য় ৎ |
+| `bengali-vowels` | অ আ ই … ঔ | 11 | Own; CLDR `bn`. With ঋ; without ৠ ঌ ৡ, and without অং অঃ. Checked by a reader |
+| `bengali-consonants` | ক খ গ … হ | 32 | Own; CLDR `bn`, with ঙ and ঞ added. With ণ; without ক্ষ ড় ঢ় য় ৎ ং ঃ ঁ. Checked by a reader |
 | `devanagari-vowels` | अ आ इ … औ | 11 | Own; CLDR `hi`. Without ऌ ऍ ऑ अं अः |
-| `devanagari-consonants`, `hindi` | क ख ग … ह | 33 | W3C note `hindi`; use it for Nepali too. Without ळ क्ष त्र ज्ञ |
+| `devanagari-consonants` | क ख ग … ह | 33 | W3C note (its `hindi`); use it for Hindi and Nepali. Without ळ क्ष त्र ज्ञ |
 | `marathi` | क ख ग … ळ | 34 | W3C note; with ळ |
 | `gujarati-vowels` | અ આ ઇ … ઔ | 11 | Own; CLDR `gu`, without અં અઃ ઍ ઑ |
-| `gujarati-consonants`, `gujarati-alpha` | ક ખ ગ … ળ | 34 | W3C note |
+| `gujarati-consonants` | ક ખ ગ … ળ | 34 | W3C note (its `gujarati-alpha`) |
 | `gurmukhi-vowels` | ਅ ਆ ਇ … ਔ | 10 | Own; independent vowels in Unicode chart order |
-| `gurmukhi-consonants` | ਸ ਹ ਕ … ੜ | 32 | Own; `punjabi` without the vowel carriers ੳ ਅ ੲ |
-| `punjabi` | ੳ ਅ ੲ … ੜ | 35 | W3C note |
+| `punjabi` | ੳ ਅ ੲ … ੜ | 35 | W3C note; the consonant row as print has it, with the vowel carriers first |
 | `kannada-vowels` | ಅ ಆ ಇ … ಔ | 13 | Own; CLDR `kn`, without ೠ ಌ ೡ |
 | `kannada-consonants` | ಕ ಖ ಗ … ಳ | 34 | Own; CLDR `kn`, without ಱ ೞ |
-| `kannada-alpha` | ಅ ಆ ಇ … ಙ | 18 | W3C note; it stops after ಙ |
 | `malayalam-vowels` | അ ആ ഇ … ഔ | 13 | Own; CLDR `ml` |
 | `malayalam-consonants` | ക ഖ ഗ … റ | 36 | Own; CLDR `ml`, without chillu letters |
-| `malayalam-alpha` | ക ൿ ഖ … റ | 42 | W3C note; with chillu letters |
 | `oriya-vowels` | ଅ ଆ ଇ … ଔ | 11 | Own; CLDR `or` |
 | `oriya-consonants` | କ ଖ ଗ … ହ | 35 | Own; CLDR `or`, without କ୍ଷ; with ୟ ୱ ଳ; without ଡ଼ ଢ଼ |
-| `odia` | କ ଖ ଗ … ହ | 37 | W3C note; with ଡ଼ ଢ଼ |
 | `tamil-vowels` | அ ஆ இ … ஔ | 12 | Own; CLDR `ta`, without ஃ |
 | `tamil-consonants` | க ங ச … ன | 18 | Own; CLDR `ta`, without the Grantha letters ஜ ஷ ஸ ஹ |
 | `telugu-vowels` | అ ఆ ఇ … ఔ | 13 | Own; CLDR `te`, without ౠ |
 | `telugu-consonants` | క ఖ గ … ళ | 34 | Own; CLDR `te`, without ఱ |
-| `telugu-alpha` | క ఖ గ … హ | 37 | W3C note; with ౘ ఱ ఴ |
 | `arabic-alphabetic` | ا ب ت … ي | 28 | Own; CLDR `ar`, heh written with a joiner (ه‍) as the W3C styles do |
 | `arabic-abjad`, `maghrebi-abjad` | ا ب ج د … | 28 | W3C note |
 | `persian-alphabetic`, `persian-abjad` | ا ب پ … / ا ب ج … | 32, 28 | W3C note |

@@ -35,8 +35,7 @@ SOFTWARE.
 The symbols of the counter styles in `src/Style/CounterLetters.php` that carry the names of the W3C
 note "Ready-made Counter Styles" (<https://www.w3.org/TR/predefined-counter-styles/>, source
 <https://github.com/w3c/predefined-counter-styles>) or of CSS Counter Styles Level 3 are copied from
-that note, changed only in form: written as PHP tables, and two symbols of `malayalam-alpha` that the
-source writes without a space between them are kept apart. This software includes material copied from
+that note, changed only in form: written as PHP tables. This software includes material copied from
 or derived from those documents. Copyright © 2014-2026 World Wide Web Consortium. They are used under
 the W3C Software and Document License:
 

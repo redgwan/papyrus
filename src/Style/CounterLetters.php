@@ -6,7 +6,8 @@ namespace Papyrus\Style;
 
 /**
  * The counter styles that count in the letters and signs of a script. Sources and the choice of
- * letters are listed in docs/css-support.md. Symbols of styles named by the W3C are copied from
+ * letters are listed in docs/css-support.md. A script has one row of each kind: W3C styles that
+ * nearly repeat another row are left out. Symbols of styles named by the W3C are copied from
  * "Ready-made Counter Styles" (W3C Software and Document License, see THIRD_PARTY_NOTICES.md).
  */
 final class CounterLetters
@@ -19,39 +20,31 @@ final class CounterLetters
         // Bangla
         'bengali-vowels' => 'অ আ ই ঈ উ ঊ ঋ এ ঐ ও ঔ',
         'bengali-consonants' => 'ক খ গ ঘ ঙ চ ছ জ ঝ ঞ ট ঠ ড ঢ ণ ত থ দ ধ ন প ফ ব ভ ম য র ল শ ষ স হ',
-        'bangla' => 'ক খ গ ঘ ঙ চ ছ জ ঝ ঞ ট ঠ ড ড় ঢ ঢ় ণ ত ৎ থ দ ধ ন প ফ ব ভ ম য য় র ল শ ষ স হ',
         // Devanagari: Hindi, Marathi, Nepali
         'devanagari-vowels' => 'अ आ इ ई उ ऊ ऋ ए ऐ ओ औ',
         'devanagari-consonants' => 'क ख ग घ ङ च छ ज झ ञ ट ठ ड ढ ण त थ द ध न प फ ब भ म य र ल व श ष स ह',
-        'hindi' => 'क ख ग घ ङ च छ ज झ ञ ट ठ ड ढ ण त थ द ध न प फ ब भ म य र ल व श ष स ह',
         'marathi' => 'क ख ग घ ङ च छ ज झ ञ ट ठ ड ढ ण त थ द ध न प फ ब भ म य र ल व श ष स ह ळ',
         // Gujarati
         'gujarati-vowels' => 'અ આ ઇ ઈ ઉ ઊ ઋ એ ઐ ઓ ઔ',
         'gujarati-consonants' => 'ક ખ ગ ઘ ઙ ચ છ જ ઝ ઞ ટ ઠ ડ ઢ ણ ત થ દ ધ ન પ ફ બ ભ મ ય ર લ વ શ ષ સ હ ળ',
-        'gujarati-alpha' => 'ક ખ ગ ઘ ઙ ચ છ જ ઝ ઞ ટ ઠ ડ ઢ ણ ત થ દ ધ ન પ ફ બ ભ મ ય ર લ વ શ ષ સ હ ળ',
         // Gurmukhi
         'gurmukhi-vowels' => 'ਅ ਆ ਇ ਈ ਉ ਊ ਏ ਐ ਓ ਔ',
-        'gurmukhi-consonants' => 'ਸ ਹ ਕ ਖ ਗ ਘ ਙ ਚ ਛ ਜ ਝ ਞ ਟ ਠ ਡ ਢ ਣ ਤ ਥ ਦ ਧ ਨ ਪ ਫ ਬ ਭ ਮ ਯ ਰ ਲ ਵ ੜ',
         'punjabi' => 'ੳ ਅ ੲ ਸ ਹ ਕ ਖ ਗ ਘ ਙ ਚ ਛ ਜ ਝ ਞ ਟ ਠ ਡ ਢ ਣ ਤ ਥ ਦ ਧ ਨ ਪ ਫ ਬ ਭ ਮ ਯ ਰ ਲ ਵ ੜ',
         // Kannada
         'kannada-vowels' => 'ಅ ಆ ಇ ಈ ಉ ಊ ಋ ಎ ಏ ಐ ಒ ಓ ಔ',
         'kannada-consonants' => 'ಕ ಖ ಗ ಘ ಙ ಚ ಛ ಜ ಝ ಞ ಟ ಠ ಡ ಢ ಣ ತ ಥ ದ ಧ ನ ಪ ಫ ಬ ಭ ಮ ಯ ರ ಲ ವ ಶ ಷ ಸ ಹ ಳ',
-        'kannada-alpha' => 'ಅ ಆ ಇ ಈ ಉ ಊ ಋ ಎ ಏ ಐ ಒ ಓ ಔ ಕ ಖ ಗ ಘ ಙ',
         // Malayalam
         'malayalam-vowels' => 'അ ആ ഇ ഈ ഉ ഊ ഋ എ ഏ ഐ ഒ ഓ ഔ',
         'malayalam-consonants' => 'ക ഖ ഗ ഘ ങ ച ഛ ജ ഝ ഞ ട ഠ ഡ ഢ ണ ത ഥ ദ ധ ന പ ഫ ബ ഭ മ യ ര ല വ ശ ഷ സ ഹ ള ഴ റ',
-        'malayalam-alpha' => 'ക ൿ ഖ ഗ ഘ ങ ച ഛ ജ ഝ ഞ ട ഠ ഡ ഢ ണ ൺ ത ഥ ദ ധ ന ൻ പ ഫ ബ ഭ മ യ ര ർ ല ൽ വ ശ ഷ സ ഹ ള ൾ ഴ റ',
         // Odia
         'oriya-vowels' => 'ଅ ଆ ଇ ଈ ଉ ଊ ଋ ଏ ଐ ଓ ଔ',
         'oriya-consonants' => 'କ ଖ ଗ ଘ ଙ ଚ ଛ ଜ ଝ ଞ ଟ ଠ ଡ ଢ ଣ ତ ଥ ଦ ଧ ନ ପ ଫ ବ ଭ ମ ଯ ୟ ର ଲ ଳ ୱ ଶ ଷ ସ ହ',
-        'odia' => 'କ ଖ ଗ ଘ ଙ ଚ ଛ ଜ ଝ ଞ ଟ ଠ ଡ ଡ଼ ଢ ଢ଼ ଣ ତ ଥ ଦ ଧ ନ ପ ଫ ବ ଭ ମ ଯ ୟ ର ଲ ଳ ୱ ଶ ଷ ସ ହ',
         // Tamil
         'tamil-vowels' => 'அ ஆ இ ஈ உ ஊ எ ஏ ஐ ஒ ஓ ஔ',
         'tamil-consonants' => 'க ங ச ஞ ட ண த ந ப ம ய ர ல வ ழ ள ற ன',
         // Telugu
         'telugu-vowels' => 'అ ఆ ఇ ఈ ఉ ఊ ఋ ఎ ఏ ఐ ఒ ఓ ఔ',
         'telugu-consonants' => 'క ఖ గ ఘ ఙ చ ఛ జ ఝ ఞ ట ఠ డ ఢ ణ త థ ద ధ న ప ఫ బ భ మ య ర ల వ శ ష స హ ళ',
-        'telugu-alpha' => 'క ఖ గ ఘ ఙ చ ౘ ఛ జ ఝ ఞ ట ఠ డ ఢ ణ త థ ద ధ న ప ఫ బ భ మ య ర ఱ ల ళ ఴ వ శ ష స హ',
         // Arabic
         'arabic-alphabetic' => "ا ب ت ث ج ح خ د ذ ر ز س ش ص ض ط ظ ع غ ف ق ك ل م ن ه\u{200D} و ي",
         'arabic-abjad' => "ا ب ج د ه\u{200D} و ز ح ط ي ك ل م ن س ع ف ص ق ر ش ت ث خ ذ ض ظ غ",

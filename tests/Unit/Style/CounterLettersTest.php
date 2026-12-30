@@ -17,31 +17,23 @@ final class CounterLettersTest extends TestCase
     {
         yield 'bengali-vowels' => ['bengali-vowels', 11, 'অ', 'ঔ'];
         yield 'bengali-consonants' => ['bengali-consonants', 32, 'ক', 'হ'];
-        yield 'bangla' => ['bangla', 36, 'ক', 'হ'];
         yield 'devanagari-vowels' => ['devanagari-vowels', 11, 'अ', 'औ'];
         yield 'devanagari-consonants' => ['devanagari-consonants', 33, 'क', 'ह'];
-        yield 'hindi' => ['hindi', 33, 'क', 'ह'];
         yield 'marathi' => ['marathi', 34, 'क', 'ळ'];
         yield 'gujarati-vowels' => ['gujarati-vowels', 11, 'અ', 'ઔ'];
         yield 'gujarati-consonants' => ['gujarati-consonants', 34, 'ક', 'ળ'];
-        yield 'gujarati-alpha' => ['gujarati-alpha', 34, 'ક', 'ળ'];
         yield 'gurmukhi-vowels' => ['gurmukhi-vowels', 10, 'ਅ', 'ਔ'];
-        yield 'gurmukhi-consonants' => ['gurmukhi-consonants', 32, 'ਸ', 'ੜ'];
         yield 'punjabi' => ['punjabi', 35, 'ੳ', 'ੜ'];
         yield 'kannada-vowels' => ['kannada-vowels', 13, 'ಅ', 'ಔ'];
         yield 'kannada-consonants' => ['kannada-consonants', 34, 'ಕ', 'ಳ'];
-        yield 'kannada-alpha' => ['kannada-alpha', 18, 'ಅ', 'ಙ'];
         yield 'malayalam-vowels' => ['malayalam-vowels', 13, 'അ', 'ഔ'];
         yield 'malayalam-consonants' => ['malayalam-consonants', 36, 'ക', 'റ'];
-        yield 'malayalam-alpha' => ['malayalam-alpha', 42, 'ക', 'റ'];
         yield 'oriya-vowels' => ['oriya-vowels', 11, 'ଅ', 'ଔ'];
         yield 'oriya-consonants' => ['oriya-consonants', 35, 'କ', 'ହ'];
-        yield 'odia' => ['odia', 37, 'କ', 'ହ'];
         yield 'tamil-vowels' => ['tamil-vowels', 12, 'அ', 'ஔ'];
         yield 'tamil-consonants' => ['tamil-consonants', 18, 'க', 'ன'];
         yield 'telugu-vowels' => ['telugu-vowels', 13, 'అ', 'ఔ'];
         yield 'telugu-consonants' => ['telugu-consonants', 34, 'క', 'ళ'];
-        yield 'telugu-alpha' => ['telugu-alpha', 37, 'క', 'హ'];
         yield 'arabic-alphabetic' => ['arabic-alphabetic', 28, 'ا', 'ي'];
         yield 'arabic-abjad' => ['arabic-abjad', 28, 'ا', 'غ'];
         yield 'maghrebi-abjad' => ['maghrebi-abjad', 28, 'ا', 'ش'];
@@ -137,6 +129,14 @@ final class CounterLettersTest extends TestCase
             self::assertTrue(CounterLetters::has($name), $name);
         }
         self::assertFalse(CounterLetters::has('klingon'));
+    }
+
+    #[Test]
+    public function rows_that_nearly_repeat_another_are_left_out(): void
+    {
+        foreach (['bangla', 'hindi', 'gujarati-alpha', 'gurmukhi-consonants', 'kannada-alpha', 'malayalam-alpha', 'odia', 'telugu-alpha'] as $name) {
+            self::assertFalse(CounterLetters::has($name), $name);
+        }
     }
 
     #[Test]

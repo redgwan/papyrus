@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
 final class CounterLettersTest extends TestCase
 {
     /** Scripts whose fonts are bundled */
-    private const string BUNDLED = '/^(bengali|bangla|devanagari|hindi|marathi|arabic|maghrebi|persian|urdu|lower-|upper-)/';
+    private const string BUNDLED = '/^(bengali|devanagari|marathi|arabic|maghrebi|persian|urdu|lower-|upper-)/';
 
     #[Test]
     public function banglaListsHeadingsAndReferencesUseLetters(): void
