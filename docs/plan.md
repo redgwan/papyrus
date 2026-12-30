@@ -28,7 +28,9 @@ mPDF is GPL-2.0-only, has no flexbox or grid, and its own site calls it "quite d
 | `:is()`, `:where()`, `:not()`, `:nth-child()`, `:has()` if PHP's parser supports it | Container queries |
 | Colours including `oklch()`, gradients, radius, opacity, 2D transforms, blend modes | `filter`, `backdrop-filter`, 3D transforms |
 | `@font-face`, `@page`, margin boxes, counters, break rules, orphans and widows | Vertical writing |
-| Running headers, `target-counter()`, `float: footnote` | CMYK, crop marks, PDF/X |
+| Running headers, `target-counter()`, `float: footnote` | CMYK, PDF/X |
+| Printed books: binding margins, bleed and crop marks, imposition for booklets and folded sections | |
+| Hyphenation; tagged PDFs for screen readers (PDF/UA, PDF/A level A) | |
 | Basic SVG; blurred shadows when GD is present | Full SVG, SVG filters |
 
 The paged-media row is where Papyrus can beat a browser: Chromium 159 reported no support for CSS footnotes or running headers, and printed nothing for `target-counter()` when tested.

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Lamp Keeper</title>
+<meta name="author" content="Sample Author">
+<style>
+/* A small book: cover, title page, contents with page numbers, running headers. */
+@page {
+  size: 140mm 210mm; margin: 22mm 18mm 20mm;
+  @top-center { content: string(chapter, first-except); font: italic 8.5pt serif; color: #6b6458 }
+  @bottom-center { content: counter(page); font: 9pt serif; color: #4a453c }
+}
+@page :left { @top-center { content: string(book, first-except); font: italic 8.5pt serif; color: #6b6458 } }
+@page :first {
+  background: radial-gradient(circle at 50% 38%, #ffe2a0 0, #e59a3c 14%, #7c3b2c 38%, #1d2440 78%);
+  @top-center { content: none }
+  @bottom-center { content: none }
+}
+body { margin: 0; font: 10.5pt/1.6 serif; color: #221f1a }
+.cover { padding-top: 96mm; text-align: center; color: #fff6e3 }
+.cover .name { margin: 0; font-size: 30pt; font-weight: bold; line-height: 1.25 }
+.cover .by { margin: 6mm 0 0; font-size: 12pt }
+.title { break-before: page; padding-top: 38mm; text-align: center }
+.title .name { margin: 0 0 3mm; font-size: 23pt; font-weight: bold; line-height: 1.3 }
+.title .note { margin: 60mm 0 0; font-size: 8.5pt; color: #6b6458 }
+.contents { break-before: page }
+.contents table { width: 100%; border-collapse: collapse; font-size: 11.5pt }
+.contents td { padding: 2mm 0; border-bottom: .5pt dotted #a89f8d }
+.contents td + td { text-align: right }
+.contents a { color: inherit; text-decoration: none }
+.contents .number::after { content: target-counter(attr(href), page) }
+h1 { margin: 20mm 0 10mm; font-size: 19pt; line-height: 1.3; text-align: center }
+section { break-before: page; string-set: book "The Lamp Keeper" }
+section h1 { string-set: chapter content() }
+section p { margin: 0; text-align: justify; text-indent: 6mm; orphans: 2; widows: 2 }
+section h1 + p, section .break { text-indent: 0 }
+section .break { margin-top: 5mm }
+</style>
+</head>
+<body>
+<div class="cover"><p class="name">The Lamp Keeper</p><p class="by">Sample Author</p></div>
+<div class="title"><p class="name">The Lamp Keeper</p><p>Sample Author</p><p class="note">A sample book made with Papyrus. The story is invented and may be used freely.</p></div>
+<div class="contents"><h1>Contents</h1>
+<table>
+<tr><td><a href="#one">The Last Boat</a></td><td><a class="number" href="#one"></a></td></tr>
+<tr><td><a href="#two">A Light Too Many</a></td><td><a class="number" href="#two"></a></td></tr>
+<tr><td><a href="#three">Morning</a></td><td><a class="number" href="#three"></a></td></tr>
+</table></div>
+
+<section id="one"><h1>The Last Boat</h1>
+<p>Every evening, when the last boat had gone, Mira climbed the ninety-one steps to the top of the tower and lit the lamp. She had counted the steps as a child, then forgotten the number, then counted them again on the day the work became hers.</p>
+<p>The river was wide here. On clear days you could see the other bank as a thin green line, and on most days you could not see it at all. The boatmen said that this was why the tower had been built: not to show the way, but to prove that there was one.</p>
+<p>“You could leave it dark for a night,” said her brother Tomas, who had come up behind her with the oil. “Nobody sails after sunset any more.”</p>
+<p>“Somebody might,” said Mira.</p>
+<p>“Nobody has. Not since I was ten.”</p>
+<p>She trimmed the wick, as her aunt had taught her, a little lower on the left than on the right. The flame stood up, trembled and grew calm. Far below, the water took the light and broke it into a hundred pieces.</p>
+<p>“Then he has been a long time on the river,” she said, “and will be glad of it.”</p>
+<p>Tomas laughed, but he stayed. They sat with their backs against the warm glass and shared the bread he had brought. A wind came up from the south and smelled of rain, and of the wet nets that hung along the landing.</p>
+<p>On the shelf beside the door lay the book in which the keepers wrote. It had a line for every night: the hour, the weather, the oil that was used. In the last column, under a heading that nobody had ever explained to her, stood the same word again and again in five different hands. The heading was <em>Seen</em>, and the word was <em>nothing</em>.</p>
+<p>Mira wrote the date. She wrote the hour, and the wind from the south, and one measure of oil. Then she held the pen over the last column and looked out once more, because it seemed rude to write the word without looking.</p>
+<p>There was a light on the river.</p>
+<p>It was small and yellow and very low, and it did not move as the lamps of the fishermen move, up and down with the arm that holds them. It went steadily, from the left to the right, like someone reading a line.</p>
+<p>“Tomas,” she said.</p>
+<p>He had fallen asleep with the bread in his hand. She did not wake him. She put the pen down without writing anything, and turned the lamp a little, so that its beam lay across the water like a road.</p>
+</section>
+
+<section id="two"><h1>A Light Too Many</h1>
+<p>In the morning there was no boat at the landing, and no mark in the mud where one might have been drawn up. The ferryman had seen nothing. The women who washed at the steps had seen nothing. Old Pavel, who slept on his barge and woke whenever a fish jumped, had heard a voice.</p>
+<p>“What did it say?” asked Mira.</p>
+<p>“It was counting,” said Pavel.</p>
+<p>She went back up the tower and opened the book. The line of the night before was as she had left it, with the last column empty. She turned the pages back, a month, a year, ten years, through her own hand and her aunt’s and into hands she did not know. Nothing, nothing, nothing. Then, on a page whose edge had gone brown, there was a gap.</p>
+<p>It was the same night of the year. The keeper had written the hour and the weather and the oil, and had left the last column empty.</p>
+<p class="break">It took her until noon to find the others. There were four of them, nineteen years apart, and each had been left open like a door. Nobody had written a word about it. She thought of them, one after the other, standing where she stood with the pen in the air, and deciding that it was better to say nothing than to say <em>nothing</em>.</p>
+<p>“Perhaps they were afraid that people would laugh,” said Tomas.</p>
+<p>“Perhaps they were waiting for someone to ask.”</p>
+<p>He looked at the empty places for a long time. Then he fetched the oil, although it was the middle of the day, and filled the lamp to the brim.</p>
+<p>“If it comes back tonight,” he said, “I want to see what it is counting.”</p>
+<p>They did not talk much that afternoon. The rain that had been promised in the wind arrived and went away again. When the last boat had left, they climbed the stairs together, and for the first time in her life Mira counted them aloud.</p>
+<p>There were ninety-two.</p>
+</section>
+
+<section id="three"><h1>Morning</h1>
+<p>What they saw that night is written in the book, in the last column, in very small letters, because the column is narrow and there was a good deal to say.</p>
+<p>Mira wrote the first half and Tomas the second. When they had finished, the sky was already pale, and the other bank stood clear on the far side of the water, much nearer than anyone had ever told them.</p>
+<p>She put out the lamp. In the quiet they heard the first boat push off from the landing, and the ferryman calling the fare, and the slow knock of the oars.</p>
+<p>“Shall we tell them?” asked Tomas.</p>
+<p>Mira closed the book and laid it back on its shelf beside the door, where anybody could open it.</p>
+<p>“They only have to look,” she said.</p>
+</section>
+</body>
+</html>

@@ -11,16 +11,17 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 4.3, 4.4 | merged | Done |
 | 2.8, 2.9 | merged | Done |
 | 5.1, 5.3 | merged | Done |
-| Hardening against hostile HTML | `task/hardening`, not pushed yet | Being built anew: the first attempt, in another session, was never pushed |
+| Hardening against hostile HTML | `task/hardening`, not pushed yet | In review |
 | 4.1, 4.6 | merged | Done |
 | 7.1, 7.2 | merged | Done |
 | 8.1 | merged | Done |
-| 8.2 | `task/svg`, not pushed yet | Being built |
+| 8.2 | `task/svg`, not pushed yet | In review |
 | 2.5, 2.6 | merged | Done |
 | Layout bugs found by the browser tests | merged | Done |
 | 2.7 | merged | Done |
 | 2.10 | merged | Done, with the layout bugs above |
 | 5.2 | design merged | ADR 0025, reviewed on 30 December. To be built after floats |
+| 5.6 | `task/page-numbers`, not pushed yet | Being built |
 | 2.3 Floats | `task/floats`, not pushed yet | Being built after ADR 0019, reviewed on 30 December |
 
 ## How each task runs
@@ -95,6 +96,16 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 5.3 | Running headers and `string-set` | 5.1 | S | Builds on margin boxes | Chapter title is right on each page |
 | 5.4 | Barcodes: QR, Code 128, EAN-13 | 1.9 | H | Wraps existing encoders | An independent decoder reads each one |
 | 5.5 | Merge, letterhead, watermark (**sec**, reads outside PDFs) | 1.11 | S | Uses the import tested in Phase 0 | Hostile PDFs fail cleanly |
+| 5.6 | Page numbers that start again: `counter-reset`, `counter-set` and `counter-increment` of `page` | 5.1 | S | One value carried through the page loop | Front pages and chapters count on their own; contents, links and margin boxes show the same numbers; other uses give a warning |
+| 5.7 | Named pages: the `page` property, `@page name`, `@page :blank`, and breaks to a left or right page | 2.3, 5.6 | O | Changes the width and margins between pages; needs an ADR | A picture page to the paper's edge, a title page without header and a chapter that starts on a right-hand page work in one document |
+| 5.8 | Drop caps: `::first-letter`, with `float` | 2.3 | S | Contained once floats exist | Right letter in Latin, Bangla and Arabic, joined letters kept whole |
+| 5.9 | `object-fit` and `object-position` for images | 1.9 | H | One calculation | Matches Chromium for all values |
+| 5.10 | Pages for the press: `bleed` and `marks` in `@page`, with the PDF's trim and bleed boxes | 5.7 | S | The page grows around an unchanged layout | Backgrounds reach the bleed edge, crop marks stand outside it, the boxes are right, the text does not move |
+| 5.11 | Imposition (**sec**, reads outside PDFs): stapled booklets, and perfect-bound sections with 2, 4, 8 or 16 pages a side; creep, binding gutter, marks, right-bound books | 5.5, 5.10 | O | Page order, rotation and creep are easy to get wrong; needs an ADR | A test that folds the sheets reads pages 1, 2, 3 and so on for every scheme; hostile PDFs fail cleanly |
+| 5.12 | Letters of every supported script as counter styles, such as অ, আ and ক, খ, for lists, headings and page numbers | 5.1 | S | Tables of letters in the existing counter code | Each script has its letters in the usual order, from a named source; a reader has checked them |
+| 5.13 | Words for the parts of a book in every supported language (chapter, part, appendix, annex, figure, table and others), and a setting that numbers headings with them | 5.12 | S | A table of words and the existing counters | "অধ্যায় ১", "পরিশিষ্ট ক" and "第1章" come from one setting each; a reader has checked the words |
+| 5.14 | Hyphenation: `hyphens` (`auto`, `manual`, `none`) by `lang`, soft hyphens, limits for short words, a list of own exceptions | 2.3 | O | Touches line breaking; the licence of each language's patterns must allow MIT use | Known words of each language break where a dictionary says; copied text has no extra hyphens; documents without it are unchanged |
+| 5.15 | Tagged PDFs for screen readers: headings, paragraphs, lists, tables with header cells, links, picture descriptions (`alt`), notes, language and reading order | 3.3, 5.2 | O | Every painted item must know its element, also across pages; needs an ADR | veraPDF passes PDF/UA-1 and PDF/A-2a; a blind or low-vision reader or a screen reader test confirms the order |
 
 ## Phase 6: archives and e-invoices
 
