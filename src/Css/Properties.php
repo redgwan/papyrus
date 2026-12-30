@@ -258,7 +258,7 @@ final class Properties
             'word-break' => self::oneOf($keyword, ['normal', 'keep-all', 'break-all', 'break-word']),
             'line-break' => self::oneOf($keyword, ['auto', 'loose', 'normal', 'strict', 'anywhere']),
             'letter-spacing' => $keyword === 'normal' ? 0.0 : Values::length($part, $values, false)->px,
-            'list-style-type' => CounterLetters::has($keyword) ? $keyword : self::oneOf($keyword, self::LIST_TYPES),
+            'list-style-type' => $keyword !== null && CounterLetters::has($keyword) ? $keyword : self::oneOf($keyword, self::LIST_TYPES),
             'visibility' => self::visibility($keyword, $context),
             'break-before', 'break-after' => match ($keyword) {
                 'auto', 'column', 'avoid-column' => 'auto',
