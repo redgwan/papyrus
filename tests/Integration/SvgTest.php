@@ -8,6 +8,7 @@ use Papyrus\Papyrus;
 use Papyrus\PdfResult;
 use Papyrus\Tests\EndToEnd\PdfInspector;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /** SVG from HTML to PDF. */
@@ -109,6 +110,61 @@ final class SvgTest extends TestCase
 
         // 400 x 40 px are 300 x 30 points.
         self::assertStringContainsString(" 300 30 re W n", self::content($result));
+    }
+
+    #[Test]
+    public function the_attributes_of_an_inline_root_count_once(): void
+    {
+        $result = self::render('<svg width="40" height="40" color="#ff0000" opacity="0.5" font-size="30">'
+            .'<rect width="5" height="5" fill="currentColor"/><text y="30">a</text></svg>');
+        $content = self::content($result);
+
+        self::assertStringContainsString('1 0 0 rg', $content);
+        self::assertStringContainsString(' 22.5 Tf', $content);
+        self::assertStringContainsString('/ca 0.5', $result->bytes());
+        self::assertStringNotContainsString('/ca 0.25', $result->bytes());
+    }
+
+    #[Test]
+    #[TestWith(['display="none"'])]
+    #[TestWith(['visibility="hidden"'])]
+    public function an_inline_root_can_be_hidden_by_an_attribute(string $attribute): void
+    {
+        $result = self::render("<svg width=\"40\" height=\"40\" $attribute><rect width=\"5\" height=\"5\" fill=\"#ff0000\"/></svg>");
+
+        self::assertStringNotContainsString('1 0 0 rg', self::content($result));
+    }
+
+    #[Test]
+    public function transform_and_clip_path_of_an_inline_root_apply(): void
+    {
+        $plain = '<svg width="40" height="40"><clipPath id="c"><circle r="9"/></clipPath><rect width="5" height="5"/></svg>';
+        $changed = str_replace('<svg ', '<svg transform="translate(20 0)" clip-path="url(#c)" ', $plain);
+
+        $content = self::content(self::render($changed));
+
+        self::assertStringContainsString('1 0 0 1 15 0 cm', $content);
+        self::assertMatchesRegularExpression('~ c\nh\nW n\n~', $content);
+        self::assertStringNotContainsString('1 0 0 1 15 0 cm', self::content(self::render($plain)));
+    }
+
+    #[Test]
+    public function equal_inline_svg_is_drawn_again_for_another_color_or_font(): void
+    {
+        $icon = '<svg width="20" height="20"><rect width="5" height="5" fill="currentColor"/><text y="9">a</text></svg>';
+
+        foreach (['color: #ff0000' => 2, 'font-size: 30px' => 2, 'margin: 0' => 1] as $style => $forms) {
+            self::assertSame($forms, self::forms(self::render("<div>$icon</div><div style=\"$style\">$icon</div>")), $style);
+        }
+    }
+
+    #[Test]
+    public function a_stroke_that_lets_the_fill_through_is_painted_after_it(): void
+    {
+        $content = self::content(self::render('<svg width="20" height="20"><rect width="9" height="9" fill="#f00" stroke="#00f" stroke-opacity="0.5"/></svg>'));
+
+        self::assertMatchesRegularExpression('~\nf\n(?:[^\n]+\n)+S\n~', $content);
+        self::assertStringNotContainsString("\nB\n", $content);
     }
 
     #[Test]

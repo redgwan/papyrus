@@ -156,12 +156,12 @@ Differences from browsers: a table's `height` is shared equally, not in proporti
 |---|---|
 | Size | `width`, `height`, `viewBox`, `preserveAspectRatio`, CSS `width`, `height` and `max-width`. An `<img>` or `<svg>` with only a `viewBox` fills the width; such a background is made to fit |
 | Elements | `svg` (nested too), `g`, `a` (drawn, not clickable), `switch`, `defs`, `use` and `symbol` (same document; inline SVG may refer to another `<svg>` of the page), `title`, `desc`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`, `tspan`, `linearGradient`, `radialGradient`, `clipPath`, `image` (PNG and JPEG `data:` URLs) |
-| Text | `x`, `y`, `dx`, `dy` (the first value of each), `text-anchor`, `direction`, `dominant-baseline`, the font properties; shaped and ordered as in HTML |
-| Properties | `fill`, `stroke`, `fill-rule`, `clip-rule`, `clip-path`, `stroke-width`, `-linecap`, `-linejoin`, `-miterlimit`, `-dasharray`, `-dashoffset`, `opacity`, `fill-opacity`, `stroke-opacity`, `stop-color`, `stop-opacity`, `color`, `display`, `visibility`, `transform` |
-| Styles | attributes, `style=""` and `<style>` with simple selectors. The page's style sheets apply to inline SVG; `color` and the font are inherited from the HTML around it, `fill` and `stroke` set on HTML elements are not. No `var()` |
-| Not supported | scripts, animation, filters, masks, patterns, markers, `foreignObject`, `textPath`, external references, `transform-origin`, `vector-effect`, `paint-order`, `letter-spacing`, `word-spacing`, `text-decoration`, `rotate` and `textLength` on text |
+| Text | `x`, `y`, `dx`, `dy` (the first value of each), `text-anchor`, `direction`, `dominant-baseline`, `font` and its family, size, weight and style; filled with one colour; shaped and ordered as in HTML |
+| Properties | `fill`, `stroke`, `fill-rule`, `clip-rule`, `clip-path`, `stroke-width`, `-linecap`, `-linejoin`, `-miterlimit`, `-dasharray`, `-dashoffset`, `opacity`, `fill-opacity`, `stroke-opacity`, `stop-color`, `stop-opacity`, `color`, `display`, `visibility`, `transform`, `overflow: visible` on a nested `svg` |
+| Styles | attributes, `style=""` and `<style>`, with print as the medium. In an SVG file, selectors of types, classes, ids and `*`, with descendant and `>` combinators. The page's style sheets apply to inline SVG; `color` and the font are inherited from the HTML around it, `fill` and `stroke` set on HTML elements are not. No `var()` |
+| Not supported | scripts, animation, filters, masks, patterns, markers, `foreignObject`, `textPath`, external references, `transform-origin`, `vector-effect`, `paint-order`, `letter-spacing`, `word-spacing`, `text-decoration`, `rotate` and `textLength` on text, gradients on text (one of their colours is used), strokes on text, text in clip paths (the clip path is left out), different `clip-rule`s in one clip path, `baseline-shift`, `alignment-baseline`, `writing-mode`, `font-variant`, `font-stretch`, `text-transform`, `mix-blend-mode`, `isolation`, geometry such as `width` or `rx` set in CSS on elements inside, `calc()` and viewport units |
 
-A picture is drawn once, not again for each box it is shown in: without a `viewBox`, `width` and `height`, percentages inside refer to 300 x 150 (warned), and percentage `width` and `height` of its own count as absent. Gradients with transparent stops in a stroke take the average of their opacity. The limits are `Limits::$maxSvg…` and `$maxTotalSvg…`.
+A file with a `width` and a `height` but no `viewBox` is scaled with its box. A picture is drawn once, not again for each box it is shown in: a file without a `viewBox` that lacks either size is not resized to its box, percentages inside it refer to 300 x 150 where a size is missing (warned), and percentage `width` and `height` of its own count as absent. An inline `<svg>` without a `viewBox` is a window on its content, sized by CSS or else its attributes. `systemLanguage` is read as for a reader of English. The focal point of a radial gradient outside its circle is moved just inside it, as SVG 1.1 says, where browsers that follow SVG 2 paint a cone. Gradients with transparent stops in a stroke take the average of their opacity. The limits are `Limits::$maxSvg…` and `$maxTotalSvg…`.
 
 ## Ignored with a warning
 
@@ -180,7 +180,7 @@ A picture is drawn once, not again for each box it is shown in: without a `viewB
 | `@supports`, `@container`, `@keyframes`, `@import`, `@page :blank` | the rule is dropped |
 | `marks`, `bleed`, `size` on `@page :first`, `:left`, `:right` | the declaration is dropped |
 | `math`, `iframe`, `embed`, `input`, `select` | not shown |
-| Parts of an SVG listed as not supported below | the part is left out, the rest is drawn |
+| Parts of an SVG listed as not supported above | the part is left out, the rest is drawn |
 | `video`, `audio`, `canvas`, `object`, `textarea`, `button`, `progress`, `meter` | only their content is shown |
 | GIF and other image formats, remote images | the `alt` text is shown |
 | Relative links without `Document::baseUrl()` | the link is dropped |

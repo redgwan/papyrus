@@ -72,6 +72,15 @@ final class Builder
     /** @var array<string, Node> */
     private array $ids = [];
 
+    /** @var array<int, Node> Of each element of the tree, by its object id */
+    private array $parents = [];
+
+    /** @var array<int, SvgStyle> Styles of elements that hold gradients, by object id */
+    private array $held = [];
+
+    /** What elements outside the tree inherit from */
+    private SvgStyle $outer;
+
     /** @var array<int, true> Nodes being walked, which may not be used again inside themselves */
     private array $walking = [];
 
@@ -107,9 +116,10 @@ final class Builder
         private readonly Warnings $warnings,
         private readonly Limits $limits,
     ) {
+        $this->outer = new SvgStyle;
         $this->paints = new PaintServers(
             $this->find(...),
-            fn (Node $stop): SvgStyle => $this->style($stop, new SvgStyle, [0.0, 0.0]),
+            fn (Node $stop, Node $gradient): SvgStyle => $this->style($stop, $this->styleOf($gradient), [0.0, 0.0]),
             $stops,
             $warnings,
             $limits,
@@ -126,7 +136,7 @@ final class Builder
         $percent = $this->index($root);
         $size = function (string $name) use ($root): ?float {
             $text = $root->attributes[$name] ?? null;
-            $value = $text === null || str_contains($text, '%') ? null : Values::length($text, 0.0);
+            $value = $text === null || str_contains($text, '%') ? null : $this->length($root, $name, 0.0);
 
             return $value === null || $value < 0 ? null : $value;
         };
@@ -135,29 +145,38 @@ final class Builder
         $viewBox = $this->viewBox($root);
         [$align, $slice] = self::aspect($root);
         $matrix = new Matrix;
+        // As a picture, one that names its size is scaled with the box it is shown in. Inline, the
+        // box is its viewport.
+        if ($viewBox === null && $context === null && $width > 0 && $height > 0) {
+            [$viewBox, $align] = [[0.0, 0.0, $width, $height], null];
+        }
         if ($viewBox !== null) {
             $largest = max($viewBox[2], $viewBox[3]);
             $scale = $largest < self::SMALL || $largest > self::LARGE ? 1000.0 / $largest : 1.0;
-            $matrix = new Matrix($scale, 0.0, 0.0, $scale);
+            // The form starts at the corner of the viewBox, however far from the origin that is.
+            $matrix = new Matrix($scale, 0.0, 0.0, $scale, -$viewBox[0] * $scale, -$viewBox[1] * $scale);
             $viewport = [$viewBox[2], $viewBox[3]];
-            $viewBox = array_map(static fn (float $v): float => $v * $scale, $viewBox);
+            $viewBox = [0.0, 0.0, $viewBox[2] * $scale, $viewBox[3] * $scale];
         } else {
-            $viewport = [$width ?? $hintWidth ?? 300.0, $height ?? $hintHeight ?? 150.0];
+            // What CSS says goes before the attributes.
+            $viewport = [$hintWidth ?? $width ?? 300.0, $hintHeight ?? $height ?? 150.0];
             // The box in the page is not known yet, and the commands are not resized to it.
-            if ($percent && (($width ?? $hintWidth) === null || ($height ?? $hintHeight) === null)) {
+            if ($percent && (($hintWidth ?? $width) === null || ($hintHeight ?? $height) === null)) {
                 $this->warnings->add('SVG: without a viewBox, width and height, percentages are taken from 300 x 150');
             }
         }
 
         $initial = $context ?? new SvgStyle;
+        $this->outer = $initial;
         $this->enter($root);
         // Of inline SVG, the box in the page has taken its font, opacity and transform already.
-        $style = $this->style($root, $initial, $viewport, $context !== null);
+        $style = $this->style($root, $initial, $viewport, $context !== null, true);
+        $this->held[spl_object_id($root)] = $style;
         $shown = $context !== null || $style->displayed;
         if ($shown) {
             $transform = $context === null ? $style->transform : null;
             $opacity = $context === null ? $style->opacity : 1.0;
-            $this->wrapped($opacity, null, $transform === null ? $matrix : $matrix->times($transform), fn (Matrix $at): ?array => $this->children($root, $style, $at, $viewport));
+            $this->wrapped($opacity, $style->clipPath, $transform === null ? $matrix : $matrix->times($transform), fn (Matrix $at): ?array => $this->children($root, $style, $at, $viewport), $viewport);
         }
 
         return new Drawing($width, $height, $viewBox, $align, $slice, $this->commands);
@@ -170,6 +189,10 @@ final class Builder
         $stack = [$root];
         while (($node = array_pop($stack)) !== null) {
             Budget::check();
+            // Wherever these are, in <defs> or in a stop, they are worth a word.
+            if (isset(self::UNSUPPORTED[$node->name])) {
+                $this->warnings->add('SVG: '.self::UNSUPPORTED[$node->name]);
+            }
             $id = $node->attributes['id'] ?? '';
             if ($id !== '') {
                 $this->ids[$id] ??= $node;
@@ -182,6 +205,7 @@ final class Builder
             // Backwards, so that the first element with an id comes off the stack first.
             for ($i = count($node->children) - 1; $i >= 0; $i--) {
                 if ($node->children[$i] instanceof Node) {
+                    $this->parents[spl_object_id($node->children[$i])] = $node;
                     $stack[] = $node->children[$i];
                 }
             }
@@ -212,8 +236,21 @@ final class Builder
         ($this->spend)(1, 0, 0);
     }
 
+    /** The style of an element with what it inherits, for what is read where it is not walked. */
+    private function styleOf(Node $node): SvgStyle
+    {
+        $id = spl_object_id($node);
+        if (! isset($this->held[$id])) {
+            Budget::check();
+            $parent = $this->parents[$id] ?? null;
+            $this->held[$id] = $this->style($node, $parent === null ? $this->outer : $this->styleOf($parent), [0.0, 0.0]);
+        }
+
+        return $this->held[$id];
+    }
+
     /** @param array{float, float} $viewport */
-    private function style(Node $node, SvgStyle $parent, array $viewport, bool $inlineRoot = false): SvgStyle
+    private function style(Node $node, SvgStyle $parent, array $viewport, bool $inlineRoot = false, bool $root = false): SvgStyle
     {
         $style = $parent->inherit();
         $declared = [];
@@ -228,18 +265,29 @@ final class Builder
         $text = $node->attributes['style'] ?? '';
         if ($text !== '') {
             foreach ($this->declarations($text) as $declaration) {
-                if (! in_array($declaration->name, SheetRules::PROPERTIES, true)) {
-                    continue;
-                }
-                $value = Tokenizer::serialize($declaration->value);
-                if ($declaration->important) {
-                    $important[$declaration->name] = $value;
-                } else {
-                    $declared[$declaration->name] = $value;
+                foreach (SheetRules::read($declaration, $this->warnings) as $property => $value) {
+                    if ($declaration->important) {
+                        $important[$property] = $value;
+                    } else {
+                        $declared[$property] = $value;
+                    }
                 }
             }
         }
         $declared = array_replace($declared, $important);
+        if ($root) {
+            // The size of the whole picture is the attributes', or of inline SVG the page's.
+            if (! $inlineRoot) {
+                foreach (['width', 'height'] as $side) {
+                    if (in_array($declared[$side] ?? '', ['100%', 'auto'], true)) {
+                        unset($declared[$side]);
+                    }
+                }
+            } else {
+                $declared = array_diff_key($declared, array_flip(SheetRules::GEOMETRY));
+            }
+            unset($declared['overflow']);
+        }
         if ($inlineRoot) {
             unset($declared['color'], $declared['font-size'], $declared['font-family'], $declared['font-weight'],
                 $declared['font-style'], $declared['visibility'], $declared['direction'], $declared['opacity'],
@@ -281,17 +329,6 @@ final class Builder
         return $box;
     }
 
-    /** Says what is not supported among the children of an element that does not draw them. */
-    private function unsupportedIn(Node $node): void
-    {
-        foreach ($node->children as $child) {
-            Budget::check();
-            if ($child instanceof Node && isset(self::UNSUPPORTED[$child->name])) {
-                $this->warnings->add('SVG: '.self::UNSUPPORTED[$child->name]);
-            }
-        }
-    }
-
     /**
      * @param  array{float, float}  $viewport
      * @return array{float, float, float, float}|null In the coordinates of the parent
@@ -300,15 +337,7 @@ final class Builder
     {
         $this->enter($node);
         $name = $node->name;
-        if (isset(self::UNSUPPORTED[$name])) {
-            $this->warnings->add('SVG: '.self::UNSUPPORTED[$name]);
-
-            return null;
-        }
-        if (in_array($name, self::NOT_DRAWN, true)) {
-            // Animation and scripts hidden in these are still worth a word.
-            $this->unsupportedIn($node);
-
+        if (isset(self::UNSUPPORTED[$name]) || in_array($name, self::NOT_DRAWN, true)) {
             return null;
         }
         $style = $this->style($node, $parent, $viewport);
@@ -325,7 +354,6 @@ final class Builder
         // A map that flattens everything, or leaves the range of numbers, shows nothing.
         if (self::usable($at)) {
             if (in_array($name, self::SHAPES, true)) {
-                $this->unsupportedIn($node);
                 $box = $this->shape($node, $style, $at, $viewport);
             } else {
                 // Opacity takes what an element draws as one.
@@ -359,9 +387,18 @@ final class Builder
                 return $this->children($node, $style, $matrix, $viewport);
             case 'switch':
                 foreach ($node->children as $child) {
-                    if ($child instanceof Node && $child->name !== 'foreignObject' && ! isset($child->attributes['requiredExtensions'])) {
-                        return $this->walk($child, $style, $matrix, $viewport);
+                    if (! $child instanceof Node || $child->name === 'foreignObject' || isset($child->attributes['requiredExtensions'])) {
+                        continue;
                     }
+                    $languages = $child->attributes['systemLanguage'] ?? null;
+                    if ($languages !== null) {
+                        $this->warnings->add('SVG: "systemLanguage" is read as for a reader of English');
+                        if (preg_match('~(?:^|,)\s*+en(?:-|\s*+(?:,|$))~i', $languages) !== 1) {
+                            continue;
+                        }
+                    }
+
+                    return $this->walk($child, $style, $matrix, $viewport);
                 }
 
                 return null;
@@ -389,12 +426,11 @@ final class Builder
      */
     private function viewport(Node $node, Node $sizes, SvgStyle $style, Matrix $matrix, array $viewport): ?array
     {
-        $length = static fn (Node $on, string $name, float $base): ?float => isset($on->attributes[$name])
-            ? Values::length($on->attributes[$name], $base, $style->fontSize) : null;
-        $x = $sizes === $node ? $length($node, 'x', $viewport[0]) ?? 0.0 : 0.0;
-        $y = $sizes === $node ? $length($node, 'y', $viewport[1]) ?? 0.0 : 0.0;
-        $width = $length($sizes, 'width', $viewport[0]) ?? $length($node, 'width', $viewport[0]) ?? $viewport[0];
-        $height = $length($sizes, 'height', $viewport[1]) ?? $length($node, 'height', $viewport[1]) ?? $viewport[1];
+        $em = $style->fontSize;
+        $x = $this->length($node, 'x', $viewport[0], $em) ?? 0.0;
+        $y = $this->length($node, 'y', $viewport[1], $em) ?? 0.0;
+        $width = $this->length($sizes, 'width', $viewport[0], $em) ?? $this->length($node, 'width', $viewport[0], $em) ?? $viewport[0];
+        $height = $this->length($sizes, 'height', $viewport[1], $em) ?? $this->length($node, 'height', $viewport[1], $em) ?? $viewport[1];
         if ($width <= 0 || $height <= 0) {
             return null;
         }
@@ -405,21 +441,24 @@ final class Builder
         if (! self::usable($inside)) {
             return null;
         }
-        $overflow = trim($node->attributes['overflow'] ?? $node->sheet['overflow'] ?? '');
-        $clip = $overflow !== 'visible' && $this->scopes < self::MAX_SCOPE;
+        $clip = ! $style->overflowVisible && $this->scopes < self::MAX_SCOPE;
+        if (! $style->overflowVisible && ! $clip) {
+            $this->warnings->add('SVG: a nested <svg> inside too many groups or clips is not clipped');
+        }
         if ($clip) {
             $outline = new PathData($matrix);
             $outline->rect($x, $y, $width, $height, 0, 0);
             $this->commands[] = new BeginPathClip($outline->path);
             $this->scopes++;
         }
-        $this->children($node, $style, $inside, $viewBox === null ? [$width, $height] : [$viewBox[2], $viewBox[3]]);
+        $box = $this->children($node, $style, $inside, $viewBox === null ? [$width, $height] : [$viewBox[2], $viewBox[3]]);
         if ($clip) {
             $this->commands[] = new EndClip;
             $this->scopes--;
         }
 
-        return [$x, $y, $width, $height];
+        // Clips and gradients are measured by what is in it, not by the viewport.
+        return $box === null ? null : self::mapped($box, $map);
     }
 
     /**
@@ -447,8 +486,8 @@ final class Builder
 
             return null;
         }
-        $x = Values::length($node->attributes['x'] ?? '0', $viewport[0], $style->fontSize) ?? 0.0;
-        $y = Values::length($node->attributes['y'] ?? '0', $viewport[1], $style->fontSize) ?? 0.0;
+        $x = $this->length($node, 'x', $viewport[0], $style->fontSize) ?? 0.0;
+        $y = $this->length($node, 'y', $viewport[1], $style->fontSize) ?? 0.0;
         $shift = new Matrix(e: $x, f: $y);
         $at = $matrix->times($shift);
         if (! self::usable($at)) {
@@ -550,7 +589,7 @@ final class Builder
             $map = $map->times($style->transform);
         }
         $path = '';
-        $evenOdd = false;
+        $evenOdd = null;
         /** @var list<array{float, float, float, float, float}> $shapes Box and direction of each */
         $shapes = [];
         foreach ($clip->children as $child) {
@@ -563,8 +602,8 @@ final class Builder
             if ($child->name === 'use') {
                 $href = $child->attributes['href'] ?? '';
                 $at = $at->times(new Matrix(
-                    e: Values::length($child->attributes['x'] ?? '0', $viewport[0], $inner->fontSize) ?? 0.0,
-                    f: Values::length($child->attributes['y'] ?? '0', $viewport[1], $inner->fontSize) ?? 0.0,
+                    e: $this->length($child, 'x', $viewport[0], $inner->fontSize) ?? 0.0,
+                    f: $this->length($child, 'y', $viewport[1], $inner->fontSize) ?? 0.0,
                 ));
                 $child = str_starts_with($href, '#') ? $this->find(substr($href, 1)) : null;
                 if ($child !== null) {
@@ -589,6 +628,9 @@ final class Builder
                 continue;
             }
             $path .= $outline->path;
+            if ($evenOdd !== null && $evenOdd !== $inner->clipEvenOdd) {
+                $this->warnings->add('SVG: different "clip-rule" in one clip path is not supported; the last one is used for all');
+            }
             $evenOdd = $inner->clipEvenOdd;
             $bounds = $outline->box();
             if ($bounds !== null && count($shapes) < 64) {
@@ -598,7 +640,7 @@ final class Builder
                     $overlap = $corners[0] < $other[0] + $other[2] && $other[0] < $corners[0] + $corners[2]
                         && $corners[1] < $other[1] + $other[3] && $other[1] < $corners[1] + $corners[3];
                     // The union of shapes is what the nonzero rule gives for outlines that go the same way round.
-                    if ($overlap && ($evenOdd || $sign * $other[4] < 0)) {
+                    if ($overlap && ($inner->clipEvenOdd || $sign * $other[4] < 0)) {
                         $this->warnings->add('SVG: overlapping shapes in a clip path may leave holes where they overlap');
                         break;
                     }
@@ -606,7 +648,7 @@ final class Builder
                 $shapes[] = [...$corners, $sign];
             }
         }
-        $clips = [new BeginPathClip($path === '' ? "0 0 m\nh\n" : $path, $evenOdd)];
+        $clips = [new BeginPathClip($path === '' ? "0 0 m\nh\n" : $path, $evenOdd ?? false)];
         if ($style->clipPath !== null) {
             array_push($clips, ...$this->clip($style->clipPath, $matrix, $box, $viewport, $seen));
         }
@@ -621,8 +663,7 @@ final class Builder
      */
     private function outline(Node $node, SvgStyle $style, ?Matrix $map, array $viewport): ?PathData
     {
-        $length = static fn (string $name, float $base): ?float => isset($node->attributes[$name])
-            ? Values::length($node->attributes[$name], $base, $style->fontSize) : null;
+        $length = fn (string $name, float $base): ?float => $this->length($node, $name, $base, $style->fontSize);
         [$across, $down] = $viewport;
         $diagonal = hypot($across, $down) / M_SQRT2;
         $path = new PathData($map, $this->limits->maxSvgSegments - $this->segments);
@@ -854,8 +895,7 @@ final class Builder
         if ($image === null) {
             return null;
         }
-        $length = static fn (string $name, float $base): ?float => isset($node->attributes[$name])
-            ? Values::length($node->attributes[$name], $base, $style->fontSize) : null;
+        $length = fn (string $name, float $base): ?float => $this->length($node, $name, $base, $style->fontSize);
         $width = $length('width', $viewport[0]);
         $height = $length('height', $viewport[1]);
         $width ??= $height === null ? (float) $image->width : $height * $image->width / $image->height;
@@ -869,6 +909,9 @@ final class Builder
         $map = $matrix->times(Drawing::fit([0.0, 0.0, (float) $image->width, (float) $image->height], $x, $y, $width, $height, $align, $slice));
         if ($style->visible && self::usable($map)) {
             $clip = $slice && $align !== null && $this->scopes < self::MAX_SCOPE;
+            if ($slice && $align !== null && ! $clip) {
+                $this->warnings->add('SVG: an <image> inside too many groups or clips is not clipped');
+            }
             if ($clip) {
                 $outline = new PathData($matrix);
                 $outline->rect($x, $y, $width, $height, 0, 0);
@@ -881,6 +924,21 @@ final class Builder
         }
 
         return [$x, $y, $width, $height];
+    }
+
+    /** A length of an attribute, or null when the element does not have it or it cannot be read. */
+    private function length(Node $node, string $name, float $base, float $em = 16.0): ?float
+    {
+        $text = $node->attributes[$name] ?? null;
+        if ($text === null) {
+            return null;
+        }
+        $value = Values::length($text, $base, $em);
+        if ($value === null && ! in_array(strtolower(trim($text)), ['', 'auto'], true)) {
+            $this->warnings->add("SVG: ignored invalid value for \"$name\"");
+        }
+
+        return $value;
     }
 
     /** @return array{float, float, float, float}|null */

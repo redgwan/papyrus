@@ -79,6 +79,34 @@ final class SvgStyle
 
     public float $stopOpacity = 1.0;
 
+    public bool $overflowVisible = false;
+
+    /** The parent's values of what is not inherited, for "inherit" */
+    private ?self $parent = null;
+
+    private const array FIELDS = [
+        'fill' => 'fill', 'stroke' => 'stroke', 'fill-rule' => 'evenOdd', 'clip-rule' => 'clipEvenOdd',
+        'stroke-width' => 'strokeWidth', 'stroke-linecap' => 'cap', 'stroke-linejoin' => 'join',
+        'stroke-miterlimit' => 'miterLimit', 'stroke-dasharray' => 'dash', 'stroke-dashoffset' => 'dashOffset',
+        'opacity' => 'opacity', 'fill-opacity' => 'fillOpacity', 'stroke-opacity' => 'strokeOpacity', 'color' => 'color',
+        'display' => 'displayed', 'visibility' => 'visible', 'transform' => 'transform', 'font-family' => 'fontFamily',
+        'font-size' => 'fontSize', 'font-weight' => 'fontWeight', 'font-style' => 'italic', 'text-anchor' => 'anchor',
+        'direction' => 'rtl', 'dominant-baseline' => 'baseline', 'clip-path' => 'clipPath', 'stop-color' => 'stopColor',
+        'stop-opacity' => 'stopOpacity', 'overflow' => 'overflowVisible',
+    ];
+
+    private const array NOT_INHERITED = ['opacity', 'display', 'transform', 'clip-path', 'stop-color', 'stop-opacity', 'overflow'];
+
+    /** Properties that are not supported, with the values that ask for nothing */
+    private const array UNREAD = [
+        'letter-spacing' => ['normal'], 'word-spacing' => ['normal'], 'text-decoration' => ['none'],
+        'text-decoration-line' => ['none'], 'vector-effect' => ['none'], 'paint-order' => ['normal'],
+        'baseline-shift' => ['baseline'], 'alignment-baseline' => ['auto', 'baseline'],
+        'writing-mode' => ['horizontal-tb', 'lr', 'lr-tb'], 'font-variant' => ['normal'],
+        'font-stretch' => ['normal', '100%'], 'text-transform' => ['none'], 'mix-blend-mode' => ['normal'],
+        'isolation' => ['auto'],
+    ];
+
     public function __construct()
     {
         $this->color = new Color(0, 0, 0, 1);
@@ -90,6 +118,9 @@ final class SvgStyle
     public function inherit(): self
     {
         $child = clone $this;
+        $child->parent = clone $this;
+        $child->parent->parent = null;
+        $child->overflowVisible = false;
         $child->opacity = 1.0;
         $child->displayed = true;
         $child->transform = null;
@@ -125,8 +156,9 @@ final class SvgStyle
     {
         $value = trim($value);
         $keyword = strtolower($value);
-        // "inherit" is what most of these do anyway; for the others the initial value is kept.
-        if ($keyword === 'inherit' || $keyword === 'unset' || $keyword === 'revert') {
+        if (in_array($keyword, ['inherit', 'initial', 'unset', 'revert'], true)) {
+            $this->reset($property, $keyword);
+
             return;
         }
         if (str_contains($keyword, 'var(')) {
@@ -174,7 +206,9 @@ final class SvgStyle
                 $this->dash = $this->dashes($value, $diagonal, $warnings);
                 break;
             case 'stroke-dashoffset':
-                $this->dashOffset = Values::length($value, $diagonal, $this->fontSize) ?? $this->dashOffset;
+                $offset = Values::length($value, $diagonal, $this->fontSize);
+                $this->dashOffset = $offset ?? $this->dashOffset;
+                $known = $offset !== null;
                 break;
             case 'opacity':
             case 'fill-opacity':
@@ -268,19 +302,48 @@ final class SvgStyle
                     $warnings->add('SVG: '.($property === 'filter' ? 'filters' : ($property === 'mask' ? 'masks' : 'markers')).' are not supported');
                 }
                 break;
-            case 'letter-spacing':
-            case 'word-spacing':
-            case 'text-decoration':
-            case 'vector-effect':
-            case 'paint-order':
-                // Left out silently, these would draw something else than asked for.
-                if (! in_array($keyword, ['none', 'normal', '0', '0px'], true)) {
-                    $warnings->add("SVG: \"$property\" is not supported");
+            case 'overflow':
+                $this->overflowVisible = $keyword === 'visible';
+                break;
+            case 'x':
+            case 'y':
+            case 'width':
+            case 'height':
+            case 'cx':
+            case 'cy':
+            case 'r':
+            case 'rx':
+            case 'ry':
+            case 'd':
+                if ($keyword !== 'auto') {
+                    $warnings->add("SVG: \"$property\" set in CSS is not supported; only the attribute counts");
                 }
                 break;
+            default:
+                // Left out silently, these would draw something else than asked for.
+                if (isset(self::UNREAD[$property]) && ! in_array($keyword, self::UNREAD[$property], true)
+                    && Values::length($keyword, 0.0) !== 0.0) {
+                    $warnings->add("SVG: \"$property\" is not supported");
+                }
         }
         if (! $known) {
             $warnings->add("SVG: ignored invalid value for \"$property\"");
+        }
+    }
+
+    /** Applies a keyword that every property takes. */
+    private function reset(string $property, string $keyword): void
+    {
+        $field = self::FIELDS[$property] ?? null;
+        $inherited = ! in_array($property, self::NOT_INHERITED, true);
+        // What is inherited already is the parent's value.
+        if ($field === null || ($inherited && $keyword !== 'initial')) {
+            return;
+        }
+        if ($keyword === 'inherit') {
+            $this->$field = $this->parent->$field ?? $this->$field;
+        } else {
+            $this->$field = (new self)->$field;
         }
     }
 

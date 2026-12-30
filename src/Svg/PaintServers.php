@@ -32,7 +32,7 @@ final class PaintServers
 
     /**
      * @param  \Closure(string): ?Node  $find
-     * @param  \Closure(Node): SvgStyle  $style  Of a <stop>
+     * @param  \Closure(Node, Node): SvgStyle  $style  Of a <stop> in a gradient
      * @param  \Closure(int): bool  $spend  Takes colour stops from what the document may still write
      */
     public function __construct(
@@ -89,10 +89,15 @@ final class PaintServers
             return $solid;
         }
         $diagonal = hypot($viewport[0], $viewport[1]) / M_SQRT2;
-        $coordinate = static function (string $name, string $default, float $base) use ($a, $onBox): float {
+        $coordinate = function (string $name, string $default, float $base) use ($a, $onBox): float {
             $text = $a[$name] ?? $default;
             // On the box, numbers and percentages alike are shares of it.
-            return ($onBox ? Values::fraction($text) : Values::length($text, $base)) ?? Values::length($default, $onBox ? 1.0 : $base) ?? 0.0;
+            $value = $onBox ? Values::fraction($text) : Values::length($text, $base);
+            if ($value === null) {
+                $this->warnings->add("SVG: ignored invalid value for \"$name\"");
+            }
+
+            return $value ?? Values::length($default, $onBox ? 1.0 : $base) ?? 0.0;
         };
         if ($radial) {
             $cx = $coordinate('cx', '50%', $viewport[0]);
@@ -159,6 +164,9 @@ final class PaintServers
         $key .= ' '.implode(' ', $coords);
         if (! isset($this->fills[$key])) {
             $segments = self::segments($stops, $from, $to, $spread === 'reflect', $opacity);
+            if ($spread !== 'repeat' && $spread !== 'reflect') {
+                $segments = self::ends($segments, $stops, $opacity);
+            }
             if (! ($this->spend)(count($segments) + 4)) {
                 $this->warnings->add('SVG: the gradients have too many colour stops together (Limits::$maxTotalGradientStops); the rest are filled with one colour');
 
@@ -205,6 +213,33 @@ final class PaintServers
         }
 
         return $segments === [] ? [[0.0, 1.0, $faded($stops[0][1]), $faded($stops[0][1]), 1.0]] : $segments;
+    }
+
+    /**
+     * Beyond its ends a padded gradient shows its first and last stop. Where two stops meet at an
+     * end, the outer one has no stretch of its own, so it gets a very short one.
+     *
+     * @param  non-empty-list<array{float, float, Color, Color, float}>  $segments  From 0 to 1
+     * @param  non-empty-list<array{float, Color}>  $stops
+     * @return non-empty-list<array{float, float, Color, Color, float}>
+     */
+    private static function ends(array $segments, array $stops, float $opacity): array
+    {
+        $faded = static fn (Color $c): Color => $opacity >= 1 ? $c : new Color($c->red, $c->green, $c->blue, $c->alpha * $opacity);
+        $short = 0.0001;
+        $first = $faded($stops[0][1]);
+        if ($segments[0][2] != $first && $segments[0][1] > $short) {
+            $segments[0][0] = $short;
+            array_unshift($segments, [0.0, $short, $first, $first, 1.0]);
+        }
+        $last = $faded($stops[count($stops) - 1][1]);
+        $end = count($segments) - 1;
+        if ($segments[$end][3] != $last && $segments[$end][0] < 1 - $short) {
+            $segments[$end][1] = 1 - $short;
+            $segments[] = [1 - $short, 1.0, $last, $last, 1.0];
+        }
+
+        return $segments;
     }
 
     /** @return array{radial: bool, attributes: array<string, string>, stops: list<array{float, Color}>}|false */
@@ -254,7 +289,7 @@ final class PaintServers
                 $this->warnings->add('SVG: a gradient has too many colour stops; the rest are left out');
                 break;
             }
-            $style = ($this->style)($child);
+            $style = ($this->style)($child, $gradient);
             $color = $style->stopColor;
             $offset = max($offset, min(1.0, max(0.0, Values::fraction($child->attributes['offset'] ?? '0') ?? 0.0)));
             $stops[] = [$offset, new Color($color->red, $color->green, $color->blue, $color->alpha * $style->stopOpacity)];

@@ -34,8 +34,8 @@ final class DrawingDrawer
 {
     private const float PT_PER_PX = 0.75;
 
-    /** Gradient coordinates have no bounds worth computing: the mask covers any of them. */
-    private const array MASK_BOX = [-100000.0, -100000.0, 100000.0, 100000.0];
+    /** Gradient coordinates have no bounds worth computing: the mask covers any that are written. */
+    private const array MASK_BOX = [-2 * PathData::LIMIT, -2 * PathData::LIMIT, 2 * PathData::LIMIT, 2 * PathData::LIMIT];
 
     /** @var list<array<string, mixed>> */
     private array $scopes = [];
@@ -138,6 +138,12 @@ final class DrawingDrawer
                 $stroke === null => $command->evenOdd ? 'f*' : 'f',
                 default => $command->evenOdd ? 'B*' : 'B',
             };
+            // Where the stroke lets the fill through, one operator for both is a knockout group
+            // to some viewers.
+            if ($solid !== null && $stroke !== null && $alpha < 1) {
+                $operator = ($command->evenOdd ? 'f*' : 'f')."\n".$command->path.'S';
+                $this->written += strlen($command->path);
+            }
             $out .= ($state === null ? '' : "/$state gs\n")
                 .($solid === null ? '' : self::rgb($solid)." rg\n")
                 .$line.$command->path.$operator."\n";

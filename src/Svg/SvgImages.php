@@ -9,12 +9,15 @@ use Dom\HTMLDocument;
 use Dom\Text;
 use Papyrus\Budget;
 use Papyrus\Css\MediaContext;
+use Papyrus\Css\MediaQuery;
 use Papyrus\Css\Parser;
 use Papyrus\Css\StyleSheet;
+use Papyrus\Css\Tokenizer;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Limits;
 use Papyrus\Paint\Drawing;
 use Papyrus\Paint\Image;
+use Papyrus\Style\BorderStyle;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Text\FontProvider;
 
@@ -149,6 +152,22 @@ final class SvgImages
             $context->rtl = $style->direction === 'rtl';
             $width = $style->width !== null && $style->width->percent === 0.0 ? $style->width->px : null;
             $height = $style->height !== null && $style->height->percent === 0.0 ? $style->height->px : null;
+            // The viewport is the content box.
+            if ($style->borderBox) {
+                if ($width !== null) {
+                    $width = max(0.0, $width - $style->paddingLeft->px - $style->paddingRight->px
+                        - ($style->borderLeftStyle === BorderStyle::None ? 0.0 : $style->borderLeftWidth)
+                        - ($style->borderRightStyle === BorderStyle::None ? 0.0 : $style->borderRightWidth));
+                }
+                if ($height !== null) {
+                    $height = max(0.0, $height - $style->paddingTop->px - $style->paddingBottom->px
+                        - ($style->borderTopStyle === BorderStyle::None ? 0.0 : $style->borderTopWidth)
+                        - ($style->borderBottomStyle === BorderStyle::None ? 0.0 : $style->borderBottomWidth));
+                }
+            }
+            if ($style->textTransform !== 'none') {
+                $this->warnings->add('SVG: "text-transform" is not supported');
+            }
             if (isset($root->attributes['viewBox'])) {
                 $width = $height = null;
             }
@@ -246,14 +265,17 @@ final class SvgImages
         $stack = [$root];
         while (($node = array_pop($stack)) !== null) {
             Budget::check();
+            // For print, as the style sheets of the page are read.
+            $style = $node->name === 'style'
+                && MediaQuery::matches(Parser::trim(Tokenizer::tokenize($node->attributes['media'] ?? '')), $this->warnings, $this->media);
             foreach ($node->children as $child) {
                 if ($child instanceof Node) {
                     $stack[] = $child;
-                } elseif ($node->name === 'style') {
+                } elseif ($style) {
                     $css .= $child;
                 }
             }
-            if ($node->name === 'style') {
+            if ($style) {
                 $css .= "\n";
             }
         }

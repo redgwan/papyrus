@@ -96,6 +96,8 @@ final class TextLayout
             }
             $value = Values::length($parts[0] ?? '', $this->viewport[$name === 'x' || $name === 'dx' ? 0 : 1], $style->fontSize);
             if ($value === null) {
+                $this->warnings->add("SVG: ignored invalid value for \"$name\"");
+
                 continue;
             }
             match ($name) {
@@ -125,9 +127,7 @@ final class TextLayout
                 if ($inner->displayed) {
                     $this->read($child, $inner);
                 }
-            } elseif ($child->name === 'textPath') {
-                $this->warnings->add('SVG: <textPath> is not supported');
-            } elseif ($child->name !== 'title' && $child->name !== 'desc') {
+            } elseif (! in_array($child->name, ['title', 'desc', 'textPath', 'script', 'animate', 'set'], true)) {
                 $this->warnings->add('SVG: an element inside <text> is left out');
             }
         }

@@ -410,7 +410,6 @@ final class Page
     /** @var list<array{string, array<string, mixed>}> */
     private array $openGroups = [];
 
-    /** Draws what follows, up to endGroup(), into a group of its own; added by Papyrus. */
     /** @var array<string, FormXObject> name → form that the content stream draws; added by Papyrus */
     private array $drawnForms = [];
 
@@ -442,6 +441,7 @@ final class Page
         return $this->drawnForms;
     }
 
+    /** Draws what follows, up to endGroup(), into a group of its own; added by Papyrus. */
     public function beginGroup(): void
     {
         $this->openGroups[] = $this->stream->beginCapture();

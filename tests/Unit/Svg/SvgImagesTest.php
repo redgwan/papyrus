@@ -10,6 +10,7 @@ use Papyrus\Paint\BeginGroup;
 use Papyrus\Paint\BeginPathClip;
 use Papyrus\Paint\Drawing;
 use Papyrus\Paint\DrawPath;
+use Papyrus\Paint\DrawText;
 use Papyrus\Paint\Image;
 use Papyrus\Paint\Matrix;
 use Papyrus\Paint\PathGradient;
@@ -141,6 +142,26 @@ final class SvgImagesTest extends TestCase
     #[TestWith(['<path d="M0 0H1" vector-effect="non-scaling-stroke"/>', 'vector-effect'])]
     #[TestWith(['<text letter-spacing="3">x</text>', 'letter-spacing'])]
     #[TestWith(['<script>x</script>', 'script'])]
+    #[TestWith(['<defs><g><script>x</script></g></defs>', 'script'])]
+    #[TestWith(['<linearGradient><stop><animate/></stop></linearGradient>', 'animation'])]
+    #[TestWith(['<text baseline-shift="super">x</text>', 'baseline-shift'])]
+    #[TestWith(['<text alignment-baseline="middle">x</text>', 'alignment-baseline'])]
+    #[TestWith(['<text writing-mode="tb">x</text>', 'writing-mode'])]
+    #[TestWith(['<text style="font-variant: small-caps">x</text>', 'font-variant'])]
+    #[TestWith(['<text font-stretch="condensed">x</text>', 'font-stretch'])]
+    #[TestWith(['<text text-transform="uppercase">x</text>', 'text-transform'])]
+    #[TestWith(['<text style="text-decoration-line: underline">x</text>', 'text-decoration-line'])]
+    #[TestWith(['<rect width="1" height="1" style="mix-blend-mode: multiply"/>', 'mix-blend-mode'])]
+    #[TestWith(['<g style="isolation: isolate"/>', 'isolation'])]
+    #[TestWith(['<style>rect { width: 5px }</style><rect height="1"/>', '"width" set in CSS'])]
+    #[TestWith(['<rect style="height: 5px" width="1"/>', '"height" set in CSS'])]
+    #[TestWith(['<rect style="rx: 5px" width="1" height="1"/>', '"rx" set in CSS'])]
+    #[TestWith(['<rect width="calc(1px + 1px)" height="1"/>', 'invalid value for "width"'])]
+    #[TestWith(['<circle r="10vw"/>', 'invalid value for "r"'])]
+    #[TestWith(['<text x="abc">x</text>', 'invalid value for "x"'])]
+    #[TestWith(['<switch><g systemLanguage="de"/><g/></switch>', 'systemLanguage'])]
+    #[TestWith(['<clipPath id="c"><rect width="2" height="2" clip-rule="evenodd"/><rect width="1" height="1"/></clipPath><rect width="1" height="1" clip-path="url(#c)"/>', 'clip-rule'])]
+    #[TestWith(['<svg><svg><svg><svg><svg><svg><svg><rect width="1" height="1"/></svg></svg></svg></svg></svg></svg></svg>', 'not clipped'])]
     #[TestWith(['<foreignObject/>', 'foreignObject'])]
     #[TestWith(['<rect width="1" height="1"><animate/></rect>', 'animat'])]
     #[TestWith(['<text><textPath href="#a">x</textPath></text>', 'textPath'])]
@@ -190,6 +211,148 @@ final class SvgImagesTest extends TestCase
     private static function color(string $text): Color
     {
         return Values::color($text, new Color(0.0, 0.0, 0.0)) ?? throw new \LogicException($text);
+    }
+
+    #[Test]
+    public function a_picture_with_a_size_and_no_view_box_is_scaled_with_its_box(): void
+    {
+        $drawing = $this->drawing('<rect width="100" height="50"/>', 'width="100" height="50"');
+
+        self::assertSame([0.0, 0.0, 100.0, 50.0], $drawing->viewBox);
+        self::assertNull($drawing->align);
+    }
+
+    #[Test]
+    #[TestWith(['<style>text { font: italic bold 20px serif }</style><text>x</text>'])]
+    #[TestWith(['<text style="font: 20px serif">x</text>'])]
+    #[TestWith(['<g style="font: 20px serif"><text>x</text></g>'])]
+    public function the_font_shorthand_is_read(string $body): void
+    {
+        self::assertSame(20.0, $this->texts($body)[0]->size);
+    }
+
+    #[Test]
+    public function gradient_stops_take_current_color_and_inherit_from_the_gradient_and_what_holds_it(): void
+    {
+        [$path] = $this->paths('<g color="#f00"><linearGradient id="a" style="stop-color: #0f0"><stop stop-color="currentColor"/>'
+            .'<stop offset="1" stop-color="inherit"/></linearGradient></g><rect width="1" height="1" fill="url(#a)" color="#00f"/>');
+
+        self::assertInstanceOf(PathGradient::class, $path->fill);
+        self::assertEquals([self::color('#f00'), self::color('#0f0')], [$path->fill->gradient->segments[0][2], $path->fill->gradient->segments[0][3]]);
+    }
+
+    #[Test]
+    public function opacity_can_be_inherited(): void
+    {
+        [$path] = $this->paths('<g opacity="0.5"><rect width="1" height="1" opacity="inherit"/></g>');
+
+        self::assertEqualsWithDelta(0.5, $path->fill instanceof Color ? $path->fill->alpha : 0.0, 0.001);
+    }
+
+    #[Test]
+    public function a_view_box_far_from_the_origin_is_drawn_at_the_start_of_the_form(): void
+    {
+        $drawing = $this->drawing('<rect x="500000" y="300000" width="200" height="200"/>', 'viewBox="500000 300000 200 200"');
+        [$path] = array_values(array_filter($drawing->commands, static fn (object $c): bool => $c instanceof DrawPath));
+
+        self::assertSame([0.0, 0.0, 200.0, 200.0], $drawing->viewBox);
+        self::assertEqualsWithDelta([0.0, 0.0], $path->matrix->apply(500000.0, 300000.0), 1e-6);
+    }
+
+    #[Test]
+    public function a_style_element_for_the_screen_is_not_applied(): void
+    {
+        [$path] = $this->paths('<style media="screen">rect { fill: #f00 }</style><style media="print">rect { stroke: #0f0 }</style><rect width="1" height="1"/>');
+
+        self::assertEquals([self::color('#000'), self::color('#0f0')], [$path->fill, $path->stroke]);
+    }
+
+    #[Test]
+    public function a_nested_svg_may_let_its_content_overflow(): void
+    {
+        foreach (['overflow="visible"' => 0, 'style="overflow: visible"' => 0, '' => 1] as $attribute => $clips) {
+            $commands = $this->drawing("<svg width=\"5\" height=\"5\" $attribute><rect width=\"9\" height=\"9\"/></svg>")->commands;
+            self::assertCount($clips, array_filter($commands, static fn (object $c): bool => $c instanceof BeginPathClip), $attribute);
+        }
+    }
+
+    #[Test]
+    public function use_keeps_the_position_of_the_svg_it_shows(): void
+    {
+        [$path] = $this->paths('<defs><svg id="v" x="10" y="20" width="50" height="50"><rect width="5" height="5"/></svg></defs><use href="#v" x="100"/>');
+
+        self::assertSame([110.0, 20.0], [$path->matrix->e, $path->matrix->f]);
+    }
+
+    #[Test]
+    #[TestWith(['<symbol id="s"><rect x="10" y="10" width="20" height="20"/></symbol><use href="#s" clip-path="url(#c)"/>'])]
+    #[TestWith(['<svg clip-path="url(#c)"><rect x="10" y="10" width="20" height="20"/></svg>'])]
+    #[TestWith(['<g clip-path="url(#c)"><rect x="10" y="10" width="5" height="5"/><rect x="25" y="25" width="5" height="5"/></g>'])]
+    public function a_box_is_that_of_the_content(string $body): void
+    {
+        $commands = $this->drawing('<clipPath id="c" clipPathUnits="objectBoundingBox"><rect width="1" height="1"/></clipPath>'.$body)->commands;
+        $clips = array_values(array_filter($commands, static fn (object $c): bool => $c instanceof BeginPathClip && str_starts_with($c->path, '10 10 m')));
+
+        self::assertCount(1, $clips);
+        self::assertStringContainsString('30 30 l', $clips[0]->path);
+    }
+
+    #[Test]
+    public function hard_stops_at_the_ends_pad_with_the_outer_colours(): void
+    {
+        [$path] = $this->paths('<linearGradient id="a" x1=".3" x2=".7"><stop offset="0" stop-color="#f00"/><stop offset="0" stop-color="#00f"/>'
+            .'<stop offset="1" stop-color="#0f0"/><stop offset="1" stop-color="#000"/></linearGradient><rect width="9" height="9" fill="url(#a)"/>');
+
+        self::assertInstanceOf(PathGradient::class, $path->fill);
+        $segments = $path->fill->gradient->segments;
+        self::assertEquals([self::color('#f00'), self::color('#000')], [$segments[0][2], $segments[count($segments) - 1][3]]);
+    }
+
+    #[Test]
+    public function initial_and_values_that_change_nothing_warn_of_nothing(): void
+    {
+        [$path] = $this->paths('<g fill="#f00" letter-spacing="0em" style="writing-mode: lr-tb"><rect width="1" height="1" style="fill: initial"/></g>');
+
+        self::assertEquals(self::color('#000'), $path->fill);
+        self::assertSame([], $this->warnings->all());
+    }
+
+    #[Test]
+    public function clip_rule_is_that_of_the_shape_in_the_clip_path(): void
+    {
+        $commands = $this->drawing('<clipPath id="c"><path d="M0 0H9V9z" clip-rule="evenodd"/></clipPath><rect width="1" height="1" clip-path="url(#c)"/>')->commands;
+        [$clip] = array_values(array_filter($commands, static fn (object $c): bool => $c instanceof BeginPathClip));
+
+        self::assertTrue($clip->evenOdd);
+    }
+
+    #[Test]
+    public function millimetres_are_96_to_25_point_4(): void
+    {
+        self::assertSame(96, $this->image('', 'width="25.4mm" height="25.4mm"')->width);
+    }
+
+    #[Test]
+    public function the_more_specific_rule_and_an_important_one_win(): void
+    {
+        [$first, $second] = $this->paths('<style>#a { fill: #f00 } .b { fill: #00f } .c { fill: #0f0 !important } #d { fill: #f00 }</style>'
+            .'<rect id="a" class="b" width="1" height="1"/><rect id="d" class="c" width="1" height="1" style="fill: #00f"/>');
+
+        self::assertEquals([self::color('#f00'), self::color('#0f0')], [$first->fill, $second->fill]);
+    }
+
+    #[Test]
+    public function the_middle_baseline_moves_text_down(): void
+    {
+        [$plain, $middle] = $this->texts('<text y="50" font-size="100">x</text><text y="50" font-size="100" dominant-baseline="middle">x</text>');
+
+        self::assertSame([50.0, 76.0], [$plain->y, $middle->y]);
+    }
+
+    /** @return list<DrawText> */
+    private function texts(string $body): array
+    {
+        return array_values(array_filter($this->drawing($body)->commands, static fn (object $c): bool => $c instanceof DrawText));
     }
 
     /** @return list<DrawPath> */

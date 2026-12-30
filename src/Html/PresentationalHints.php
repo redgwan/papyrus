@@ -7,6 +7,8 @@ namespace Papyrus\Html;
 use Dom\Element;
 use Dom\Text;
 use Papyrus\Budget;
+use Papyrus\Svg\PathData;
+use Papyrus\Svg\Values;
 use Papyrus\Text\Bidi\Unicode;
 
 /**
@@ -28,6 +30,17 @@ final class PresentationalHints
     ];
 
     private const array BULLETS = ['disc', 'circle', 'square'];
+
+    private const array VECTOR = [
+        'color' => '~^(?:#[0-9a-f]{3,8}|[a-z]+|(?:rgb|hsl|hwb)a?\([0-9a-z.,%\s/+-]*\))$~Di',
+        'font-size' => '~^(?:\d*\.?\d+(?:px|pt|pc|mm|cm|in|q|em|rem|ex|%)?|(?:xx-|x-)?(?:small|large)|medium|smaller|larger)$~Di',
+        'font-weight' => '~^(?:normal|bold|bolder|lighter|\d{1,4})$~Di',
+        'font-style' => '~^(?:normal|italic|oblique)$~Di',
+        'opacity' => '~^\d*\.?\d+%?$~D',
+        'visibility' => '~^(?:visible|hidden|collapse)$~Di',
+        'display' => '~^(?:none|inline|block|inline-block)$~Di',
+        'direction' => '~^(?:ltr|rtl)$~Di',
+    ];
 
     public static function of(Element $element): string
     {
@@ -56,7 +69,7 @@ final class PresentationalHints
             $css[] = 'direction:'.(self::startsRightToLeft($element) ? 'rtl' : 'ltr');
         }
         if ($name === 'svg') {
-            array_push($css, ...self::vectorSize($element, 'width'), ...self::vectorSize($element, 'height'));
+            array_push($css, ...self::vectorSize($element, 'width'), ...self::vectorSize($element, 'height'), ...self::vector($element));
         } elseif ($name === 'img') {
             array_push($css, ...self::size($element, 'width'), ...self::size($element, 'height'));
         } elseif (in_array($name, self::TABLE_PARTS, true)) {
@@ -93,6 +106,45 @@ final class PresentationalHints
         }
 
         return ["$name:{$match[1]}".($match[2] ?? 'px')];
+    }
+
+    /**
+     * The presentation attributes of an inline <svg> that the box in the page takes. What they say
+     * goes into CSS text, so only values of a known shape pass.
+     *
+     * @return list<string>
+     */
+    private static function vector(Element $element): array
+    {
+        $css = [];
+        foreach (self::VECTOR as $name => $pattern) {
+            $value = trim($element->getAttribute($name) ?? '');
+            if ($value !== '' && strlen($value) <= 200 && preg_match($pattern, $value) === 1) {
+                $unit = $name === 'font-size' && is_numeric($value) ? 'px' : '';
+                $css[] = "$name:$value$unit";
+            }
+        }
+        $families = [];
+        foreach (explode(',', substr($element->getAttribute('font-family') ?? '', 0, 500)) as $family) {
+            $family = trim($family, " \t\r\n\f\"'");
+            if (preg_match('~^[\p{L}\p{N} _-]{1,100}$~Du', $family) === 1) {
+                $families[] = in_array(strtolower($family), ['serif', 'sans-serif', 'monospace'], true) ? $family : "\"$family\"";
+            }
+        }
+        if ($families !== []) {
+            $css[] = 'font-family:'.implode(',', $families);
+        }
+        // The attribute writes transforms its own way; CSS reads them as a matrix.
+        $transform = trim($element->getAttribute('transform') ?? '');
+        $matrix = $transform === '' ? null : Values::transform($transform);
+        if ($matrix !== null) {
+            $css[] = 'transform:matrix('.implode(',', array_map(
+                static fn (float $v): string => PathData::number($v, 8),
+                [$matrix->a, $matrix->b, $matrix->c, $matrix->d, $matrix->e, $matrix->f],
+            )).')';
+        }
+
+        return $css;
     }
 
     /**

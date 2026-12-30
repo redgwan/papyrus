@@ -6,8 +6,11 @@ namespace Papyrus\Svg;
 
 use Dom\Element;
 use Papyrus\Budget;
+use Papyrus\Css\Declaration;
 use Papyrus\Css\DomSelector;
+use Papyrus\Css\InvalidValue;
 use Papyrus\Css\Selector;
+use Papyrus\Css\Shorthands;
 use Papyrus\Css\StyleSheet;
 use Papyrus\Css\Tokenizer;
 use Papyrus\Diagnostics\Warnings;
@@ -21,15 +24,20 @@ use Papyrus\Diagnostics\Warnings;
  */
 final class SheetRules
 {
-    /** The properties that SVG reads */
+    /** The properties that SVG reads, as attributes too */
     public const array PROPERTIES = [
         'fill', 'stroke', 'fill-rule', 'clip-rule', 'stroke-width', 'stroke-linecap', 'stroke-linejoin',
         'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset', 'opacity', 'fill-opacity', 'stroke-opacity',
         'color', 'display', 'visibility', 'transform', 'transform-origin', 'font-family', 'font-size', 'font-weight',
         'font-style', 'text-anchor', 'direction', 'dominant-baseline', 'clip-path', 'stop-color', 'stop-opacity',
         'filter', 'mask', 'marker', 'marker-start', 'marker-mid', 'marker-end',
-        'letter-spacing', 'word-spacing', 'text-decoration', 'vector-effect', 'paint-order',
+        'letter-spacing', 'word-spacing', 'text-decoration', 'vector-effect', 'paint-order', 'overflow', 'baseline-shift',
+        'alignment-baseline', 'writing-mode', 'font-variant', 'font-stretch', 'text-transform', 'text-decoration-line',
+        'mix-blend-mode', 'isolation',
     ];
+
+    /** Geometry that CSS can set too, which is not read from there */
+    public const array GEOMETRY = ['x', 'y', 'width', 'height', 'cx', 'cy', 'r', 'rx', 'ry', 'd'];
 
     private const string COMPOUND = '(?:\*|[A-Za-z_][\w-]*+)?+(?:[.#][A-Za-z_\x80-\xFF-][\w\x80-\xFF-]*+)*+';
 
@@ -54,19 +62,12 @@ final class SheetRules
             Budget::check();
             $normal = $important = [];
             foreach ($rule->declarations as $declaration) {
-                if (! in_array($declaration->name, self::PROPERTIES, true)) {
-                    continue;
-                }
-                if ($declaration->hasVar) {
-                    $this->warnings->add('SVG: var() is not supported in SVG styles');
-
-                    continue;
-                }
-                $value = Tokenizer::serialize($declaration->value);
-                if ($declaration->important) {
-                    $important[$declaration->name] = $value;
-                } else {
-                    $normal[$declaration->name] = $value;
+                foreach (self::read($declaration, $this->warnings) as $property => $value) {
+                    if ($declaration->important) {
+                        $important[$property] = $value;
+                    } else {
+                        $normal[$property] = $value;
+                    }
                 }
             }
             if ($normal === [] && $important === []) {
@@ -106,6 +107,47 @@ final class SheetRules
             }
             $this->rules = min($this->rules + 1, 99_999);
         }
+    }
+
+    /**
+     * What one declaration of a style sheet or style="" says to SVG, the font shorthand as its parts.
+     *
+     * @return array<string, string> By property
+     */
+    public static function read(Declaration $declaration, Warnings $warnings): array
+    {
+        $name = $declaration->name;
+        if ($name !== 'font' && ! in_array($name, self::PROPERTIES, true) && ! in_array($name, self::GEOMETRY, true)) {
+            return [];
+        }
+        if ($declaration->hasVar) {
+            $warnings->add('SVG: var() is not supported in SVG styles');
+
+            return [];
+        }
+        if ($name !== 'font') {
+            return [$name => Tokenizer::serialize($declaration->value)];
+        }
+        $read = ['font-style', 'font-weight', 'font-size', 'font-family'];
+        $keyword = strtolower(trim(Tokenizer::serialize($declaration->value)));
+        if (in_array($keyword, ['inherit', 'initial', 'unset', 'revert'], true)) {
+            return array_fill_keys($read, $keyword);
+        }
+        try {
+            $parts = Shorthands::expand('font', $declaration->value, $warnings);
+        } catch (InvalidValue) {
+            $warnings->add('SVG: ignored invalid value for "font"');
+
+            return [];
+        }
+        $found = [];
+        foreach ($read as $property) {
+            if (isset($parts[$property])) {
+                $found[$property] = Tokenizer::serialize($parts[$property]);
+            }
+        }
+
+        return $found;
     }
 
     public function isEmpty(): bool
