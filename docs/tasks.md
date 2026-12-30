@@ -110,6 +110,15 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 5.17 | Colour engine: RGB to CMYK for text, lines, gradients and pictures through the printer's ICC profile, with a free default profile; pure black text; `device-cmyk()`; PDF/X-4 | 5.10 | O | Colour maths and a strict standard; needs an ADR | Colours match a reference colour engine within a small tolerance; black text uses black ink only; an independent checker accepts the PDF/X-4 files |
 | 5.18 | Markdown as input: `Papyrus::markdown()`, with tables, footnotes, heading ids and raw HTML allowed only on request; a plain default style sheet for books and reports | 5.2 | S | An existing parser does the reading; the licence and dependency check comes first | The CommonMark examples give the HTML the specification says; a whole book from Markdown files has contents, chapters and notes; hostile Markdown ends cleanly |
 | 5.19 | Signed PDFs (**sec**): a digital signature with the caller's certificate, visible or invisible, as PAdES; optional time stamp through a function the caller gives; `openssl` needed only for this | 5.5 | O | Cryptography and byte-exact files; needs an ADR | Independent checkers accept the signature, also in PDF/A files; one changed byte makes it invalid; keys and passwords never reach a file, log or message |
+| 5.20 | Password-protected PDFs (**sec**): AES-256, a password to open, another for the owner, permissions; refused together with PDF/A | 5.19 | O | Cryptography | Other programs open the files with the right password only; no password in a log or message |
+| 5.21 | Parts that show only on screen or only in print, as PDF layers | 5.5 | S | A known PDF feature, not allowed everywhere in PDF/A | Viewers and printers follow it; PDF/A levels that forbid it give a clear error |
+| 5.22 | Running totals where a table breaks: rows shown only at a page break, with the value carried on | 5.3, 3.3 | O | Changes repeated headers and footers | "Carried forward" and "brought forward" are right on every page of a long invoice |
+| 5.23 | Receipts: a page as long as its content | 5.7 | S | One extra rule for the page height | A receipt of any length is one page with the right height |
+| 5.24 | Warnings that name the line and the file of the CSS or HTML | 1.3 | S | Positions carried through the parser without growing the boxes | Every CSS warning has its line; memory and speed stay within 3 % |
+| 5.25 | More for the press: cards and labels, several jobs on one sheet, colour bars, cutter marks; rotate, resize, crop, mirror and shift finished pages (**sec**, reads outside PDFs) | 5.11 | S | Builds on the imposition | Places and sizes measured in the PDF are right; hostile PDFs fail cleanly |
+| 5.26 | Laravel package: views to PDF, download, storage, queue, settings file | 2.4 | S | Thin wrapper in its own package | A fresh Laravel project makes a PDF from a view with three lines |
+
+These come from the wishes of the user; some follow ideas of [Fagus](https://github.com/nforst/fagus).
 
 ## Phase 6: archives and e-invoices
 
@@ -130,10 +139,6 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 8.3 | User documentation | 7.1, 8.2 | H | Describes finished features | Every code sample runs |
 | 8.5 | Speed: measure where the time goes, first in joined scripts such as Bangla, and halve it where possible | 3.3 | O | Must not change any output | The Bangla book of 24,000 words takes half the time of December 2026; output byte-identical |
 | 8.4 | Whole-project review and 1.0 sign-off | all | O | Judges the system as a whole | All checks pass; user approves release |
-
-## Ideas for version 1.1
-
-Partly inspired by [Fagus](https://github.com/nforst/fagus): running totals where an invoice table breaks, receipts as long as their content, warnings that name the line. Password-protected PDFs, and parts that show only on screen or only in print. Also a Laravel package.
 
 ## Decisions and inputs from the user
 

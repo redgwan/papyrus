@@ -136,7 +136,7 @@ Each phase ends with working, tested code.
 
 **8. Release 1.0.** Remaining visual effects, docs, published CSS table, Packagist.
 
-**Not in v1:** passwords, form filling, framework packages.
+**Not in v1:** form filling.
 
 ## Main risks
 
