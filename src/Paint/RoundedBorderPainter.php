@@ -144,8 +144,9 @@ final class RoundedBorderPainter
     /**
      * What belongs to one side: bounded by the lines from two outer corners through the
      * inner ones. Each is carried on until opposite borders would meet, as their widths
-     * share the box, and at least past the curve of its corner. A dashed line runs round
-     * the whole box, so beside one the line stops at the middle, short of the other sides.
+     * share the box, and at least past the curve of its corner, but never into the opposite
+     * border. A dashed line runs round the whole box, so beside one the line stops at the
+     * middle, short of the other sides.
      *
      * @param  array<int, float>  $widths
      * @param  array<int, BorderStyle>  $styles
@@ -172,6 +173,19 @@ final class RoundedBorderPainter
             if (! $toMiddle && $rx > 0) {
                 $k = max($k, min($dx == 0.0 ? INF : $rx / abs($dx), $dy == 0.0 ? INF : $ry / abs($dy)));
             }
+            $oppositeX = $dx > 0 ? $r : $l;
+            $oppositeY = $dy > 0 ? $b : $t;
+            // Along a side without width two opposite borders meet: one point divides them.
+            if (! $toMiddle && $dx == 0.0 && $dy != 0.0 && $oppositeY > 0) {
+                $k = self::meet($k, abs($dy), $outer->height, $ry, $outer->radii[3 - $i][1]);
+            } elseif (! $toMiddle && $dy == 0.0 && $dx != 0.0 && $oppositeX > 0) {
+                $k = self::meet($k, abs($dx), $outer->width, $rx, $outer->radii[$i ^ 1][0]);
+            }
+            $k = min(
+                $k,
+                $dx == 0.0 ? INF : ($outer->width - $oppositeX) / abs($dx),
+                $dy == 0.0 ? INF : ($outer->height - $oppositeY) / abs($dy),
+            );
             $k = is_finite($k) ? $k : 0.0;
             $corners[] = [[$x, $y], [$x + $k * $dx, $y + $k * $dy]];
         }
@@ -179,5 +193,14 @@ final class RoundedBorderPainter
         $z = $corners[($side + 1) % 4];
 
         return new Polygon([$a[0], $z[0], $z[1], $a[1]]);
+    }
+
+    /**
+     * Keeps the curve of the opposite corner for the border there. $k and the result count
+     * in widths of the border.
+     */
+    private static function meet(float $k, float $width, float $size, float $radius, float $other): float
+    {
+        return max($radius / $width, min($k, ($size - min($other, $size - $width)) / $width));
     }
 }
