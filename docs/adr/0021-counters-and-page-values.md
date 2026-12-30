@@ -30,7 +30,7 @@ The `page` counter is not one of the counters resolved while the box tree is bui
 - An explicit `counter-increment` in `@page` replaces the automatic step of one, as in CSS Paged Media 3.
 - `:first`, `:left` and `:right` go by the place of the page, which decides its margins; a number that moved them could make layout depend on itself.
 - `counter(pages)` stays the whole document. The pages of one run of numbers would need a further counter that CSS does not name.
-- `/PageLabels` is written only when some page shows another number than its place, so other files do not change. PDF can only count in digits, roman numerals and letters; numbers below 1 are written as label text.
+- `/PageLabels` is written only when some page shows another number than its place, so other files do not change. PDF can only count in digits, roman numerals and letters; numbers below 1, and letters that PDF has no label style for (such as `bengali-consonants`), are written as label text.
 
 ## Alternatives
 
