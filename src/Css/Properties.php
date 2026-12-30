@@ -64,6 +64,9 @@ final class Properties
         'background-attachment' => ['backgroundAttachment', false],
         'background-origin' => ['backgroundOrigin', false],
         'background-clip' => ['backgroundClip', false],
+        // Both longhands share one field, see StyleBuilder::apply()
+        'object-fit' => ['objectFit', false],
+        'object-position' => ['objectFit', false],
         'font-family' => ['fontFamily', true],
         'font-size' => ['fontSize', true],
         'font-weight' => ['fontWeight', true],
@@ -185,6 +188,12 @@ final class Properties
         }
         if ($name === 'transform-origin') {
             return TransformValues::origin($value, $context->values);
+        }
+        if ($name === 'object-fit') {
+            return ObjectValues::fit($value);
+        }
+        if ($name === 'object-position') {
+            return ObjectValues::position($value, $context->values);
         }
         if ($name === 'box-shadow') {
             return ShadowValues::parse($value, $context);

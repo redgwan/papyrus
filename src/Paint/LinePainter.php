@@ -225,15 +225,27 @@ final class LinePainter
         $edgeTop = $style->borderTopWidth + $style->paddingTop->resolve($container);
         $width = $item->width - $edgeLeft - $style->borderRightWidth - $style->paddingRight->resolve($container);
         $height = $item->height - $edgeTop - $style->borderBottomWidth - $style->paddingBottom->resolve($container);
-        $shape = $width > 0 && $height > 0 && ($box->barcode !== null || $box->image !== null)
-            ? BoxArea::of($style, $left, $top, $item->width, $item->height, $container)->shape('content-box') : null;
+        $frame = [$left + $edgeLeft, $top + $edgeTop, $width, $height];
+        $picture = $box->image !== null && $style->objectFit !== null && $width > 0 && $height > 0
+            ? ObjectFit::picture($style->objectFit[0], $frame, $box->image->width, $box->image->height, $style->objectFit[1]) : $frame;
+        // Without object-fit the picture is always clipped to the frame, as it has been since the first release.
+        $clip = $box->barcode !== null || ($box->image !== null && ($style->objectFit === null || ObjectFit::overflows($picture, $frame)));
+        $shape = null;
+        if ($width > 0 && $height > 0 && $clip) {
+            $area = BoxArea::of($style, $left, $top, $item->width, $item->height, $container);
+            $shape = $area->shape('content-box');
+            // A square frame has no rounded shape, but a picture that sticks out still needs a clip.
+            if ($shape === null && $box->image !== null && $style->objectFit !== null) {
+                $shape = new RoundedRect(...$area->rectangle('content-box'));
+            }
+        }
         if ($shape !== null) {
             $page->add(new BeginClip([$shape]));
         }
         if ($box->barcode !== null && $width > 0 && $height > 0) {
             BarcodePainter::paint($page, $this->fonts, $box->barcode, $style, $box->barcodeText, $left + $edgeLeft, $top + $edgeTop, $width, $height);
         } elseif ($box->image !== null && $width > 0 && $height > 0) {
-            $page->add(new DrawImage($left + $edgeLeft, $top + $edgeTop, $width, $height, $box->image));
+            $page->add(new DrawImage($picture[0], $picture[1], $picture[2], $picture[3], $box->image));
         }
         if ($shape !== null) {
             $page->add(new EndClip);
