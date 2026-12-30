@@ -20,8 +20,8 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | Layout bugs found by the browser tests | merged | Done |
 | 2.7 | merged | Done |
 | 2.10 | merged | Done, with the layout bugs above |
-| 5.2 | design merged | ADR 0025. To be built after floats; the project owner decided not to wait for the external review |
-| 2.3 Floats | `task/floats`, not pushed yet | Being built after ADR 0019; the project owner decided not to wait for the external review |
+| 5.2 | design merged | ADR 0025, reviewed on 30 December. To be built after floats |
+| 2.3 Floats | `task/floats`, not pushed yet | Being built after ADR 0019, reviewed on 30 December |
 
 ## How each task runs
 
