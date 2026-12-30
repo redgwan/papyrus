@@ -118,6 +118,7 @@ final class ObjectFitTest extends TestCase
     public function aRoundedFrameClipsWithItsCurves(): void
     {
         [, $stream] = self::render('object-fit: cover; border-radius: 20px');
+        $this->assertEqualsWithDelta(-33.0, self::picture($stream)[0], 0.01);
         $this->assertTrue(self::picture($stream)[4]);
         $before = substr($stream, 0, (int) strpos($stream, ' Do'));
         $this->assertMatchesRegularExpression('/ c\n/', $before, 'The clip follows the rounded corners');
@@ -127,7 +128,8 @@ final class ObjectFitTest extends TestCase
     public function paddingBorderAndBackgroundStayAroundThePicture(): void
     {
         [, $stream] = self::render('object-fit: cover; background-color: #0f0');
-        // The background is painted over the whole border box, and the border in black.
+        // The picture is clipped to the content box, so the background and border around it are drawn as before.
+        $this->assertEqualsWithDelta(-33.0, self::picture($stream)[0], 0.01);
         $this->assertStringContainsString('0 1 0 rg', $stream);
         $this->assertStringContainsString('0 0 0 rg', $stream);
     }
@@ -136,7 +138,7 @@ final class ObjectFitTest extends TestCase
     public function anInvalidValueWarnsAndKeepsTheInitialValue(): void
     {
         [$result, $stream] = self::render('object-fit: stretchy');
-        $this->assertCount(1, $result->warnings());
+        $this->assertSame(['Ignored invalid value for "object-fit": stretchy'], $result->warnings());
         $this->assertEqualsWithDelta(17.0, self::picture($stream)[0], 0.01);
     }
 
@@ -144,13 +146,23 @@ final class ObjectFitTest extends TestCase
     public function theValuesAreNotInherited(): void
     {
         $uri = 'data:image/png;base64,'.base64_encode(self::$png);
-        $html = '<html><head><style>@page { size: 200px 200px; margin: 0 } body { margin: 0 } div { object-fit: cover }</style></head>'
-            ."<body><div><img src=\"$uri\" style=\"width:100px;height:50px\"></div></body></html>";
+        // The first picture inherits nothing from the div, so it is fitted as fill; the second sets its own.
+        $html = '<html><head><style>@page { size: 200px 200px; margin: 0 } body { margin: 0 } div { object-fit: cover }'
+            .' img { width: 100px; height: 50px; display: block }</style></head><body><div>'
+            ."<img src=\"$uri\"><img src=\"$uri\" style=\"object-fit: contain\"></div></body></html>";
         $document = new Document($html);
         $document->created(new \DateTimeImmutable('2026-01-01T00:00:00Z'));
-        $stream = self::stream($document->render());
+        preg_match_all('/([\d.\-]+) 0 0 ([\d.\-]+) ([\d.\-]+) ([\d.\-]+) cm/', self::stream($document->render()), $matches, PREG_SET_ORDER);
 
-        // The image takes its natural shape: fill, with no clip.
-        $this->assertSame([0.0, 0.0, 100.0, 50.0, false], self::picture($stream));
+        $this->assertCount(2, $matches);
+        // Each match is [width, height, x, bottom] in points; the page is 150 pt high.
+        $pictures = array_map(static fn (array $m): array => [
+            (float) $m[3] / 0.75,
+            (150 - (float) $m[4] - (float) $m[2]) / 0.75,
+            (float) $m[1] / 0.75,
+            (float) $m[2] / 0.75,
+        ], $matches);
+        // The first takes fill: 100 x 50 at the top. The second is contain in its own box below it: 100 x 25, centred down.
+        $this->assertSame([[0.0, 0.0, 100.0, 50.0], [0.0, 62.5, 100.0, 25.0]], $pictures);
     }
 }
