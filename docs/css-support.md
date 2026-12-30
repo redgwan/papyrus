@@ -23,7 +23,7 @@ The values that Papyrus accepts and ignores for each property, generated from te
 | `background-image` | `none`, `url()` to PNG or JPEG, `linear-gradient()`, `radial-gradient()` and their repeating forms (as vectors, up to 100 colour stops); up to 8 layers. On `body`, `html` and `@page` it covers the whole page, margins included, on every page |
 | `background-size`, `background-position`, `background-repeat` | all values except `space` and `round` |
 | `background-origin`, `background-clip` | `border-box`, `padding-box`, `content-box` |
-| `object-fit`, `object-position` | on `img` (PNG and JPEG): `fill`, `contain`, `cover`, `none`, `scale-down`; the position takes the forms of `background-position`. The picture is fitted to the content box and clipped only where it sticks out; padding, border and background stay visible. Neither is inherited. Other values warn |
+| `object-fit`, `object-position` | on `img` (PNG and JPEG): `fill`, `contain`, `cover`, `none`, `scale-down`; the position takes the forms of `background-position` with one, two or four values (three are rejected, as in browsers). The picture is fitted to the content box and clipped to it, along the curves of a rounded frame; a square frame is clipped only where the picture sticks out. Padding, border and background stay visible. Neither is inherited. Other values warn |
 | `background-attachment` | `scroll` only; `fixed` and `local` give a warning and act as `scroll` |
 | `background` | the shorthand for all of these |
 | `font` | style, weight, size, line height and family |

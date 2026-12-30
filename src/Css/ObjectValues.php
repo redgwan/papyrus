@@ -6,7 +6,10 @@ namespace Papyrus\Css;
 
 use Papyrus\Style\Length;
 
-/** "object-fit" and "object-position". The position takes the forms of background-position. */
+/**
+ * "object-fit" and "object-position". The position takes the forms of background-position with one,
+ * two or four values; browsers reject three values for object-position, though background-position takes them.
+ */
 final class ObjectValues
 {
     private const array FITS = ['fill', 'contain', 'cover', 'none', 'scale-down'];
@@ -26,7 +29,7 @@ final class ObjectValues
     public static function position(array $value, ValueContext $values): array
     {
         $parts = Values::components($value);
-        if ($parts === []) {
+        if ($parts === [] || count($parts) === 3) {
             throw new InvalidValue();
         }
 

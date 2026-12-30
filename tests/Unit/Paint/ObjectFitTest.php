@@ -133,4 +133,40 @@ final class ObjectFitTest extends TestCase
         $this->assertEqualsWithDelta(1e300, $picture[2], 1e285);
         $this->assertSame([0.0, 0.0, 1e300, 1e300], ObjectFit::picture('cover', [0.0, 0.0, 1e300, 1e300], 1.0, 1e-300, null));
     }
+
+    #[Test]
+    public function scaleDownIsLimitedByTheHeightToo(): void
+    {
+        // Contain scales a 40 x 10 picture by 0.5 to fit a frame 5 px high: 20 x 5, centred across.
+        $this->assertSame([40.0, 0.0, 20.0, 5.0], ObjectFit::picture('scale-down', [0.0, 0.0, 100.0, 5.0], 40, 10, null));
+        $this->assertSame([40.0, 0.0, 20.0, 5.0], ObjectFit::picture('contain', [0.0, 0.0, 100.0, 5.0], 40, 10, null));
+    }
+
+    #[Test]
+    public function aPictureCanStickOutOnlyAtTheTop(): void
+    {
+        // Cover makes a 40 x 20 picture 100 x 50 in a frame 40 high; the free height is -10.
+        $top = ObjectFit::picture('cover', [0.0, 0.0, 100.0, 40.0], 40, 20, [new Length(0, 50), new Length(0, 100)]);
+        $this->assertSame([0.0, -10.0, 100.0, 50.0], $top);
+        $this->assertTrue(ObjectFit::overflows($top, [0.0, 0.0, 100.0, 40.0]));
+        // Fitted to the top edge instead, it sticks out only at the bottom.
+        $bottom = ObjectFit::picture('cover', [0.0, 0.0, 100.0, 40.0], 40, 20, [new Length(0, 50), new Length(0, 0)]);
+        $this->assertSame([0.0, 0.0, 100.0, 50.0], $bottom);
+        $this->assertTrue(ObjectFit::overflows($bottom, [0.0, 0.0, 100.0, 40.0]));
+    }
+
+    #[Test]
+    public function aPictureThatOnlyTouchesTheEdgesDoesNotOverflow(): void
+    {
+        $this->assertFalse(ObjectFit::overflows([0.0, 0.0, 100.0, 40.0], [0.0, 0.0, 100.0, 40.0]));
+        $this->assertFalse(ObjectFit::overflows([10.0, 0.0, 80.0, 40.0], [0.0, 0.0, 100.0, 40.0]));
+    }
+
+    #[Test]
+    public function aZeroSizeFrameGivesNothingToDraw(): void
+    {
+        // Nothing is scaled: the frame comes back with its zero width, and the layout draws nothing of it.
+        $this->assertSame([10.0, 20.0, 0.0, 50.0], ObjectFit::picture('cover', [10.0, 20.0, 0.0, 50.0], 40, 10, null));
+        $this->assertSame([10.0, 20.0, 100.0, 0.0], ObjectFit::picture('contain', [10.0, 20.0, 100.0, 0.0], 40, 10, null));
+    }
 }

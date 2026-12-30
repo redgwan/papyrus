@@ -228,14 +228,16 @@ final class LinePainter
         $frame = [$left + $edgeLeft, $top + $edgeTop, $width, $height];
         $picture = $box->image !== null && $style->objectFit !== null && $width > 0 && $height > 0
             ? ObjectFit::picture($style->objectFit[0], $frame, $box->image->width, $box->image->height, $style->objectFit[1]) : $frame;
-        // Without object-fit the picture is always clipped to the frame, as it has been since the first release.
-        $clip = $box->barcode !== null || ($box->image !== null && ($style->objectFit === null || ObjectFit::overflows($picture, $frame)));
+        // Pictures are clipped to the frame as they have been since the first release. A rounded frame
+        // clips to its curves even when the picture fits in it.
+        $clip = $box->barcode !== null || $box->image !== null;
         $shape = null;
         if ($width > 0 && $height > 0 && $clip) {
             $area = BoxArea::of($style, $left, $top, $item->width, $item->height, $container);
             $shape = $area->shape('content-box');
-            // A square frame has no rounded shape, but a picture that sticks out still needs a clip.
-            if ($shape === null && $box->image !== null && $style->objectFit !== null) {
+            // A square frame has no rounded shape. Only a picture that sticks out of it needs a clip then,
+            // so that a picture that fits, as with object-fit: contain, is drawn without one.
+            if ($shape === null && $box->image !== null && $style->objectFit !== null && ObjectFit::overflows($picture, $frame)) {
                 $shape = new RoundedRect(...$area->rectangle('content-box'));
             }
         }
