@@ -55,6 +55,24 @@ const UNSEEN = [
     'break-inside', 'page-break-before', 'page-break-after', 'page-break-inside', 'orphans', 'widows', 'line-break',
 ];
 
+/** A 1 x 1 PNG as a data URL, the same one that tools/css-table/values.php tries */
+const IMAGE = 'url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")';
+
+/**
+ * The element and extra style for a property whose accepted values all look the same on the usual
+ * element: another one that shows them.
+ */
+const ALTERNATIVE = [
+    // An image that is one pixel, so that its size and position show; the gradient would hide them
+    'background-size' => ['div', 'background-image:'.IMAGE],
+    'background-position' => ['div', 'background-image:'.IMAGE],
+    // An auto width leaves room for a right margin, and a narrow box lets a minimum show
+    'margin-right' => ['div', 'width:auto'],
+    'margin-inline-end' => ['div', 'width:auto'],
+    'min-width' => ['div', 'width:5px'],
+    'min-height' => ['div', 'height:2px'],
+];
+
 /** What a property needs beside it to show its effect, given to the test element with and without it */
 const NEEDS = ['transform-origin' => 'transform:rotate(10deg)'];
 
@@ -64,6 +82,7 @@ const CONTEXT = [
     'border-collapse' => 'table', 'border-spacing' => 'table', 'table-layout' => 'table', 'empty-cells' => 'table',
     'caption-side' => 'caption',
     'list-style' => 'li', 'list-style-type' => 'li',
+    'all' => 'parent',
 ];
 
 /**
@@ -78,13 +97,15 @@ function markup(string $context, string $style, string $extra = ''): string
         'td' => 'border:1px solid;padding:2px',
         'table' => 'width:200px;border:1px solid;border-spacing:2px;border-collapse:separate',
         'caption' => 'border:1px solid;padding:2px',
-    ][$context];
+    ][$context === 'parent' ? 'div' : $context];
     $attribute = static fn (string $css): string => htmlspecialchars(implode(';', array_filter([$base, $extra, $css], static fn (string $s): bool => $s !== '')), ENT_QUOTES);
     $text = "Hello   wide\n<b>bold</b> <span>span</span> longwordwithoutbreaksinthebox ضيف عربي 3 end";
     // A cell with one line beside one of three lines, so that vertical alignment shows
     $cell = '<td style="border:1px solid">a<br>b<br>c</td>';
 
     return match ($context) {
+        // A styled parent, so that inherit and initial differ
+        'parent' => '<div style="color:#00f;font-size:20px;letter-spacing:1px"><div style="'.$attribute($style).'">'.$text.'</div></div>',
         // The block after it shows a bottom margin, which nothing would show at the end of a page
         'div' => '<div style="'.$attribute($style).'">'.$text.'</div><div>after</div>',
         'li' => '<ul><li style="'.$attribute($style).'">'.$text.'</li></ul>',
@@ -193,21 +214,22 @@ $values = require __DIR__.'/css-table/values.php';
 $names = rows();
 $file = dirname(__DIR__).'/docs/css-table.md';
 
-$controls = [];
-$lines = '';
-$tests = browserTests($names);
-foreach ($names as $name) {
-    $values[$name] ?? throw new RuntimeException("tools/css-table/values.php has no values for $name");
-    $context = CONTEXT[$name] ?? 'div';
-    $extra = NEEDS[$name] ?? '';
-    $controls[$context.$extra] ??= render(markup($context, '', $extra));
-    [$plain, $warnings] = $controls[$context.$extra];
-    if ($warnings !== []) {
-        throw new RuntimeException("The test element for $name warns: ".implode('; ', $warnings));
-    }
+/** @param list<array{value: string, pdf: string}> $accepted */
+function distinctPictures(array $accepted): int
+{
+    return count(array_unique(array_column($accepted, 'pdf')));
+}
 
+/**
+ * Each value on the element, with its picture when accepted. A value that is not accepted is ignored.
+ *
+ * @param  list<string>  $values
+ * @return array{list<array{value: string, pdf: string}>, list<string>} accepted values, and ignored ones
+ */
+function trial(string $name, array $values, string $context, string $extra): array
+{
     $accepted = $ignored = [];
-    foreach ($values[$name] as $value) {
+    foreach ($values as $value) {
         // The data URL of the example image is shortened in the table, which only needs its type.
         $shown = '`'.str_replace('|', '\|', preg_replace('/url\("data:[^"]*"\)/', 'url(image)', $value) ?? $value).'`';
         // A value the parser or compiler drops needs no rendering to be ignored.
@@ -220,16 +242,59 @@ foreach ($names as $name) {
             $ignored[] = $shown;
             continue;
         }
-        // null where the element cannot show the effect; a mark is only for a value seen to do nothing
-        $effect = in_array($name, UNSEEN, true) ? null : $pdf !== $plain;
-        $accepted[] = $shown.($effect === false ? '\*' : '');
+        $accepted[] = ['value' => $shown, 'pdf' => $pdf];
+    }
+
+    return [$accepted, $ignored];
+}
+
+$controls = [];
+$lines = '';
+$notShown = [];
+$tests = browserTests($names);
+foreach ($names as $name) {
+    $values[$name] ?? throw new RuntimeException("tools/css-table/values.php has no values for $name");
+    $context = CONTEXT[$name] ?? 'div';
+    $extra = NEEDS[$name] ?? '';
+    $controls[$context.$extra] ??= render(markup($context, '', $extra));
+    if ($controls[$context.$extra][1] !== []) {
+        throw new RuntimeException("The test element for $name warns: ".implode('; ', $controls[$context.$extra][1]));
+    }
+    [$accepted, $ignored] = trial($name, $values[$name], $context, $extra);
+    // A better element is used where the usual one cannot tell the accepted values apart
+    if (isset(ALTERNATIVE[$name])) {
+        [$altContext, $altExtra] = ALTERNATIVE[$name];
+        [$altAccepted, $altIgnored] = trial($name, $values[$name], $altContext, $altExtra);
+        $controls[$altContext.$altExtra] ??= render(markup($altContext, '', $altExtra));
+        if (distinctPictures($altAccepted) > distinctPictures($accepted)) {
+            [$context, $extra, $accepted, $ignored] = [$altContext, $altExtra, $altAccepted, $altIgnored];
+        }
+    }
+    $unshown = $accepted !== [] && distinctPictures($accepted) === 1 && ! in_array($name, UNSEEN, true);
+    if ($unshown) {
+        $notShown[] = $name;
+    }
+
+    // A value that gives the same picture as another accepted value on the element is said so; the
+    // properties that the element cannot show get no such note.
+    $described = [];
+    foreach ($accepted as $i => $one) {
+        $same = null;
+        foreach ($accepted as $j => $other) {
+            if ($j !== $i && $other['pdf'] === $one['pdf']) {
+                $same = $other['value'];
+                break;
+            }
+        }
+        $described[] = $one['value'].($same !== null && ! $unshown && ! in_array($name, UNSEEN, true) ? " (as $same)" : '');
     }
 
     [$passed, $judged] = $tests[$name];
     $lines .= sprintf(
-        "| `%s` | %s | %s | %s |\n",
+        "| `%s`%s | %s | %s | %s |\n",
         $name,
-        $accepted === [] ? '-' : implode(', ', $accepted),
+        $unshown ? ' †' : '',
+        $described === [] ? '-' : implode(', ', $described),
         $ignored === [] ? '-' : implode(', ', $ignored),
         $judged === 0 ? '-' : "$passed / $judged",
     );
@@ -243,8 +308,9 @@ What Papyrus supports, described by hand: [css-support.md](css-support.md). The 
 
 Each value of a property was tried on a test element. A value is **accepted** when Papyrus reads it and uses it. That does not mean every detail matches a browser; the details and limits are in [css-support.md](css-support.md). A value is **ignored** when Papyrus gives a warning for it, or drops it: it is then left out, or replaced by another value.
 
-- \* The value is accepted, but changes nothing on the test element, so Papyrus reads it and does nothing with it. Some of these are deliberate: `text-decoration-line: blink` is read and left out on purpose (see `decoration()` in `src/Css/Properties.php`). This is not a claim about other elements.
-- Counters, running elements, page and column breaks, `orphans`, `widows` and `line-break` are not marked: one test element cannot show their effect.
+- A value written with "(as `x`)" gives the same picture on the test element as `x`, so the element cannot tell them apart. That does not make it unsupported: it acts like `x`, as `blink` acts like `none`.
+- † The test element cannot show this property: every accepted value gives the same picture. `background-attachment` has one accepted value, `scroll`, which is its initial value; `fixed` and `local` give a warning.
+- Counters, running elements, page and column breaks, `orphans`, `widows` and `line-break` get no notes: one test element cannot show their effect.
 - Every property also accepts `inherit`, `initial`, `unset` and `revert`, and `!important`; they are not listed.
 - Browser tests: "passed / judged" counts the chosen web-platform-tests that use the property in their source or in their reference, of those that passed or failed. A passed test uses the property, but may be about something else. Unsupported and blank tests are not counted. "-" means none was judged.
 - Not in this table: `content`, which is set on pseudo-elements, and screen-only properties such as `cursor`, which are dropped without a warning.
