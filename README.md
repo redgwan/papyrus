@@ -30,11 +30,12 @@ No browser, no server process, no binaries. Made for shared hosting.
 
 ## About
 
-<img src="docs/images/icons/feather.svg" alt="" width="18" height="18"> Papyrus turns HTML and CSS into PDF files, entirely inside PHP.
+<img src="docs/images/icons/feather.svg" alt="" width="18" height="18"> Papyrus turns HTML and CSS into PDF files, entirely inside PHP: invoices, certificates and reports, and whole books.
 
 - **Runs almost anywhere:** plain PHP with three common extensions, installed with Composer.
 - **Modern CSS:** variables, nesting, layers, `calc()` and `:has()`, with flexbox and grid on the roadmap.
 - **Built for print:** page breaks are part of the layout, along with page rules, headers, footers and page numbers.
+- **Ready for books:** chapters, running headers and a table of contents with page numbers. See [Books](#books).
 - **Predictable:** it never uses the server's own fonts, and with a fixed date the same input gives the same file.
 - **Safe with untrusted HTML:** limited file access, no network requests, and caps on pages, elements and image size.
 - **Honest:** it warns you about CSS it can't handle instead of dropping it silently.
@@ -48,11 +49,14 @@ No browser, no server process, no binaries. Made for shared hosting.
 | :---: | --- | --- |
 | <img src="docs/images/icons/file-text.svg" alt="" width="20" height="20"> | Pages | Page sizes, margins, `@page` rules, page breaks |
 | <img src="docs/images/icons/scroll-text.svg" alt="" width="20" height="20"> | Headers and footers | HTML on every page, with `{page}` and `{pages}` |
+| <img src="docs/images/icons/book-open.svg" alt="" width="20" height="20"> | Books | Chapters on new pages, table of contents with page numbers, chapter titles in the header, covers that fill the page |
 | <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Tables | Spans, collapsed borders, headers repeated on every page, rows split across pages |
 | <img src="docs/images/icons/palette.svg" alt="" width="20" height="20"> | Modern CSS | Variables, `calc()`, nesting, `@layer`, `:is()`, `:has()`, `oklch()` |
-| <img src="docs/images/icons/languages.svg" alt="" width="20" height="20"> | Scripts | Latin, Greek, Cyrillic, Arabic, Hebrew, Urdu, Persian, Bangla, Hindi, Marathi, Nepali, Gujarati, Gurmukhi, Kannada, Malayalam, Odia, Tamil and Telugu |
+| <img src="docs/images/icons/languages.svg" alt="" width="20" height="20"> | Scripts | Latin, Greek, Cyrillic, Arabic, Hebrew, Urdu, Persian, Bangla, Hindi, Marathi, Nepali, Gujarati, Gurmukhi, Kannada, Malayalam, Odia, Tamil and Telugu; Chinese, Japanese and Korean with a font you add |
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Fonts | Noto Sans, Serif and Mono included; add your own with `font()` or `@font-face` |
 | <img src="docs/images/icons/image.svg" alt="" width="20" height="20"> | Images | PNG and JPEG, also as backgrounds that fill the page |
+| <img src="docs/images/icons/palette.svg" alt="" width="20" height="20"> | Effects | Rounded corners, gradients, shadows, transforms, opacity and blend modes |
+| <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Barcodes | QR, Code 128 and EAN-13, as vectors |
 | <img src="docs/images/icons/file-stack.svg" alt="" width="20" height="20"> | Existing PDFs | Letterhead, watermarks, and adding pages before or after |
 | <img src="docs/images/icons/badge-check.svg" alt="" width="20" height="20"> | Archiving and e-invoices | PDF/A-2 and 3, attachments, Factur-X / ZUGFeRD and XRechnung |
 | <img src="docs/images/icons/link.svg" alt="" width="20" height="20"> | Navigation | Links, anchors, and bookmarks from headings |
@@ -112,10 +116,48 @@ Papyrus::file('invoice.html')
 
 You supply the invoice XML, and Papyrus embeds it in a PDF/A-3 file. More in [docs/e-invoices.md](docs/e-invoices.md).
 
+### Books
+
+A book is one HTML document. The style sheet makes its pages:
+
+```css
+@page {
+  size: 140mm 210mm; margin: 22mm 18mm 20mm;
+  @top-center { content: string(chapter, first-except) }  /* not on the page where a chapter starts */
+  @bottom-center { content: counter(page) }               /* counter(page, bengali) for ১, ২, ৩ */
+}
+@page :first { background: url(cover.png) center / 100% 100% }
+
+section { break-before: page }
+section h1 { string-set: chapter content() }
+.contents a::after { content: target-counter(attr(href), page) }  /* page number of the chapter */
+```
+
+```php
+Papyrus::file('book.html')->render()->save('book.pdf');
+```
+
+The [sample book](examples/book.html) has a cover, a title page, contents and three chapters. Headings become bookmarks, and links in the contents work.
+
+For a printed book, give the binding side a wider margin. Right-hand pages are the odd ones:
+
+```css
+@page :right { margin-left: 22mm; margin-right: 12mm }
+@page :left { margin-left: 12mm; margin-right: 22mm }
+```
+
+Left and right margins together must be the same on every page; otherwise Papyrus keeps the general ones and warns.
+
+- **From an EPUB:** Papyrus does not open `.epub` files, but their chapters are XHTML. Unzip the file, join the chapters and add a style sheet like the one above.
+- **Size:** a novel of 24,000 Bangla words, 109 pages, took about 6 seconds and 39 MB of memory on our test machine.
+- **Still to come:** page numbers that start again at the first chapter, footnotes, drop caps, pages of different kinds in one book, chapters that always start on a right-hand page, and bleed with crop marks for the press.
+- **Colours are RGB:** CMYK and PDF/X are not planned, so ask your printer whether they accept RGB files.
+
 ## Samples
 
 | <img src="docs/images/icons/file-text.svg" alt="" width="20" height="20"> | Document | Source |
 | :---: | --- | --- |
+| <img src="docs/images/icons/book-open.svg" alt="" width="20" height="20"> | [Book](examples/book.pdf), a short story with cover, contents and running headers | [HTML](examples/book.html) |
 | <img src="docs/images/icons/badge-check.svg" alt="" width="20" height="20"> | [Bangla certificate](examples/bangla-certificate.pdf) with a full-page background | [HTML](examples/bangla-certificate.html) |
 | <img src="docs/images/icons/scroll-text.svg" alt="" width="20" height="20"> | [Bangla notice](examples/bangla-notice.pdf) on letterhead, two pages | [HTML](examples/bangla-notice.html) |
 | <img src="docs/images/icons/languages.svg" alt="" width="20" height="20"> | [Hindi notice](examples/hindi-notice.pdf) with numerals and a verse | [HTML](examples/hindi-notice.html) |
@@ -135,7 +177,7 @@ You supply the invoice XML, and Papyrus embeds it in a PDF/A-3 file. More in [do
 | :---: | --- | --- |
 | <img src="docs/images/icons/file-text.svg" alt="" width="20" height="20"> | Basic documents | Almost done |
 | <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Tables | Done |
-| <img src="docs/images/icons/layout-grid.svg" alt="" width="20" height="20"> | Floats and positioning (first release) | Next |
+| <img src="docs/images/icons/layout-grid.svg" alt="" width="20" height="20"> | Floats and positioning (first release) | In progress |
 | <img src="docs/images/icons/layout-grid.svg" alt="" width="20" height="20"> | Flexbox and grid | Planned |
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Hindi and other Indic scripts | Done |
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Arabic, Hebrew and Urdu | Done |
@@ -143,13 +185,17 @@ You supply the invoice XML, and Papyrus embeds it in a PDF/A-3 file. More in [do
 | <img src="docs/images/icons/file-stack.svg" alt="" width="20" height="20"> | Letterhead, watermarks, merging PDFs | Done |
 | <img src="docs/images/icons/scroll-text.svg" alt="" width="20" height="20"> | Table of contents and running headers | Done |
 | <img src="docs/images/icons/scroll-text.svg" alt="" width="20" height="20"> | Footnotes | Planned |
+| <img src="docs/images/icons/book-open.svg" alt="" width="20" height="20"> | Books: page numbers that start again, page types, drop caps, bleed and crop marks | In progress |
 | <img src="docs/images/icons/palette.svg" alt="" width="20" height="20"> | Rounded corners, gradients, shadows, transforms, opacity and blend modes | Done |
+| <img src="docs/images/icons/image.svg" alt="" width="20" height="20"> | SVG images | In progress |
 | <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Barcodes: QR, Code 128, EAN-13 | Done |
 | <img src="docs/images/icons/badge-check.svg" alt="" width="20" height="20"> | PDF/A and e-invoices | Done |
 | <img src="docs/images/icons/puzzle.svg" alt="" width="20" height="20"> | [Adapter](docs/migrating-from-mpdf.md) for moving existing projects over | Done |
 
 ## Documentation
 
+- <img src="docs/images/icons/palette.svg" alt="" width="16" height="16"> [Supported CSS](docs/css-support.md) and the [table of all properties](docs/css-table.md)
+- <img src="docs/images/icons/puzzle.svg" alt="" width="16" height="16"> [Moving from mPDF](docs/migrating-from-mpdf.md)
 - <img src="docs/images/icons/map.svg" alt="" width="16" height="16"> [Plan](docs/plan.md)
 - <img src="docs/images/icons/list-checks.svg" alt="" width="16" height="16"> [Tasks and progress](docs/tasks.md)
 - <img src="docs/images/icons/code.svg" alt="" width="16" height="16"> [Architecture](docs/architecture.md) and [decisions](docs/adr/README.md)
