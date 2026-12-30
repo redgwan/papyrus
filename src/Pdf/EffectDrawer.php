@@ -22,6 +22,7 @@ use Papyrus\Paint\Polygon;
 use Papyrus\Paint\RoundedRect;
 use Papyrus\Paint\Shape;
 use Papyrus\Paint\StrokeShape;
+use Papyrus\Pdf\Engine\ContentStream;
 use Papyrus\Pdf\Engine\Page as PdfPage;
 use Papyrus\Pdf\Engine\PdfExtGState;
 use Papyrus\Pdf\Engine\PdfFunction;
@@ -249,7 +250,7 @@ final class EffectDrawer
 
     private static function precise(float $value): string
     {
-        $text = rtrim(rtrim(sprintf('%.6F', $value), '0'), '.');
+        $text = rtrim(rtrim(sprintf('%.6F', ContentStream::within($value)), '0'), '.');
 
         return $text === '-0' ? '0' : $text;
     }
@@ -347,7 +348,7 @@ final class EffectDrawer
 
     private static function number(float $value): string
     {
-        $text = rtrim(rtrim(sprintf('%.4F', $value), '0'), '.');
+        $text = rtrim(rtrim(sprintf('%.4F', ContentStream::within($value)), '0'), '.');
 
         return $text === '-0' ? '0' : $text;
     }

@@ -36,7 +36,7 @@ final readonly class PdfPattern
     {
         $matrixPart = '';
         if ($this->matrix !== null) {
-            $fmt = static fn (float $f): string => rtrim(rtrim(sprintf('%.4F', $f), '0'), '.') ?: '0';
+            $fmt = static fn (float $f): string => rtrim(rtrim(sprintf('%.4F', ContentStream::within($f)), '0'), '.') ?: '0';
             $matrixPart = sprintf(
                 ' /Matrix [%s %s %s %s %s %s]',
                 $fmt($this->matrix[0]), $fmt($this->matrix[1]),

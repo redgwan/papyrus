@@ -39,7 +39,7 @@ final readonly class PdfShading
      */
     public function toDictBody(int $functionObjId): string
     {
-        $fmt = static fn (float $f): string => rtrim(rtrim(sprintf('%.4F', $f), '0'), '.') ?: '0';
+        $fmt = static fn (float $f): string => rtrim(rtrim(sprintf('%.4F', ContentStream::within($f)), '0'), '.') ?: '0';
         $coordsStr = implode(' ', array_map($fmt, $this->coords));
 
         return sprintf(

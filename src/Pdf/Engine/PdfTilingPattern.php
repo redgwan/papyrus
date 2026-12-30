@@ -76,6 +76,7 @@ final readonly class PdfTilingPattern
 
     private static function fmt(float $v): string
     {
+        $v = ContentStream::within($v);
         if ($v == floor($v) && abs($v) < 1e9) {
             return (string) (int) $v;
         }

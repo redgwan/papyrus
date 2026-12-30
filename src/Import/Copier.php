@@ -6,6 +6,7 @@ namespace Papyrus\Import;
 
 use Papyrus\Budget;
 use Papyrus\PapyrusException;
+use Papyrus\Pdf\Engine\ContentStream;
 use Papyrus\Pdf\Engine\Writer;
 
 /**
@@ -164,7 +165,7 @@ final class Copier
 
     public static function number(float $value): string
     {
-        $text = rtrim(rtrim(sprintf('%.6F', $value), '0'), '.');
+        $text = rtrim(rtrim(sprintf('%.6F', ContentStream::within($value)), '0'), '.');
 
         return $text === '-0' ? '0' : $text;
     }

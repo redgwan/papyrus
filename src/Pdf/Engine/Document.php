@@ -2035,6 +2035,7 @@ final class Document
      */
     private function fmt(float $n): string
     {
+        $n = ContentStream::within($n);
         if ((int) $n == $n) {
             return (string) (int) $n;
         }

@@ -1258,12 +1258,24 @@ final class ContentStream
         return strtr($s, $map);
     }
 
+    /** Whole numbers above 2147483647 are not allowed in PDF/A, and nothing on a page is near this. */
+    private const float LARGEST = 2e9;
+
+    /** The nearest number that a PDF can hold. Added by Papyrus. */
+    public static function within(float $n): float
+    {
+        return is_nan($n) ? 0.0 : max(-self::LARGEST, min(self::LARGEST, $n));
+    }
+
     /**
      * Without a locale-dependent float decimal separator.
      * Minimal trailing zeros.
      */
     private function formatNumber(float $n): string
     {
+        if (! ($n < self::LARGEST && $n > -self::LARGEST)) {
+            $n = self::within($n);
+        }
         if ((int) $n == $n) {
             return (string) (int) $n;
         }

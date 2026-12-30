@@ -177,4 +177,30 @@ final class HostileInputTest extends TestCase
 
         self::assertSame([], array_keys($errors));
     }
+
+    /** @return iterable<string, array{string}> */
+    public static function hugeSizes(): iterable
+    {
+        yield 'box' => ['width:1e10px;background:red'];
+        yield 'border' => ['width:1e38px;border:1px dashed blue'];
+        yield 'shadow' => ['box-shadow:1e10px 0 5px red'];
+        yield 'gradient' => ['width:1e10px;background:linear-gradient(red,blue)'];
+        yield 'transform' => ['transform:translate(1e10px);background:red'];
+        yield 'text' => ['font-size:1e10px'];
+        yield 'link in a wide line' => ['width:1e10px;text-align:right'];
+    }
+
+    /** PDF/A allows no whole number above 2147483647. */
+    #[DataProvider('hugeSizes')]
+    public function testNumbersInThePdfHaveALimit(string $style): void
+    {
+        $pdf = Papyrus::html("<div id=\"a\" style=\"height:20px;$style\">a <a href=\"#a\">b</a></div>")->render()->bytes();
+        $text = (string) preg_replace_callback('~stream\n(.*?)\nendstream~s', static fn (array $match): string => (string) @gzuncompress($match[1]), $pdf);
+        // Glyphs, dates and other strings are no numbers.
+        $text = (string) preg_replace('~<[0-9A-Fa-f]*>|\([^)]*\)~', '', $text);
+        preg_match_all('~(?<![\w.])\d{10,}~', $text, $large);
+
+        self::assertTrue(str_contains($text, " Tf\n"));
+        self::assertSame([], array_values(array_filter($large[0], static fn (string $number): bool => (float) $number > 2147483647)));
+    }
 }
