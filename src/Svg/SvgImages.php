@@ -341,7 +341,8 @@ final class SvgImages
                 $attributes[$name] = $attribute->value;
             }
         }
-        $node = new Node((string) $element->localName, $attributes);
+        $name = (string) $element->localName;
+        $node = new Node($name, Node::bounded($name, $attributes, $this->warnings));
         $rules->apply($node, $element);
         if ($hash !== null) {
             // Value by value: serialize() would copy what may be most of the memory.

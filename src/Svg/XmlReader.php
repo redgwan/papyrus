@@ -104,7 +104,7 @@ final class XmlReader
                 $parent = $open === [] ? null : $open[count($open) - 1][1];
                 $node = null;
                 if ($local !== null && ($root === null || $parent !== null)) {
-                    $node = new Node($local, self::kept($attributes));
+                    $node = new Node($local, Node::bounded($local, self::kept($attributes), $this->warnings));
                     if ($root === null) {
                         if ($local !== 'svg') {
                             throw new SvgRefused('the root element is not <svg>');

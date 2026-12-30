@@ -208,8 +208,8 @@ final class SheetRules
         if (isset($node->attributes['id']) && strlen($node->attributes['id']) <= 500) {
             $keys[] = '#'.$node->attributes['id'];
         }
-        foreach (array_slice($this->classes($node), 0, 32, true) as $class => $_) {
-            if (strlen((string) $class) <= 500) {
+        foreach ($this->classes($node) as $class => $_) {
+            if (strlen((string) $class) <= 500 && isset($this->buckets[".$class"])) {
                 $keys[] = ".$class";
             }
         }

@@ -154,6 +154,15 @@ final class SvgStyle
     /** @param array{float, float} $viewport */
     private function set(string $property, string $value, array $viewport, Warnings $warnings): void
     {
+        // Read for each element that declares it, so not at any length; of font names the first count.
+        if (strlen($value) > Node::MAX_VALUE) {
+            if ($property !== 'font-family') {
+                $warnings->add("SVG: a value of \"$property\" over ".Node::MAX_VALUE.' bytes is ignored');
+
+                return;
+            }
+            $value = substr($value, 0, Node::MAX_VALUE);
+        }
         $value = trim($value);
         $keyword = strtolower($value);
         if (in_array($keyword, ['inherit', 'initial', 'unset', 'revert'], true)) {

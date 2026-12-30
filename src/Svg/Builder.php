@@ -89,6 +89,9 @@ final class Builder
     /** @var array<string, array{array<string, string>, array<string, string>}> What a style="" says, and what it says as important */
     private array $inline = [];
 
+    /** @var array<int, array{array<string, string>, array<string, string>}> The same of each element with a style="", by object id */
+    private array $styled = [];
+
     private int $elements = 0;
 
     private int $segments = 0;
@@ -336,7 +339,8 @@ final class Builder
         $important = $node->important;
         $text = $node->attributes['style'] ?? '';
         if ($text !== '') {
-            [$normal, $strong] = $this->declarations($text);
+            // Kept for the element, which many <use> may show among more styles than are kept by text.
+            [$normal, $strong] = $this->styled[spl_object_id($node)] ??= $this->declarations($text);
             $declared = array_replace($declared, $normal);
             $important = array_replace($important, $strong);
         }

@@ -377,6 +377,28 @@ final class SvgImagesTest extends TestCase
     }
 
     #[Test]
+    public function values_too_long_to_mean_anything_are_ignored(): void
+    {
+        $long = str_repeat(' ', 1000);
+        $paths = $this->paths("<rect width=\"9$long\" height=\"9\"/><rect width=\"9\" height=\"9\" transform=\"{$long}scale(2)\"/>");
+
+        self::assertCount(1, $paths);
+        $warnings = implode("\n", $this->warnings->all());
+        self::assertStringContainsString('"width" over 1000 bytes', $warnings);
+        self::assertStringContainsString('"transform" over 1000 bytes', $warnings);
+    }
+
+    #[Test]
+    public function a_rule_for_a_late_class_of_an_element_applies(): void
+    {
+        $classes = implode(' ', array_map(static fn (int $i): string => "c$i", range(1, 40)));
+        [$path] = $this->paths("<style>.c40{fill:#ff0000}</style><rect class=\"$classes\" width=\"9\" height=\"9\"/>");
+
+        self::assertInstanceOf(Color::class, $path->fill);
+        self::assertSame(1.0, (float) $path->fill->red);
+    }
+
+    #[Test]
     public function a_foreign_object_that_a_switch_replaces_is_not_missed(): void
     {
         $this->drawing('<switch><foreignObject/><rect width="1" height="1"/></switch>');

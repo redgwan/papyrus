@@ -16,6 +16,9 @@ use PHPUnit\Framework\TestCase;
  */
 final class SvgHostileTest extends TestCase
 {
+    /** Far more than any of these takes, so that an endless render fails rather than hangs */
+    private const int SECONDS = 60;
+
     /** @return iterable<string, array{string, string}> what builds the HTML, and what the outcome says */
     public static function inputs(): iterable
     {
@@ -46,6 +49,9 @@ final class SvgHostileTest extends TestCase
         yield 'long media list' => [$img('"<style media=\'".str_repeat("a,", 1950000)."\'>rect{fill:red}</style><rect/>"'), 'media attribute'];
         yield 'long font shorthand' => [$img('"<text y=\'9\' style=\'font:12px ".str_repeat("a,", 240000)."a\'>a</text>"'), 'font'];
         yield 'long attributes inline' => ['"<svg><g data-x=\'".str_repeat("abcdefg ", 1500000)."\'/></svg>"', 'maxSvgBytes'];
+        yield 'many tiles of a picture' => ['"<style>div{height:2.1px;margin-top:-2px;line-height:0;background:url(data:image/svg+xml,".rawurlencode("<svg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'3.1415926 2.7182818 777.123 777.77\'><circle r=\'4\'/></svg>").") 0.1234567px 0.7654321px/.6212345px 1.0123456px}</style>".str_repeat("<div></div>", 200)', 'more memory'];
+        yield 'many long styles used again' => [$img('"<g id=\'a\'>".implode("", array_map(fn ($i) => "<text style=\'font:{$i}px ".str_repeat("a,", 480)."a\'/>", range(1, 300)))."</g>".str_repeat("<use href=\'#a\'/>", 160)'), 'PDF %PDF'];
+        yield 'long value used often' => [$img('"<symbol id=\'a\' preserveAspectRatio=\'".str_repeat(" ", 2500000)."x\' viewBox=\'0 0 9 9\'><rect width=\'1\' height=\'1\'/></symbol>".str_repeat("<use href=\'#a\'/>", 24000)'), 'preserveAspectRatio'];
         yield 'entities that grow' => ['img(\'<!DOCTYPE svg [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]><svg xmlns="http://www.w3.org/2000/svg"><text>&b;&b;</text></svg>\')', 'entities'];
     }
 
@@ -77,6 +83,16 @@ final class SvgHostileTest extends TestCase
         self::assertStringContainsString('PDF %PDF-', self::run_($html));
     }
 
+    /** A clip path is one outline of all its shapes, far larger than what each check leaves free. */
+    #[Test]
+    public function a_large_clip_path_does_not_run_out_of_memory(): void
+    {
+        $outcome = self::run_('img(svg("<clipPath id=\'a\'><path id=\'p\' d=\'M-9999999.5 -9999999.5".str_repeat("c.1.1.1.1.1.1", 45000)."\'/>"'
+            .'.str_repeat("<use href=\'#p\'/>", 3)."</clipPath><rect width=\'99\' height=\'99\' clip-path=\'url(#a)\'/>"))', memory: '48M');
+
+        self::assertStringContainsString('more memory', $outcome);
+    }
+
     #[Test]
     public function style_rules_that_match_too_often_stop(): void
     {
@@ -88,6 +104,7 @@ final class SvgHostileTest extends TestCase
     #[Test]
     #[TestWith(['b g g g g g g g g g g g g rect{fill:red}'])]
     #[TestWith(['g:has(g g g g g g g g g g b){fill:red}'])]
+    #[TestWith(['rect:nth-child(3n+1):is(b g g g g g g g g g g g g rect){fill:red}'])]
     #[TestWith(['rect:nth-child(3n+1):nth-last-child(5n+1):not(g g g g g g g g g g g b rect){fill:red}'])]
     public function a_selector_that_the_dom_would_take_ages_for_ends(string $rule): void
     {
@@ -144,7 +161,7 @@ final class SvgHostileTest extends TestCase
     }
 
     /** @return string the warnings or the message, or with $bytes the PDF in base64 */
-    private static function run_(string $html, bool $bytes = false): string
+    private static function run_(string $html, bool $bytes = false, string $memory = '128M'): string
     {
         $script = <<<'PHP'
             require $argv[1];
@@ -167,15 +184,47 @@ final class SvgHostileTest extends TestCase
             }
             PHP;
         $process = proc_open(
-            [PHP_BINARY, '-d', 'memory_limit=128M', '-r', $script, '--', dirname(__DIR__, 2).'/vendor/autoload.php', $html, $bytes ? '1' : '0'],
+            [PHP_BINARY, '-d', "memory_limit=$memory", '-r', $script, '--', dirname(__DIR__, 2).'/vendor/autoload.php', $html, $bytes ? '1' : '0'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
         self::assertIsResource($process);
-        $output = (string) stream_get_contents($pipes[1]).stream_get_contents($pipes[2]);
+        $output = self::read($process, $pipes, self::SECONDS);
         self::assertSame(0, proc_close($process), substr($output, 0, 2000));
         self::assertStringNotContainsString('Fatal error', $output);
 
         return $output;
+    }
+
+    /**
+     * What the process writes, failing if it has not ended in time.
+     *
+     * @param  resource  $process
+     * @param  array<int, resource>  $pipes
+     */
+    private static function read($process, array $pipes, int $seconds): string
+    {
+        $end = time() + $seconds;
+        $output = [1 => '', 2 => ''];
+        while ($pipes !== []) {
+            $ready = $pipes;
+            $none = null;
+            if (stream_select($ready, $none, $none, 1) > 0) {
+                foreach ($ready as $pipe) {
+                    $number = get_resource_id($pipe);
+                    $at = array_find_key($pipes, static fn ($other): bool => get_resource_id($other) === $number);
+                    $output[$at] .= (string) fread($pipe, 1 << 16);
+                    if (feof($pipe)) {
+                        unset($pipes[$at]);
+                    }
+                }
+            }
+            if (time() > $end) {
+                proc_terminate($process, 9);
+                self::fail("The render had not ended after $seconds seconds.");
+            }
+        }
+
+        return $output[1].$output[2];
     }
 }
