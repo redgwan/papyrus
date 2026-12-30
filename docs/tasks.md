@@ -116,7 +116,6 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 5.23 | Receipts: a page as long as its content | 5.7 | S | One extra rule for the page height | A receipt of any length is one page with the right height |
 | 5.24 | Warnings that name the line and the file of the CSS or HTML | 1.3 | S | Positions carried through the parser without growing the boxes | Every CSS warning has its line; memory and speed stay within 3 % |
 | 5.25 | More for the press: cards and labels, several jobs on one sheet, colour bars, cutter marks; rotate, resize, crop, mirror and shift finished pages (**sec**, reads outside PDFs) | 5.11 | S | Builds on the imposition | Places and sizes measured in the PDF are right; hostile PDFs fail cleanly |
-| 5.26 | Laravel package: views to PDF, download, storage, queue, settings file | 2.4 | S | Thin wrapper in its own package | A fresh Laravel project makes a PDF from a view with three lines |
 
 These come from the wishes of the user; some follow ideas of [Fagus](https://github.com/nforst/fagus).
 

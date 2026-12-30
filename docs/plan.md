@@ -136,7 +136,7 @@ Each phase ends with working, tested code.
 
 **8. Release 1.0.** Remaining visual effects, docs, published CSS table, Packagist.
 
-**Not in v1:** form filling.
+**Not in v1:** form filling. A Laravel package follows after 1.0, in a repository of its own.
 
 ## Main risks
 

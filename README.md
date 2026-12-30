@@ -243,7 +243,6 @@ There are more tools, such as [WeasyPrint](https://weasyprint.org) in Python and
 | <img src="docs/images/icons/shield-check.svg" alt="" width="20" height="20"> | Signed and password-protected PDFs | Planned |
 | <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Running totals on long invoices, receipts as long as their content | Planned |
 | <img src="docs/images/icons/book-open.svg" alt="" width="20" height="20"> | Imposition: booklets, folded sections, cards and labels | Planned |
-| <img src="docs/images/icons/puzzle.svg" alt="" width="20" height="20"> | Laravel package | Planned |
 
 ## Documentation
 
