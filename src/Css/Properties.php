@@ -190,7 +190,13 @@ final class Properties
             return ShadowValues::parse($value, $context);
         }
         if (str_starts_with($name, 'counter-')) {
-            return self::counters($value, $name === 'counter-increment' ? 1 : 0);
+            $counters = self::counters($value, $name === 'counter-increment' ? 1 : 0);
+            if ($name === 'counter-reset' && self::isUnnumbered($value, 'page')) {
+                // Right by CSS, but seldom what was meant.
+                $context->warnings->add('"counter-reset: page" means 0; write "counter-reset: page 1" to start at 1');
+            }
+
+            return $counters;
         }
         if ($name === 'string-set') {
             return self::strings($value, $context);
@@ -325,6 +331,19 @@ final class Properties
         }
 
         return $result;
+    }
+
+    /** @param list<Token> $value of a counter property, already found valid */
+    private static function isUnnumbered(array $value, string $counter): bool
+    {
+        $parts = Values::components($value);
+        foreach ($parts as $i => $part) {
+            if ($part[0]->type === 'ident' && $part[0]->value === $counter && ($parts[$i + 1][0]->type ?? null) !== 'number') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

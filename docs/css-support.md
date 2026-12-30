@@ -158,7 +158,8 @@ A book can count its front pages on their own and start at 1 with the first chap
 .chapter-one { counter-reset: page 1; break-before: page }
 ```
 
-- `counter-reset: page N` and `counter-set: page N` on an element make the page on which its first box starts show N; the pages after it count on. Write the number: as in CSS, `counter-reset: page` alone means 0. `counter-increment: page N` adds N to the number of that page.
+- `counter-reset: page N` and `counter-set: page N` on an element make the page on which its first box starts show N; the pages after it count on. Write the number: as in CSS, `counter-reset: page` alone means 0, and a warning says so. `counter-increment: page N` adds N to the number of that page.
+- `html { counter-reset: page N }` shows N on the first page here, but N+1 in Chromium and Antenna House. `counter-set` is the portable way to say which number a page shows.
 - The whole page shows the number, also when the element is not first on it. Several changes on one page apply in document order (the order of the HTML, not the place on the page), so the last reset wins.
 - The page is the one the element lands on: after `break-before`, `break-inside`, `orphans` and `widows`, and when a table row moves. In a repeated table header it counts once, where the table starts; in a repeated footer where the table ends. A block split over pages counts where it starts. `::before` and `::after` work like elements. An element without content counts for the page of what follows it, and so does one with `position: running()`; changes inside a running element are ignored with a warning, as is any in a margin box.
 - In `@page` rules, `counter-reset` and `counter-set` set the number of every page the rule matches (usually only `:first` makes sense), and `counter-increment: page N` makes such pages add N instead of 1. An element's change on the same page comes after.

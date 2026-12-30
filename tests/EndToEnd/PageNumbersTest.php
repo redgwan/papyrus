@@ -113,7 +113,6 @@ final class PageNumbersTest extends TestCase
             ['a [-1]', 'b [0]', 'c [1]']];
         yield 'numbers that stop at the end of the range' => [
             '<p style="counter-reset: page 99999999999999999999">a</p><p style="break-before: page">b</p>', ['a [2147483647]', 'b [2147483647]']];
-        yield 'no value means zero, as in CSS' => ['<p style="counter-reset: page">a</p>', ['a [0]']];
         yield '@page :first' => [
             '<style>@page :first { counter-reset: page 5 }</style><p>a</p><p style="break-before: page">b</p>', ['a [5]', 'b [6]']];
         yield '@page increments, with variables' => [
@@ -132,6 +131,29 @@ final class PageNumbersTest extends TestCase
 
         self::assertSame([], $result->warnings());
         self::assertSame($expected, self::pages($result->bytes()));
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function zeros(): iterable
+    {
+        yield 'on an element' => ['<p style="counter-reset: page">a</p>', true];
+        yield 'among other counters' => ['<p style="counter-reset: page chapter 2">a</p>', true];
+        yield 'on @page' => ['<style>@page { counter-reset: page }</style>a', true];
+        yield 'written out' => ['<p style="counter-reset: page 0">a</p>', false];
+        yield 'another counter' => ['<p style="counter-reset: chapter; counter-set: page 0">a</p>', false];
+    }
+
+    #[Test]
+    #[DataProvider('zeros')]
+    public function a_reset_without_a_number_means_zero_and_says_so(string $html, bool $warns): void
+    {
+        $result = self::document('', $html)->render();
+
+        self::assertSame(['a [0]'], self::pages($result->bytes()));
+        self::assertSame(
+            $warns ? ['"counter-reset: page" means 0; write "counter-reset: page 1" to start at 1'] : [],
+            $result->warnings(),
+        );
     }
 
     #[Test]
