@@ -1,6 +1,6 @@
 # The designs of floats and footnotes, before they are finished
 
-This request is about two designs: ADR 0019 (floats) and ADR 0025 (footnotes). Nobody outside the project has reviewed them. Building floats has just started and footnotes follow, so a wrong decision is still cheap to change. Neither is in the attached source: it shows the code they build on. The comparison link above covers only this request; other changes since the last review are not in scope.
+This request is about two designs: ADR 0019 (floats) and ADR 0025 (footnotes). Nobody outside the project has reviewed them. Building floats has just started and footnotes follow, so a wrong decision is still cheap to change. Neither is in the source yet: `src/` shows the code they build on, and the designs are [docs/adr/0019-floats.md](../adr/0019-floats.md) and [docs/adr/0025-footnotes.md](../adr/0025-footnotes.md), also in full below. The comparison link above covers only this request; other changes since the last review are not in scope.
 
 The most serious fault would be text that is lost, printed twice, or a document that never ends. Please look for a *concrete document* that breaks a design: HTML, CSS and a page height, worked through step by step with the rules of the ADR. One such document is worth more than any general remark. If you find none, name the hardest ones you tried and what the rules did with them.
 
