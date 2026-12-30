@@ -105,7 +105,7 @@ final readonly class Limits
         public int $maxInvoiceXmlBytes = 8 * 1024 * 1024,
         /** Counters created or changed in one document; counters stop changing after it */
         public int $maxCounterUpdates = 200_000,
-        /** Strings and running elements set for page margin boxes in one document */
+        /** Strings and running elements set for page margin boxes, and changes of the page counter, in one document */
         public int $maxStringSets = 50_000,
         /** Elements in one running element */
         public int $maxRunningBoxes = 1000,

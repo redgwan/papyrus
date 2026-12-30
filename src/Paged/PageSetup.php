@@ -21,6 +21,7 @@ final readonly class PageSetup
      * @param  Box|null  $footer  Likewise
      * @param  list<PageRule>  $pageRules  In source order
      * @param  ComputedStyle  $rootStyle  Of the root element; page margin boxes inherit from it
+     * @param  string|null  $pageFormat  With Document::pageNumbering(), the format of the first pages
      */
     public function __construct(
         public float $width = 210 * 96 / 25.4,
@@ -34,6 +35,7 @@ final readonly class PageSetup
         public array $pageRules = [],
         public ComputedStyle $rootStyle = new ComputedStyle(),
         public Limits $limits = new Limits(),
+        public ?string $pageFormat = null,
     ) {
         if (! ($width > 0 && $height > 0 && is_finite($width) && is_finite($height))) {
             throw new PapyrusException('The page size must be positive.');

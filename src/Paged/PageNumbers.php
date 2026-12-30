@@ -26,7 +26,7 @@ final class PageNumbers
         return $this->fill(static function (PageNumberRef $ref) use ($marks): string {
             $page = $marks->pageOf($ref->id);
 
-            return $page === null ? '' : CounterFormat::format($page, $ref->format);
+            return $page === null ? '' : CounterFormat::format($page, $ref->format !== '' ? $ref->format : $marks->formatOf($ref->id));
         });
     }
 
