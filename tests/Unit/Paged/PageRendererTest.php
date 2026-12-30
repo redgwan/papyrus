@@ -263,10 +263,15 @@ final class PageRendererTest extends TestCase
             /** @var list<int> */
             public array $usage = [];
 
+            public int $pages = 0;
+
             public function addPage(Page $page): void
             {
-                gc_collect_cycles();
-                $this->usage[] = memory_get_usage();
+                // Collecting walks all objects of the test run, so not on every page.
+                if (++$this->pages % 20 === 0) {
+                    gc_collect_cycles();
+                    $this->usage[] = memory_get_usage();
+                }
             }
 
             public function numberPage(int $number, string $style, bool $chosen = false): void
@@ -285,9 +290,9 @@ final class PageRendererTest extends TestCase
         (new PageRenderer(new FakeFonts, $this->warnings))->render($root, self::options(footer: self::block('{page} of {pages}')), $backend);
 
         $count = count($backend->usage);
-        self::assertGreaterThan(500, $count);
+        self::assertGreaterThan(500, $backend->pages);
         // Without releasing lines and pages this grows by many megabytes.
-        self::assertLessThan(2 * 1024 * 1024, $backend->usage[$count - 1] - $backend->usage[20] - 8 * $count);
+        self::assertLessThan(2 * 1024 * 1024, $backend->usage[$count - 1] - $backend->usage[0] - 8 * $count);
     }
 
     #[Test]

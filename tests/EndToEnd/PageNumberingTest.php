@@ -264,6 +264,8 @@ final class PageNumberingTest extends TestCase
         $text = array_filter($words, static fn (array $word): bool => $word['text'] === 'text');
         $rest = array_filter($words, static fn (array $word): bool => $word['text'] !== 'text' && ! str_contains($word['text'], '['));
         self::assertContains('mdccclxxxviii', array_column($rest, 'text'));
+        self::assertNotEmpty($text);
+        self::assertNotEmpty($rest);
         self::assertLessThanOrEqual(min(array_column($text, 'y0')), max(array_column($rest, 'y1')));
     }
 
