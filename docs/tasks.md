@@ -132,7 +132,7 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 
 ## Ideas for version 1.1
 
-Partly inspired by [Fagus](https://github.com/nforst/fagus): running totals where an invoice table breaks, receipts as long as their content, warnings that name the line. Also a Laravel package.
+Partly inspired by [Fagus](https://github.com/nforst/fagus): running totals where an invoice table breaks, receipts as long as their content, warnings that name the line. Signed and password-protected PDFs, and parts that show only on screen or only in print. Also a Laravel package.
 
 ## Decisions and inputs from the user
 
