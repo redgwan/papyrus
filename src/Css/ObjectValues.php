@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus\Css;
 
+use Papyrus\Style\Length;
+
 /** "object-fit" and "object-position". The position takes the forms of background-position. */
 final class ObjectValues
 {

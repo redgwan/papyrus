@@ -99,7 +99,7 @@ final class ObjectFitTest extends TestCase
         $this->assertTrue(ObjectFit::overflows([0.0, 0.0, 100.5, 25.0], [0.0, 0.0, 100.0, 25.0]));
     }
 
-    /** @return iterable<string, array{string, array{float, float, float, float}, float, float}> */
+    /** @return iterable<string, array{'contain'|'cover'|'none'|'scale-down', array{float, float, float, float}, float, float}> */
     public static function degenerate(): iterable
     {
         yield 'zero natural width' => ['cover', self::FRAME, 0.0, 10.0];
@@ -111,7 +111,10 @@ final class ObjectFitTest extends TestCase
         yield 'extreme ratio' => ['cover', [0.0, 0.0, 1e12, 1.0], 1.0, 1e12];
     }
 
-    /** @param array{float, float, float, float} $frame */
+    /**
+     * @param  'contain'|'cover'|'none'|'scale-down'  $fit
+     * @param  array{float, float, float, float}  $frame
+     */
     #[Test]
     #[DataProvider('degenerate')]
     public function degenerateSizesNeverDivideByZeroOrGiveNonFiniteNumbers(string $fit, array $frame, float $naturalWidth, float $naturalHeight): void

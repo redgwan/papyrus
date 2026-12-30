@@ -39,8 +39,8 @@ final class ObjectFit
             'contain' => [$naturalWidth * min($across, $down), $naturalHeight * min($across, $down)],
             'cover' => [$naturalWidth * max($across, $down), $naturalHeight * max($across, $down)],
             'none' => [$naturalWidth, $naturalHeight],
-            'scale-down' => [$naturalWidth * min(1.0, min($across, $down)), $naturalHeight * min(1.0, min($across, $down))],
-            default => [$width, $height],
+            // Scale-down is contain, but never enlarged: the rest of the values.
+            default => [$naturalWidth * min(1.0, min($across, $down)), $naturalHeight * min(1.0, min($across, $down))],
         };
         $position ??= [new Length(0, 50), new Length(0, 50)];
         $left = $x + $position[0]->resolve($width - $pictureWidth);
