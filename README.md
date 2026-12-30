@@ -201,6 +201,10 @@ Left and right margins together must be the same on every page; otherwise Papyru
 - <img src="docs/images/icons/code.svg" alt="" width="16" height="16"> [Architecture](docs/architecture.md) and [decisions](docs/adr/README.md)
 - <img src="docs/images/icons/shield-check.svg" alt="" width="16" height="16"> [Review process](docs/review/README.md)
 
+## Contributing
+
+<img src="docs/images/icons/languages.svg" alt="" width="18" height="18"> **Do you read one of these languages, or miss yours?** Help us check or add its letters, numbers and book words such as "Chapter" and "Appendix". You don't need to know PHP: [CONTRIBUTING.md](CONTRIBUTING.md) explains how, and there is a [form](https://github.com/redgwan/papyrus/issues/new?template=language.yml) for it.
+
 ## License
 
 <img src="docs/images/icons/scale.svg" alt="" width="18" height="18"> [MIT](LICENSE). The bundled Noto fonts are under the [SIL Open Font License](resources/fonts/OFL.txt). Icons are from [Lucide](https://lucide.dev) under the [ISC and MIT licenses](docs/images/icons/LICENSE). Other code and data from open-source projects is listed in the [third-party notices](THIRD_PARTY_NOTICES.md).
