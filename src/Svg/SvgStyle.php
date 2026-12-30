@@ -268,6 +268,16 @@ final class SvgStyle
                     $warnings->add('SVG: '.($property === 'filter' ? 'filters' : ($property === 'mask' ? 'masks' : 'markers')).' are not supported');
                 }
                 break;
+            case 'letter-spacing':
+            case 'word-spacing':
+            case 'text-decoration':
+            case 'vector-effect':
+            case 'paint-order':
+                // Left out silently, these would draw something else than asked for.
+                if (! in_array($keyword, ['none', 'normal', '0', '0px'], true)) {
+                    $warnings->add("SVG: \"$property\" is not supported");
+                }
+                break;
         }
         if (! $known) {
             $warnings->add("SVG: ignored invalid value for \"$property\"");

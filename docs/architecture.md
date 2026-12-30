@@ -12,6 +12,7 @@ All sizes are CSS pixels (1px = 0.75pt), with y growing downwards. Only `src/Pdf
 | `Style` | Computed values (`ComputedStyle`, `Length`, `Color`) | - |
 | `Text` | `Font`, `FontProvider` interfaces and font selection | `Diagnostics` |
 | `Asset` | The only code that reads files or `data:` URLs for a document | `Paint\Image`, `Paint\ImageSource`, `Diagnostics` |
+| `Svg` | SVG files and inline `<svg>` to commands ([ADR 0026](adr/0026-svg.md)) | `Paint`, `Css`, `Style`, `Text`, `Diagnostics` |
 | `Layout` | Box tree, fragments, page breaking | `Style`, `Text`, `Paint\Image` |
 | `Paint` | Commands and the painter that produces them | `Layout`, `Style`, `Text` |
 | `Paged` | `@page`, margin boxes, the page loop | `Layout`, `Paint`, `Css` |
@@ -41,6 +42,10 @@ The display list has pairs of commands that nest: `BeginClip`, `BeginTransform` 
 - **Split boxes.** Each part is a box of its own: corners and shadows are missing at cut edges, and a transform or group applies to each part.
 - **Tables.** Collapsed borders ignore `border-radius`, and their cells take no layers or shadows.
 - **Shadows** are vectors. A blur is a stack of nested shapes, so that it needs no extension.
+
+## SVG
+
+`Svg\SvgImages` turns a picture into a `Paint\Drawing`, a list of commands that a `Paint\Image` carries, so layout and painting see an image. The backend draws each `Drawing` once, as a form XObject, and places it wherever it is shown.
 
 ## Background images
 

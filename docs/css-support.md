@@ -19,7 +19,7 @@ The results of a sample of web-platform-tests are in [wpt-results.md](wpt-result
 | `width`, `height`, `min-*`, `max-*` | lengths, percentages; a percentage height counts only inside a block with a set height, not against the page (`html, body { height: 100% }`) or a table cell, nor with `border-box` and percentage padding. Unlike in CSS, a percentage height of 100 % or more counts as `auto` if content follows the box in the same block; for images, barcodes and boxes with `break-inside: avoid` also if content stands before it. A forced break or a negative margin between the two lifts this. It holds in blocks of any height: in a card 200px high, a body of `height: 100%` above a footer is as high as its content. Heights below 100 % are kept, so a box of 95 % between a header and a footer may still run onto a further page. For a box that fills the page between the two, write `height: calc(100% - 100px)`, with their height in place of 100px |
 | `box-sizing` | `content-box`, `border-box` |
 | `color`, `background-color` | colours |
-| `background-image` | `none`, `url()` to PNG or JPEG, `linear-gradient()`, `radial-gradient()` and their repeating forms (as vectors, up to 100 colour stops); up to 8 layers. On `body`, `html` and `@page` it covers the whole page, margins included, on every page |
+| `background-image` | `none`, `url()` to PNG, JPEG or SVG, `linear-gradient()`, `radial-gradient()` and their repeating forms (as vectors, up to 100 colour stops); up to 8 layers. On `body`, `html` and `@page` it covers the whole page, margins included, on every page |
 | `background-size`, `background-position`, `background-repeat` | all values except `space` and `round` |
 | `background-origin`, `background-clip` | `border-box`, `padding-box`, `content-box` |
 | `background` | the shorthand for all of these |
@@ -146,6 +146,21 @@ Differences from browsers: a table's `height` is shared equally, not in proporti
 - `Document::tableOfContents(depth)` lists the headings with links and page numbers, in place of a `<toc>` element or else at the start on pages of its own. Style it with `.papyrus-toc`, `.papyrus-toc-title`, `.papyrus-toc-page` and `.papyrus-toc-level-1` to `-6`; `data-toc="none"` leaves a heading out.
 - Headers and footers given to `header()` and `footer()` cannot use `target-counter(…, page)`, `string-set` or running elements.
 
+## SVG
+
+`<img>` and `background-image` with an SVG file or `data:` URL, and `<svg>` written in the HTML, are drawn as vectors; their text is real text ([ADR 0026](adr/0026-svg.md)). Each distinct picture is stored once in the PDF. Nothing is loaded from inside an SVG.
+
+| What | Supported |
+|---|---|
+| Size | `width`, `height`, `viewBox`, `preserveAspectRatio`, CSS `width`, `height` and `max-width`. An `<img>` or `<svg>` with only a `viewBox` fills the width; such a background is made to fit |
+| Elements | `svg` (nested too), `g`, `a` (drawn, not clickable), `switch`, `defs`, `use` and `symbol` (same document; inline SVG may refer to another `<svg>` of the page), `title`, `desc`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`, `tspan`, `linearGradient`, `radialGradient`, `clipPath`, `image` (PNG and JPEG `data:` URLs) |
+| Text | `x`, `y`, `dx`, `dy` (the first value of each), `text-anchor`, `direction`, `dominant-baseline`, the font properties; shaped and ordered as in HTML |
+| Properties | `fill`, `stroke`, `fill-rule`, `clip-rule`, `clip-path`, `stroke-width`, `-linecap`, `-linejoin`, `-miterlimit`, `-dasharray`, `-dashoffset`, `opacity`, `fill-opacity`, `stroke-opacity`, `stop-color`, `stop-opacity`, `color`, `display`, `visibility`, `transform` |
+| Styles | attributes, `style=""` and `<style>` with simple selectors. The page's style sheets apply to inline SVG; `color` and the font are inherited from the HTML around it, `fill` and `stroke` set on HTML elements are not. No `var()` |
+| Not supported | scripts, animation, filters, masks, patterns, markers, `foreignObject`, `textPath`, external references, `transform-origin`, `vector-effect`, `paint-order`, `letter-spacing`, `word-spacing`, `text-decoration`, `rotate` and `textLength` on text |
+
+Gradients with transparent stops in a stroke take the average of their opacity. The limits are `Limits::$maxSvg…` and `$maxTotalSvg…`.
+
 ## Ignored with a warning
 
 | Input | What happens |
@@ -162,7 +177,8 @@ Differences from browsers: a table's `height` is shared equally, not in proporti
 | `::first-line`, `::first-letter`, `::marker` | the rule is dropped |
 | `@supports`, `@container`, `@keyframes`, `@import`, `@page :blank` | the rule is dropped |
 | `marks`, `bleed`, `size` on `@page :first`, `:left`, `:right` | the declaration is dropped |
-| `svg`, `math`, `iframe`, `embed`, `input`, `select` | not shown |
+| `math`, `iframe`, `embed`, `input`, `select` | not shown |
+| Parts of an SVG listed as not supported below | the part is left out, the rest is drawn |
 | `video`, `audio`, `canvas`, `object`, `textarea`, `button`, `progress`, `meter` | only their content is shown |
 | GIF and other image formats, remote images | the `alt` text is shown |
 | Relative links without `Document::baseUrl()` | the link is dropped |

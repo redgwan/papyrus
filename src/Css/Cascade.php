@@ -71,6 +71,7 @@ final class Cascade
                 'fill', 'stroke', 'fill-rule', 'clip-rule', 'clip-path', 'stroke-width', 'stroke-linecap', 'stroke-linejoin',
                 'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset', 'fill-opacity', 'stroke-opacity',
                 'text-anchor', 'dominant-baseline', 'stop-color', 'stop-opacity',
+                'vector-effect', 'paint-order',
             ], true);
         }
         $this->builder = new StyleBuilder($this->compiler, $warnings, $viewportWidth, $viewportHeight, new VariableBudget($limits->maxVariableCost));

@@ -28,6 +28,7 @@ final class SheetRules
         'color', 'display', 'visibility', 'transform', 'transform-origin', 'font-family', 'font-size', 'font-weight',
         'font-style', 'text-anchor', 'direction', 'dominant-baseline', 'clip-path', 'stop-color', 'stop-opacity',
         'filter', 'mask', 'marker', 'marker-start', 'marker-mid', 'marker-end',
+        'letter-spacing', 'word-spacing', 'text-decoration', 'vector-effect', 'paint-order',
     ];
 
     private const string COMPOUND = '(?:\*|[A-Za-z_][\w-]*+)?+(?:[.#][A-Za-z_\x80-\xFF-][\w\x80-\xFF-]*+)*+';

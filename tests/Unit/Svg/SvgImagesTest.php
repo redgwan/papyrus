@@ -137,6 +137,8 @@ final class SvgImagesTest extends TestCase
     #[TestWith(['<clipPath id="a" clip-path="url(#a)"><rect width="1" height="1"/></clipPath><rect width="1" height="1" clip-path="url(#a)"/>', 'circle'])]
     #[TestWith(['<filter id="f"/><rect width="1" height="1" filter="url(#f)"/>', 'filter'])]
     #[TestWith(['<mask id="m"/><rect width="1" height="1" mask="url(#m)"/>', 'mask'])]
+    #[TestWith(['<path d="M0 0H1" vector-effect="non-scaling-stroke"/>', 'vector-effect'])]
+    #[TestWith(['<text letter-spacing="3">x</text>', 'letter-spacing'])]
     #[TestWith(['<script>x</script>', 'script'])]
     #[TestWith(['<foreignObject/>', 'foreignObject'])]
     #[TestWith(['<rect width="1" height="1"><animate/></rect>', 'animat'])]
