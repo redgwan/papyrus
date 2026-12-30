@@ -56,6 +56,9 @@ final class ArchiveSamples
             ->attach(new Attachment('Zusatz ü (1).bin', "\0\1\2"));
         // Transparency groups, soft masks, blend modes and shadings.
         $documents['effects-2B'] = Papyrus::file(__DIR__.'/../Visual/documents/effects.html')->pdfA(PdfA::A2b);
+        // object-fit: pictures clipped in a rounded frame and in a square one, with a background around them.
+        $documents['object-fit-2B'] = Papyrus::html('<img src="'.$png.'" style="width:120px;height:60px;object-fit:cover;object-position:left 30%;border-radius:8px">'
+            .'<img src="'.$png.'" style="width:80px;height:80px;object-fit:contain;background:#eee;padding:4px">')->pdfA(PdfA::A2b);
         $documents['right-to-left-2U'] = Papyrus::html('<div dir="rtl" style="text-align:justify"><p lang="ar">مرحبا بالعالم ١٢٣ لا إله، English</p>'
             .'<p lang="ur" style="font-family:\'Noto Nastaliq Urdu\'">تمام قارئین اور طلبہ کو اطلاع دی جاتی ہے ۴۶۷۔</p><p lang="he">שָׁלוֹם עולם</p></div>')
             ->pdfA(PdfA::A2u);
