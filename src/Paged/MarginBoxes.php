@@ -81,13 +81,20 @@ final class MarginBoxes
         return $used;
     }
 
-    public function paint(PageStyle $style, int $number, int $total, Page $page, ?PageMarks $marks = null): void
+    /** @return string|null The list style in which a box shows the page number, if one does */
+    public function paint(PageStyle $style, int $number, int $total, Page $page, ?PageMarks $marks = null): ?string
     {
         Budget::check();
-        $counter = function (string $name, string $format) use ($number, $total): string {
+        $shown = null;
+        $counter = function (string $name, string $format) use ($number, $total, $marks, &$shown): string {
             if ($name !== 'page' && $name !== 'pages') {
                 $this->warnings->add("Margin boxes know the counters \"page\" and \"pages\" only, not \"$name\"; use string-set");
             }
+
+            if ($name === 'page' && $format === '') {
+                $format = $marks?->format() ?? '';
+            }
+            $shown ??= $name === 'page' && $format !== 'none' ? $format : null;
 
             return CounterFormat::format(match ($name) {
                 'page' => $number, 'pages' => $total, default => 0,
@@ -110,7 +117,7 @@ final class MarginBoxes
             }
         }
         if ($boxes === []) {
-            return;
+            return $shown;
         }
 
         [$top, $right, $bottom, $left] = [$style->marginTop, $style->marginRight, $style->marginBottom, $style->marginLeft];
@@ -170,6 +177,8 @@ final class MarginBoxes
                 $this->draw("$side$i", $spec, $text, $page, $x + $dx, $top + $start, $w, $h, $width, $down);
             }
         }
+
+        return $shown;
     }
 
     /** @return array<string, Spec> */
@@ -187,6 +196,8 @@ final class MarginBoxes
             foreach ($declarations as $declaration) {
                 if ($declaration->name === 'content') {
                     $content[] = $declaration;
+                } elseif (str_starts_with($declaration->name, 'counter-')) {
+                    $this->warnings->add("Ignored \"{$declaration->name}\" in @$name: change the \"page\" counter on @page or an element");
                 } elseif ($declaration->name === 'vertical-align') {
                     $align[] = $declaration;
                 } else {

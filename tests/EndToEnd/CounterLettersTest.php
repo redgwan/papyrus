@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Papyrus\Tests\EndToEnd;
 
+use Papyrus\PageNumbering;
 use Papyrus\Papyrus;
+use Papyrus\PapyrusException;
 use Papyrus\Style\CounterLetters;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -34,6 +36,29 @@ final class CounterLettersTest extends TestCase
         unlink($file);
         $words = preg_split('/\s+/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         self::assertSame(['অ)', 'ভূমিকা', 'ক.', 'বই', 'খ.', 'খাতা', 'হ.', 'জল', 'কক.', 'ফল', 'আ)', 'শেষ', 'দেখুন', 'আ', 'ক'], $words);
+    }
+
+    #[Test]
+    public function pageNumberingTakesLetterStylesAndLabelsThePagesWithThem(): void
+    {
+        $result = Papyrus::html('<p>a</p><p style="break-before: page">b</p>')->footer('{page}')
+            ->pageNumbering(PageNumbering::continuous('bengali-consonants'))->render();
+        $labels = static fn (string $pdf): array => array_map(
+            static fn (string $hex): string => (string) mb_convert_encoding((string) hex2bin($hex), 'UTF-8', 'UTF-16BE'),
+            preg_match_all('~/P <FEFF([0-9A-F]+)>~i', $pdf, $m) > 0 ? $m[1] : [],
+        );
+
+        self::assertSame([], $result->warnings());
+        self::assertSame(['ক', 'খ'], $labels($result->bytes()));
+        foreach (['disc', 'klingon'] as $format) {
+            try {
+                PageNumbering::continuous($format);
+                self::fail($format);
+            } catch (PapyrusException $e) {
+                self::assertStringContainsString('Unknown page number format', $e->getMessage());
+            }
+        }
+        PageNumbering::continuous('none');
     }
 
     #[Test]

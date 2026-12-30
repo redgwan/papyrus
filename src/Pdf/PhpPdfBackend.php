@@ -65,6 +65,8 @@ final class PhpPdfBackend implements PdfBackend
 
     private int $sectionPages = 0;
 
+    private readonly PageLabels $labels;
+
     /** @var array{PageForm, PageForm}|null for the first page of the section and for the others */
     private ?array $letterhead = null;
 
@@ -92,9 +94,15 @@ final class PhpPdfBackend implements PdfBackend
     )
     {
         $this->document = Document::new();
+        $this->labels = new PageLabels();
         $this->gradients = new \WeakMap();
         $this->fonts = new \WeakMap();
         $this->images = new \WeakMap();
+    }
+
+    public function numberPage(int $number, string $style, bool $chosen = false): void
+    {
+        $this->labels->number($number, $style, $chosen);
     }
 
     public function addPage(Page $page): void
@@ -111,6 +119,7 @@ final class PhpPdfBackend implements PdfBackend
             $this->placeLetterhead($pdf, $this->letterhead[$this->sectionPages === 0 ? 0 : 1], $width, $height);
         }
         $this->sectionPages++;
+        $this->labels->add($this->sectionPages);
         $this->stamp($pdf, $width, $height, behind: true, local: true);
 
         $effects = new EffectDrawer($pdf, $height, $this->gradients);
@@ -167,6 +176,7 @@ final class PhpPdfBackend implements PdfBackend
     {
         [$width, $height] = [$form->page->width, $form->page->height];
         $pdf = $this->newPage($width, $height);
+        $this->labels->add($this->document->pageCount());
         $this->imported[$copy][$number] ??= $pdf;
         $this->stamp($pdf, $width, $height, behind: true, local: false);
         $pdf->placeForm($form, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], behind: true);
@@ -241,6 +251,11 @@ final class PhpPdfBackend implements PdfBackend
             throw new \LogicException('The document is already finished.');
         }
         $this->finished = true;
+
+        $labels = $this->labels->ranges();
+        if ($labels !== []) {
+            $this->document->setPageLabels($labels);
+        }
 
         $destinations = $this->document->namedDestinations();
         foreach ($this->internalLinks as $link) {

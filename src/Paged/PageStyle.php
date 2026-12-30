@@ -13,6 +13,8 @@ final readonly class PageStyle
     /**
      * @param  ComputedStyle  $style  Of the page context
      * @param  array<string, list<Declaration>>  $marginBoxes  Weakest first, per margin box
+     * @param  int|null  $counterSet  The number such a page shows, when the rules say
+     * @param  int  $counterStep  Otherwise what it adds to the number of the page before
      */
     public function __construct(
         public float $width,
@@ -23,6 +25,8 @@ final readonly class PageStyle
         public float $marginLeft,
         public ComputedStyle $style,
         public array $marginBoxes = [],
+        public ?int $counterSet = null,
+        public int $counterStep = 1,
     ) {
     }
 
