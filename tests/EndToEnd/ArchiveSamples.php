@@ -59,6 +59,10 @@ final class ArchiveSamples
         $documents['right-to-left-2U'] = Papyrus::html('<div dir="rtl" style="text-align:justify"><p lang="ar">مرحبا بالعالم ١٢٣ لا إله، English</p>'
             .'<p lang="ur" style="font-family:\'Noto Nastaliq Urdu\'">تمام قارئین اور طلبہ کو اطلاع دی جاتی ہے ۴۶۷۔</p><p lang="he">שָׁלוֹם עולם</p></div>')
             ->pdfA(PdfA::A2u);
+        $documents['letter-counters-2B'] = Papyrus::html('<style>ol { list-style-type: bengali-vowels } h2 { counter-increment: c }'
+            .' h2::before { content: counter(c, bengali-consonants) ") " } .ar { list-style-type: arabic-abjad }</style>'
+            .'<h2>তালিকা</h2><ol><li>এক<li>দুই</ol><ol class="ar" dir="rtl" start="5"><li>مرحبا</ol>'
+            .'<ol style="list-style-type: upper-ukrainian" start="28"><li>так<li>ні</ol>')->pdfA(PdfA::A2b);
         $documents['invoice'] = self::invoice();
         $documents['watermarked'] = Papyrus::html('<p>body</p>')->pdfA(PdfA::A3b)
             ->watermark('DRAFT')->watermarkImage(self::EXAMPLES.'/images/certificate.jpg', behind: true)

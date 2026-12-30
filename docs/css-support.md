@@ -50,7 +50,7 @@ The values that Papyrus accepts and ignores for each property, generated from te
 | `word-break` | `normal`, `break-all` (next to Chinese, Japanese or Korean text it breaks between any letters; in other text only a word too long for its line is broken), `keep-all` (no break between such letters, so Korean breaks at spaces), `break-word` |
 | `line-break` | `auto` (as `strict`, but a line may start with a wave dash), `loose`, `normal`, `strict`, `anywhere` |
 | `visibility` | `visible`, `hidden` |
-| `list-style`, `list-style-type` | `none`, `disc`, `circle`, `square`, `decimal`, `decimal-leading-zero`, `lower-alpha`, `upper-alpha`, `lower-latin`, `upper-latin`, `lower-roman`, `upper-roman`, `lower-greek`, `bengali`, `arabic-indic`, `persian`, `hebrew` (1 to 10999), `devanagari`, `gurmukhi`, `gujarati`, `oriya`, `tamil`, `telugu`, `kannada`, `malayalam`; the same names in `counter()`, `counters()` and `target-counter()` |
+| `list-style`, `list-style-type` | `none`, `disc`, `circle`, `square`, `decimal`, `decimal-leading-zero`, `lower-alpha`, `upper-alpha`, `lower-latin`, `upper-latin`, `lower-roman`, `upper-roman`, `lower-greek`, `bengali`, `arabic-indic`, `persian`, `hebrew` (1 to 10999), `devanagari`, `gurmukhi`, `gujarati`, `oriya`, `tamil`, `telugu`, `kannada`, `malayalam`, and the letter styles of [Letters and signs of other scripts](#letters-and-signs-of-other-scripts); the same names in `counter()`, `counters()` and `target-counter()` |
 | `content` | strings, `attr()`, quote keywords, `counter()`, `counters()`, `target-counter()`, `target-counters()`, `target-text()`; see [Counters and references](#counters-and-references) |
 | `counter-reset`, `counter-increment`, `counter-set` | names with whole numbers |
 | `string-set` | strings, `attr()`, `counter()`, `counters()`, `content(text\|before\|after\|first-letter)` |
@@ -137,6 +137,64 @@ Korean text breaks between any two syllables, also without styles; `word-break: 
 Differences from browsers: a table's `height` is shared equally, not in proportion, among the rows between header and footer that have cells and no set height. The `height` of a row group counts only if the whole group is on one page, and not for a group without rows. Top padding higher than the page ends with the page. Percentage heights of rows and cells count as `auto`. The background image of a row is placed in each cell separately if the cells are not adjacent or one spans several rows. If a table is too wide, words are broken only as far as `overflow-wrap` allows, and then only as much as needed. The attributes `rules` and `frame` have no effect. The tables of a document may have a million rows times columns together (`Limits::$maxTableSlots`).
 
 `direction: rtl` on a table (or `dir="rtl"` on it or around it) puts its first column on the right; widths, spans, borders, repeated headers and captions follow, and of two equal collapsed borders the one further to the start wins. On a row, row group or cell it changes only the text inside. A table stands where the direction of the block around it puts it.
+
+## Letters and signs of other scripts
+
+Each script has its digits (`bengali`, `devanagari` …) and, as Latin has `lower-alpha`, its letters. The letter styles count like CSS `alphabetic`: after the last letter come pairs (কক, কখ …), and zero and negative numbers are decimals. A list marker ends in a full stop, whatever suffix the W3C style has, and takes no other prefix or suffix.
+
+Names that the W3C note [Ready-made Counter Styles](https://www.w3.org/TR/predefined-counter-styles/) or CSS Counter Styles 3 define carry their symbols unchanged. The names ending in `-vowels` and `-consonants`, `arabic-alphabetic` and `upper-greek` are Papyrus's own. "CLDR" is the list of index characters of Unicode CLDR 48 for the language.
+
+Fonts for Latin, Greek, Cyrillic, Bangla, Devanagari, Arabic, Urdu and Hebrew are bundled. The other scripts need a font given with `font()`.
+
+| Name | Letters | Count | Source and choice |
+|---|---|---:|---|
+| `bengali-vowels` | অ আ ই … ঔ | 11 | Own; CLDR `bn`. With ঋ; without ৠ ঌ ৡ, and without অং অঃ |
+| `bengali-consonants` | ক খ গ … হ | 32 | Own; CLDR `bn`, with ঙ and ঞ added. With ণ; without ক্ষ ড় ঢ় য় ৎ ং ঃ ঁ |
+| `bangla` | ক খ গ … হ | 36 | W3C note; unlike `bengali-consonants` it has ড় ঢ় য় ৎ |
+| `devanagari-vowels` | अ आ इ … औ | 11 | Own; CLDR `hi`. Without ऌ ऍ ऑ अं अः |
+| `devanagari-consonants`, `hindi` | क ख ग … ह | 33 | W3C note `hindi`; use it for Nepali too. Without ळ क्ष त्र ज्ञ |
+| `marathi` | क ख ग … ळ | 34 | W3C note; with ळ |
+| `gujarati-vowels` | અ આ ઇ … ઔ | 11 | Own; CLDR `gu`, without અં અઃ ઍ ઑ |
+| `gujarati-consonants`, `gujarati-alpha` | ક ખ ગ … ળ | 34 | W3C note |
+| `gurmukhi-vowels` | ਅ ਆ ਇ … ਔ | 10 | Own; independent vowels in Unicode chart order |
+| `gurmukhi-consonants` | ਸ ਹ ਕ … ੜ | 32 | Own; `punjabi` without the vowel carriers ੳ ਅ ੲ |
+| `punjabi` | ੳ ਅ ੲ … ੜ | 35 | W3C note |
+| `kannada-vowels` | ಅ ಆ ಇ … ಔ | 13 | Own; CLDR `kn`, without ೠ ಌ ೡ |
+| `kannada-consonants` | ಕ ಖ ಗ … ಳ | 34 | Own; CLDR `kn`, without ಱ ೞ |
+| `kannada-alpha` | ಅ ಆ ಇ … ಙ | 18 | W3C note; it stops after ಙ |
+| `malayalam-vowels` | അ ആ ഇ … ഔ | 13 | Own; CLDR `ml` |
+| `malayalam-consonants` | ക ഖ ഗ … റ | 36 | Own; CLDR `ml`, without chillu letters |
+| `malayalam-alpha` | ക ൿ ഖ … റ | 42 | W3C note; with chillu letters |
+| `oriya-vowels` | ଅ ଆ ଇ … ଔ | 11 | Own; CLDR `or` |
+| `oriya-consonants` | କ ଖ ଗ … ହ | 35 | Own; CLDR `or`, without କ୍ଷ; with ୟ ୱ ଳ; without ଡ଼ ଢ଼ |
+| `odia` | କ ଖ ଗ … ହ | 37 | W3C note; with ଡ଼ ଢ଼ |
+| `tamil-vowels` | அ ஆ இ … ஔ | 12 | Own; CLDR `ta`, without ஃ |
+| `tamil-consonants` | க ங ச … ன | 18 | Own; CLDR `ta`, without the Grantha letters ஜ ஷ ஸ ஹ |
+| `telugu-vowels` | అ ఆ ఇ … ఔ | 13 | Own; CLDR `te`, without ౠ |
+| `telugu-consonants` | క ఖ గ … ళ | 34 | Own; CLDR `te`, without ఱ |
+| `telugu-alpha` | క ఖ గ … హ | 37 | W3C note; with ౘ ఱ ఴ |
+| `arabic-alphabetic` | ا ب ت … ي | 28 | Own; CLDR `ar`, heh written with a joiner (ه‍) as the W3C styles do |
+| `arabic-abjad`, `maghrebi-abjad` | ا ب ج د … | 28 | W3C note |
+| `persian-alphabetic`, `persian-abjad` | ا ب پ … / ا ب ج … | 32, 28 | W3C note |
+| `urdu-alphabetic`, `urdu-abjad` | ا ب پ … / ا ب ج … | 38, 28 | W3C note |
+| `lower-russian`, `upper-russian` | а б в … я | 28 | W3C note; without ё й ъ ы ь |
+| `lower-russian-full`, `upper-russian-full` | а б в … я | 33 | W3C note |
+| `lower-ukrainian`, `upper-ukrainian` | а б в … я | 28 | W3C note; without ґ ї й щ ь |
+| `lower-ukrainian-full`, `upper-ukrainian-full` | а б в … я | 33 | W3C note |
+| `upper-greek` | Α Β Γ … Ω | 24 | Own; the capitals of `lower-greek` |
+| `hiragana`, `katakana` | あ い う …, ア イ ウ … | 48 | CSS Counter Styles 3 |
+| `hiragana-iroha`, `katakana-iroha` | い ろ は …, イ ロ ハ … | 47 | CSS Counter Styles 3 |
+| `hangul`, `hangul-consonant` | 가 나 다 …, ㄱ ㄴ ㄷ … | 14 | W3C note |
+
+The abjad, Persian and Urdu styles of the W3C note stop after the last letter and go on in digits; in Papyrus they continue in pairs like every other letter style.
+
+These are signs rather than letters and follow CSS Counter Styles 3 also beyond their range:
+
+| Name | Writes | Range |
+|---|---|---|
+| `cjk-decimal` | 一 二 三, 二〇二六 | from 0; negative numbers as decimals |
+| `cjk-earthly-branch`, `cjk-heavenly-stem` | 子 丑 寅 …, 甲 乙 丙 … | 1 to 12 and 1 to 10, else `cjk-decimal` |
+| `japanese-informal`, `japanese-formal`, `korean-hangul-formal`, `korean-hanja-informal`, `korean-hanja-formal` | 十一, 壱拾壱, 일십일 … | -9999 to 9999, else `cjk-decimal` |
 
 ## Counters and references
 

@@ -42,8 +42,15 @@ final class CounterFormat
             'lower-roman' => self::roman($value),
             'upper-roman' => strtoupper(self::roman($value)),
             'hebrew' => self::hebrew($value),
-            default => isset(self::ZEROS[$style]) ? self::digits($value, self::ZEROS[$style]) : (string) $value,
+            default => isset(self::ZEROS[$style]) ? self::digits($value, self::ZEROS[$style]) : self::scripted($value, $style),
         };
+    }
+
+    private static function scripted(int $value, string $style): string
+    {
+        $letters = CounterLetters::alphabet($style);
+
+        return $letters === null ? CounterLetters::format($value, $style) ?? (string) $value : self::alphabetic($value, $letters);
     }
 
     private static function hebrew(int $value): string
