@@ -256,7 +256,7 @@ final class PageNumberingTest extends TestCase
     public function a_header_has_room_for_a_wide_number_after_a_thousand_others(): void
     {
         $result = self::document('<div class="x">text</div>'.str_repeat('<div>text</div>', 1009))
-            ->header('<div style="break-before: auto; width: 185px; font-size: 20px; line-height: 40px">Page {page}</div>')
+            ->header('<div style="break-before: auto; width: 172px; font-size: 20px; line-height: 40px">Page {page}</div>')
             ->pageNumbering(PageNumbering::parts(new NumberedPart('.x', 'lower-roman', 880)))
             ->render();
 
