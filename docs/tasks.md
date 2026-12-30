@@ -108,6 +108,7 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 5.15 | Tagged PDFs for screen readers: headings, paragraphs, lists, tables with header cells, links, picture descriptions (`alt`), notes, language and reading order | 3.3, 5.2 | O | Every painted item must know its element, also across pages; needs an ADR | veraPDF passes PDF/UA-1 and PDF/A-2a; a blind or low-vision reader or a screen reader test confirms the order |
 | 5.16 | Maths and science: MathML Core as browsers show it, with a bundled maths font under a free licence; `$...$` in LaTeX notation as a second step | 2.4 | O | Its own small layout engine (fractions, roots, stretched brackets, matrices); needs an ADR | Chosen web-platform-tests for MathML pass; formulas in text, tables and across pages match a browser closely; unknown commands warn |
 | 5.17 | Colour engine: RGB to CMYK for text, lines, gradients and pictures through the printer's ICC profile, with a free default profile; pure black text; `device-cmyk()`; PDF/X-4 | 5.10 | O | Colour maths and a strict standard; needs an ADR | Colours match a reference colour engine within a small tolerance; black text uses black ink only; an independent checker accepts the PDF/X-4 files |
+| 5.18 | Markdown as input: `Papyrus::markdown()`, with tables, footnotes, heading ids and raw HTML allowed only on request; a plain default style sheet for books and reports | 5.2 | S | An existing parser does the reading; the licence and dependency check comes first | The CommonMark examples give the HTML the specification says; a whole book from Markdown files has contents, chapters and notes; hostile Markdown ends cleanly |
 
 ## Phase 6: archives and e-invoices
 
@@ -131,7 +132,7 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 
 ## Ideas for version 1.1
 
-Partly inspired by [Fagus](https://github.com/nforst/fagus): running totals where an invoice table breaks, receipts as long as their content, warnings that name the line. Also Markdown as input, and a Laravel package.
+Partly inspired by [Fagus](https://github.com/nforst/fagus): running totals where an invoice table breaks, receipts as long as their content, warnings that name the line. Also a Laravel package.
 
 ## Decisions and inputs from the user
 
