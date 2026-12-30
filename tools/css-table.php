@@ -10,8 +10,9 @@ declare(strict_types=1);
  *   php tools/css-table.php --check   writes nothing; exits 1 if the file is not what this writes
  *
  * Each value is rendered on a test element. It is accepted when that gives no warning and the
- * declaration is kept. A value that changes nothing on the element is marked, by comparing the
- * PDF with the one from the same element without the value. The values are in tools/css-table/values.php.
+ * declaration is kept. A property whose accepted values all give the same PDF is marked, so that
+ * one that is read but never used cannot pass for a supported one. The values are in
+ * tools/css-table/values.php.
  */
 
 require dirname(__DIR__).'/vendor/autoload.php';
@@ -275,26 +276,12 @@ foreach ($names as $name) {
         $notShown[] = $name;
     }
 
-    // A value that gives the same picture as another accepted value on the element is said so; the
-    // properties that the element cannot show get no such note.
-    $described = [];
-    foreach ($accepted as $i => $one) {
-        $same = null;
-        foreach ($accepted as $j => $other) {
-            if ($j !== $i && $other['pdf'] === $one['pdf']) {
-                $same = $other['value'];
-                break;
-            }
-        }
-        $described[] = $one['value'].($same !== null && ! $unshown && ! in_array($name, UNSEEN, true) ? " (as $same)" : '');
-    }
-
     [$passed, $judged] = $tests[$name];
     $lines .= sprintf(
         "| `%s`%s | %s | %s | %s |\n",
         $name,
         $unshown ? ' †' : '',
-        $described === [] ? '-' : implode(', ', $described),
+        $accepted === [] ? '-' : implode(', ', array_column($accepted, 'value')),
         $ignored === [] ? '-' : implode(', ', $ignored),
         $judged === 0 ? '-' : "$passed / $judged",
     );
@@ -308,9 +295,8 @@ What Papyrus supports, described by hand: [css-support.md](css-support.md). The 
 
 Each value of a property was tried on a test element. A value is **accepted** when Papyrus reads it and uses it. That does not mean every detail matches a browser; the details and limits are in [css-support.md](css-support.md). A value is **ignored** when Papyrus gives a warning for it, or drops it: it is then left out, or replaced by another value.
 
-- A value written with "(as `x`)" gives the same picture on the test element as `x`, so the element cannot tell them apart. That does not make it unsupported: it acts like `x`, as `blink` acts like `none`.
-- † The test element cannot show this property: every accepted value gives the same picture. `background-attachment` has one accepted value, `scroll`, which is its initial value; `fixed` and `local` give a warning.
-- Counters, running elements, page and column breaks, `orphans`, `widows` and `line-break` get no notes: one test element cannot show their effect.
+- Some accepted values act like another one: `blink` in `text-decoration` like `none`, `oblique` like `italic`, `hidden` borders like `none` outside collapsed tables, and `column` breaks like `auto`.
+- † All accepted values gave the same picture on the test element. Counters, running elements, breaks, `orphans`, `widows` and `line-break` were not compared, because one element cannot show them.
 - Every property also accepts `inherit`, `initial`, `unset` and `revert`, and `!important`; they are not listed.
 - Browser tests: "passed / judged" counts the chosen web-platform-tests that use the property in their source or in their reference, of those that passed or failed. A passed test uses the property, but may be about something else. Unsupported and blank tests are not counted. "-" means none was judged.
 - Not in this table: `content`, which is set on pseudo-elements, and screen-only properties such as `cursor`, which are dropped without a warning.
