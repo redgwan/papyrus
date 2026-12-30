@@ -119,4 +119,4 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 
 - **A (decided):** keep our own MIT copy of php-pdf's PDF layer, with its notice, and make the changes there.
 - **B:** a real cPanel account for the speed test.
-- **C (Phase 4):** a fluent reader for Bangla, Hindi, Arabic and Urdu.
+- **C (Phase 4):** a fluent reader for Hindi, Arabic and Urdu. Bangla: the project owner checked the certificate and a sheet of difficult words on 30 December 2026 and found them correct.
