@@ -191,8 +191,8 @@ Left and right margins together must be the same on every page; otherwise Papyru
 | <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Barcodes: QR, Code 128, EAN-13 | Done |
 | <img src="docs/images/icons/badge-check.svg" alt="" width="20" height="20"> | PDF/A and e-invoices | Done |
 | <img src="docs/images/icons/puzzle.svg" alt="" width="20" height="20"> | [Adapter](docs/migrating-from-mpdf.md) for moving existing projects over | Done |
-| <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Hyphenation | Version 1.1 |
-| <img src="docs/images/icons/badge-check.svg" alt="" width="20" height="20"> | Tagged PDFs for screen readers | Version 1.1 |
+| <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Hyphenation | Planned |
+| <img src="docs/images/icons/badge-check.svg" alt="" width="20" height="20"> | Tagged PDFs for screen readers | Planned |
 
 ## Documentation
 

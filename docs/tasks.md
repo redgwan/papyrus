@@ -104,6 +104,8 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 5.11 | Imposition (**sec**, reads outside PDFs): stapled booklets, and perfect-bound sections with 2, 4, 8 or 16 pages a side; creep, binding gutter, marks, right-bound books | 5.5, 5.10 | O | Page order, rotation and creep are easy to get wrong; needs an ADR | A test that folds the sheets reads pages 1, 2, 3 and so on for every scheme; hostile PDFs fail cleanly |
 | 5.12 | Letters of every supported script as counter styles, such as অ, আ and ক, খ, for lists, headings and page numbers | 5.1 | S | Tables of letters in the existing counter code | Each script has its letters in the usual order, from a named source; a reader has checked them |
 | 5.13 | Words for the parts of a book in every supported language (chapter, part, appendix, annex, figure, table and others), and a setting that numbers headings with them | 5.12 | S | A table of words and the existing counters | "অধ্যায় ১", "পরিশিষ্ট ক" and "第1章" come from one setting each; a reader has checked the words |
+| 5.14 | Hyphenation: `hyphens` (`auto`, `manual`, `none`) by `lang`, soft hyphens, limits for short words, a list of own exceptions | 2.3 | O | Touches line breaking; the licence of each language's patterns must allow MIT use | Known words of each language break where a dictionary says; copied text has no extra hyphens; documents without it are unchanged |
+| 5.15 | Tagged PDFs for screen readers: headings, paragraphs, lists, tables with header cells, links, picture descriptions (`alt`), notes, language and reading order | 3.3, 5.2 | O | Every painted item must know its element, also across pages; needs an ADR | veraPDF passes PDF/UA-1 and PDF/A-2a; a blind or low-vision reader or a screen reader test confirms the order |
 
 ## Phase 6: archives and e-invoices
 
@@ -123,13 +125,6 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 8.2 | Basic SVG (**sec**) | 8.1 | S | Contained subset | Samples match; no outside files load |
 | 8.3 | User documentation | 7.1, 8.2 | H | Describes finished features | Every code sample runs |
 | 8.4 | Whole-project review and 1.0 sign-off | all | O | Judges the system as a whole | All checks pass; user approves release |
-
-## Version 1.1
-
-| ID | Task | Needs | Model | Why this model | Done when |
-|---|---|---|---|---|---|
-| 9.1 | Hyphenation: `hyphens` (`auto`, `manual`, `none`) by `lang`, soft hyphens, limits for short words, a list of own exceptions | 1.0 | O | Touches line breaking; the licence of each language's patterns must allow MIT use | Known words of each language break where a dictionary says; copied text has no extra hyphens; documents without it are unchanged |
-| 9.2 | Tagged PDFs for screen readers: headings, paragraphs, lists, tables with header cells, links, picture descriptions (`alt`), notes, language and reading order | 1.0 | O | Every painted item must know its element, also across pages; needs an ADR | veraPDF passes PDF/UA-1 and PDF/A-2a; a blind or low-vision reader or a screen reader test confirms the order |
 
 ## Decisions and inputs from the user
 
