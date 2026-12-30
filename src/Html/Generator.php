@@ -27,14 +27,7 @@ final class Generator implements GeneratedContext
     public function generate(array $part, Element $element): string|object
     {
         if ($part[0] === 'counter') {
-            [, $name, $format, $separator] = $part;
-            if ($name === 'page' || $name === 'pages') {
-                $this->warnings->add("counter($name) works in page margin boxes only; in the text, use target-counter() for a page number");
-
-                return '';
-            }
-
-            return $this->counters->text($name, $format, $separator);
+            return $this->counter($part[1], $part[2], $part[3]);
         }
         if ($part[0] === 'target-counter' || $part[0] === 'target-text') {
             $href = $part[1][0] === 'string' ? $part[1][1] : $element->getAttribute($part[1][1]) ?? '';
@@ -45,5 +38,17 @@ final class Generator implements GeneratedContext
         }
 
         return '';
+    }
+
+    /** @param int|null $state The counters as they were at another element, or null for now */
+    public function counter(string $name, string $format, ?string $separator, ?int $state = null): string
+    {
+        if ($name === 'page' || $name === 'pages') {
+            $this->warnings->add("counter($name) works in page margin boxes only; in the text, use target-counter() for a page number");
+
+            return '';
+        }
+
+        return $this->counters->text($name, $format, $separator, $state);
     }
 }
