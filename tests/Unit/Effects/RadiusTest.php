@@ -148,6 +148,39 @@ final class RadiusTest extends EffectsTestCase
         ];
     }
 
+    /** @return iterable<string, array{string, list<array{int, int, string}>}> */
+    public static function opposites(): iterable
+    {
+        yield 'below' => [
+            'width: 150px; height: 60px; border-width: 10px 0; border-color: red green blue; border-radius: 0 0 0 60px',
+            [[3, 5, 'ff0000'], [40, 5, 'ff0000'], [140, 5, 'ff0000'], [100, 55, '0000ff']],
+        ];
+        yield 'above' => [
+            'width: 150px; height: 60px; border-width: 10px 0; border-color: red green blue; border-radius: 60px 0 0 0',
+            [[3, 55, '0000ff'], [40, 55, '0000ff'], [100, 5, 'ff0000']],
+        ];
+        yield 'beside' => [
+            'width: 60px; height: 150px; border-width: 0 10px; border-color: red green blue lime; border-radius: 60px 0 0 0',
+            [[55, 3, '008000'], [55, 40, '008000'], [5, 100, '00ff00']],
+        ];
+        yield 'see-through' => [
+            'width: 150px; height: 190px; border-width: 67px 0; border-color: rgba(255,0,0,.5) green rgba(0,0,255,.5); border-radius: 3px 100px 0 40px / 300px 20px 0 40px',
+            [[10, 130, '7f7fff'], [40, 150, '7f7fff'], [100, 180, '7f7fff'], [60, 30, 'ff7f7f']],
+        ];
+    }
+
+    /** @param  list<array{int, int, string}>  $points */
+    #[Test]
+    #[\PHPUnit\Framework\Attributes\DataProvider('opposites')]
+    public function aLargeCornerLeavesTheOppositeBorderAlone(string $css, array $points): void
+    {
+        $image = self::pixels("border-style: solid; $css");
+
+        foreach ($points as [$x, $y, $color]) {
+            self::assertSame($color, $image($x, $y), "at $x, $y");
+        }
+    }
+
     #[Test]
     public function dotsBesideALargeCornerAreAllThere(): void
     {

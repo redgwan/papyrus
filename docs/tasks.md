@@ -4,18 +4,18 @@ Models: **H** = Haiku, **S** = Sonnet, **O** = Opus 5.6. Fable is not used.
 
 ## In progress
 
-One lead session hands out the tasks and merges, by the user's decision of 29 December 2026: the one that wrote this line. Any other lead session pushes its unfinished work to branches of its own (`claude/task-toc`, `claude/task-hardening`), starts nothing new and leaves this branch alone.
+One lead session hands out the tasks and merges, by the user's decision of 29 December 2026: the one that wrote this line. Any other lead session starts nothing new and leaves this branch alone.
 
-| Task | Branch | State on 2026-12-29 |
+| Task | Branch | State on 2026-12-30 |
 |---|---|---|
 | 4.3, 4.4 | merged | Done |
 | 2.8, 2.9 | merged | Done |
-| 5.1 | `task/toc`, not pushed yet | Being built. **Built twice:** `task/counters` below covers it too; compare before continuing |
 | 5.1, 5.3 | merged | Done |
-| Hardening against hostile HTML | not pushed yet | Being built |
+| Hardening against hostile HTML | `task/hardening`, not pushed yet | Being built anew: the first attempt, in another session, was never pushed |
 | 4.1, 4.6 | merged | Done |
 | 7.1, 7.2 | merged | Done |
 | 8.1 | merged | Done |
+| 8.2 | `task/svg`, not pushed yet | Being built |
 | 2.5, 2.6 | merged | Done |
 | Layout bugs found by the browser tests | merged | Done |
 | 2.7 | merged | Done |
