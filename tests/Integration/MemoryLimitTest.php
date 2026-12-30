@@ -30,6 +30,8 @@ final class MemoryLimitTest extends TestCase
         yield 'text with markup' => ['"<xmp>".str_repeat("<b>&", 4_000_000)'];
         yield 'title' => ['"<title>".str_repeat("wörd ", 3_000_000)."</title>x"'];
         yield 'text between comments in a table' => ['"<table>".str_repeat("some text<!---->", 9000)'];
+        yield 'text around end tags with attributes' => ['str_repeat("some text</q a=b>", 9000)'];
+        yield 'text behind the body' => ['str_repeat("some text</body><!---->", 9000)'];
         yield 'link address' => ['"<a href=\"https://example.com/".str_repeat("x", 6_000_000)."\">".str_repeat("word ", 1000)."</a>"'];
         yield 'list of values' => ['"<style>p::before {content:".str_repeat("\"a\"", 400_000)."}</style><p>x"'];
         yield 'list of values with var()' => ['"<style>p {--x:b;font-family:".str_repeat("a,", 240_000)."var(--x)}</style><p>x"'];

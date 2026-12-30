@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Papyrus\Tests\Unit\Html;
 
 use Dom\HTMLDocument;
+use Papyrus\Budget;
 use Papyrus\Html\MarkupGuard;
 use Papyrus\Limits;
 use Papyrus\Papyrus;
@@ -101,5 +102,14 @@ final class MarkupGuardTest extends TestCase
         self::assertStringContainsString('ending in .css', $warnings);
         self::assertStringContainsString('"colr"', $warnings);
         self::assertStringContainsString('linked stylesheet', $warnings);
+    }
+
+    public function testCommentsInOrdinaryTextAreCheap(): void
+    {
+        $row = "<!-- row -->\n<tr><td class=a>abc def</td> <!-- x --> <td>1234</br>5</b></td></tr>\n";
+        $page = '<html><body><!-- a -->'.str_repeat('<p>Some text<!-- c --> <b>more</b> text</p>', 500).'</body></html>'."\n";
+        $html = '<table>'.str_repeat($row, 3000).'</table>'.str_repeat($page, 8).str_repeat('text <!-- c -->', 5000);
+
+        self::assertNotSame('', Budget::run(0, static fn (): string => MarkupGuard::check($html, new Limits())));
     }
 }

@@ -89,6 +89,15 @@ final class MarkupGuard
     /** Elements that an end tag cannot close through */
     private const array SCOPES = ['table', 'td', 'th', 'caption', 'template', 'object', 'marquee', 'applet'];
 
+    /** Start tags that the parser ignores outside tables */
+    private const array TABLE_PARTS = ['tbody', 'thead', 'tfoot', 'tr', 'td', 'th', 'col', 'colgroup', 'caption'];
+
+    /** Start tags that the parser may ignore, or whose elements it may put into the head */
+    private const array ELSEWHERE = [
+        'html', 'head', 'body', 'frameset', 'frame', 'form', 'base', 'basefont', 'bgsound', 'link', 'meta', 'title',
+        'style', 'script', 'noscript', 'noframes', 'template',
+    ];
+
     /** @var list<string> Open elements, outermost first, as "name\0attributes" */
     private array $stack = [];
 
@@ -115,11 +124,17 @@ final class MarkupGuard
 
     private int $longest = 0;
 
-    /** Bytes of text since the last start tag */
+    /** Bytes of text in tables, but in no cell */
     private int $loose = 0;
 
-    /** Bytes that the parser copies to put such text together */
+    /** Bytes of text since the last element or comment that surely parts it */
+    private int $together = 0;
+
+    /** Bytes that the parser copies to put text together */
     private int $joined = 0;
+
+    /** Behind the end of the body comments no longer part its text. */
+    private bool $ended = false;
 
     /** Whether there was text or a start tag since reopened elements were last counted */
     private bool $progress = false;
@@ -154,15 +169,19 @@ final class MarkupGuard
         while (preg_match(self::TOKEN, $html, $match, PREG_OFFSET_CAPTURE, $offset) === 1) {
             Budget::check();
             $at = $match[0][1];
-            $isText = strspn($html, "\t\n\f\r ", $offset, $at - $offset) < $at - $offset;
-            $this->progress = $this->progress || $isText;
-            $this->loose += $isText ? $at - $offset : 0;
+            if (strspn($html, "\t\n\f\r ", $offset, $at - $offset) < $at - $offset) {
+                $this->progress = true;
+                $this->ended = false;
+            }
+            $this->join($html, $offset, $at - $offset);
             $this->longest = max($this->longest, $at - $offset);
             $offset = $at + strlen($match[0][0]);
             if (! isset($match[5])) {
                 $this->odd(1);
                 $this->halves++;
-                $this->join();
+                if (! $this->ended) {
+                    $this->together = 0;
+                }
                 $this->count(0, $limits);
                 $offset = $this->comment($html, $at, $offset, $match[1][0] !== '', ($match[2][0] ?? '') !== '');
 
@@ -176,10 +195,18 @@ final class MarkupGuard
                 }
                 if ($name === 'p' || $name === 'br') {
                     $this->breakOut();
+                    if (($this->open['select'] ?? 0) === 0) {
+                        $this->together = 0;
+                    }
                     // Without an open one, these end tags add an element.
                     if ($name === 'br' || ($this->open['p'] ?? 0) === 0) {
                         $this->count(1, $limits);
                     }
+                }
+                $this->ended = $this->ended || $name === 'body' || $name === 'html';
+                if (($this->open[$name] ?? 0) === 0) {
+                    // Takes memory for the error.
+                    $this->halves++;
                 }
                 $this->close($name, $limits);
                 if (! in_array($name, self::FORMATTING, true)) {
@@ -189,10 +216,9 @@ final class MarkupGuard
                 continue;
             }
             $this->count(1, $limits);
-            if ($name === 'input') {
-                $this->join();
-            } else {
-                $this->loose = 0;
+            if ($this->isAdded($name)) {
+                $this->together = 0;
+                $this->ended = false;
             }
             if ($attributes !== '') {
                 if (preg_match(self::CLEAN_ATTRIBUTES, $attributes) !== 1) {
@@ -258,14 +284,47 @@ final class MarkupGuard
     }
 
     /**
-     * The parser moves text that stands in a table, but in no cell, in front of the table. Where
-     * a comment or hidden input parts it, it copies all of the text before again.
+     * The parser puts text that directly follows other text together with it, and may copy both
+     * for that. Between them may stand what it ignores or puts elsewhere: it moves text that
+     * stands in a table, but in no cell, in front of the table.
      */
-    private function join(): void
+    private function join(string $html, int $start, int $length): void
     {
-        if (($this->open['table'] ?? 0) > 0) {
-            $this->joined += $this->loose;
+        if ($length === 0) {
+            return;
         }
+        if (($this->open['table'] ?? 0) > 0 && strspn($html, "\t\n\f\r ", $start, $length) < $length && $this->isOutsideCells()) {
+            $this->joined += $this->loose;
+            $this->loose += $length;
+        }
+        $this->joined += $this->together;
+        $this->together += $length;
+    }
+
+    /** Whether a start tag always adds an element where it stands. */
+    private function isAdded(string $name): bool
+    {
+        return match (true) {
+            // Closed by the first tag that does not belong into it, or that tag is ignored.
+            ($this->open['select'] ?? 0) > 0 => $name === 'option' || $name === 'optgroup',
+            in_array($name, self::TABLE_PARTS, true) => ($this->open['table'] ?? 0) > 0 && ($this->open['template'] ?? 0) === 0,
+            default => ! in_array($name, self::ELSEWHERE, true),
+        };
+    }
+
+    private function isOutsideCells(): bool
+    {
+        for ($i = count($this->stack) - 1; $i >= 0; $i--) {
+            $name = strstr($this->stack[$i], "\0", true);
+            if (in_array($name, ['td', 'th', 'caption'], true)) {
+                return false;
+            }
+            if (in_array($name, ['table', 'tr', 'tbody', 'thead', 'tfoot', 'colgroup'], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function count(int $elements, Limits $limits): void
