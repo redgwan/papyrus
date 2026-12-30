@@ -23,6 +23,11 @@ final class LineComposer
 
     private float $below = 0.0;
 
+    /** Where the current line starts in the block, and its width */
+    private float $lineLeft = 0.0;
+
+    private float $lineWidth = 0.0;
+
     public function __construct(
         private readonly TextMeasurer $measurer,
         private readonly ComputedStyle $style,
@@ -30,13 +35,27 @@ final class LineComposer
     ) {
     }
 
+    /** @param list<Box> $boxes The block and the inline boxes open where the next line starts */
+    public function goOnIn(array $boxes): void
+    {
+        $this->open = [];
+        $shift = 0.0;
+        foreach (array_slice($boxes, 1) as $box) {
+            $shift += $box->style->baselineShift;
+            $this->open[] = ['box' => $box, 'shift' => $shift];
+        }
+    }
+
     /**
      * @param  list<InlineWord>  $words
      * @param  bool  $wrapped  The line ends at a break opportunity rather than a forced break
      * @param  bool  $justify  Spaces may be stretched if the block is justified
+     * @param  LineRoom|null  $room  When it is not the whole width
      */
-    public function compose(array $words, float $indent, bool $wrapped, bool $justify): Line
+    public function compose(array $words, float $indent, bool $wrapped, bool $justify, ?LineRoom $room = null): Line
     {
+        $this->lineLeft = $room->left ?? 0.0;
+        $this->lineWidth = $room->width ?? $this->width;
         $pieces = [];
         foreach ($words as $word) {
             array_push($pieces, ...$word->pieces);
@@ -156,7 +175,7 @@ final class LineComposer
         }
         $flush();
 
-        $free = $this->width - $indent - $x;
+        $free = $this->lineWidth - $indent - $x;
         $stretch = $this->stretch($justify, $free, $spaces);
         $offset = $this->offset($stretch !== 0.0 ? 0.0 : $free, $indent, $this->style->direction === 'rtl');
         $baseline = $this->above;
@@ -237,7 +256,7 @@ final class LineComposer
             'end' => $rtl ? 'left' : 'right',
             default => $rtl ? 'right' : 'left',
         };
-        $from = $rtl ? 0.0 : $indent;
+        $from = $this->lineLeft + ($rtl ? 0.0 : $indent);
 
         return $from + match ($side) {
             'right' => $rtl ? $free : max(0.0, $free),
@@ -290,7 +309,7 @@ final class LineComposer
         foreach ($elements as $element) {
             $x += ($element->start->width ?? 0.0) + ($element->end->width ?? 0.0);
         }
-        $free = $this->width - $indent - $x;
+        $free = $this->lineWidth - $indent - $x;
         $stretch = $this->stretch($justify, $free, $spaces);
         $x = $this->offset($stretch !== 0.0 ? 0.0 : $free, $indent, ($base & 1) === 1);
         $baseline = $this->above;

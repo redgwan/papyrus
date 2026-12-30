@@ -143,7 +143,7 @@ final class BlockLayout
             }
         }
         if ($box->hasInlineChildren()) {
-            $end = $this->placeLines($fragment, $inner, $top, $token);
+            $end = LinePlacement::place($fragment, $this->linesOf($box, $contentWidth), $inner, $top, $token);
         } else {
             $left = $style->borderLeftWidth + $style->paddingLeft->resolve($constraints->width);
             $end = $this->placeChildren($fragment, $inner, $left, $top, $token, $isRoot, $endsHere);
@@ -185,7 +185,7 @@ final class BlockLayout
         $tooTall = $height > $available + self::EPSILON;
         if ($height > $limit && ! $constraints->atPageTop
             && (! $tooTall || $natural > $limit || $available <= self::EPSILON || $style->breakInside === 'avoid')) {
-            return $this->defer($fragment);
+            return $fragment->defer();
         }
         if (! $tooTall || $end > $available) {
             $fragment->height = $height;
@@ -207,76 +207,6 @@ final class BlockLayout
         }
 
         return $fragment;
-    }
-
-    private function defer(Fragment $fragment): Fragment
-    {
-        $fragment->children = [];
-        $fragment->lines = [];
-        $fragment->breakToken = null;
-        $fragment->moveToNextPage = true;
-
-        return $fragment;
-    }
-
-    /** Returns the y at which the lines end. */
-    private function placeLines(Fragment $fragment, Constraints $constraints, float $top, ?BreakToken $token): float
-    {
-        $box = $fragment->box;
-        $atPageTop = $constraints->atPageTop;
-        $lines = $this->linesOf($box, $constraints->width);
-        $start = $token->child ?? 0;
-        $total = count($lines);
-        $reserve = $constraints->reserve;
-        if ($atPageTop && $total > 0 && $top + $lines[$total - 1]->height + $reserve > $constraints->available) {
-            // Not even the last line alone leaves enough room, so the edges are split instead.
-            $reserve = 0.0;
-        }
-        $y = $top;
-        $end = $start;
-        while ($end < $total) {
-            $needed = $lines[$end]->height + ($end === $total - 1 ? $reserve : 0.0);
-            if ($y + $needed > $constraints->available + self::EPSILON) {
-                break;
-            }
-            $y += $lines[$end]->height;
-            $end++;
-        }
-        if ($end < $total) {
-            $wanted = $end;
-            $remaining = $total - $end;
-            if ($remaining < $box->style->widows) {
-                $wanted = max($start, $total - $box->style->widows);
-            }
-            if ($start === 0 && $wanted < min($box->style->orphans, $total)) {
-                $wanted = 0;
-            }
-            if ($box->style->breakInside === 'avoid' && $start === 0) {
-                $wanted = 0;
-            }
-            if ($wanted <= $start) {
-                if (! $atPageTop) {
-                    $this->defer($fragment);
-
-                    return $top;
-                }
-                // Orphans, widows and "avoid" give way when a whole page is not enough.
-                $wanted = max($end, $start + 1);
-            }
-            $end = $wanted;
-        }
-        $y = $top;
-        for ($i = $start; $i < $end; $i++) {
-            $line = clone $lines[$i];
-            $line->y = $y - $top;
-            $fragment->lines[] = $line;
-            $y += $line->height;
-        }
-        if ($end < $total) {
-            $fragment->breakToken = new BreakToken($end);
-        }
-
-        return $y;
     }
 
     /**
@@ -412,7 +342,7 @@ final class BlockLayout
         if ($first === $at) {
             // Nothing visible would stay on this page.
             if (! $constraints->atPageTop) {
-                $this->defer($fragment);
+                $fragment->defer();
 
                 return $y;
             }

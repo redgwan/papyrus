@@ -40,4 +40,15 @@ final class Fragment
         public bool $isLast = true,
     ) {
     }
+
+    /** Nothing of the box stays on this page. */
+    public function defer(): self
+    {
+        $this->children = [];
+        $this->lines = [];
+        $this->breakToken = null;
+        $this->moveToNextPage = true;
+
+        return $this;
+    }
 }

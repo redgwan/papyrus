@@ -58,6 +58,18 @@ final class TextMeasurer
         return $runs;
     }
 
+    /** What the text before says about the font of the next danda. */
+    public function indicLetter(): string
+    {
+        return $this->indicLetter;
+    }
+
+    /** The next text follows after this letter, not after what was measured last. */
+    public function goOnAfter(string $indicLetter): void
+    {
+        $this->indicLetter = $indicLetter;
+    }
+
     /** Letter spacing would pull the joined letters of Arabic apart, so such text gets none. */
     public static function spacing(string $text, float $letterSpacing): float
     {
