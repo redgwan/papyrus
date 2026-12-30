@@ -109,6 +109,7 @@ $mpdf->SetHTMLFooter('<div style="text-align: center">Page {PAGENO} of {nbpg}</d
 ```
 
 - `{PAGENO}` is the page number, `{nb}` and `{nbpg}` the number of pages, and `{DATE format}` today in the format of PHP's `date()`. A format has at most 64 bytes.
+- `{PAGENO}` follows the CSS `page` counter, which your CSS can now change: `counter-reset: page 1` starts it again, and `counter-increment: page` on an element adds to it. `counter-reset: page` without a number starts at 1, with a warning. See [Page numbers](css-support.md#page-numbers).
 - A text header or footer has at most 64 KiB, an HTML one 8 MiB. mPDF tags throw there too.
 - **Set them before the first `WriteHTML()` of body content.** Every page gets the same header and footer, so a later change throws. A header must also come before `AddPage()`, or pass `true` as `$write`.
 - Images and stylesheets follow the same folder rule as the body.
