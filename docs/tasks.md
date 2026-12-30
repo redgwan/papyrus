@@ -19,6 +19,8 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 2.5, 2.6 | merged | Done |
 | Layout bugs found by the browser tests | merged | Done |
 | 2.7 | merged | Done |
+| 5.9 | merged | Done |
+| 5.27 | `task/photos`, not pushed yet | Being built |
 | 5.12, 5.13 | merged | Done. Only the Bangla letters and words are checked by a reader |
 | 5.6 | merged | Done, with a setting for front pages and chapters |
 | 2.10 | merged | Done, with the layout bugs above |
