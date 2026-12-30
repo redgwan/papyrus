@@ -51,6 +51,20 @@ final class CounterLettersTest extends TestCase
     }
 
     #[Test]
+    public function anUnknownStyleInGeneratedContentWarnsAndWritesDecimals(): void
+    {
+        foreach (['p::before { content: counter(c, klingon) }', 'p::before { content: counters(c, ".", klingon) }',
+            'a::after { content: target-counter(attr(href), c, klingon) }', 'a::after { content: target-counter(attr(href), page, klingon) }',
+            '@page { @bottom-center { content: counter(page, klingon) } }', 'p { string-set: s counter(c, klingon) }'] as $css) {
+            $warnings = Papyrus::html("<style>$css</style><p id=\"p\">x <a href=\"#p\">y</a></p>")->render()->warnings();
+
+            self::assertStringContainsString('Unknown counter style "klingon"', implode("\n", $warnings), $css);
+        }
+        $css = '@page { @bottom-center { content: counter(page, bengali-consonants) } } p::before { content: counter(c, none) counter(c, upper-greek) }';
+        self::assertSame([], Papyrus::html("<style>$css</style><p>x</p>")->render()->warnings());
+    }
+
+    #[Test]
     public function anUnknownStyleStillWarns(): void
     {
         $warnings = Papyrus::html('<ul style="list-style-type: klingon"><li>x</li></ul>')->render()->warnings();

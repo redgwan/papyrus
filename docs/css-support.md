@@ -144,11 +144,13 @@ Each script has its digits (`bengali`, `devanagari` …) and, as Latin has `lowe
 
 Vowels suit short lists (up to 11 entries in Bangla), consonants long ones and appendices. The usual letter row of a language is its consonants: in Bangla, `bengali-consonants`.
 
-A script has one row of each kind, the one usual in print. The W3C styles that nearly repeat another row are left out on purpose: `bangla` (use `bengali-consonants`), `hindi` (`devanagari-consonants`), `gujarati-alpha` (`gujarati-consonants`), `kannada-alpha` (`kannada-vowels`, `kannada-consonants`), `malayalam-alpha` (`malayalam-consonants`), `odia` (`oriya-consonants`) and `telugu-alpha` (`telugu-consonants`). Such a name is an unknown style and warns like any other.
+A script has one row of each kind, the one usual in print. The W3C styles that nearly repeat another row are left out on purpose: `bangla` (use `bengali-consonants`), `hindi` (`devanagari-consonants`), `gujarati-alpha` (`gujarati-consonants`), `kannada-alpha` (`kannada-vowels`, `kannada-consonants`), `malayalam-alpha` (`malayalam-consonants`), `odia` (`oriya-consonants`) and `telugu-alpha` (`telugu-consonants`). Such a name is an unknown style: `list-style-type` ignores it with a warning, and `counter()`, `counters()`, `target-counter()` and margin boxes warn and write decimals.
 
 Names that the W3C note [Ready-made Counter Styles](https://www.w3.org/TR/predefined-counter-styles/) or CSS Counter Styles 3 define carry their symbols unchanged. The names ending in `-vowels` and `-consonants`, `arabic-alphabetic` and `upper-greek` are Papyrus's own. "CLDR" is the list of index characters of Unicode CLDR 48 for the language.
 
 Fonts for Latin, Greek, Cyrillic, Bangla, Devanagari, Arabic, Urdu and Hebrew are bundled. The other scripts need a font given with `font()`.
+
+Only the Bangla rows were checked by a reader; the others may hold mistakes. Belarusian, Bulgarian, Macedonian and Serbian rows of the W3C note are not offered.
 
 | Name | Letters | Count | Source and choice |
 |---|---|---:|---|
