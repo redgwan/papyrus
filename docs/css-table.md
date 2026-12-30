@@ -143,7 +143,8 @@ The table is in alphabetical order.
 | `min-height` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 2 / 5 |
 | `min-width` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 6 / 8 |
 | `mix-blend-mode` | `normal`, `multiply`, `screen`, `overlay`, `darken`, `lighten`, `color-dodge`, `color-burn`, `hard-light`, `soft-light`, `difference`, `exclusion`, `hue`, `saturation`, `color`, `luminosity` | `plus-lighter` | - |
-| `object-fit` | - | `cover`, `contain`, `fill` | - |
+| `object-fit` | `fill`, `contain`, `cover`, `none`, `scale-down` | `auto` | - |
+| `object-position` | `center`, `left top`, `10px 20%`, `calc(10px + 2%) center`, `50% 50%` | - | - |
 | `opacity` | `0`, `0.5`, `50%`, `1`, `1.5` | `auto` | - |
 | `orphans` | `1`, `2` | `0`, `-1`, `2.5` | - |
 | `overflow` † | `visible` | `hidden`, `scroll`, `auto`, `clip` | 3 / 4 |

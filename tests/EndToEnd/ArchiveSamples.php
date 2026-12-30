@@ -6,6 +6,7 @@ namespace Papyrus\Tests\EndToEnd;
 
 use Papyrus\AfRelationship;
 use Papyrus\Attachment;
+use Papyrus\BookWord;
 use Papyrus\Document;
 use Papyrus\NumberedPart;
 use Papyrus\PageNumbering;
@@ -58,9 +59,19 @@ final class ArchiveSamples
             ->attach(new Attachment('Zusatz ü (1).bin', "\0\1\2"));
         // Transparency groups, soft masks, blend modes and shadings.
         $documents['effects-2B'] = Papyrus::file(__DIR__.'/../Visual/documents/effects.html')->pdfA(PdfA::A2b);
+        // object-fit: pictures clipped in a rounded frame and in a square one, with a background around them.
+        $documents['object-fit-2B'] = Papyrus::html('<img src="'.$png.'" style="width:120px;height:60px;object-fit:cover;object-position:left 30%;border-radius:8px">'
+            .'<img src="'.$png.'" style="width:80px;height:80px;object-fit:contain;background:#eee;padding:4px">')->pdfA(PdfA::A2b);
         $documents['right-to-left-2U'] = Papyrus::html('<div dir="rtl" style="text-align:justify"><p lang="ar">مرحبا بالعالم ١٢٣ لا إله، English</p>'
             .'<p lang="ur" style="font-family:\'Noto Nastaliq Urdu\'">تمام قارئین اور طلبہ کو اطلاع دی جاتی ہے ۴۶۷۔</p><p lang="he">שָׁלוֹם עולם</p></div>')
             ->pdfA(PdfA::A2u);
+        $documents['letter-counters-2B'] = Papyrus::html('<style>ol { list-style-type: bengali-vowels } h2 { counter-increment: c }'
+            .' h2::before { content: counter(c, bengali-consonants) ") " } .ar { list-style-type: arabic-abjad }</style>'
+            .'<h2>তালিকা</h2><ol><li>এক<li>দুই</ol><ol class="ar" dir="rtl" start="5"><li>مرحبا</ol>'
+            .'<ol style="list-style-type: upper-ukrainian" start="28"><li>так<li>ні</ol>')->pdfA(PdfA::A2b);
+        $documents['numbered-headings-2B'] = Papyrus::html('<section><h1>ভূমিকা</h1><p>লেখা</p></section><div class="a"><h1>তথ্য</h1></div>')
+            ->numberHeadings('section > h1', BookWord::Chapter)->numberHeadings('.a > h1', BookWord::Appendix, inline: true)
+            ->tableOfContents(1)->language('bn')->pdfA(PdfA::A2b);
         $documents['invoice'] = self::invoice();
         // Page labels of every kind: roman, restarted, and a number that only text can give.
         $documents['page-numbers-2B'] = Papyrus::html('<style>@page { @bottom-center { content: counter(page, lower-roman) } }'

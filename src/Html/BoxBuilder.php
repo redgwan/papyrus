@@ -73,6 +73,8 @@ final class BoxBuilder
 
     private ?Contents $toc = null;
 
+    private ?HeadingLabels $labels = null;
+
     /** @var array<int|string, Box> boxes of running elements that had an id, which are not in the tree */
     private array $aside = [];
 
@@ -157,11 +159,12 @@ final class BoxBuilder
      *
      * @param  \SplObjectStorage<Element, array{int|null, string}>|null  $parts  number and format by element
      */
-    public function build(HTMLDocument $document, Cascade $cascade, ?Contents $contents = null, ?\SplObjectStorage $parts = null): Box
+    public function build(HTMLDocument $document, Cascade $cascade, ?Contents $contents = null, ?\SplObjectStorage $parts = null, ?HeadingLabels $labels = null): Box
     {
         $this->parts = $parts;
         $this->started = [];
         $this->toc = $contents;
+        $this->labels = $labels;
         $this->aside = $this->claimed = [];
         $this->document = $document;
         $this->cascade = $cascade;
@@ -181,6 +184,11 @@ final class BoxBuilder
         $this->contents = false;
         $this->marks = $this->strings = $this->pageChanges = 0;
         $this->running = false;
+
+        // At the root, so that headings in different sections count on.
+        foreach ($labels?->counters() ?? [] as $counter) {
+            $this->generator->counters->apply(new ComputedStyle(counterReset: [[$counter, 0]]), 0);
+        }
 
         $boxes = [];
         if ($document->documentElement !== null) {
@@ -232,13 +240,19 @@ final class BoxBuilder
         if ($style->display === 'none' || ($name === 'dialog' && ! $element->hasAttribute('open'))) {
             return;
         }
+        // The counter of numberHeadings() that this element counts. Given apart from the style, as a
+        // style of its own for every heading would cost much memory.
+        $counter = $this->labels !== null && $this->labels->elements->offsetExists($element) ? $this->labels->elements[$element] : null;
         if (($style->placement->running ?? null) !== null && ! $this->running && $parent !== null && $name !== 'body') {
-            $this->running($element, $style, $parent, $depth, $out);
+            $this->running($element, $style, $parent, $depth, $out, $counter);
 
             return;
         }
-        $this->generator->counters->apply($style, $depth);
-        $page = $this->pageMark($style, $element);
+        $this->generator->counters->apply($style, $depth, $counter);
+        // A column outside a table is left out of the pages, so it cannot start a part.
+        $stray = in_array($style->display, ['table-column', 'table-column-group'], true)
+            && ! in_array($parent?->display, ['table', 'table-column-group'], true);
+        $page = $this->pageMark($style, $stray ? null : $element);
         $start = count($out);
         $this->generate($element, $style, $parent, $depth, $out);
         if ($page !== null) {
@@ -319,7 +333,8 @@ final class BoxBuilder
 
             return null;
         }
-        if (++$this->marks > $this->limits->maxStringSets) {
+        // The parts, at most 100, do not fail because the document used the limit up.
+        if (++$this->marks > $this->limits->maxStringSets && $part === null) {
             $this->warnings->add('Ignored "page" counter changes: too many (Limits::$maxStringSets)');
 
             return null;
@@ -380,12 +395,12 @@ final class BoxBuilder
      *
      * @param  list<Box>  $out
      */
-    private function running(Element $element, ComputedStyle $style, ComputedStyle $parent, int $depth, array &$out): void
+    private function running(Element $element, ComputedStyle $style, ComputedStyle $parent, int $depth, array &$out, ?string $counter): void
     {
         $name = (string) $style->placement?->running;
         $display = $style->display === 'table' ? 'table' : 'block';
         $boxes = [];
-        $this->generator->counters->apply($style, $depth);
+        $this->generator->counters->apply($style, $depth, $counter);
         // Before the element's own content: it changes the page where the element stood.
         $page = $this->pageMark($style, $element);
         $this->running = true;

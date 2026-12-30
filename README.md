@@ -59,7 +59,7 @@ What makes it suitable for both:
 | <img src="docs/images/icons/palette.svg" alt="" width="20" height="20"> | Modern CSS | Variables, `calc()`, nesting, `@layer`, `:is()`, `:has()`, `oklch()` |
 | <img src="docs/images/icons/languages.svg" alt="" width="20" height="20"> | Scripts | Latin, Greek, Cyrillic, Arabic, Hebrew, Urdu, Persian, Bangla, Hindi, Marathi, Nepali, Gujarati, Gurmukhi, Kannada, Malayalam, Odia, Tamil and Telugu; Chinese, Japanese and Korean with a font you add |
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Fonts | Noto Sans, Serif and Mono included; add your own with `font()` or `@font-face` |
-| <img src="docs/images/icons/image.svg" alt="" width="20" height="20"> | Images | PNG and JPEG, also as backgrounds that fill the page |
+| <img src="docs/images/icons/image.svg" alt="" width="20" height="20"> | Images | PNG and JPEG, fitted to their frame (`object-fit`), also as backgrounds that fill the page |
 | <img src="docs/images/icons/palette.svg" alt="" width="20" height="20"> | Effects | Rounded corners, gradients, shadows, transforms, opacity and blend modes |
 | <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Barcodes | QR, Code 128 and EAN-13, as vectors |
 | <img src="docs/images/icons/file-stack.svg" alt="" width="20" height="20"> | Existing PDFs | Letterhead, watermarks, and adding pages before or after |
@@ -161,7 +161,18 @@ use Papyrus\PageNumbering;
 $document->pageNumbering(PageNumbering::frontAndChapters('.front', '.chapter', frontFormat: 'lower-roman'));
 ```
 
-Other choices: start again at chapter one (`fromChapterOne`), number only the chapters (`chaptersOnly`), or one count for the whole book (`continuous`). Digits can be Bangla, Arabic and others. Plain CSS works too: `counter-reset: page 1`.
+Other choices: start again at chapter one (`fromChapterOne`), number only the chapters (`chaptersOnly`), or one count for the whole book (`continuous`). Numbers can use the digits or letters of many scripts, such as ১, ২ or ক, খ. Plain CSS works too: `counter-reset: page 1`.
+
+**Numbered headings in the language of the book.** This writes "Chapter 1" above each title, or "অধ্যায় ১" in a Bangla book:
+
+```php
+use Papyrus\BookWord;
+
+$document->numberHeadings('.chapter > h1', BookWord::Chapter)
+    ->numberHeadings('.appendix > h1', BookWord::Appendix);
+```
+
+Your own words work too: `numberHeadings('h1', 'Lesson {n}')`. The [table of languages](docs/languages-table.md) shows the words, and which of them a reader has checked. Corrections and new languages are welcome: see [how to add a language](docs/languages.md).
 
 - **From an EPUB:** Papyrus does not open `.epub` files, but their chapters are XHTML. Unzip the file, join the chapters and add a style sheet like the one above.
 - **Size:** a novel of 24,000 Bangla words, 109 pages, took about 6 seconds and 39 MB of memory on our test machine.

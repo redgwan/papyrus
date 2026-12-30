@@ -123,6 +123,8 @@ final readonly class ComputedStyle
         public array $boxShadow = [],
         public array $transform = [],
         public array $transformOrigin = [new Length(0, 50), new Length(0, 50)],
+        /** @var ?array{'fill'|'contain'|'cover'|'none'|'scale-down', ?array{Length, Length}} object-fit and object-position; null is the initial values */
+        public ?array $objectFit = null,
         /** @var list<array{string, int}> */
         public array $counterReset = [],
         /** @var list<array{string, int}> */

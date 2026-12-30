@@ -57,7 +57,8 @@ const UNSEEN = [
 ];
 
 /** A 1 x 1 PNG as a data URL, the same one that tools/css-table/values.php tries */
-const IMAGE = 'url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")';
+const PICTURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+const IMAGE = 'url("'.PICTURE.'")';
 
 /**
  * The element and extra style for a property whose accepted values all look the same on the usual
@@ -75,7 +76,7 @@ const ALTERNATIVE = [
 ];
 
 /** What a property needs beside it to show its effect, given to the test element with and without it */
-const NEEDS = ['transform-origin' => 'transform:rotate(10deg)'];
+const NEEDS = ['transform-origin' => 'transform:rotate(10deg)', 'object-position' => 'object-fit:none'];
 
 /** The element a property applies to, where a plain block would not show its effect */
 const CONTEXT = [
@@ -83,6 +84,8 @@ const CONTEXT = [
     'caption-side' => 'caption',
     'vertical-align' => 'span',
     'list-style' => 'li', 'list-style-type' => 'li',
+    // A picture in a box of its own: a div would show nothing of object-fit
+    'object-fit' => 'img', 'object-position' => 'img',
 ];
 
 /**
@@ -98,6 +101,7 @@ function markup(string $context, string $style, string $extra = ''): string
         'table' => 'width:200px;border:1px solid;border-spacing:2px;border-collapse:separate',
         'caption' => 'border:1px solid;padding:2px',
         'span' => 'font-size:12px',
+        'img' => 'width:60px;height:30px;border:1px solid',
     ][$context];
     $attribute = static fn (string $css): string => htmlspecialchars(implode(';', array_filter([$base, $extra, $css], static fn (string $s): bool => $s !== '')), ENT_QUOTES);
     $text = "Hello   wide\n<b>bold</b> <span>span</span> longwordwithoutbreaksinthebox ضيف عربي 3 end";
@@ -109,6 +113,7 @@ function markup(string $context, string $style, string $extra = ''): string
         // The block after it shows a bottom margin, which nothing would show at the end of a page
         'div' => '<div style="'.$attribute($style).'">'.$text.'</div><div>after</div>',
         'li' => '<ul><li style="'.$attribute($style).'">'.$text.'</li></ul>',
+        'img' => '<img src="'.PICTURE.'" style="'.$attribute($style).'">',
         'td' => '<table style="width:200px"><tr><td style="'.$attribute($style).'">Hi</td>'.$cell.'</tr></table>',
         'table' => '<table style="'.$attribute($style).'"><tr><td style="border:1px solid">Hello</td><td style="border:1px solid">x<br>y</td></tr>'
             .'<tr><td style="border:1px solid"></td><td style="border:1px solid">z</td></tr></table>',

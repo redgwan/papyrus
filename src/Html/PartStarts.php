@@ -23,8 +23,7 @@ final class PartStarts
         $starts = new \SplObjectStorage;
         foreach ($numbering->parts as $part) {
             Budget::check();
-            // The one lookup, so that a guarded matcher can take its place.
-            $element = $document->querySelector($part->query);
+            $element = SelectorLookup::first($document, $part->query);
             if ($element === null) {
                 $warnings->add('Page numbering: nothing matches "'.$part->selector.'", so that part does not start');
 

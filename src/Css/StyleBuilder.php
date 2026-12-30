@@ -333,6 +333,16 @@ final class StyleBuilder
             foreach ($keyword === 'value' ? array_unique($value) : [] as $line) {
                 $fields[$field][] = new Decoration($line, $fields['color'], $fields['fontSize']);
             }
+        } elseif ($name === 'object-fit' || $name === 'object-position') {
+            // Both longhands share one field, which is null for the initial values: the style does not grow.
+            $index = $name === 'object-fit' ? 0 : 1;
+            $pair = $fields[$field] ?? ['fill', null];
+            $pair[$index] = match ($keyword) {
+                'value' => $value,
+                'inherit' => ($from[$field] ?? ['fill', null])[$index],
+                default => $index === 0 ? 'fill' : null,
+            };
+            $fields[$field] = $pair === ['fill', null] ? null : $pair;
         } elseif ($name === 'vertical-align') {
             // Lengths shift inline boxes and keywords align table cells, so they are kept apart.
             $source = $keyword === 'inherit' ? $from : $this->initial;

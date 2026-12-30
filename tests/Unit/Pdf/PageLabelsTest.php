@@ -42,6 +42,35 @@ final class PageLabelsTest extends TestCase
     }
 
     #[Test]
+    public function letters_that_a_viewer_has_no_labels_for_are_given_as_text(): void
+    {
+        $labels = new PageLabels;
+        foreach (['bengali-consonants', 'upper-russian', 'hebrew', 'lower-greek', 'bengali'] as $i => $style) {
+            $labels->add($i + 1);
+            $labels->number($i + 1, $style);
+        }
+
+        self::assertSame([], $labels->ranges(), 'Numbers from the stylesheet that are the places of the pages need no labels.');
+
+        $labels->number(5, 'bengali', true);
+        self::assertSame([], $labels->ranges());
+
+        $labels = new PageLabels;
+        foreach (['bengali-consonants', 'upper-russian', 'hebrew', 'lower-greek', 'bengali'] as $i => $style) {
+            $labels->add($i + 1);
+            $labels->number($i + 1, $style, true);
+        }
+
+        self::assertSame([
+            ['startPage' => 0, 'prefix' => 'ক'],
+            ['startPage' => 1, 'prefix' => 'Б'],
+            ['startPage' => 2, 'prefix' => 'ג'],
+            ['startPage' => 3, 'prefix' => 'δ'],
+            ['startPage' => 4, 'style' => 'decimal', 'firstNumber' => 5],
+        ], $labels->ranges());
+    }
+
+    #[Test]
     public function numbers_a_viewer_cannot_count_to_are_given_as_text(): void
     {
         $labels = new PageLabels;
