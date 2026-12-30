@@ -64,7 +64,8 @@ final class HeadingLabels
             $tag = $setting->language ?? self::language($element) ?? $language;
             $format = $setting->format;
             // A lang attribute that Papyrus has no words for: the document's language stands in.
-            if ($setting->language === null && $tag !== null && $tag !== $language && ! Languages::has($tag)) {
+            $needed = $setting->word instanceof BookWord || $format === null;
+            if ($needed && $setting->language === null && $tag !== null && $tag !== $language && ! Languages::has($tag)) {
                 if ($language !== null && Languages::has($language)) {
                     $warnings->add('Numbered headings: no words for the language "'.mb_strimwidth($tag, 0, 40, '...', 'UTF-8').'" of a lang attribute; used "'.$language.'"');
                     $tag = $language;

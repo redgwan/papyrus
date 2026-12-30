@@ -152,6 +152,8 @@ final class LanguagesTest extends TestCase
     {
         $table = (string) file_get_contents(self::ROOT.'/docs/languages-table.md');
         foreach (Languages::codes() as $code) {
+            // Loading a malformed file would end the run before its plain message is shown.
+            self::assertSame([], LanguageCheck::problems(self::ROOT."/src/Text/languages/$code.php"));
             $checked = Languages::get($code)['checked'] ? 'yes' : 'no';
 
             self::assertMatchesRegularExpression("/^\\| `$code` \\|[^|]+\\| $checked \\|/m", $table);

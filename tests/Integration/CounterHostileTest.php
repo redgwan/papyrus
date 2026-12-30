@@ -77,12 +77,19 @@ final class CounterHostileTest extends TestCase
     #[Test]
     public function a_table_of_contents_costs_no_more_for_deeply_nested_headings(): void
     {
-        $seconds = static function (int $depth): float {
+        // Computing time: other programs on the machine do not count.
+        $cpu = static function (): float {
+            $usage = getrusage();
+            self::assertIsArray($usage);
+
+            return $usage['ru_utime.tv_sec'] + $usage['ru_utime.tv_usec'] / 1e6;
+        };
+        $seconds = static function (int $depth) use ($cpu): float {
             $body = str_repeat('<div>', $depth).str_repeat('<h1>a</h1>', 300).str_repeat('</div>', $depth);
-            $start = hrtime(true);
+            $start = $cpu();
             Papyrus::html($body)->tableOfContents()->render();
 
-            return (hrtime(true) - $start) / 1e9;
+            return $cpu() - $start;
         };
         $seconds(0);
         $flat = $deep = INF;

@@ -17,6 +17,15 @@ use PHPUnit\Framework\TestCase;
 /** Document::numberHeadings(), read back from the PDF. */
 final class NumberedHeadingsTest extends TestCase
 {
+    #[Test]
+    public function a_pattern_with_its_own_format_needs_no_language(): void
+    {
+        $result = \Papyrus\Papyrus::html('<h1 lang="sv">A</h1>')->language('bn')
+            ->numberHeadings('h1', 'Kapitel {n}', format: 'upper-roman')->render();
+
+        self::assertSame([], $result->warnings());
+    }
+
     private const string PAGE = '<style>@page { size: 400px 600px; margin: 50px } body { margin: 0; font-size: 12px }'
         .' h1, h2, p { margin: 0; font-size: 12px; line-height: 20px }</style>';
 
