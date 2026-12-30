@@ -10,6 +10,7 @@ return [
     'digits' => 'decimal',
     'formats' => ['appendix' => 'punjabi', 'annex' => 'punjabi'],
     'unsure' => ['section', 'annex', 'acknowledgements'],
+    'notes' => ['Gurmukhi only: pa-PK is written in Shahmukhi, which these words are not'],
     'words' => [
         'volume' => 'ਜਿਲਦ {n}',
         'part' => 'ਭਾਗ {n}',

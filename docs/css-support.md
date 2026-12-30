@@ -217,10 +217,11 @@ These are signs rather than letters and follow CSS Counter Styles 3 also beyond 
 ```
 
 - The words and the usual number formats of each language are in [languages-table.md](languages-table.md). `BookWord::Chapter->in('bn')` and `->numbered(1, 'bn')` give them to PHP code. Only the Bangla words are checked by a reader.
-- The language is the `language:` argument, else the `lang` attribute around the element, else `language()` or the document's own. Without any of these a `BookWord` is an exception. A `language:` argument does not change how the heading is shaped or broken; the `lang` attribute does.
+- The language is the `language:` argument, else the `lang` attribute around the element, else `language()` or the document's own. Without any of these a `BookWord` is an exception. A `lang` attribute that Papyrus has no words for gives way to the document's language, with a warning. A pattern of your own never needs a language: without a known one its numbers are decimals. A `language:` argument does not change how the heading is shaped or broken; the `lang` attribute does.
 - The label is the element's `::before`, a line of its own unless `inline: true`. Its rules belong to the default stylesheet, so any author rule wins: style it with `.chapter > h1::before { font-size: .6em }`, or all labels with `[data-papyrus-label]::before`. A `content` of your own for that `::before` replaces the label.
 - The counter is `papyrus-` and the word (`papyrus-chapter`, `papyrus-appendix`), and `papyrus-heading-1`, `-2` … for your own patterns. Calls with the same word count on together. `counter-reset: papyrus-chapter` starts again; `counter-increment: papyrus-chapter 0` on a heading gives it no new number.
 - Bookmarks read "অধ্যায় ১ ভূমিকা", and so does the table of contents. `target-text(attr(href), before)` gives the label and `target-counter(attr(href), papyrus-chapter, bengali)` the number. In `string-set`, `content()` is the title alone and `content(before)` the label: `content(before) " " content()` gives both.
+- Sections that start again in each chapter: with headings `h1` and `h2` side by side, `h1 { counter-reset: papyrus-section }`; with a box around each chapter, the same on the box, `.chapter { counter-reset: papyrus-section }`.
 - Of two calls that match one element, the later wins. A selector that matches nothing is a warning; an unknown word, format or language and a selector that cannot be used are exceptions. At most 100 calls. As with `pageNumbering()`, do not take selectors from untrusted people.
 
 ## Ignored with a warning

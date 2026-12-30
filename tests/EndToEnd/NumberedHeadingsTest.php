@@ -72,6 +72,44 @@ final class NumberedHeadingsTest extends TestCase
     }
 
     #[Test]
+    public function aRunningHeadingGetsTheNumberOfItsPlace(): void
+    {
+        $result = self::book('<style>h1.r { position: running(x) } @page { @top-center { content: element(x) } }</style><h1>Q</h1><h1 class="r">R</h1><p>p</p><h1>S</h1>')
+            ->numberHeadings('h1', BookWord::Chapter, language: 'en', inline: true)->render();
+
+        self::assertSame(['Chapter 2 R', 'Chapter 1 Q', 'p', 'Chapter 3 S'], self::lines($result));
+    }
+
+    #[Test]
+    public function aPatternOfOnesOwnNeedsNoKnownLanguage(): void
+    {
+        $result = self::book('<h2>a</h2>')->numberHeadings('h2', 'Somo {n}', inline: true)->language('sw')->render();
+
+        self::assertSame([], $result->warnings());
+        self::assertSame(['Somo 1 a'], self::lines($result));
+    }
+
+    #[Test]
+    public function anUnknownLangAttributeGivesWayToTheDocumentsLanguage(): void
+    {
+        $result = self::book('<h2 lang="sw">a</h2>')->numberHeadings('h2', BookWord::Chapter, inline: true)->language('en')->render();
+        $html = Papyrus::html('<html lang="de">'.self::PAGE.'<h2 lang="sw">a</h2>')->numberHeadings('h2', BookWord::Chapter, inline: true)->render();
+
+        self::assertStringContainsString('no words for the language "sw"', implode("\n", $result->warnings()));
+        self::assertSame(['Chapter 1 a'], self::lines($result));
+        self::assertSame(['Kapitel 1 a'], self::lines($html));
+    }
+
+    #[Test]
+    public function sectionsStartAgainInEachChapter(): void
+    {
+        $result = self::book('<style>h1 { counter-reset: papyrus-section }</style><h1>a</h1><h2>b</h2><h2>c</h2><h1>d</h1><h2>e</h2>')
+            ->numberHeadings('h2', BookWord::Section, language: 'en', inline: true)->render();
+
+        self::assertSame(['a', 'Section 1 b', 'Section 2 c', 'd', 'Section 1 e'], self::lines($result));
+    }
+
+    #[Test]
     public function aSelectorWithoutAMatchWarnsAndTheSecondRenderIsTheSame(): void
     {
         $document = self::book('<h1>a</h1>')->numberHeadings('.none', BookWord::Part, language: 'en')
@@ -91,6 +129,7 @@ final class NumberedHeadingsTest extends TestCase
         yield 'format' => [static fn (Document $d): Document => $d->numberHeadings('h1', BookWord::Part, format: 'klingon'), 'Unknown number format'];
         yield 'language' => [static fn (Document $d): Document => $d->numberHeadings('h1', BookWord::Part, language: 'xx'), 'Unknown language'];
         yield 'language of the element' => [static fn (Document $d): PdfResult => $d->numberHeadings('h1', BookWord::Part)->language('xx')->render(), 'Unknown language'];
+        yield 'no words for any language known' => [static fn (Document $d): PdfResult => Papyrus::html('<h1 lang="sw">a</h1>')->numberHeadings('h1', BookWord::Part)->render(), 'Unknown language'];
         yield 'no language' => [static fn (Document $d): PdfResult => $d->numberHeadings('h1', BookWord::Part)->render(), 'needs a language'];
     }
 

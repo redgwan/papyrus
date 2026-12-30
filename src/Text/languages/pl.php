@@ -9,7 +9,7 @@ return [
     'checked' => false,
     'digits' => 'decimal',
     'formats' => ['appendix' => 'upper-alpha', 'annex' => 'upper-alpha'],
-    'unsure' => ['preface'],
+    'unsure' => ['section', 'preface'],
     'words' => [
         'volume' => 'Tom {n}',
         'part' => 'Część {n}',

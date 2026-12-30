@@ -23,13 +23,19 @@ If you would rather not change files, open an [issue with the language form](htt
 | `digits` | How numbers are usually printed: `decimal` for 1, 2, 3, or a list style such as `bengali` or `arabic-indic` |
 | `formats` | Only where a word takes another kind of number, such as letters for appendices: `['appendix' => 'upper-alpha', 'annex' => 'upper-alpha']` |
 | `unsure` | The words you are not sure of |
+| `notes` | May be left out: remarks for readers of the table, such as `['Books also print 1, 2, 3']` |
 | `words` | One line for each word |
 
-3. In `words`, write `{n}` where the number stands for the parts that are numbered: `'chapter' => 'Chapter {n}'`, `'chapter' => '{n}. Bölüm'`. Where the word on its own cannot be read off that pattern, write both: `'chapter' => ['章', '第{n}章']`. Contents, foreword and the other words without a number have no `{n}`.
+3. In `words`, write `{n}` where the number stands for the parts that are numbered: `'chapter' => 'Chapter {n}'`, `'appendix' => 'Appendix {n}'`. Where the word on its own cannot be read off that pattern, because more than the number and a space stands around it, write both, the word first: `'chapter' => ['Bölüm', '{n}. Bölüm']`, `'chapter' => ['章', '第{n}章']`. Contents, foreword and the other words without a number have no `{n}`.
 4. Leave out a word you don't know. Don't guess.
-5. Write the words from your own knowledge, a printed book or a dictionary. Do not copy the lists of other software (TeX babel, polyglossia, Typst and the like).
+5. An apostrophe inside a word would end the text: type ’ instead of ', as in `'l’annexe {n}'`.
+6. Write the words from your own knowledge, a printed book or a dictionary. Do not copy the lists of other software (TeX babel, polyglossia, Typst and the like).
 
 The names of letter styles are listed in [css-support.md](css-support.md#letters-and-signs-of-other-scripts). Letters that no style has yet belong in an issue.
+
+## When a reader has confirmed it
+
+Change `'checked' => false` to `true` in the file and run `php tools/languages.php`. No test lists the checked languages: the table is read from the files.
 
 ## Check your file
 
@@ -37,7 +43,7 @@ If you have PHP and the project installed (`composer install`):
 
 ```bash
 vendor/bin/phpunit --filter LanguagesTest   # says in plain words what is wrong
-php tools/languages.php                     # updates the table
+php tools/languages.php                     # says the same, then updates the table
 ```
 
 Without PHP, open the pull request anyway: the checks run there.

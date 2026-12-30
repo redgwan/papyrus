@@ -6,11 +6,13 @@ namespace Papyrus\Tests\Unit\Text;
 
 use Papyrus\BookWord;
 use Papyrus\PapyrusException;
-use Papyrus\Style\CounterFormat;
 use Papyrus\Text\Languages;
+use Papyrus\Tools\LanguageCheck;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+
+require_once __DIR__.'/../../../tools/LanguageCheck.php';
 
 /** Walks the data files of all languages and says in plain words what is wrong with one. */
 final class LanguagesTest extends TestCase
@@ -30,77 +32,57 @@ final class LanguagesTest extends TestCase
     public function the_file_is_well_formed(string $file): void
     {
         self::assertMatchesRegularExpression('/^[a-z]{2,3}(-hant)?\.php$/D', basename($file), 'Name the file by the language code, such as bn.php.');
-        self::assertSame([], self::problems(require $file), basename($file));
+        self::assertSame([], LanguageCheck::problems($file), basename($file));
+    }
+
+    /** @return iterable<string, array{string, string}> the file and what is said about it */
+    public static function broken(): iterable
+    {
+        $bangla = (string) file_get_contents(self::ROOT.'/src/Text/languages/bn.php');
+        $edit = static fn (string $from, string $to): string => str_replace($from, $to, $bangla);
+
+        yield 'byte order mark' => ["\u{FEFF}".$bangla, 'byte order mark'];
+        yield 'text before' => ["\n".$bangla, 'must begin with <?php'];
+        yield 'parse error' => [$edit("'ভূমিকা',", "'ভূমিকা'"), 'PHP cannot read the file'];
+        yield 'no return' => [$edit('return [', '$words = ['), 'gives nothing back'];
+        yield 'doubled key' => [$edit("'contents' =>", "'index' => 'x',\n        'contents' =>"), '"index" is written twice'];
+        yield 'missing entry' => [$edit("'native' => 'বাংলা',", ''), '"native" is missing'];
+        yield 'no number' => [$edit("'অধ্যায় {n}'", "'অধ্যায়'"), 'words: "chapter" needs {n} once'];
+        yield 'unknown word' => [$edit("'contents' =>", "'chaptr' =>"), 'words: "chaptr" is not a word Papyrus knows'];
+        yield 'normal form' => [$edit('সূচিপত্র', "\u{09DF}"), 'words: "contents" is not in the normal form NFC'];
+        yield 'format' => [$edit("'digits' => 'bengali'", "'digits' => 'bangla'"), 'digits: "bangla" is not a number format'];
+        yield 'pair needed' => [$edit("'অধ্যায় {n}'", "'{n}. অধ্যায়'"), "write ['word', 'pattern']"];
     }
 
     #[Test]
-    public function problems_are_told_in_plain_words(): void
+    #[DataProvider('broken')]
+    public function problems_are_told_in_plain_words(string $code, string $said): void
     {
-        $data = require self::ROOT.'/src/Text/languages/bn.php';
-        $data['words']['chapter'] = 'অধ্যায়';
-        $data['words']['chaptr'] = 'x {n}';
-        $data['words']['contents'] = "\u{09AF}\u{09BC} \u{09DF}";
-        $data['digits'] = 'bangla';
-        unset($data['native']);
-        $said = implode("\n", self::problems($data));
+        $file = (string) tempnam(sys_get_temp_dir(), 'papyrus');
+        file_put_contents($file, $code);
+        $problems = LanguageCheck::problems($file);
+        unlink($file);
 
-        foreach (['"native" is missing', 'words: "chapter" needs {n} once', 'words: "chaptr" is not a word Papyrus knows',
-            'words: "contents" is not in the normal form NFC', 'digits: "bangla" is not a number format'] as $problem) {
-            self::assertStringContainsString($problem, $said);
-        }
+        self::assertStringContainsString($said, implode("\n", $problems));
     }
 
-    /**
-     * @param  array<mixed>  $data
-     * @return list<string>
-     */
-    private static function problems(array $data): array
+    #[Test]
+    public function the_bangla_words_are_the_ones_a_reader_approved(): void
     {
-        $problems = [];
-        foreach (['name' => 'string', 'native' => 'string', 'checked' => 'boolean', 'digits' => 'string', 'formats' => 'array', 'unsure' => 'array', 'words' => 'array'] as $key => $type) {
-            if (! isset($data[$key]) || gettype($data[$key]) !== $type) {
-                $problems[] = "\"$key\" is missing or is not a $type";
-            }
-        }
-        foreach (array_diff(array_keys($data), ['name', 'native', 'checked', 'digits', 'formats', 'unsure', 'words']) as $key) {
-            $problems[] = "\"$key\" is not an entry of a language file";
-        }
-        $formats = (array) ($data['formats'] ?? []);
-        foreach (['digits' => $data['digits'] ?? 'decimal', ...$formats] as $key => $format) {
-            try {
-                CounterFormat::check(is_string($format) ? $format : '?');
-            } catch (PapyrusException) {
-                $problems[] = "$key: \"".(is_string($format) ? $format : '?').'" is not a number format';
-            }
-        }
-        foreach ([...array_keys($formats), ...(array) ($data['unsure'] ?? [])] as $key) {
-            if (BookWord::tryFrom((string) $key) === null) {
-                $problems[] = "formats and unsure: \"$key\" is not a word Papyrus knows";
-            }
-        }
-        foreach ((array) ($data['words'] ?? []) as $key => $entry) {
-            $word = BookWord::tryFrom((string) $key);
-            if ($word === null) {
-                $problems[] = "words: \"$key\" is not a word Papyrus knows";
+        $approved = ['volume' => 'খণ্ড', 'part' => 'পর্ব', 'chapter' => 'অধ্যায়', 'section' => 'অনুচ্ছেদ', 'appendix' => 'পরিশিষ্ট',
+            'annex' => 'সংযুক্তি', 'figure' => 'চিত্র', 'table' => 'সারণি', 'note' => 'টীকা', 'page' => 'পৃষ্ঠা', 'contents' => 'সূচিপত্র',
+            'foreword' => 'মুখবন্ধ', 'preface' => "প্রাক্\u{200C}কথন", 'introduction' => 'ভূমিকা', 'dedication' => 'উৎসর্গ',
+            'acknowledgements' => 'কৃতজ্ঞতা স্বীকার', 'conclusion' => 'উপসংহার', 'bibliography' => 'গ্রন্থপঞ্জি', 'glossary' => 'শব্দকোষ',
+            'index' => 'নির্ঘণ্ট'];
 
-                continue;
-            }
-            $texts = (array) $entry;
-            $pattern = $texts[is_array($entry) ? 1 : 0] ?? null;
-            if (is_array($entry) && (! $word->takesNumber() || count($entry) !== 2)) {
-                $problems[] = "words: \"$key\" is a pair; only a word with a number may be [word, pattern]";
-            } elseif (! is_string($pattern) || array_filter($texts, static fn (mixed $t): bool => ! is_string($t) || trim($t) !== $t || $t === '') !== []) {
-                $problems[] = "words: \"$key\" is empty or starts or ends with a space";
-            } elseif (substr_count($pattern, '{n}') !== ($word->takesNumber() ? 1 : 0)) {
-                $problems[] = "words: \"$key\" ".($word->takesNumber() ? 'needs {n} once' : 'takes no number');
-            } elseif ($word->takesNumber() && ! is_array($entry) && preg_match('/^(\{n\} ?\p{L}[^{}]*|[^{}]*[\p{L}\p{M}] ?\{n\})$/u', $pattern) !== 1) {
-                $problems[] = "words: \"$key\": the word cannot be told from the pattern; write ['word', 'pattern']";
-            } elseif (class_exists(\Normalizer::class) && ! array_all($texts, static fn (string $t): bool => \Normalizer::isNormalized($t))) {
-                $problems[] = "words: \"$key\" is not in the normal form NFC";
+        self::assertCount(20, $approved);
+        foreach (BookWord::cases() as $word) {
+            self::assertSame($approved[$word->value], $word->in('bn'), $word->name);
+            if ($word->takesNumber()) {
+                self::assertSame("{$approved[$word->value]} {n}", $word->pattern('bn'), $word->name);
             }
         }
-
-        return $problems;
+        self::assertTrue(Languages::get('bn')['checked']);
     }
 
     #[Test]
@@ -137,6 +119,8 @@ final class LanguagesTest extends TestCase
         self::assertSame('제2장', BookWord::Chapter->numbered(2, 'KO'));
         self::assertSame('3. Bölüm', BookWord::Chapter->numbered(3, 'tr'));
         self::assertSame('第1節', BookWord::Section->numbered(1, 'zh-TW'));
+        self::assertSame('第1节', BookWord::Section->numbered(1, 'zh-Hans-HK'));
+        self::assertSame('第1節', BookWord::Section->numbered(1, 'zh-Hant-CN'));
         self::assertSame('Appendix B', BookWord::Appendix->numbered(2, 'en_GB'));
         self::assertSame('সূচিপত্র', BookWord::Contents->in('bn'));
     }
@@ -164,8 +148,13 @@ final class LanguagesTest extends TestCase
     }
 
     #[Test]
-    public function only_bangla_is_checked_by_a_reader(): void
+    public function the_table_says_of_each_language_whether_a_reader_checked_it(): void
     {
-        self::assertSame(['bn'], array_values(array_filter(Languages::codes(), static fn (string $code): bool => Languages::get($code)['checked'])));
+        $table = (string) file_get_contents(self::ROOT.'/docs/languages-table.md');
+        foreach (Languages::codes() as $code) {
+            $checked = Languages::get($code)['checked'] ? 'yes' : 'no';
+
+            self::assertMatchesRegularExpression("/^\\| `$code` \\|[^|]+\\| $checked \\|/m", $table);
+        }
     }
 }

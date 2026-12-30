@@ -11,7 +11,7 @@ use Papyrus\PapyrusException;
  * language, named by its code and read when it is first used. See docs/languages.md.
  *
  * @phpstan-type Language array{name: string, native: string, checked: bool, digits: string,
- *     formats: array<string, string>, unsure: list<string>, words: array<string, string|array{string, string}>}
+ *     formats: array<string, string>, unsure: list<string>, notes?: list<string>, words: array<string, string|array{string, string}>}
  */
 final class Languages
 {
@@ -29,23 +29,34 @@ final class Languages
      */
     public static function get(string $tag): array
     {
-        $parts = explode('-', strtolower(str_replace('_', '-', trim($tag))));
-        $code = $parts[0];
-        // Chinese is written in two ways, which the tag tells by the script or by the region.
-        if ($code === 'zh' && array_intersect($parts, ['hant', 'tw', 'hk', 'mo']) !== []) {
-            $code = 'zh-hant';
-        }
+        $code = self::code($tag);
         if (isset(self::$loaded[$code])) {
             return self::$loaded[$code];
         }
-        $file = self::DIRECTORY."/$code.php";
-        if (preg_match('/^[a-z]{2,3}(-hant)?$/D', $code) !== 1 || ! is_file($file)) {
+        if (! self::has($tag)) {
             throw new PapyrusException('Unknown language "'.mb_strimwidth(mb_scrub($tag, 'UTF-8'), 0, 40, '...', 'UTF-8').'": Papyrus has words for '.implode(', ', self::codes()).'.');
         }
         /** @var Language $data */
-        $data = require $file;
+        $data = require self::DIRECTORY."/$code.php";
 
         return self::$loaded[$code] = $data;
+    }
+
+    public static function has(string $tag): bool
+    {
+        $code = self::code($tag);
+
+        return preg_match('/^[a-z]{2,3}(-hant)?$/D', $code) === 1 && is_file(self::DIRECTORY."/$code.php");
+    }
+
+    /** The name of the file of a language tag */
+    private static function code(string $tag): string
+    {
+        $parts = explode('-', strtolower(str_replace('_', '-', trim($tag))));
+        // Chinese is written in two ways. A script in the tag says which; without one, the region does.
+        $traditional = in_array('hant', $parts, true) || (! in_array('hans', $parts, true) && array_intersect($parts, ['tw', 'hk', 'mo']) !== []);
+
+        return $parts[0] === 'zh' && $traditional ? 'zh-hant' : $parts[0];
     }
 
     /** @return list<string> */

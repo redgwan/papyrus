@@ -14,7 +14,7 @@ return [
         'volume' => 'Том {n}',
         'part' => 'Часть {n}',
         'chapter' => 'Глава {n}',
-        'section' => 'Раздел {n}',
+        'section' => 'Параграф {n}',
         'appendix' => 'Приложение {n}',
         'annex' => 'Приложение {n}',
         'figure' => 'Рисунок {n}',

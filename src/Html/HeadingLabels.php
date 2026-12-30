@@ -10,6 +10,7 @@ use Papyrus\BookWord;
 use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\PapyrusException;
+use Papyrus\Text\Languages;
 
 /**
  * Numbers the headings that Document::numberHeadings() names. It marks each element and writes
@@ -63,6 +64,13 @@ final class HeadingLabels
             $setting = $matches[$element];
             $tag = $setting->language ?? self::language($element) ?? $language;
             $format = $setting->format;
+            // A lang attribute that Papyrus has no words for: the document's language stands in.
+            if ($setting->language === null && $tag !== null && $tag !== $language && ! Languages::has($tag)) {
+                if ($language !== null && Languages::has($language)) {
+                    $warnings->add('Numbered headings: no words for the language "'.mb_strimwidth($tag, 0, 40, '...', 'UTF-8').'" of a lang attribute; used "'.$language.'"');
+                    $tag = $language;
+                }
+            }
             if ($setting->word instanceof BookWord) {
                 $tag ??= throw new PapyrusException('numberHeadings() needs a language: give one, or set the lang attribute.');
                 $pattern = $setting->word->pattern($tag);
@@ -70,7 +78,8 @@ final class HeadingLabels
                 $counter = 'papyrus-'.$setting->word->value;
             } else {
                 $pattern = $setting->word;
-                $format ??= $tag === null ? 'decimal' : BookWord::Chapter->format($tag);
+                // A pattern of one's own needs a language only for its digits.
+                $format ??= $tag !== null && Languages::has($tag) ? BookWord::Chapter->format($tag) : 'decimal';
                 $free[$pattern] ??= count($free) + 1;
                 $counter = 'papyrus-heading-'.$free[$pattern];
             }

@@ -10,6 +10,7 @@ return [
     'digits' => 'devanagari',
     'formats' => ['appendix' => 'devanagari-consonants', 'annex' => 'devanagari-consonants'],
     'unsure' => [],
+    'notes' => ['many Hindi books print 1, 2, 3 rather than Devanagari digits'],
     'words' => [
         'volume' => 'खंड {n}',
         'part' => 'भाग {n}',

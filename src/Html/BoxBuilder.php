@@ -206,19 +206,15 @@ final class BoxBuilder
         if ($style->display === 'none' || ($name === 'dialog' && ! $element->hasAttribute('open'))) {
             return;
         }
+        // The counter of numberHeadings() that this element counts. Given apart from the style, as a
+        // style of its own for every heading would cost much memory.
+        $counter = $this->labels !== null && $this->labels->elements->offsetExists($element) ? $this->labels->elements[$element] : null;
         if ($style->running !== null && ! $this->running && $parent !== null && $name !== 'body') {
-            $this->running($element, $style, $parent, $depth, $out);
+            $this->running($element, $style, $parent, $depth, $out, $counter);
 
             return;
         }
-        if ($this->labels !== null && $this->labels->elements->offsetExists($element)) {
-            $counter = $this->labels->elements[$element];
-            // An increment of the author's for this counter replaces ours, as 0 to skip one.
-            if (! in_array($counter, array_column($style->counterIncrement, 0), true)) {
-                $style = $this->restyle($style, ['counterIncrement' => [...$style->counterIncrement, [$counter, 1]]]);
-            }
-        }
-        $this->generator->counters->apply($style, $depth);
+        $this->generator->counters->apply($style, $depth, $counter);
         $start = count($out);
         $this->generate($element, $style, $parent, $depth, $out);
         // Elements without content still set their strings.
@@ -271,13 +267,13 @@ final class BoxBuilder
      *
      * @param  list<Box>  $out
      */
-    private function running(Element $element, ComputedStyle $style, ComputedStyle $parent, int $depth, array &$out): void
+    private function running(Element $element, ComputedStyle $style, ComputedStyle $parent, int $depth, array &$out, ?string $counter): void
     {
         $name = (string) $style->running;
         $display = $style->display === 'table' ? 'table' : 'block';
         $boxes = [];
         $this->running = true;
-        $this->generator->counters->apply($style, $depth);
+        $this->generator->counters->apply($style, $depth, $counter);
         $this->generate($element, $this->restyle($style, ['display' => $display, 'running' => null]), $parent, $depth, $boxes);
         $this->generator->counters->leave($depth);
         $this->running = false;

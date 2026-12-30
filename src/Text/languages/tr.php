@@ -28,7 +28,7 @@ return [
         'acknowledgements' => 'Teşekkür',
         'conclusion' => 'Sonuç',
         'bibliography' => 'Kaynakça',
-        'glossary' => 'Sözlük',
+        'glossary' => 'Terimler Sözlüğü',
         'index' => 'Dizin',
     ],
 ];
