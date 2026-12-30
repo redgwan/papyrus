@@ -156,7 +156,7 @@ Left and right margins together must be the same on every page; otherwise Papyru
 - **From an EPUB:** Papyrus does not open `.epub` files, but their chapters are XHTML. Unzip the file, join the chapters and add a style sheet like the one above.
 - **Size:** a novel of 24,000 Bangla words, 109 pages, took about 6 seconds and 39 MB of memory on our test machine.
 - **Still to come:** page numbers that start again at the first chapter, footnotes, drop caps, pages of different kinds in one book, chapters that always start on a right-hand page, and bleed with crop marks for the press.
-- **Colours are RGB:** CMYK and PDF/X are not planned, so ask your printer whether they accept RGB files.
+- **Colours are RGB for now:** CMYK and PDF/X are planned. Until then, ask your printer whether they accept RGB files.
 
 ## Samples
 
@@ -198,8 +198,8 @@ Papyrus is closest to mPDF and Dompdf: HTML and CSS in, PDF out, inside PHP. Typ
 | PDF/A | 2 and 3 | 1b and 3 | First version | Yes, all parts | Yes |
 | Tagged for screen readers | Planned | Not in its manual | No | Yes, by default | Yes, still growing |
 | Factur-X / ZUGFeRD | Built in | By hand | No | By hand | By hand |
-| CMYK, PDF/X | No | Yes | - | CMYK colors | With packages |
-| Maths | No | No | No | Very strong | Very strong |
+| CMYK, PDF/X | Planned | Yes | - | CMYK colors | With packages |
+| Maths | Planned (MathML) | No | No | Very strong | Very strong |
 
 A dash means that it does not apply or that we have not checked it.
 
@@ -237,6 +237,8 @@ There are more tools, such as [WeasyPrint](https://weasyprint.org) in Python and
 | <img src="docs/images/icons/puzzle.svg" alt="" width="20" height="20"> | [Adapter](docs/migrating-from-mpdf.md) for moving existing projects over | Done |
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Hyphenation | Planned |
 | <img src="docs/images/icons/badge-check.svg" alt="" width="20" height="20"> | Tagged PDFs for screen readers | Planned |
+| <img src="docs/images/icons/palette.svg" alt="" width="20" height="20"> | CMYK colours and PDF/X for the press | Planned |
+| <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Maths and science formulas | Planned |
 
 ## Documentation
 

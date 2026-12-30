@@ -106,6 +106,8 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 5.13 | Words for the parts of a book in every supported language (chapter, part, appendix, annex, figure, table and others), and a setting that numbers headings with them | 5.12 | S | A table of words and the existing counters | "অধ্যায় ১", "পরিশিষ্ট ক" and "第1章" come from one setting each; a reader has checked the words |
 | 5.14 | Hyphenation: `hyphens` (`auto`, `manual`, `none`) by `lang`, soft hyphens, limits for short words, a list of own exceptions | 2.3 | O | Touches line breaking; the licence of each language's patterns must allow MIT use | Known words of each language break where a dictionary says; copied text has no extra hyphens; documents without it are unchanged |
 | 5.15 | Tagged PDFs for screen readers: headings, paragraphs, lists, tables with header cells, links, picture descriptions (`alt`), notes, language and reading order | 3.3, 5.2 | O | Every painted item must know its element, also across pages; needs an ADR | veraPDF passes PDF/UA-1 and PDF/A-2a; a blind or low-vision reader or a screen reader test confirms the order |
+| 5.16 | Maths and science: MathML Core as browsers show it, with a bundled maths font under a free licence; `$...$` in LaTeX notation as a second step | 2.4 | O | Its own small layout engine (fractions, roots, stretched brackets, matrices); needs an ADR | Chosen web-platform-tests for MathML pass; formulas in text, tables and across pages match a browser closely; unknown commands warn |
+| 5.17 | Colour engine: RGB to CMYK for text, lines, gradients and pictures through the printer's ICC profile, with a free default profile; pure black text; `device-cmyk()`; PDF/X-4 | 5.10 | O | Colour maths and a strict standard; needs an ADR | Colours match a reference colour engine within a small tolerance; black text uses black ink only; an independent checker accepts the PDF/X-4 files |
 
 ## Phase 6: archives and e-invoices
 
@@ -124,7 +126,12 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 8.1 | Gradients, radius, shadows, transforms, blend modes | 1.9 | S | Independent visual features | Reference images match |
 | 8.2 | Basic SVG (**sec**) | 8.1 | S | Contained subset | Samples match; no outside files load |
 | 8.3 | User documentation | 7.1, 8.2 | H | Describes finished features | Every code sample runs |
+| 8.5 | Speed: measure where the time goes, first in joined scripts such as Bangla, and halve it where possible | 3.3 | O | Must not change any output | The Bangla book of 24,000 words takes half the time of December 2026; output byte-identical |
 | 8.4 | Whole-project review and 1.0 sign-off | all | O | Judges the system as a whole | All checks pass; user approves release |
+
+## Ideas for version 1.1
+
+Partly inspired by [Fagus](https://github.com/nforst/fagus): running totals where an invoice table breaks, receipts as long as their content, warnings that name the line. Also Markdown as input, and a Laravel package.
 
 ## Decisions and inputs from the user
 
