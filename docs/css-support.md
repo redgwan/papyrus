@@ -3,6 +3,7 @@
 What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php` or the other tests; what is not listed has not been verified. Ignored input does not stop rendering: it is reported in `PdfResult::warnings()`.
 
 The results of a sample of web-platform-tests are in [wpt-results.md](wpt-results.md).
+The values that Papyrus accepts and ignores for each property, generated from tests on Papyrus itself, are in [css-table.md](css-table.md).
 
 ## Properties
 
@@ -10,7 +11,7 @@ The results of a sample of web-platform-tests are in [wpt-results.md](wpt-result
 |---|---|
 | `display` | `block`, `inline`, `list-item`, `none`, `table`, `table-row`, `table-cell`, `table-caption` and the other `table-*` values; missing table boxes are added |
 | `margin`, `padding` and their sides | lengths, percentages; `auto` margins centre a box with a width; a top margin on `html` moves the content of the first page down |
-| `border` and its sides, `border-width`, `border-style`, `border-color` | widths (`thin`, `medium`, `thick`); `none`, `solid`, `dashed`, `dotted`, `double`; colours |
+| `border` and its sides, `border-width`, `border-style`, `border-color` | widths (`thin`, `medium`, `thick`); `none`, `solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset` (shaded in two tones; in a collapsed table `inset` looks like `ridge` and `outset` like `groove`); `hidden` draws no border and, in a collapsed table, wins over the borders next to it; colours |
 | `border-radius` and the four `border-*-radius` | circular and elliptical, lengths and percentages; rounds borders, backgrounds and images. Cut edges of split boxes are square; collapsed table borders ignore it |
 | `opacity` | numbers and percentages, on blocks, tables, cells and images; the box and its content are composited as one, up to 10 deep and fewer inside transforms (PDF/A limits how deep a viewer goes). Not on inline elements, table rows or cells with collapsed borders (warned) |
 | `box-shadow` | up to 16 shadows, outer and `inset`, with offset, blur, spread and colour; vectors, a blur as nested shapes that fade. Cut edges of split boxes have none; none on cells with collapsed borders (warned), table rows or the page background |
@@ -22,12 +23,13 @@ The results of a sample of web-platform-tests are in [wpt-results.md](wpt-result
 | `background-image` | `none`, `url()` to PNG, JPEG or SVG, `linear-gradient()`, `radial-gradient()` and their repeating forms (as vectors, up to 100 colour stops); up to 8 layers. On `body`, `html` and `@page` it covers the whole page, margins included, on every page |
 | `background-size`, `background-position`, `background-repeat` | all values except `space` and `round` |
 | `background-origin`, `background-clip` | `border-box`, `padding-box`, `content-box` |
+| `background-attachment` | `scroll` only; `fixed` and `local` give a warning and act as `scroll` |
 | `background` | the shorthand for all of these |
 | `font` | style, weight, size, line height and family |
 | `font-family` | bundled `serif`, `sans-serif` (default), `monospace`; own fonts through `@font-face` or `Document::font()` |
 | `font-size` | lengths, percentages, `xx-small` to `xxx-large`, `smaller`, `larger` |
 | `font-weight` | numbers, `normal`, `bold`, `bolder`, `lighter` |
-| `font-style` | `normal`, `italic` |
+| `font-style` | `normal`, `italic`; `oblique` is drawn as italic. An angle after `oblique` is not supported: the declaration is ignored with a warning, in `font` too |
 | `line-height` | `normal` (ascent + descent + line gap of the fonts on the line; percentage `vertical-align` takes it as 1.2 × font size), number, length, percentage |
 | `vertical-align` | `baseline`, `sub`, `super`, lengths; in table cells `baseline`, `top`, `middle`, `bottom` |
 | `table-layout` | `auto`, `fixed` (needs a `width`) |
@@ -41,7 +43,7 @@ The results of a sample of web-platform-tests are in [wpt-results.md](wpt-result
 | `margin-block`, `padding-block`, `border-block` and their `-start`, `-end`, `-width`, `-style`, `-color` forms | as their physical properties; block start is the top |
 | `margin-inline`, `padding-inline`, `border-inline` and their `-start`, `-end`, `-width`, `-style`, `-color` forms | as their physical properties; start is the side the `direction` gives. One of these and its physical side cascade as one property |
 | `text-indent`, `letter-spacing` | lengths |
-| `text-decoration`, `text-decoration-line` | `underline`, `overline`, `line-through` |
+| `text-decoration`, `text-decoration-line` | `underline`, `overline`, `line-through`; `blink` is accepted and acts as `none`, without a warning |
 | `text-transform` | `uppercase`, `lowercase`, `capitalize` |
 | `white-space` | `normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line` |
 | `overflow-wrap`, `word-wrap` | `break-word`, `anywhere` |
@@ -53,8 +55,8 @@ The results of a sample of web-platform-tests are in [wpt-results.md](wpt-result
 | `counter-reset`, `counter-increment`, `counter-set` | names with whole numbers |
 | `string-set` | strings, `attr()`, `counter()`, `counters()`, `content(text\|before\|after\|first-letter)` |
 | `position` | `static`, `running(name)` |
-| `break-before`, `break-after`, `page-break-*` | `auto`, `avoid`, `page`, `always`; `left` and `right` break like `page` |
-| `break-inside`, `page-break-inside` | `auto`, `avoid` |
+| `break-before`, `break-after` | `auto`, `avoid`, `page`, `always`; `left`, `right`, `recto`, `verso` and `all` break like `page`; `avoid-page` acts as `avoid`; `column` and `avoid-column` act as `auto`, without a warning, as there are no columns. `page-break-before` and `page-break-after` take only `auto`, `always`, `avoid`, `left` and `right`; other values are ignored with a warning |
+| `break-inside` | `auto`, `avoid`; `avoid-page` acts as `avoid` and `avoid-column` as `auto`. `page-break-inside` takes only `auto` and `avoid` |
 | `orphans`, `widows` | positive integers |
 | `all`, custom properties | `var()` with fallbacks |
 
@@ -171,7 +173,7 @@ A picture is drawn once, not again for each box it is shown in: without a `viewB
 | `display: inline-table` | laid out as a table on a line of its own |
 | Tables wider than the page | laid out as narrow as possible; the rest is cut off |
 | `visibility: collapse` | treated as `hidden` |
-| `vertical-align: top`, `middle`, `bottom`, `text-top`, `text-bottom` outside table cells | treated as `baseline` |
+| `vertical-align: top`, `middle`, `bottom`, `text-top`, `text-bottom` on an inline element, such as `span` | warned, and treated as `baseline`. On a block (`p`, `div`) they are kept and do nothing, as in CSS, without a warning. In a table cell only `top`, `middle` and `bottom` take effect; `text-top`, `text-bottom`, `sub`, `super` and lengths act as `baseline` without a warning |
 | `revert-layer` | treated as `revert` |
 | `min()`, `max()`, `clamp()` mixing lengths and percentages; `color-mix()`; `counter(page)` outside margin boxes | the value is dropped |
 | `::first-line`, `::first-letter`, `::marker` | the rule is dropped |

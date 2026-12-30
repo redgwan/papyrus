@@ -44,3 +44,10 @@ Smaller changes need the usual review by a separate Claude agent, not an externa
 ## Security findings
 
 The repository is public. **Never publish the details of a security problem that is not fixed yet**, in a report, issue, commit message or pull request. Write "1 security finding withheld until fixed", and add the details once the fix is merged.
+
+## Topics still to review
+
+No external reviewer has seen these yet. Put them in [focus.md](focus.md) next.
+
+- `TableLayout`: repeated headers and footers, a `rowspan` over a page break, a nested table inside a split cell.
+- `HtmlLoader`, `MarkupGuard` and `AssetLoader`: can a hostile document read a file, open an address or address an object that the caller did not allow?

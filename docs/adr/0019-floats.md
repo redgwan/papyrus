@@ -2,7 +2,7 @@
 
 - Status: Proposed, nothing built
 - Date: 2026-12-29
-- Review: external review on 3 January 2027, before any code is written
+- Review: the project owner decided on 30 December 2026 not to wait for the external review of 3 January 2027, so work may start and may change with later findings
 
 ## Context
 

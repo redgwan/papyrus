@@ -55,7 +55,7 @@ final class ArchiveSamples
             ->attach(new Attachment('numbers.csv', "a,b\n1,2\n", 'text/csv', 'Numbers ü', AfRelationship::Data))
             ->attach(new Attachment('Zusatz ü (1).bin', "\0\1\2"));
         // Transparency groups, soft masks, blend modes and shadings.
-        $documents['effects'] = Papyrus::file(__DIR__.'/../Visual/documents/effects.html')->pdfA(PdfA::A2b);
+        $documents['effects-2B'] = Papyrus::file(__DIR__.'/../Visual/documents/effects.html')->pdfA(PdfA::A2b);
         // Form XObjects with their own fonts, shadings, soft masks, groups and images.
         $documents['svg-2B'] = Papyrus::file(__DIR__.'/../Visual/documents/svg.html')->pdfA(PdfA::A2b);
         $documents['svg-patterns-3U'] = Papyrus::html('<svg width="200" height="60" viewBox="0 0 200 60">'

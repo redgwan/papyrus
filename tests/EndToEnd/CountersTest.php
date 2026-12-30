@@ -333,6 +333,15 @@ final class CountersTest extends TestCase
     }
 
     #[Test]
+    public function a_string_leaves_out_page_counters_with_a_warning(): void
+    {
+        $result = self::render('p { string-set: s "p" counter(page) "q" } @page { @top-center { content: string(s) } }', '<p>text</p>');
+
+        self::assertSame(['text pq'], self::text($result));
+        self::assertStringContainsString('counter(page) works in page margin boxes only', implode("\n", $result->warnings()));
+    }
+
+    #[Test]
     public function percentage_heights_work_inside_running_elements(): void
     {
         $css = '.r { position: running(h); height: 40px } @page { margin: 80px; @top-left { content: element(h) } }';

@@ -333,7 +333,7 @@ final class BoxBuilder
                 $value .= match ($part[0]) {
                     'string' => $part[1],
                     'attr' => $element->getAttribute($part[1]) ?? '',
-                    'counter' => $this->generator->counters->text($part[1], $part[2], $part[3], $counters),
+                    'counter' => $this->generator->counter($part[1], $part[2], $part[3], $counters),
                     'content' => References::text($children, $part[1], $max, true),
                     default => '',
                 };
