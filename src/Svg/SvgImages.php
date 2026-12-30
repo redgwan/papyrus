@@ -36,6 +36,9 @@ final class SvgImages
 
     private int $stops = 0;
 
+    /** Style rules tried on elements */
+    private int $matches = 0;
+
     /** Set while a drawing is being made, inside which there can be no other */
     private bool $building = false;
 
@@ -117,7 +120,7 @@ final class SvgImages
         if (isset($this->documents[$document]) || $document->getElementsByTagNameNS(self::SVG, 'svg')->length === 0) {
             return;
         }
-        $rules = new SheetRules($this->warnings, $this->limits->maxSelectorMatches);
+        $rules = new SheetRules($this->warnings, $this->tried(...));
         $rules->add($styles, dom: true);
         $this->documents[$document] = ['rules' => $rules, 'drawn' => new \ArrayObject(), 'shared' => new \ArrayObject()];
     }
@@ -211,6 +214,13 @@ final class SvgImages
         $this->spend(0, 0, 0);
     }
 
+    private function tried(): void
+    {
+        if (++$this->matches > $this->limits->maxSelectorMatches) {
+            throw new SvgRefused('the style rules of its SVG match too often (Limits::$maxSelectorMatches)');
+        }
+    }
+
     private function spend(int $elements, int $segments, int $text): void
     {
         $this->elements += $elements;
@@ -230,7 +240,7 @@ final class SvgImages
     /** Reads the <style> elements of a file and puts what they say on its elements. */
     private function rulesIn(Node $root): SheetRules
     {
-        $rules = new SheetRules($this->warnings, $this->limits->maxSelectorMatches);
+        $rules = new SheetRules($this->warnings, $this->tried(...));
         $css = '';
         $stack = [$root];
         while (($node = array_pop($stack)) !== null) {

@@ -56,6 +56,13 @@ final class ArchiveSamples
             ->attach(new Attachment('Zusatz ü (1).bin', "\0\1\2"));
         // Transparency groups, soft masks, blend modes and shadings.
         $documents['effects'] = Papyrus::file(__DIR__.'/../Visual/documents/effects.html')->pdfA(PdfA::A2b);
+        // Form XObjects with their own fonts, shadings, soft masks, groups and images.
+        $documents['svg-2B'] = Papyrus::file(__DIR__.'/../Visual/documents/svg.html')->pdfA(PdfA::A2b);
+        $documents['svg-patterns-3U'] = Papyrus::html('<svg width="200" height="60" viewBox="0 0 200 60">'
+            .'<linearGradient id="g"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue" stop-opacity=".4"/></linearGradient>'
+            .'<g opacity=".6"><rect x="5" y="5" width="60" height="40" fill="url(#g)" stroke="url(#g)" stroke-width="6"/>'
+            .'<text x="80" y="30">বাংলা text</text></g>'
+            .'<image x="150" y="5" width="20" height="20" href="'.$png.'"/></svg>')->pdfA(PdfA::A3u);
         $documents['right-to-left-2U'] = Papyrus::html('<div dir="rtl" style="text-align:justify"><p lang="ar">مرحبا بالعالم ١٢٣ لا إله، English</p>'
             .'<p lang="ur" style="font-family:\'Noto Nastaliq Urdu\'">تمام قارئین اور طلبہ کو اطلاع دی جاتی ہے ۴۶۷۔</p><p lang="he">שָׁלוֹם עולם</p></div>')
             ->pdfA(PdfA::A2u);

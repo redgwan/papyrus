@@ -32,9 +32,6 @@ final class SheetRules
 
     private const string COMPOUND = '(?:\*|[A-Za-z_][\w-]*+)?+(?:[.#][A-Za-z_\x80-\xFF-][\w\x80-\xFF-]*+)*+';
 
-    /** Rules and elements tried against one another in one document */
-    private int $matches = 0;
-
     /**
      * @var array<string, list<array{string, list<array{string, string, string|null, list<string>}>|null, int, array<string, string>, array<string, string>}>>
      *      By "#id", ".class", type or "*": selector for the DOM, the same as compounds, specificity,
@@ -44,7 +41,8 @@ final class SheetRules
 
     private int $rules = 0;
 
-    public function __construct(private readonly Warnings $warnings, private readonly int $maxMatches)
+    /** @param \Closure(): void $tried Counts each rule tried on an element, over the whole document */
+    public function __construct(private readonly Warnings $warnings, private readonly \Closure $tried)
     {
     }
 
@@ -135,9 +133,7 @@ final class SheetRules
         foreach ($keys as $key) {
             foreach ($this->buckets[$key] ?? [] as $rule) {
                 Budget::check();
-                if (++$this->matches > $this->maxMatches) {
-                    throw new SvgRefused('its style rules match too often (Limits::$maxSelectorMatches)');
-                }
+                ($this->tried)();
                 if ($element !== null) {
                     try {
                         $matched = $element->matches($rule[0]);

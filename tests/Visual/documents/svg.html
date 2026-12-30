@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SVG</title>
+<style>
+  @page { size: A5; margin: 24px }
+  body { margin: 0; font: 13px sans-serif; color: #222 }
+  h1 { font-size: 16px; margin: 0 0 8px }
+  .row { margin: 0 0 8px }
+  img, svg { margin-right: 8px }
+  .frame { border: 1px solid #999 }
+  .icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+  .warm { color: #b45309 }
+  .cool { color: #0f766e }
+  .tiles { height: 26px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='7' fill='%237c3aed'/%3E%3C/svg%3E") repeat-x }
+</style>
+</head>
+<body>
+<h1>SVG drawn as vectors</h1>
+
+<svg style="display: none">
+  <symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.5 3.5L17 9"/></symbol>
+  <symbol id="doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="14" y2="17"/></symbol>
+</svg>
+
+<div class="row">
+  <img class="frame" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNjAgOTAiPjxzdHlsZT4uYXtmaWxsOiMyYTZmZGJ9IC5ie2ZpbGw6I2U4ODMzYX0gZy5heGlzIGxpbmV7c3Ryb2tlOiM4ODg7c3Ryb2tlLXdpZHRoOjF9PC9zdHlsZT48ZyBjbGFzcz0iYXhpcyI+PGxpbmUgeDE9IjEwIiB5MT0iODAiIHgyPSIxNTUiIHkyPSI4MCIvPjxsaW5lIHgxPSIxMCIgeTE9IjUiIHgyPSIxMCIgeTI9IjgwIi8+PC9nPjxyZWN0IGNsYXNzPSJhIiB4PSIyMCIgeT0iMzAiIHdpZHRoPSIyMiIgaGVpZ2h0PSI1MCIvPjxyZWN0IGNsYXNzPSJiIiB4PSI1MiIgeT0iNTAiIHdpZHRoPSIyMiIgaGVpZ2h0PSIzMCIvPjxyZWN0IGNsYXNzPSJhIiB4PSI4NCIgeT0iMTUiIHdpZHRoPSIyMiIgaGVpZ2h0PSI2NSIvPjxyZWN0IGNsYXNzPSJiIiB4PSIxMTYiIHk9IjQyIiB3aWR0aD0iMjIiIGhlaWdodD0iMzgiLz48L3N2Zz4=" width="160" alt="Chart">
+  <img class="frame" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNjAgOTAiPjxzdHlsZT4uYXtmaWxsOiMyYTZmZGJ9IC5ie2ZpbGw6I2U4ODMzYX0gZy5heGlzIGxpbmV7c3Ryb2tlOiM4ODg7c3Ryb2tlLXdpZHRoOjF9PC9zdHlsZT48ZyBjbGFzcz0iYXhpcyI+PGxpbmUgeDE9IjEwIiB5MT0iODAiIHgyPSIxNTUiIHkyPSI4MCIvPjxsaW5lIHgxPSIxMCIgeTE9IjUiIHgyPSIxMCIgeTI9IjgwIi8+PC9nPjxyZWN0IGNsYXNzPSJhIiB4PSIyMCIgeT0iMzAiIHdpZHRoPSIyMiIgaGVpZ2h0PSI1MCIvPjxyZWN0IGNsYXNzPSJiIiB4PSI1MiIgeT0iNTAiIHdpZHRoPSIyMiIgaGVpZ2h0PSIzMCIvPjxyZWN0IGNsYXNzPSJhIiB4PSI4NCIgeT0iMTUiIHdpZHRoPSIyMiIgaGVpZ2h0PSI2NSIvPjxyZWN0IGNsYXNzPSJiIiB4PSIxMTYiIHk9IjQyIiB3aWR0aD0iMjIiIGhlaWdodD0iMzgiLz48L3N2Zz4=" style="width: 90px; height: 90px" alt="Chart">
+  <svg class="icon warm"><use href="#check"/></svg><svg class="icon cool"><use href="#doc"/></svg>
+  <svg class="icon" style="width: 48px; height: 48px"><use href="#doc"/></svg>
+</div>
+
+<svg class="row" width="500" height="180" viewBox="0 0 500 180">
+  <defs>
+    <linearGradient id="lin"><stop offset="0" stop-color="#c00"/><stop offset="0.5" stop-color="#fc0"/><stop offset="1" stop-color="#06c"/></linearGradient>
+    <linearGradient id="user" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="30" y2="30" spreadMethod="reflect"><stop offset="0" stop-color="#064e3b"/><stop offset="1" stop-color="#a7f3d0"/></linearGradient>
+    <linearGradient id="turned" href="#lin" gradientTransform="rotate(90 .5 .5)"/>
+    <radialGradient id="rad" cx="0.5" cy="0.5" r="0.5" fx="0.3" fy="0.3"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#1e3a8a"/></radialGradient>
+    <linearGradient id="fade"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
+    <clipPath id="round"><circle cx="460" cy="40" r="32"/></clipPath>
+    <clipPath id="half" clipPathUnits="objectBoundingBox"><rect width="1" height="0.55"/></clipPath>
+  </defs>
+  <rect x="4" y="6" width="90" height="62" rx="12" fill="url(#lin)" stroke="#111" stroke-width="2"/>
+  <ellipse cx="150" cy="38" rx="46" ry="32" fill="url(#rad)"/>
+  <rect x="204" y="6" width="90" height="62" fill="url(#user)"/>
+  <rect x="304" y="6" width="50" height="62" fill="url(#turned)"/>
+  <rect x="362" y="6" width="58" height="62" fill="url(#fade)"/>
+  <g clip-path="url(#round)"><rect x="420" y="0" width="80" height="40" fill="#db2777"/><rect x="420" y="40" width="80" height="40" fill="#0891b2"/></g>
+  <circle cx="30" cy="110" r="26" fill="#16a34a" clip-path="url(#half)"/>
+  <g opacity="0.5"><rect x="66" y="84" width="40" height="40" fill="#dc2626"/><rect x="86" y="104" width="40" height="40" fill="#2563eb"/></g>
+  <rect x="134" y="84" width="40" height="40" fill="#dc2626" fill-opacity="0.5"/><rect x="154" y="104" width="40" height="40" fill="#2563eb" fill-opacity="0.5"/>
+  <path fill="#f59e0b" stroke="#000" stroke-width="1.5" fill-rule="evenodd" d="M235 82 253 139 205 104h60l-48 35z"/>
+  <path fill="none" stroke="#7c3aed" stroke-width="4" stroke-linecap="round" stroke-dasharray="12 6 2 6" d="M278 130c10-60 40-60 50-20s40 40 50 0S410 75 420 110"/>
+  <path fill="#99f6e4" stroke="#0f766e" stroke-width="2" d="M430 120h30v-30a30 30 0 0 0-30 30zM466 112V82a30 30 0 0 1 30 30z"/>
+  <path fill="none" stroke="#be123c" stroke-width="3" d="M10 165q15-20 30 0t30 0t30 0"/>
+  <g transform="translate(130 155) rotate(15) skewX(-20) scale(1.5 1)"><rect width="30" height="18" fill="#475569"/></g>
+  <line x1="190" y1="166" x2="290" y2="156" stroke="url(#user)" stroke-width="10"/>
+  <polyline points="300,170 320,150 340,170 360,150" fill="none" stroke="#111" stroke-width="6" stroke-linejoin="bevel"/>
+  <svg x="380" y="140" width="100" height="36" viewBox="0 0 10 10" preserveAspectRatio="xMinYMid slice"><circle cx="5" cy="5" r="5" fill="#64748b"/></svg>
+</svg>
+
+<svg class="row" width="500" height="110" viewBox="0 0 500 110">
+  <rect x="0" y="0" width="500" height="110" fill="#f1f5f9"/>
+  <line x1="250" y1="0" x2="250" y2="70" stroke="#f87171"/>
+  <text x="250" y="18" font-size="15">start at the line</text>
+  <text x="250" y="38" font-size="15" text-anchor="middle">centred <tspan font-weight="bold">bold</tspan> <tspan font-style="italic" fill="#b91c1c">italic</tspan></text>
+  <text x="250" y="58" font-size="15" text-anchor="end" font-family="serif">serif ends at the line</text>
+  <text x="10" y="90" font-size="18">বাংলা · हिन्दी · office</text>
+  <text x="490" y="90" font-size="18" direction="rtl">مرحبا بالعالم (١٢٣)</text>
+  <text x="250" y="90" font-size="18" text-anchor="middle">שלום עולם</text>
+  <text x="10" y="40" font-size="13"><tspan x="10" dy="0">first line</tspan><tspan x="10" dy="16">second line</tspan></text>
+  <text x="400" y="30" font-family="monospace" font-size="13">mono<tspan dx="6" dy="-4" font-size="9">up</tspan></text>
+</svg>
+
+<div class="tiles"></div>
+</body>
+</html>

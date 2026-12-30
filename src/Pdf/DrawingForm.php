@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Pdf;
 
+use Papyrus\Budget;
 use Papyrus\Pdf\Engine\FormXObject;
 use Papyrus\Pdf\Engine\Page;
 use Papyrus\Pdf\Engine\Writer;
@@ -27,7 +28,10 @@ final class DrawingForm implements FormXObject
 
     public function register(Writer $writer, string $resources): int
     {
-        $content = (string) gzcompress($this->canvas->buildContentStream(), 6);
+        $content = $this->canvas->buildContentStream();
+        // A drawing can be many megabytes, which compressing and writing it hold several times.
+        Budget::need(2 * strlen($content));
+        $content = (string) gzcompress($content, 6);
 
         return $writer->addObject(sprintf(
             "<< /Type /XObject /Subtype /Form /BBox [-100000 -100000 100000 100000] /Resources %s /Filter /FlateDecode /Length %d >>\nstream\n%s\nendstream",

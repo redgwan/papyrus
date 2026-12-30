@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Pdf;
 
+use Papyrus\Budget;
 use Papyrus\Paint\BeginGroup;
 use Papyrus\Paint\BeginPathClip;
 use Papyrus\Paint\BeginTransform;
@@ -41,6 +42,9 @@ final class DrawingDrawer
 
     /** @var list<BeginGroup> */
     private array $groups = [];
+
+    /** Bytes of the outlines written so far */
+    private int $written = 0;
 
     /** @param \WeakMap<GradientFill, array{PdfShading, PdfExtGState|null}|null> $gradients */
     public function __construct(private readonly PdfPage $pdf, private readonly \WeakMap $gradients)
@@ -98,6 +102,9 @@ final class DrawingDrawer
 
     private function path(DrawPath $command): void
     {
+        // The stream grows by copying itself, which one check between two paths would not see.
+        $this->written += strlen($command->path);
+        Budget::need($this->written + 3 * strlen($command->path));
         $stream = $this->pdf->rawContentStream();
         $fill = $command->fill;
         $stroke = $command->stroke;
