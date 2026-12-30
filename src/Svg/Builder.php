@@ -153,6 +153,14 @@ final class Builder
         if ($viewBox !== null) {
             $largest = max($viewBox[2], $viewBox[3]);
             $scale = $largest < self::SMALL || $largest > self::LARGE ? 1000.0 / $largest : 1.0;
+            // Far from the origin, a scaled-up corner leaves the range of numbers a PDF holds.
+            $reach = max(abs($viewBox[0]), abs($viewBox[1]));
+            if ($reach * $scale > PathData::LIMIT) {
+                $scale = min($scale, 1.0);
+            }
+            if ($reach * $scale >= PathData::LIMIT) {
+                $this->warnings->add('SVG: the viewBox is too far from the origin to be drawn');
+            }
             // The form starts at the corner of the viewBox, however far from the origin that is.
             $matrix = new Matrix($scale, 0.0, 0.0, $scale, -$viewBox[0] * $scale, -$viewBox[1] * $scale);
             $viewport = [$viewBox[2], $viewBox[3]];
@@ -176,10 +184,32 @@ final class Builder
         if ($shown) {
             $transform = $context === null ? $style->transform : null;
             $opacity = $context === null ? $style->opacity : 1.0;
-            $this->wrapped($opacity, $style->clipPath, $transform === null ? $matrix : $matrix->times($transform), fn (Matrix $at): ?array => $this->children($root, $style, $at, $viewport), $viewport);
+            $at = $transform === null ? $matrix : self::aroundCentre($transform, $viewBox, $viewport, $width, $height, $align, $slice)->times($matrix);
+            $this->wrapped($opacity, $style->clipPath, $at, fn (Matrix $at): ?array => $this->children($root, $style, $at, $viewport), $viewport);
         }
 
         return new Drawing($width, $height, $viewBox, $align, $slice, $this->commands);
+    }
+
+    /**
+     * The transform on the root of a file turns about the centre of the picture, in its pixels.
+     * A picture that names no size is taken to have that of its viewBox.
+     *
+     * @param  array{float, float, float, float}|null  $viewBox  In the form's units, at the origin
+     * @param  array{float, float}  $viewport
+     * @param  array{float, float}|null  $align
+     * @return Matrix In the form's units
+     */
+    private static function aroundCentre(Matrix $transform, ?array $viewBox, array $viewport, ?float $width, ?float $height, ?array $align, bool $slice): Matrix
+    {
+        // At least one pixel, as the picture is drawn; a smaller one could leave nothing to divide by.
+        $width = max(1.0, $width > 0 ? $width : $viewport[0]);
+        $height = max(1.0, $height > 0 ? $height : $viewport[1]);
+        $pixels = $viewBox === null ? new Matrix : Drawing::fit($viewBox, 0.0, 0.0, $width, $height, $align, $slice);
+        $back = new Matrix(1 / $pixels->a, 0.0, 0.0, 1 / $pixels->d, -$pixels->e / $pixels->a, -$pixels->f / $pixels->d);
+
+        return $back->times(new Matrix(e: $width / 2, f: $height / 2))->times($transform)
+            ->times(new Matrix(e: -$width / 2, f: -$height / 2))->times($pixels);
     }
 
     /** Notes the ids, and says whether a shape is placed or sized in percent. */
@@ -190,7 +220,7 @@ final class Builder
         while (($node = array_pop($stack)) !== null) {
             Budget::check();
             // Wherever these are, in <defs> or in a stop, they are worth a word.
-            if (isset(self::UNSUPPORTED[$node->name])) {
+            if (isset(self::UNSUPPORTED[$node->name]) && ! $this->replaced($node)) {
                 $this->warnings->add('SVG: '.self::UNSUPPORTED[$node->name]);
             }
             $id = $node->attributes['id'] ?? '';
@@ -212,6 +242,32 @@ final class Builder
         }
 
         return $percent;
+    }
+
+    /** Whether a <switch> draws something else in place of this <foreignObject>. */
+    private function replaced(Node $node): bool
+    {
+        $switch = $this->parents[spl_object_id($node)] ?? null;
+
+        return $node->name === 'foreignObject' && $switch?->name === 'switch' && self::chosen($switch) !== null;
+    }
+
+    /** The child of a <switch> that is drawn: for a reader of English who has no extensions. */
+    private static function chosen(Node $switch): ?Node
+    {
+        foreach ($switch->children as $child) {
+            Budget::check();
+            if (! $child instanceof Node || in_array($child->name, ['foreignObject', 'title', 'desc'], true)
+                || isset($child->attributes['requiredExtensions'])) {
+                continue;
+            }
+            $languages = $child->attributes['systemLanguage'] ?? null;
+            if ($languages === null || preg_match('~(?:^|,)\s*+en(?:-|\s*+(?:,|$))~i', $languages) === 1) {
+                return $child;
+            }
+        }
+
+        return null;
     }
 
     private function find(string $id): ?Node
@@ -289,9 +345,16 @@ final class Builder
             unset($declared['overflow']);
         }
         if ($inlineRoot) {
+            // The page takes these from the attributes and drops what it cannot read, so that is
+            // said here. Visibility stays, as what is inside may show itself again.
+            $taken = array_intersect_key($node->attributes, ['color' => 0, 'font-size' => 0, 'opacity' => 0, 'transform' => 0]);
+            if (in_array($taken['font-size'] ?? '', ['smaller', 'larger'], true)) {
+                unset($taken['font-size']);
+            }
+            (clone $style)->declare($taken, $viewport, $this->warnings);
             unset($declared['color'], $declared['font-size'], $declared['font-family'], $declared['font-weight'],
-                $declared['font-style'], $declared['visibility'], $declared['direction'], $declared['opacity'],
-                $declared['display'], $declared['transform'], $declared['transform-origin']);
+                $declared['font-style'], $declared['direction'], $declared['opacity'], $declared['display'],
+                $declared['transform'], $declared['transform-origin']);
         }
         if ($declared !== []) {
             $style->declare($declared, $viewport, $this->warnings);
@@ -386,22 +449,12 @@ final class Builder
 
                 return $this->children($node, $style, $matrix, $viewport);
             case 'switch':
-                foreach ($node->children as $child) {
-                    if (! $child instanceof Node || $child->name === 'foreignObject' || isset($child->attributes['requiredExtensions'])) {
-                        continue;
-                    }
-                    $languages = $child->attributes['systemLanguage'] ?? null;
-                    if ($languages !== null) {
-                        $this->warnings->add('SVG: "systemLanguage" is read as for a reader of English');
-                        if (preg_match('~(?:^|,)\s*+en(?:-|\s*+(?:,|$))~i', $languages) !== 1) {
-                            continue;
-                        }
-                    }
-
-                    return $this->walk($child, $style, $matrix, $viewport);
+                if (array_any($node->children, static fn (Node|string $c): bool => $c instanceof Node && isset($c->attributes['systemLanguage']))) {
+                    $this->warnings->add('SVG: "systemLanguage" is read as for a reader of English');
                 }
+                $child = self::chosen($node);
 
-                return null;
+                return $child === null ? null : $this->walk($child, $style, $matrix, $viewport);
             case 'svg':
                 return $this->viewport($node, $node, $style, $matrix, $viewport);
             case 'use':
@@ -738,8 +791,10 @@ final class Builder
         if (! $style->visible) {
             return $box;
         }
-        // A line has no inside.
-        $fill = $node->name === 'line' ? null : $this->paint($style->fill, $style, $style->fillOpacity, $box, $viewport);
+        // A line has no inside, nor has any outline without width or height; viewers would paint a
+        // hairline for one.
+        $flat = $node->name === 'line' || $box === null || $box[2] <= 0 || $box[3] <= 0;
+        $fill = $flat ? null : $this->paint($style->fill, $style, $style->fillOpacity, $box, $viewport);
         $stroke = $style->strokeWidth > 0 ? $this->paint($style->stroke, $style, $style->strokeOpacity, $box, $viewport) : null;
         if ($fill === null && $stroke === null) {
             return $box;

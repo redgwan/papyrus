@@ -349,6 +349,64 @@ final class SvgImagesTest extends TestCase
         self::assertSame([50.0, 76.0], [$plain->y, $middle->y]);
     }
 
+    #[Test]
+    public function a_small_view_box_far_from_the_origin_is_drawn(): void
+    {
+        $paths = $this->paths('<rect x="500010" y="4000010" width="30" height="20"/>', 'viewBox="500000 4000000 50 37.5"');
+
+        self::assertCount(1, $paths);
+        self::assertSame([], $this->warnings->all());
+    }
+
+    #[Test]
+    #[TestWith(['<path d="M20 50H380" stroke="#000" stroke-dasharray="4"/>'])]
+    #[TestWith(['<polyline points="5,1 5,9 5,3" stroke="#000"/>'])]
+    public function an_outline_without_area_is_not_filled(string $body): void
+    {
+        [$path] = $this->paths($body);
+
+        self::assertNull($path->fill);
+    }
+
+    #[Test]
+    public function a_foreign_object_that_a_switch_replaces_is_not_missed(): void
+    {
+        $this->drawing('<switch><foreignObject/><rect width="1" height="1"/></switch>');
+        self::assertSame([], $this->warnings->all());
+
+        $this->drawing('<switch><foreignObject/></switch>');
+        self::assertStringContainsString('foreignObject', implode("\n", $this->warnings->all()));
+    }
+
+    #[Test]
+    public function the_transform_of_a_file_turns_about_the_centre(): void
+    {
+        [$path] = $this->paths('<rect width="1" height="1"/>', 'width="200" height="100" viewBox="0 0 400 200" transform="rotate(180)"');
+
+        self::assertEqualsWithDelta([400.0, 200.0], $path->matrix->apply(0.0, 0.0), 1e-6);
+    }
+
+    #[Test]
+    public function a_file_of_no_visible_size_with_a_transform_still_loads(): void
+    {
+        $paths = $this->paths('<rect width="1" height="1"/>', 'width="1e-320" height="1e-320" viewBox="0 0 400 200" transform="rotate(9)"');
+
+        self::assertCount(1, $paths);
+    }
+
+    #[Test]
+    public function a_radial_gradient_has_no_short_stretch_at_its_focus(): void
+    {
+        $stops = '<stop offset="0" stop-color="#f00"/><stop offset="0" stop-color="#00f"/><stop offset="1" stop-color="#0f0"/>';
+        [$point, $circle] = $this->paths("<radialGradient id=\"a\">$stops</radialGradient><radialGradient id=\"b\" fr=\"0.2\">$stops</radialGradient>"
+            .'<rect width="9" height="9" fill="url(#a)"/><rect width="9" height="9" fill="url(#b)"/>');
+
+        self::assertInstanceOf(PathGradient::class, $point->fill);
+        self::assertInstanceOf(PathGradient::class, $circle->fill);
+        self::assertCount(1, $point->fill->gradient->segments);
+        self::assertCount(2, $circle->fill->gradient->segments);
+    }
+
     /** @return list<DrawText> */
     private function texts(string $body): array
     {
@@ -356,9 +414,9 @@ final class SvgImagesTest extends TestCase
     }
 
     /** @return list<DrawPath> */
-    private function paths(string $body): array
+    private function paths(string $body, string $attributes = 'width="100" height="100"'): array
     {
-        return array_values(array_filter($this->drawing($body)->commands, static fn (object $c): bool => $c instanceof DrawPath));
+        return array_values(array_filter($this->drawing($body, $attributes)->commands, static fn (object $c): bool => $c instanceof DrawPath));
     }
 
     private function drawing(string $body, string $attributes = 'width="100" height="100"'): Drawing

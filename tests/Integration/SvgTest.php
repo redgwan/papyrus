@@ -168,6 +168,34 @@ final class SvgTest extends TestCase
     }
 
     #[Test]
+    #[TestWith(['font-size="10 px"', 'font-size'])]
+    #[TestWith(['opacity="x"', 'opacity'])]
+    #[TestWith(['transform="foo"', 'transform'])]
+    public function an_attribute_of_an_inline_root_that_cannot_be_read_is_reported(string $attribute, string $name): void
+    {
+        $result = self::render("<svg width=\"40\" height=\"40\" $attribute><rect width=\"5\" height=\"5\"/></svg>");
+
+        self::assertStringContainsString("invalid value for \"$name\"", implode("\n", $result->warnings()));
+    }
+
+    #[Test]
+    public function children_of_a_hidden_inline_root_may_show_themselves(): void
+    {
+        $result = self::render('<svg width="40" height="40" visibility="hidden"><rect width="5" height="5" fill="#ff0000" visibility="visible"/></svg>');
+
+        self::assertStringContainsString('1 0 0 rg', self::content($result));
+    }
+
+    #[Test]
+    public function percentages_of_inline_svg_are_of_its_css_content_width(): void
+    {
+        $result = self::render('<svg width="100" height="50" style="width: 200px; padding: 0 10px; box-sizing: border-box">'
+            .'<rect width="100%" height="10"/></svg>');
+
+        self::assertStringContainsString("0 0 m\n180 0 l\n", self::content($result));
+    }
+
+    #[Test]
     public function documents_without_svg_have_no_forms(): void
     {
         self::assertSame(0, self::forms(self::render('<p>text</p>')));

@@ -165,7 +165,8 @@ final class PaintServers
         if (! isset($this->fills[$key])) {
             $segments = self::segments($stops, $from, $to, $spread === 'reflect', $opacity);
             if ($spread !== 'repeat' && $spread !== 'reflect') {
-                $segments = self::ends($segments, $stops, $opacity);
+                // A radial gradient's start is a point unless it has a radius, and would show as a dot.
+                $segments = self::ends($segments, $stops, $opacity, ! $radial || $fr > 0);
             }
             if (! ($this->spend)(count($segments) + 4)) {
                 $this->warnings->add('SVG: the gradients have too many colour stops together (Limits::$maxTotalGradientStops); the rest are filled with one colour');
@@ -223,12 +224,12 @@ final class PaintServers
      * @param  non-empty-list<array{float, Color}>  $stops
      * @return non-empty-list<array{float, float, Color, Color, float}>
      */
-    private static function ends(array $segments, array $stops, float $opacity): array
+    private static function ends(array $segments, array $stops, float $opacity, bool $start): array
     {
         $faded = static fn (Color $c): Color => $opacity >= 1 ? $c : new Color($c->red, $c->green, $c->blue, $c->alpha * $opacity);
         $short = 0.0001;
         $first = $faded($stops[0][1]);
-        if ($segments[0][2] != $first && $segments[0][1] > $short) {
+        if ($start && $segments[0][2] != $first && $segments[0][1] > $short) {
             $segments[0][0] = $short;
             array_unshift($segments, [0.0, $short, $first, $first, 1.0]);
         }

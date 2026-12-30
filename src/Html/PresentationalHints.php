@@ -37,7 +37,6 @@ final class PresentationalHints
         'font-weight' => '~^(?:normal|bold|bolder|lighter|\d{1,4})$~Di',
         'font-style' => '~^(?:normal|italic|oblique)$~Di',
         'opacity' => '~^\d*\.?\d+%?$~D',
-        'visibility' => '~^(?:visible|hidden|collapse)$~Di',
         'display' => '~^(?:none|inline|block|inline-block)$~Di',
         'direction' => '~^(?:ltr|rtl)$~Di',
     ];
