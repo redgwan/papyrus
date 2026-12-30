@@ -21,13 +21,13 @@ The table is in alphabetical order.
 | `background` | `red`, `none`, `url(image) no-repeat center`, `linear-gradient(red, blue)`, `center / cover url(image)` | - | 95 / 106 |
 | `background-attachment` † | `scroll` | `fixed`, `local` | - |
 | `background-clip` | `border-box`, `padding-box`, `content-box` | `text` | 1 / 1 |
-| `background-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `hsl(0 100% 50%)`, `oklch(60% 0.2 30)`, `currentcolor`, `transparent` | - | 130 / 142 |
-| `background-image` | `none`, `url(image)`, `linear-gradient(red, blue)`, `radial-gradient(red, blue)`, `repeating-linear-gradient(red 0 10px, blue 10px 20px)` | `conic-gradient(red, blue)` (partly) | 35 / 39 |
+| `background-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `hsl(0 100% 50%)`, `oklch(60% 0.2 30)`, `currentcolor`, `transparent` | - | 131 / 142 |
+| `background-image` | `none`, `url(image)`, `linear-gradient(red, blue)`, `radial-gradient(red, blue)`, `repeating-linear-gradient(red 0 10px, blue 10px 20px)` | `conic-gradient(red, blue)` (partly) | 36 / 39 |
 | `background-origin` | `border-box`, `padding-box`, `content-box` | `text` | - |
 | `background-position` | `center`, `left top`, `10px 20%`, `calc(10px + 2%) center`, `50% 50%` | - | 16 / 17 |
-| `background-repeat` | `repeat`, `no-repeat`, `repeat-x`, `repeat-y`, `repeat no-repeat` | `space`, `round` | 29 / 33 |
-| `background-size` | `auto`, `cover`, `contain`, `10px 20px`, `50%`, `calc(10px + 2%) auto` | - | 14 / 17 |
-| `border` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)`, `medium` | - | 47 / 58 |
+| `background-repeat` | `repeat`, `no-repeat`, `repeat-x`, `repeat-y`, `repeat no-repeat` | `space`, `round` | 30 / 33 |
+| `background-size` | `auto`, `cover`, `contain`, `10px 20px`, `50%`, `calc(10px + 2%) auto` | - | 15 / 17 |
+| `border` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)`, `medium` | - | 48 / 58 |
 | `border-block` | `1px solid red`, `none`, `thin dashed #f00` | - | - |
 | `border-block-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `currentcolor`, `transparent` | - | - |
 | `border-block-end` | `1px solid red`, `none`, `thin dashed #f00` | - | 0 / 1 |
@@ -117,7 +117,7 @@ The table is in alphabetical order.
 | `font-weight` | `normal`, `bold`, `bolder`, `lighter`, `100`, `600`, `1000` | - | - |
 | `gap` | - | `10px`, `10px 20px` | - |
 | `grid-template-columns` | - | `1fr 2fr`, `repeat(2, 1fr)`, `none` | - |
-| `height` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 241 / 261 |
+| `height` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 242 / 261 |
 | `hyphens` | - | `auto`, `none`, `manual` | - |
 | `inset` | - | `0`, `10px auto` | - |
 | `justify-content` | - | `center`, `space-between` | - |
@@ -187,7 +187,7 @@ The table is in alphabetical order.
 | `visibility` | `visible`, `hidden` | `collapse` (partly) | - |
 | `white-space` | `normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line` | `break-spaces` | 7 / 7 |
 | `widows` | `1`, `2` | `0`, `-1`, `2.5` | - |
-| `width` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 207 / 227 |
+| `width` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 208 / 227 |
 | `word-break` | `normal`, `break-all`, `keep-all`, `break-word` | - | - |
 | `word-spacing` | - | `2px`, `normal`, `10%` | - |
 | `word-wrap` | `break-word`, `anywhere`, `normal` | - | - |

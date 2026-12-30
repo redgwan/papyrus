@@ -606,7 +606,7 @@ unsupported css/css-backgrounds/background-size-025.html
 unsupported css/css-backgrounds/background-size-044.html
 pass css/css-backgrounds/background-size/background-size-cover.xht
 pass css/css-backgrounds/background-size/vector/background-size-vector-001.html
-fail css/css-backgrounds/background-size/vector/background-size-vector-002.html
+pass css/css-backgrounds/background-size/vector/background-size-vector-002.html
 pass css/css-backgrounds/background-size/vector/background-size-vector-007.html
 unsupported css/css-backgrounds/background-size/vector/background-size-vector-010.html
 pass css/css-backgrounds/background-size/vector/background-size-vector-011.html
