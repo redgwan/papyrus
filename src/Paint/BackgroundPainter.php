@@ -140,7 +140,8 @@ final class BackgroundPainter
         }
         [$x, $columns] = self::along($areaX + $position[0]->resolve($areaWidth - $width), $width, $left, $right, $repeat[0]);
         [$y, $rows] = self::along($areaY + $position[1]->resolve($areaHeight - $height), $height, $top, $bottom, $repeat[1]);
-        if ($columns < 1 || $rows < 1) {
+        // Sizes near the ends of the range of numbers give no tiles that can be counted.
+        if (! is_finite($width) || ! is_finite($height) || ! is_finite($columns) || ! is_finite($rows) || $columns < 1 || $rows < 1) {
             return;
         }
         $count = $columns * $rows;

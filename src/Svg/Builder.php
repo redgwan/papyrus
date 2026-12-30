@@ -148,7 +148,8 @@ final class Builder
         // As a picture, one that names its size is scaled with the box it is shown in. Inline, the
         // box is its viewport.
         if ($viewBox === null && $context === null && $width > 0 && $height > 0) {
-            [$viewBox, $align] = [[0.0, 0.0, $width, $height], null];
+            // The least that a viewBox attribute may have too.
+            [$viewBox, $align] = [[0.0, 0.0, max(1e-6, $width), max(1e-6, $height)], null];
         }
         if ($viewBox !== null) {
             $largest = max($viewBox[2], $viewBox[3]);

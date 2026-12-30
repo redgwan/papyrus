@@ -258,9 +258,10 @@ final class PathData
         return $text === '-0' || $text === '' ? '0' : $text;
     }
 
+    /** What a number stands for here: none below a billionth, whose inverse would overflow. */
     public static function clamp(float $value): float
     {
-        return is_nan($value) ? 0.0 : max(-self::LIMIT, min(self::LIMIT, $value));
+        return is_nan($value) || abs($value) < 1e-9 ? 0.0 : max(-self::LIMIT, min(self::LIMIT, $value));
     }
 
     /** @return list<float>|null */

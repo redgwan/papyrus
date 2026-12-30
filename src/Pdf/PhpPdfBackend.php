@@ -462,6 +462,7 @@ final class PhpPdfBackend implements PdfBackend
                         $x($command->clipHeight),
                         function () use ($pdf, $drawing, $command, $pageHeight): void {
                             for ($row = 0; $row < $command->rows; $row++) {
+                                Budget::check();
                                 for ($column = 0; $column < $command->columns; $column++) {
                                     Budget::check();
                                     $this->drawings()->place(
@@ -486,6 +487,7 @@ final class PhpPdfBackend implements PdfBackend
                         $x($command->clipHeight),
                         static function () use ($pdf, $image, $command, $x, $y): void {
                             for ($row = 0; $row < $command->rows; $row++) {
+                                Budget::check();
                                 $bottom = $y($command->y + ($row + 1) * $command->height);
                                 for ($column = 0; $column < $command->columns; $column++) {
                                     $pdf->drawImage(

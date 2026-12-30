@@ -45,6 +45,27 @@ final class SvgHostileTest extends TestCase
         self::assertStringContainsString($expected, self::run_($html));
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function sizes(): iterable
+    {
+        $background = static fn (string $size, string $behind): string => '\'<div style="height:20px;background:url(data:image/svg+xml,\'.rawurlencode("<svg xmlns=\'http://www.w3.org/2000/svg\' '.$size.'/>").\') 0 0/'.$behind.'">x</div>\'';
+        $image = static fn (string $attributes): string => '\'<img src="data:image/svg+xml,\'.rawurlencode("<svg xmlns=\'http://www.w3.org/2000/svg\' '.$attributes.'><rect width=\'1\' height=\'1\'/></svg>").\'">\'';
+        yield 'flat background' => [$background("width=\\'1\\' height=\\'5e-324\\'", 'auto 1e-12px')];
+        yield 'narrow background' => [$background("width=\\'5e-324\\' height=\\'1\\'", '1e-12px auto')];
+        yield 'covering background' => [$background("width=\\'1e-320\\' height=\\'9\\'", 'cover')];
+        yield 'flat picture' => [$image("width=\\'1e7\\' height=\\'1e-320\\'")];
+        yield 'flat picture behind' => [$background("width=\\'1e7\\' height=\\'1e-320\\'", 'auto')];
+        yield 'picture of no size turned' => [$image("width=\\'1e-320\\' height=\\'1e-320\\' transform=\\'rotate(5)\\'")];
+        yield 'flat and turned' => [$image("width=\\'1e7\\' height=\\'1e-320\\' transform=\\'rotate(5)\\'")];
+    }
+
+    #[Test]
+    #[DataProvider('sizes')]
+    public function sizes_next_to_nothing_leave_a_pdf(string $html): void
+    {
+        self::assertStringContainsString('PDF %PDF-', self::run_($html));
+    }
+
     #[Test]
     public function style_rules_that_match_too_often_stop(): void
     {
@@ -105,6 +126,12 @@ final class SvgHostileTest extends TestCase
     {
         $script = <<<'PHP'
             require $argv[1];
+            set_error_handler(static function (int $level, string $message): bool {
+                if (error_reporting() & $level) {
+                    throw new ErrorException($message);
+                }
+                return false;
+            });
             function svg(string $body): string { return "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>$body</svg>"; }
             function img(string $svg): string { return '<img src="data:image/svg+xml;base64,'.base64_encode($svg).'" width="100">'; }
             $uses = "<g id='l0'><rect width='1' height='1'/></g>";
