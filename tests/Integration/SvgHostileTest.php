@@ -61,13 +61,13 @@ final class SvgHostileTest extends TestCase
     {
         $background = static fn (string $size, string $behind): string => '\'<div style="height:20px;background:url(data:image/svg+xml,\'.rawurlencode("<svg xmlns=\'http://www.w3.org/2000/svg\' '.$size.'/>").\') 0 0/'.$behind.'">x</div>\'';
         $image = static fn (string $attributes): string => '\'<img src="data:image/svg+xml,\'.rawurlencode("<svg xmlns=\'http://www.w3.org/2000/svg\' '.$attributes.'><rect width=\'1\' height=\'1\'/></svg>").\'">\'';
-        yield 'flat background' => [$background("width=\\'1\\' height=\\'5e-324\\'", 'auto 1e-12px')];
-        yield 'narrow background' => [$background("width=\\'5e-324\\' height=\\'1\\'", '1e-12px auto')];
-        yield 'covering background' => [$background("width=\\'1e-320\\' height=\\'9\\'", 'cover')];
-        yield 'flat picture' => [$image("width=\\'1e7\\' height=\\'1e-320\\'")];
-        yield 'flat picture behind' => [$background("width=\\'1e7\\' height=\\'1e-320\\'", 'auto')];
-        yield 'picture of no size turned' => [$image("width=\\'1e-320\\' height=\\'1e-320\\' transform=\\'rotate(5)\\'")];
-        yield 'flat and turned' => [$image("width=\\'1e7\\' height=\\'1e-320\\' transform=\\'rotate(5)\\'")];
+        yield 'flat background' => [$background("width='1' height='5e-324'", 'auto 1e-12px')];
+        yield 'narrow background' => [$background("width='5e-324' height='1'", '1e-12px auto')];
+        yield 'covering background' => [$background("width='1e-320' height='9'", 'cover')];
+        yield 'flat picture' => [$image("width='1e7' height='1e-320'")];
+        yield 'flat picture behind' => [$background("width='1e7' height='1e-320'", 'auto')];
+        yield 'picture of no size turned' => [$image("width='1e-320' height='1e-320' transform='rotate(5)'")];
+        yield 'flat and turned' => [$image("width='1e7' height='1e-320' transform='rotate(5)'")];
     }
 
     #[Test]
