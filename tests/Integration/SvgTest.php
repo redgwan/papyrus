@@ -102,6 +102,16 @@ final class SvgTest extends TestCase
     }
 
     #[Test]
+    public function a_background_without_size_or_proportions_covers_its_area(): void
+    {
+        $svg = 'data:image/svg+xml,'.rawurlencode('<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>');
+        $result = self::render("<div style=\"width: 400px; height: 40px; background: url('$svg') no-repeat\"></div>");
+
+        // 400 x 40 px are 300 x 30 points.
+        self::assertStringContainsString(" 300 30 re W n", self::content($result));
+    }
+
+    #[Test]
     public function documents_without_svg_have_no_forms(): void
     {
         self::assertSame(0, self::forms(self::render('<p>text</p>')));

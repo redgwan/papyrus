@@ -362,11 +362,11 @@ final class BoxBuilderTest extends HtmlTestCase
     #[Test]
     public function unsupported_elements_warn_once_and_show_their_fallback(): void
     {
-        $body = $this->body('<p><input><input><input type=hidden><svg><text>no</text></svg><iframe>no</iframe><video><source>video</video><button>ok</button></p>');
+        $body = $this->body('<p><input><input><input type=hidden><iframe>no</iframe><video><source>video</video><button>ok</button></p>');
 
         self::assertSame("block[block[inline['video'] inline['ok']]]", self::tree($body));
         self::assertSame(
-            ['Unsupported element <input>', 'Unsupported element <svg>', 'Unsupported element <iframe>', 'Unsupported element <video>', 'Unsupported element <button>'],
+            ['Unsupported element <input>', 'Unsupported element <iframe>', 'Unsupported element <video>', 'Unsupported element <button>'],
             $this->warnings->all(),
         );
     }

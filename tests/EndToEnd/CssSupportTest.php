@@ -286,7 +286,7 @@ final class CssSupportTest extends TestCase
         yield '@page :blank' => ['@page :blank { margin: 0 }', 'Ignored unsupported page selector'];
         yield '@page marks' => ['@page { marks: crop }', 'Ignored unsupported @page property "marks"'];
         yield '@page bleed' => ['@page { bleed: 3mm }', 'Ignored unsupported @page property "bleed"'];
-        foreach (['iframe', 'video', 'audio', 'canvas', 'object', 'textarea', 'button', 'progress', 'meter', 'select', 'svg', 'math'] as $name) {
+        foreach (['iframe', 'video', 'audio', 'canvas', 'object', 'textarea', 'button', 'progress', 'meter', 'select', 'math'] as $name) {
             yield "<$name>" => ['', "Unsupported element <$name>", "<$name></$name>"];
         }
         foreach (['input', 'embed'] as $name) {

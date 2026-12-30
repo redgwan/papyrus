@@ -123,7 +123,7 @@ final class Builder
      */
     public function build(Node $root, ?SvgStyle $context = null, ?float $hintWidth = null, ?float $hintHeight = null): Drawing
     {
-        $this->index($root);
+        $percent = $this->index($root);
         $size = function (string $name) use ($root): ?float {
             $text = $root->attributes[$name] ?? null;
             $value = $text === null || str_contains($text, '%') ? null : Values::length($text, 0.0);
@@ -143,6 +143,10 @@ final class Builder
             $viewBox = array_map(static fn (float $v): float => $v * $scale, $viewBox);
         } else {
             $viewport = [$width ?? $hintWidth ?? 300.0, $height ?? $hintHeight ?? 150.0];
+            // The box in the page is not known yet, and the commands are not resized to it.
+            if ($percent && (($width ?? $hintWidth) === null || ($height ?? $hintHeight) === null)) {
+                $this->warnings->add('SVG: without a viewBox, width and height, percentages are taken from 300 x 150');
+            }
         }
 
         $initial = $context ?? new SvgStyle;
@@ -159,14 +163,21 @@ final class Builder
         return new Drawing($width, $height, $viewBox, $align, $slice, $this->commands);
     }
 
-    private function index(Node $root): void
+    /** Notes the ids, and says whether a shape is placed or sized in percent. */
+    private function index(Node $root): bool
     {
+        $percent = false;
         $stack = [$root];
         while (($node = array_pop($stack)) !== null) {
             Budget::check();
             $id = $node->attributes['id'] ?? '';
             if ($id !== '') {
                 $this->ids[$id] ??= $node;
+            }
+            if ($node !== $root && in_array($node->name, self::SHAPES, true)) {
+                foreach (['x', 'y', 'width', 'height', 'cx', 'cy', 'r', 'rx', 'ry', 'x1', 'x2', 'y1', 'y2'] as $name) {
+                    $percent = $percent || str_contains($node->attributes[$name] ?? '', '%');
+                }
             }
             // Backwards, so that the first element with an id comes off the stack first.
             for ($i = count($node->children) - 1; $i >= 0; $i--) {
@@ -175,6 +186,8 @@ final class Builder
                 }
             }
         }
+
+        return $percent;
     }
 
     private function find(string $id): ?Node

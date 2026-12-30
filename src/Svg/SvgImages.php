@@ -13,6 +13,7 @@ use Papyrus\Css\Parser;
 use Papyrus\Css\StyleSheet;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Limits;
+use Papyrus\Paint\Drawing;
 use Papyrus\Paint\Image;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Text\FontProvider;
@@ -328,12 +329,16 @@ final class SvgImages
         return $node;
     }
 
-    private static function image(\Papyrus\Paint\Drawing $drawing): Image
+    private static function image(Drawing $drawing): Image
     {
         $ratio = $drawing->ratio();
         $width = $drawing->width ?? ($drawing->height !== null && $ratio !== null ? $drawing->height / $ratio : 300.0);
         $height = $drawing->height ?? ($ratio !== null ? $width * $ratio : 150.0);
-        $whole = static fn (float $size): int => (int) round(max(0.0, min(100_000.0, $size)));
+        // Proportions are divided by these, so neither is 0; a picture of no size draws nothing.
+        $whole = static fn (float $size): int => (int) round(max(1.0, min(100_000.0, $size)));
+        if ($width <= 0 || $height <= 0) {
+            $drawing = new Drawing($drawing->width, $drawing->height, null, null, false, []);
+        }
 
         return new Image('', $whole($width), $whole($height), $drawing);
     }

@@ -159,7 +159,7 @@ Differences from browsers: a table's `height` is shared equally, not in proporti
 | Styles | attributes, `style=""` and `<style>` with simple selectors. The page's style sheets apply to inline SVG; `color` and the font are inherited from the HTML around it, `fill` and `stroke` set on HTML elements are not. No `var()` |
 | Not supported | scripts, animation, filters, masks, patterns, markers, `foreignObject`, `textPath`, external references, `transform-origin`, `vector-effect`, `paint-order`, `letter-spacing`, `word-spacing`, `text-decoration`, `rotate` and `textLength` on text |
 
-Gradients with transparent stops in a stroke take the average of their opacity. The limits are `Limits::$maxSvg…` and `$maxTotalSvg…`.
+A picture is drawn once, not again for each box it is shown in: without a `viewBox`, `width` and `height`, percentages inside refer to 300 x 150 (warned), and percentage `width` and `height` of its own count as absent. Gradients with transparent stops in a stroke take the average of their opacity. The limits are `Limits::$maxSvg…` and `$maxTotalSvg…`.
 
 ## Ignored with a warning
 

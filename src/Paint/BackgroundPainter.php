@@ -128,11 +128,6 @@ final class BackgroundPainter
     private function layer(Page $page, Image|Gradient $image, array $clip, array $origin, string|array $size, array $position, array $repeat): void
     {
         [$areaX, $areaY, $areaWidth, $areaHeight] = $origin;
-        // A vector picture with proportions but no size of its own is made to fit.
-        $drawing = $image instanceof Image ? $image->drawing : null;
-        if ($drawing !== null && $drawing->width === null && $drawing->height === null && $size === [null, null]) {
-            $size = 'contain';
-        }
         [$width, $height] = self::size($size, $image, $areaWidth, $areaHeight);
         // What is off the page is not tiled, unless a transform may bring it back.
         $moved = $page->transformed > 0;
@@ -193,6 +188,41 @@ final class BackgroundPainter
     }
 
     /**
+     * A vector picture may lack a width, a height or proportions, which CSS then takes from the
+     * area (CSS Images 3, default sizing).
+     *
+     * @param  'cover'|'contain'|array{Length|null, Length|null}  $size
+     * @return array{float, float}
+     */
+    private static function vectorSize(string|array $size, Drawing $drawing, float $areaWidth, float $areaHeight): array
+    {
+        $ratio = $drawing->ratio();
+        $fit = static function (bool $cover) use ($ratio, $areaWidth, $areaHeight): array {
+            if ($ratio === null || $ratio <= 0) {
+                return [$areaWidth, $areaHeight];
+            }
+            $width = $cover ? max($areaWidth, $areaHeight / $ratio) : min($areaWidth, $areaHeight / $ratio);
+
+            return [$width, $width * $ratio];
+        };
+        if (is_string($size)) {
+            return $fit($size === 'cover');
+        }
+        $width = $size[0] === null ? null : max(0.0, $size[0]->resolve($areaWidth));
+        $height = $size[1] === null ? null : max(0.0, $size[1]->resolve($areaHeight));
+        if ($width === null && $height === null) {
+            [$width, $height] = [$drawing->width, $drawing->height];
+            if ($width === null && $height === null) {
+                return $fit(false);
+            }
+        }
+        $width ??= $height !== null && $ratio !== null && $ratio > 0 ? $height / $ratio : $drawing->width ?? $areaWidth;
+        $height ??= $ratio !== null ? $width * $ratio : $drawing->height ?? $areaHeight;
+
+        return [$width, $height];
+    }
+
+    /**
      * @param  'cover'|'contain'|array{Length|null, Length|null}  $size
      * @return array{float, float}
      */
@@ -206,6 +236,9 @@ final class BackgroundPainter
                 $sizes[0] === null ? $areaWidth : max(0.0, $sizes[0]->resolve($areaWidth)),
                 $sizes[1] === null ? $areaHeight : max(0.0, $sizes[1]->resolve($areaHeight)),
             ];
+        }
+        if ($image->drawing !== null) {
+            return self::vectorSize($size, $image->drawing, $areaWidth, $areaHeight);
         }
         if (is_string($size)) {
             $across = $areaWidth / $image->width;

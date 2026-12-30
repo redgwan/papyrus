@@ -30,17 +30,17 @@ version of Papyrus with another, not Papyrus with a browser.
 | `css/CSS2/text` | 50 | 27 | 27 | 0 | 23 | 0 | 100 % | 54 % |
 | `css/CSS2/values` | 25 | 16 | 13 | 3 | 9 | 0 | - | - |
 | `css/CSS2/visudet` | 28 | 1 | 0 | 1 | 27 | 0 | - | - |
-| `css/css-backgrounds` | 50 | 6 | 6 | 0 | 44 | 0 | - | - |
+| `css/css-backgrounds` | 50 | 21 | 18 | 3 | 29 | 0 | 86 % | 36 % |
 | `css/css-box` | 48 | 0 | 0 | 0 | 48 | 0 | - | - |
 | `css/css-break` | 52 | 0 | 0 | 0 | 52 | 0 | - | - |
-| `css/css-sizing` | 100 | 1 | 1 | 0 | 99 | 0 | - | - |
+| `css/css-sizing` | 100 | 2 | 2 | 0 | 98 | 0 | - | - |
 | `css/css-tables` | 90 | 31 | 23 | 8 | 59 | 0 | 74 % | 26 % |
 | `css/printing` | 30 | 0 | 0 | 0 | 30 | 0 | - | - |
-| **All** | 955 | 359 | 335 | 24 | 596 | 0 | 93 % | 35 % |
+| **All** | 955 | 375 | 348 | 27 | 580 | 0 | 93 % | 36 % |
 
 ## Weak spots
 
-- 41 of the 335 passes also hold with the test's own CSS taken away, so they show little.
+- 41 of the 348 passes also hold with the test's own CSS taken away, so they show little.
 - A difference thinner than a CSS pixel is not seen.
 - CSS that Papyrus drops without a warning, such as `outline`, cannot make a test unsupported.
 
@@ -48,7 +48,7 @@ version of Papyrus with another, not Papyrus with a browser.
 
 What most often stood in the way, with the number of tests:
 
-- `css/CSS2/visudet`: Ignored unsupported CSS property "overflow" (12); Cannot load "css/CSS2/visudet/support/height-25-width-50.svg": SVG images are not supported (use PNG or JPEG) (9); Unsupported display value "inline-block"; treated as inline (5).
+- `css/CSS2/visudet`: Ignored unsupported CSS property "overflow" (12); SVG: without a viewBox, width and height, percentages are taken from 300 x 150 (9); Unsupported display value "inline-block"; treated as inline (5).
 - `css/css-box`: Ignored unsupported CSS property "margin-trim" (16); Ignored unsupported CSS property "position" (14); Ignored invalid value for "width": min-content (10).
 - `css/css-break`: Ignored unsupported CSS property "columns" (26); Ignored unsupported CSS property "column-count" (9); Ignored unsupported CSS property "position" (6).
 - `css/printing`: Ignored unsupported at-rule @container (5); Ignored unsupported CSS property "print-color-adjust" (3); Ignored unsupported CSS property "position" (3).
