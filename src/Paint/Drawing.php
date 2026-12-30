@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus\Paint;
 
+use Papyrus\Style\Length;
+
 /**
  * A vector picture, such as an SVG: commands in units of its own, y downwards, that the backend
  * stores once however often the picture is shown.
@@ -36,6 +38,41 @@ final readonly class Drawing
         }
 
         return $this->viewBox === null ? null : $this->viewBox[3] / $this->viewBox[2];
+    }
+
+    /**
+     * The size of a background tile. A vector picture may lack a width, a height or proportions,
+     * which CSS then takes from the area (CSS Images 3, default sizing).
+     *
+     * @param  'cover'|'contain'|array{Length|null, Length|null}  $size  Of background-size
+     * @return array{float, float}
+     */
+    public function tileSize(string|array $size, float $areaWidth, float $areaHeight): array
+    {
+        $ratio = $this->ratio();
+        $fit = static function (bool $cover) use ($ratio, $areaWidth, $areaHeight): array {
+            if ($ratio === null || $ratio <= 0) {
+                return [$areaWidth, $areaHeight];
+            }
+            $width = $cover ? max($areaWidth, $areaHeight / $ratio) : min($areaWidth, $areaHeight / $ratio);
+
+            return [$width, $width * $ratio];
+        };
+        if (is_string($size)) {
+            return $fit($size === 'cover');
+        }
+        $width = $size[0] === null ? null : max(0.0, $size[0]->resolve($areaWidth));
+        $height = $size[1] === null ? null : max(0.0, $size[1]->resolve($areaHeight));
+        if ($width === null && $height === null) {
+            [$width, $height] = [$this->width, $this->height];
+            if ($width === null && $height === null) {
+                return $fit(false);
+            }
+        }
+        $width ??= $ratio !== null && $ratio > 0 ? $height / $ratio : $this->width ?? $areaWidth;
+        $height ??= $ratio !== null ? $width * $ratio : $this->height ?? $areaHeight;
+
+        return [$width, $height];
     }
 
     /**

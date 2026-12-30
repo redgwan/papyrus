@@ -15,8 +15,6 @@ use Papyrus\Paint\DrawBarcode;
 use Papyrus\Paint\Destination;
 use Papyrus\Paint\DrawGlyphs;
 use Papyrus\Paint\DrawImage;
-use Papyrus\Paint\Drawing;
-use Papyrus\Paint\Matrix;
 use Papyrus\Paint\DrawText;
 use Papyrus\Paint\FillPolygon;
 use Papyrus\Paint\FillRect;
@@ -33,7 +31,6 @@ use Papyrus\Pdf\Engine\Page as PdfPage;
 use Papyrus\Pdf\Engine\PdfFont;
 use Papyrus\Pdf\Engine\Style\PaperSize;
 use Papyrus\Style\Color;
-use Papyrus\Svg\PathData;
 use Papyrus\Text\Clusters;
 
 /** Writes pages through php-pdf. One instance makes one document. */
@@ -57,8 +54,7 @@ final class PhpPdfBackend implements PdfBackend
 
     private bool $finished = false;
 
-    /** @var \WeakMap<Drawing, DrawingForm> */
-    private \WeakMap $drawings;
+    private ?DrawingPlacer $drawings = null;
 
     /** @var array<int, array{PdfPage, float}> The first page of each section and its height in points */
     private array $tops = [];
@@ -101,7 +97,6 @@ final class PhpPdfBackend implements PdfBackend
         $this->gradients = new \WeakMap();
         $this->fonts = new \WeakMap();
         $this->images = new \WeakMap();
-        $this->drawings = new \WeakMap();
     }
 
     public function addPage(Page $page): void
@@ -427,7 +422,7 @@ final class PhpPdfBackend implements PdfBackend
 
             case $command instanceof DrawImage:
                 if ($command->image->drawing !== null) {
-                    $this->place($pdf, $command->image->drawing, $command->x, $command->y, $command->width, $command->height, $pageHeight);
+                    $this->drawings()->place($pdf, $command->image->drawing, $command->x, $command->y, $command->width, $command->height, $pageHeight);
                     break;
                 }
                 $image = $this->images[$command->image] ??= $this->decode($command->image);
@@ -455,7 +450,7 @@ final class PhpPdfBackend implements PdfBackend
                             for ($row = 0; $row < $command->rows; $row++) {
                                 for ($column = 0; $column < $command->columns; $column++) {
                                     Budget::check();
-                                    $this->place(
+                                    $this->drawings()->place(
                                         $pdf,
                                         $drawing,
                                         $command->x + $column * $command->width,
@@ -520,44 +515,9 @@ final class PhpPdfBackend implements PdfBackend
         }
     }
 
-    /**
-     * Shows a drawing in a box given in CSS pixels, stored once however often it is shown.
-     *
-     * @param float $pageHeight In points
-     */
-    private function place(PdfPage $pdf, Drawing $drawing, float $x, float $y, float $width, float $height, float $pageHeight): void
+    private function drawings(): DrawingPlacer
     {
-        if ($width <= 0 || $height <= 0) {
-            return;
-        }
-        $form = $this->drawings[$drawing] ??= $this->form($drawing);
-        $map = $drawing->viewBox === null
-            ? new Matrix(e: $x, f: $y)
-            : Drawing::fit($drawing->viewBox, $x, $y, $width, $height, $drawing->align, $drawing->slice);
-        $number = static fn (float $value): string => PathData::number($value, 8);
-        $name = $pdf->useForm($form);
-        // From the drawing's units, y downwards, to points, y upwards. The form starts with what is in
-        // force here, and was written for the initial state.
-        $pdf->rawContentStream()->raw('q '.implode(' ', array_map($number, [
-            $x * self::PT_PER_PX, $pageHeight - ($y + $height) * self::PT_PER_PX, $width * self::PT_PER_PX, $height * self::PT_PER_PX,
-        ]))." re W n\n0 g 0 G 0 Tc 1 w 0 J 0 j 10 M [] 0 d\n".implode(' ', array_map($number, [
-            $map->a * self::PT_PER_PX, -$map->b * self::PT_PER_PX, $map->c * self::PT_PER_PX, -$map->d * self::PT_PER_PX,
-            $map->e * self::PT_PER_PX, $pageHeight - $map->f * self::PT_PER_PX,
-        ]))." cm\n/$name Do\nQ\n");
-    }
-
-    private function form(Drawing $drawing): DrawingForm
-    {
-        $canvas = new PdfPage(PaperSize::A4, customDimensionsPt: [1.0, 1.0]);
-        $drawer = new DrawingDrawer($canvas, $this->gradients);
-        foreach ($drawing->commands as $command) {
-            Budget::check();
-            if (! $drawer->draw($command)) {
-                $this->draw($canvas, $command, 0.0);
-            }
-        }
-
-        return new DrawingForm($canvas);
+        return $this->drawings ??= new DrawingPlacer($this->gradients, fn (PdfPage $pdf, Command $command) => $this->draw($pdf, $command, 0.0));
     }
 
     private function drawGlyphs(PdfPage $pdf, DrawGlyphs $command, float $x, float $baseline): void

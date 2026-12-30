@@ -838,7 +838,7 @@ final class BoxBuilder
      */
     private function svg(Element $element, ComputedStyle $style, ComputedStyle $parent, array &$out): void
     {
-        $image = $this->assets->svg?->inline($element, $style);
+        $image = $this->assets->svg()?->inline($element, $style);
         if ($image === null) {
             $this->anchor($element, $style, $out);
 

@@ -29,8 +29,10 @@ final class AssetLoader implements ImageSource
 
     private int $decodedCost = 0;
 
-    /** Reads SVG; without it, SVG is refused like other formats */
-    public ?SvgImages $svg = null;
+    /** @var (\Closure(): SvgImages)|null Makes what draws SVG, which most documents never need */
+    public ?\Closure $makeSvg = null;
+
+    private ?SvgImages $svg = null;
 
     public function __construct(
         ?string $baseDir,
@@ -49,6 +51,11 @@ final class AssetLoader implements ImageSource
             throw new PapyrusException('The asset base directory does not exist.');
         }
         $this->root = rtrim($root, '/\\') . DIRECTORY_SEPARATOR;
+    }
+
+    public function svg(): ?SvgImages
+    {
+        return $this->svg ??= $this->makeSvg === null ? null : ($this->makeSvg)();
     }
 
     /** @param string $directory relative to the base directory */
@@ -245,8 +252,8 @@ final class AssetLoader implements ImageSource
             str_starts_with($bytes, "\xFF\xD8\xFF") => IMAGETYPE_JPEG,
             default => null,
         };
-        if ($type === null && $this->svg !== null && SvgImages::is($bytes)) {
-            return $this->svg->file($bytes, fn (string $why) => $this->warn($url, $why));
+        if ($type === null && $this->makeSvg !== null && SvgImages::is($bytes)) {
+            return $this->svg()?->file($bytes, fn (string $why) => $this->warn($url, $why));
         }
         if ($type === null) {
             $format = $this->unsupportedFormat($bytes);
