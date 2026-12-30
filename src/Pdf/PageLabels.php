@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Papyrus\Pdf;
 
 use Papyrus\Style\CounterFormat;
+use Papyrus\Style\CounterLetters;
 
 /**
  * The numbers a viewer shows for the pages (/PageLabels). They are written only when some
@@ -34,7 +35,7 @@ final class PageLabels
     {
         $last = count($this->pages) - 1;
         $this->needed = $this->needed || $number !== $this->pages[$last][0]
-            || ($chosen && preg_match('/-(?:roman|alpha|latin)$/', $style) === 1);
+            || ($chosen && (preg_match('/-(?:roman|alpha|latin)$/', $style) === 1 || self::isText($style)));
         $this->pages[$last] = [$number, $style];
     }
 
@@ -55,7 +56,7 @@ final class PageLabels
                 default => ['decimal', PHP_INT_MAX],
             };
             // A viewer cannot count to such a number, so it is given as text.
-            if ($number < 1 || ($number > $max && str_ends_with($kind, 'alpha'))) {
+            if (self::isText($style) || $number < 1 || ($number > $max && str_ends_with($kind, 'alpha'))) {
                 // Zero and below in decimal digits, as for the other numbers a viewer cannot be told the script of.
                 $ranges[] = ['startPage' => $index, 'prefix' => $number < 1 ? (string) $number : CounterFormat::format($number, $style)];
                 $next = null;
@@ -70,5 +71,11 @@ final class PageLabels
         }
 
         return $ranges;
+    }
+
+    /** Whether the style counts in letters or signs that PDF has no labels for, so each page gets its text. */
+    private static function isText(string $style): bool
+    {
+        return $style === 'lower-greek' || $style === 'hebrew' || CounterLetters::has($style);
     }
 }

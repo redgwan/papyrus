@@ -49,8 +49,7 @@ final class HeadingLabels
         $matches = new \SplObjectStorage();
         foreach ($settings as $setting) {
             $found = false;
-            // The one lookup, so that a guarded matcher can take its place.
-            foreach ($document->querySelectorAll($setting->query) as $element) {
+            foreach (SelectorLookup::all($document, $setting->query) as $element) {
                 $found = true;
                 $matches[$element] = $setting;
             }

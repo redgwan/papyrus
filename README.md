@@ -153,9 +153,19 @@ For a printed book, give the binding side a wider margin. Right-hand pages are t
 
 Left and right margins together must be the same on every page; otherwise Papyrus keeps the general ones and warns.
 
+**Page numbers for front pages and chapters.** Roman numbers for the title and the contents, then 1, 2, 3 from the first chapter:
+
+```php
+use Papyrus\PageNumbering;
+
+$document->pageNumbering(PageNumbering::frontAndChapters('.front', '.chapter', frontFormat: 'lower-roman'));
+```
+
+Other choices: start again at chapter one (`fromChapterOne`), number only the chapters (`chaptersOnly`), or one count for the whole book (`continuous`). Digits can be Bangla, Arabic and others. Plain CSS works too: `counter-reset: page 1`.
+
 - **From an EPUB:** Papyrus does not open `.epub` files, but their chapters are XHTML. Unzip the file, join the chapters and add a style sheet like the one above.
 - **Size:** a novel of 24,000 Bangla words, 109 pages, took about 6 seconds and 39 MB of memory on our test machine.
-- **Still to come:** page numbers that start again at the first chapter, footnotes, drop caps, pages of different kinds in one book, chapters that always start on a right-hand page, and bleed with crop marks for the press.
+- **Still to come:** footnotes, drop caps, pages of different kinds in one book, chapters that always start on a right-hand page, and bleed with crop marks for the press.
 - **Colours are RGB for now:** CMYK and PDF/X are planned. Until then, ask your printer whether they accept RGB files.
 
 ## Samples
@@ -229,7 +239,7 @@ There are more tools, such as [WeasyPrint](https://weasyprint.org) in Python and
 | <img src="docs/images/icons/file-stack.svg" alt="" width="20" height="20"> | Letterhead, watermarks, merging PDFs | Done |
 | <img src="docs/images/icons/scroll-text.svg" alt="" width="20" height="20"> | Table of contents and running headers | Done |
 | <img src="docs/images/icons/scroll-text.svg" alt="" width="20" height="20"> | Footnotes | Planned |
-| <img src="docs/images/icons/book-open.svg" alt="" width="20" height="20"> | Books: page numbers that start again, page types, drop caps, bleed and crop marks | In progress |
+| <img src="docs/images/icons/book-open.svg" alt="" width="20" height="20"> | Books: page types, drop caps, bleed and crop marks | In progress |
 | <img src="docs/images/icons/palette.svg" alt="" width="20" height="20"> | Rounded corners, gradients, shadows, transforms, opacity and blend modes | Done |
 | <img src="docs/images/icons/image.svg" alt="" width="20" height="20"> | SVG images | In progress |
 | <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Barcodes: QR, Code 128, EAN-13 | Done |

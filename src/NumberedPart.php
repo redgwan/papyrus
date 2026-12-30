@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus;
 
-use Papyrus\Css\DomSelector;
-use Papyrus\Css\Parser;
-use Papyrus\Css\Properties;
-use Papyrus\Css\Selector;
-use Papyrus\Css\Tokenizer;
+use Papyrus\Html\SelectorLookup;
+use Papyrus\Style\CounterFormat;
 
 /**
  * A part of a book for PageNumbering: it begins on the page where the first element that
@@ -16,8 +13,6 @@ use Papyrus\Css\Tokenizer;
  */
 final readonly class NumberedPart
 {
-    private const int MAX_SELECTOR = 4096;
-
     /** @internal The selector in the form that the DOM matches */
     public string $query;
 
@@ -34,43 +29,20 @@ final readonly class NumberedPart
         if ($start !== null && ($start < -2147483648 || $start > 2147483647)) {
             throw new PapyrusException("The page number $start is out of range.");
         }
-        $this->query = self::query($selector);
+        $this->query = SelectorLookup::query($selector, 'a numbered part');
     }
 
     /** @internal */
     public static function check(string $format): void
     {
-        if (! Properties::isListStyle($format)) {
-            throw new PapyrusException('Unknown page number format "'.mb_strimwidth($format, 0, 40, '...', 'UTF-8').'": use '.implode(', ', Properties::LIST_TYPES).'.');
+        if ($format === 'none') {
+            return;
         }
-    }
-
-    private static function query(string $selector): string
-    {
-        $shown = mb_strimwidth(mb_scrub($selector, 'UTF-8'), 0, 80, '...', 'UTF-8');
-        $invalid = new PapyrusException("The selector \"$shown\" of a numbered part is invalid or not supported.");
-        if (strlen($selector) > self::MAX_SELECTOR) {
-            throw new PapyrusException('The selector of a numbered part is longer than '.self::MAX_SELECTOR.' bytes.');
-        }
-        $queries = [];
-        foreach (Selector::split(Parser::trim(Tokenizer::tokenize($selector))) as $part) {
-            if ($part === [] || Selector::pseudoElement($part)[1] !== '' || ! Selector::isValid($part)) {
-                throw $invalid;
-            }
-            [$tokens, $unsupported] = Selector::forMatching($part);
-            if ($tokens === null || $unsupported || ! DomSelector::supports($tokens)) {
-                throw $invalid;
-            }
-            $queries[] = DomSelector::from($tokens);
-        }
-        $query = implode(', ', $queries);
         try {
-            // Now, so that what the DOM refuses fails here and not while rendering.
-            \Dom\HTMLDocument::createEmpty()->querySelector($query);
-        } catch (\DOMException) {
-            throw $invalid;
+            CounterFormat::check($format);
+        } catch (PapyrusException) {
+            throw new PapyrusException('Unknown page number format "'.mb_strimwidth(mb_scrub($format, 'UTF-8'), 0, 40, '...', 'UTF-8')
+                .'": use a list style such as decimal, lower-roman, bengali or bengali-consonants, or none.');
         }
-
-        return $query;
     }
 }
