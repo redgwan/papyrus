@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Css;
 
+use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 
 /**
@@ -14,6 +15,9 @@ use Papyrus\Diagnostics\Warnings;
  */
 final class Compiler
 {
+    /** Memory for each token of a value while it is split into parts and computed, at most */
+    public const int TOKEN_BYTES = 600;
+
     private const string KEYWORDS = '/^(?:inherit|initial|unset|revert|revert-layer)$/';
 
     /** Interactive properties, which mean nothing on paper. */
@@ -32,6 +36,8 @@ final class Compiler
         $normal = [];
         $important = [];
         foreach ($declarations as $declaration) {
+            Budget::check();
+            Budget::need(count($declaration->value) * self::TOKEN_BYTES);
             foreach ($this->declaration($declaration) as $name => $entry) {
                 // Taken out first, so that the order is that of the declarations that count.
                 if ($declaration->important) {

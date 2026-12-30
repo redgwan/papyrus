@@ -266,7 +266,9 @@ final class MarkupGuard
         if ($cdata && $this->foreign()) {
             $close = strpos($html, ']]>', $offset);
             $end = $close === false ? strlen($html) : $close + 3;
-            $this->replace($html, $at, $end, htmlspecialchars(substr($html, $offset, ($close === false ? $end : $close) - $offset), ENT_NOQUOTES | ENT_SUBSTITUTE));
+            $text = substr($html, $offset, ($close === false ? $end : $close) - $offset);
+            self::needToEscape($text);
+            $this->replace($html, $at, $end, htmlspecialchars($text, ENT_NOQUOTES | ENT_SUBSTITUTE));
 
             return $end;
         }
@@ -291,6 +293,7 @@ final class MarkupGuard
         }
         $end = $name === 'plaintext' ? strlen($html) : ($this->rawEnd($html, $name, $offset) ?? strlen($html));
         $text = substr($html, $offset, $end - $offset);
+        self::needToEscape($text);
         // "xmp" and "plaintext" cannot hold escaped text, so they become "pre".
         if ($name === 'xmp' || $name === 'plaintext') {
             $this->replace($html, $at, $at + 1 + strlen($name), '<pre');
@@ -313,6 +316,12 @@ final class MarkupGuard
         }
 
         return $end;
+    }
+
+    /** Escaped text can be five times as long, and is copied before the parser gets it. */
+    private static function needToEscape(string $text): void
+    {
+        Budget::need(3 * (strlen($text) + 4 * substr_count($text, '&') + 3 * substr_count($text, '<') + 3 * substr_count($text, '>')));
     }
 
     private function odd(int $count): void

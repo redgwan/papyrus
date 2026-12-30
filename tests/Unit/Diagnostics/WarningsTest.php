@@ -18,4 +18,15 @@ final class WarningsTest extends TestCase
         self::assertStringStartsWith('Unknown font family: x 2026 ERROR [2J AAA', $message);
         self::assertSame(301, mb_strlen($message));
     }
+
+    public function testTheirNumberIsLimited(): void
+    {
+        $warnings = new Warnings();
+        for ($i = 0; $i < 5000; $i++) {
+            $warnings->add("Warning $i");
+        }
+
+        self::assertCount(1001, $warnings->all());
+        self::assertStringContainsString('more warnings', $warnings->all()[1000]);
+    }
 }

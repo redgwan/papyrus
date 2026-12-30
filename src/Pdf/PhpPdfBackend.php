@@ -62,6 +62,9 @@ final class PhpPdfBackend implements PdfBackend
     /** The longest string that PDF/A allows (ISO 19005-2 §6.1.13) */
     private const PDFA_STRING = 32767;
 
+    /** Bytes of page content that the memory kept free by Budget::check() has room for twice */
+    private const int LARGE_PAGE = 2 << 20;
+
     /** Each rendered document is a section: its anchors are its own. */
     private int $section = 1;
 
@@ -117,12 +120,23 @@ final class PhpPdfBackend implements PdfBackend
 
         $effects = new EffectDrawer($pdf, $height, $this->gradients);
         foreach ($page->commands as $command) {
-            Budget::check();
+            self::room($pdf);
             if (! $effects->draw($command)) {
                 $this->draw($pdf, $effects->place($command), $height);
             }
         }
         $this->stamp($pdf, $width, $height, behind: false, local: true);
+        $pdf->finish();
+    }
+
+    /** Checks the time and memory left to draw more: a long page is moved when it grows. */
+    private static function room(PdfPage $pdf): void
+    {
+        $size = $pdf->rawContentStream()->size();
+        if ($size > self::LARGE_PAGE) {
+            Budget::need($size);
+        }
+        Budget::check();
     }
 
     /** Whether the file claims PDF/A. */
@@ -570,7 +584,7 @@ final class PhpPdfBackend implements PdfBackend
         $chunks = Clusters::chunks($command->text);
         // The first chunk of right-to-left text is the rightmost.
         foreach ($command->rtl ? array_reverse(iterator_to_array($chunks, false)) : $chunks as $chunk) {
-            Budget::check();
+            self::room($pdf);
             $this->drawChunk($pdf, $command, $chunk, $x, $baseline);
             if ($chunk !== $command->text) {
                 $x += $font->width($chunk, $size, $command->language) + $font->letters($chunk, $command->language) * $command->letterSpacing * self::PT_PER_PX;

@@ -2,7 +2,7 @@
 
 - Status: Proposed, nothing built
 - Date: 2026-12-29
-- Review: the project owner decided on 30 December 2026 not to wait for the external review of 3 January 2027, so work may start and may change with later findings
+- Review: [30 December 2026](../review/reports/2026-12-30-floats-and-footnotes.md). No decision changed; cases 45 to 47 were added
 
 ## Context
 
@@ -213,6 +213,8 @@ The call is an ordinary inline box, and `LineComposer` records an area for each 
 
 *Around the page:* 35. page count with a page of notes only; 36. header, footer and margin boxes unchanged; 37. background on a page of notes only; 38. `:first` with another `max-height`; 39. `target-counter()` to a target in a note; 40. links both ways, from a repeated header, and from a call inside `<a>`; 41. order of extracted text; 42. numbers per page, and a document in which they never settle; 43. each unsupported place in chapter 3 gives its warning and prints the text; 44. PDF/A with notes.
 
+*From the review:* 45. calls in tables with collapsed borders and with each vertical alignment; 46. fixed documents for the pages of dense tables where the search gives up although a height exists, compared with trying every height; 47. a call in a float that splits, on its first and on a later page, in a float dropped by `break-inside: avoid`, and in one followed by `clear`, each also in a cell under a repeated header.
+
 **Generated documents:** `FootnoteFuzzTest`, built like the experiment, on pages from 1 px high. Checks: every word once, no note before its call, a late note only on a forced page, notes in order, no flow over notes unless forced, the document ends. Three deliberate faults were tried in the experiment: counting some calls again, forgetting waiting notes, and accepting pages without room. The checks found all three; the third only after a check for late notes was added, which must therefore stay. For small documents, a second test tries every height and compares.
 
 **Unchanged output:** all PDFs of the test suite and the benchmarks stay byte-identical.
@@ -224,7 +226,7 @@ The call is an ordinary inline box, and `LineComposer` records an area for each 
 | Present benchmarks | no measurable change |
 | 50 pages of text with 5 notes each | at most 1.25 times the same words without notes, under 128 MB |
 | 2,000 table rows with 5 notes per page | at most 1.25 times the same |
-| 10,000 notes; 5,000 calls in one line; a note of 400,000 words; a long note before a huge cell; 40 nested tables with notes; pages 20 px high | done, or a Papyrus exception, within 30 s and 128 MB |
+| 10,000 notes; 5,000 calls in one line; a note of 400,000 words; a long note before a huge cell; 40 nested tables with notes; nested tables in floats with many notes; pages 20 px high | done, or a Papyrus exception, within 30 s and 128 MB |
 
 ## Work packages
 
