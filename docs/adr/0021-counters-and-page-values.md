@@ -24,7 +24,8 @@ The `page` counter is not one of the counters resolved while the box tree is bui
 
 - A change applies to the whole page, also above the element: a page has one number.
 - "Document order, last wins" does not depend on how layout arranges the boxes of a page.
-- An explicit `counter-increment` in `@page` replaces the automatic step of one, as in CSS Paged Media 3; a reset or set page is not stepped as well.
+- That a page reset or set by `@page` shows N is our choice. CSS read literally counts the page after the reset and shows N+1. `counter-set` in `@page` says the number outright and is the one to recommend.
+- An explicit `counter-increment` in `@page` replaces the automatic step of one, as in CSS Paged Media 3.
 - `:first`, `:left` and `:right` go by the place of the page, which decides its margins; a number that moved them could make layout depend on itself.
 - `counter(pages)` stays the whole document. The pages of one run of numbers would need a further counter that CSS does not name.
 - `/PageLabels` is written only when some page shows another number than its place, so other files do not change. PDF can only count in digits, roman numerals and letters; numbers below 1 are written as label text.
