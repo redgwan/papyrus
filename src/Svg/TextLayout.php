@@ -37,11 +37,13 @@ final class TextLayout
     /**
      * @param  array{float, float}  $viewport
      * @param  \Closure(Node, SvgStyle): SvgStyle  $style  Of a <tspan>, from its parent's
+     * @param  \Closure(Node): void  $pass  Counts an element that draws nothing
      * @param  \Closure(int): void  $count  Takes characters from what may still be drawn
      */
     public function __construct(
         private readonly array $viewport,
         private readonly \Closure $style,
+        private readonly \Closure $pass,
         private readonly \Closure $count,
         private readonly FontProvider $fonts,
         private readonly Warnings $warnings,
@@ -127,8 +129,11 @@ final class TextLayout
                 if ($inner->displayed) {
                     $this->read($child, $inner);
                 }
-            } elseif (! in_array($child->name, ['title', 'desc', 'textPath', 'script', 'animate', 'set'], true)) {
-                $this->warnings->add('SVG: an element inside <text> is left out');
+            } else {
+                ($this->pass)($child);
+                if (! in_array($child->name, ['title', 'desc', 'textPath', 'script', 'animate', 'set'], true)) {
+                    $this->warnings->add('SVG: an element inside <text> is left out');
+                }
             }
         }
     }

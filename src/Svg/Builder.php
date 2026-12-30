@@ -7,7 +7,6 @@ namespace Papyrus\Svg;
 use Papyrus\Budget;
 use Papyrus\Css\Parser;
 use Papyrus\Css\Tokenizer;
-use Papyrus\Css\Declaration;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Limits;
 use Papyrus\Paint\BeginGroup;
@@ -81,10 +80,13 @@ final class Builder
     /** What elements outside the tree inherit from */
     private SvgStyle $outer;
 
+    /** @var array<int, array{Node|null, bool}> Of each <switch> seen: the child drawn, and whether any names a language */
+    private array $switches = [];
+
     /** @var array<int, true> Nodes being walked, which may not be used again inside themselves */
     private array $walking = [];
 
-    /** @var array<string, list<Declaration>> */
+    /** @var array<string, array{array<string, string>, array<string, string>}> What a style="" says, and what it says as important */
     private array $inline = [];
 
     private int $elements = 0;
@@ -250,25 +252,38 @@ final class Builder
     {
         $switch = $this->parents[spl_object_id($node)] ?? null;
 
-        return $node->name === 'foreignObject' && $switch?->name === 'switch' && self::chosen($switch) !== null;
+        return $node->name === 'foreignObject' && $switch?->name === 'switch' && $this->chosen($switch)[0] !== null;
     }
 
-    /** The child of a <switch> that is drawn: for a reader of English who has no extensions. */
-    private static function chosen(Node $switch): ?Node
+    /**
+     * The child of a <switch> that is drawn, for a reader of English who has no extensions, and
+     * whether any child names a language. Looked for once, however often the <switch> is shown.
+     *
+     * @return array{Node|null, bool}
+     */
+    private function chosen(Node $switch): array
     {
+        $id = spl_object_id($switch);
+        if (isset($this->switches[$id])) {
+            return $this->switches[$id];
+        }
+        $chosen = null;
+        $spoken = false;
         foreach ($switch->children as $child) {
             Budget::check();
-            if (! $child instanceof Node || in_array($child->name, ['foreignObject', 'title', 'desc'], true)
-                || isset($child->attributes['requiredExtensions'])) {
+            if (! $child instanceof Node) {
                 continue;
             }
             $languages = $child->attributes['systemLanguage'] ?? null;
-            if ($languages === null || preg_match('~(?:^|,)\s*+en(?:-|\s*+(?:,|$))~i', $languages) === 1) {
-                return $child;
+            $spoken = $spoken || $languages !== null;
+            if ($chosen === null && ! in_array($child->name, ['foreignObject', 'title', 'desc'], true)
+                && ! isset($child->attributes['requiredExtensions'])
+                && ($languages === null || preg_match('~(?:^|,)\\s*+en(?:-|\\s*+(?:,|$))~i', $languages) === 1)) {
+                $chosen = $child;
             }
         }
 
-        return null;
+        return $this->switches[$id] = [$chosen, $spoken];
     }
 
     private function find(string $id): ?Node
@@ -321,15 +336,9 @@ final class Builder
         $important = $node->important;
         $text = $node->attributes['style'] ?? '';
         if ($text !== '') {
-            foreach ($this->declarations($text) as $declaration) {
-                foreach (SheetRules::read($declaration, $this->warnings) as $property => $value) {
-                    if ($declaration->important) {
-                        $important[$property] = $value;
-                    } else {
-                        $declared[$property] = $value;
-                    }
-                }
-            }
+            [$normal, $strong] = $this->declarations($text);
+            $declared = array_replace($declared, $normal);
+            $important = array_replace($important, $strong);
         }
         $declared = array_replace($declared, $important);
         if ($root) {
@@ -364,14 +373,25 @@ final class Builder
         return $style;
     }
 
-    /** @return list<Declaration> */
+    /** @return array{array<string, string>, array<string, string>} What a style="" says, and what it says as important */
     private function declarations(string $text): array
     {
         if (! isset($this->inline[$text])) {
             if (count($this->inline) >= 256) {
                 $this->inline = [];
             }
-            $this->inline[$text] = (new Parser($this->warnings, $this->limits))->parseInline($text);
+            $normal = $important = [];
+            foreach ((new Parser($this->warnings, $this->limits))->parseInline($text) as $declaration) {
+                Budget::check();
+                foreach (SheetRules::read($declaration, $this->warnings) as $property => $value) {
+                    if ($declaration->important) {
+                        $important[$property] = $value;
+                    } else {
+                        $normal[$property] = $value;
+                    }
+                }
+            }
+            $this->inline[$text] = [$normal, $important];
         }
 
         return $this->inline[$text];
@@ -450,10 +470,10 @@ final class Builder
 
                 return $this->children($node, $style, $matrix, $viewport);
             case 'switch':
-                if (array_any($node->children, static fn (Node|string $c): bool => $c instanceof Node && isset($c->attributes['systemLanguage']))) {
+                [$child, $spoken] = $this->chosen($node);
+                if ($spoken) {
                     $this->warnings->add('SVG: "systemLanguage" is read as for a reader of English');
                 }
-                $child = self::chosen($node);
 
                 return $child === null ? null : $this->walk($child, $style, $matrix, $viewport);
             case 'svg':
@@ -647,10 +667,14 @@ final class Builder
         /** @var list<array{float, float, float, float, float}> $shapes Box and direction of each */
         $shapes = [];
         foreach ($clip->children as $child) {
-            if (! $child instanceof Node || $child->name === 'title' || $child->name === 'desc') {
+            if (! $child instanceof Node) {
                 continue;
             }
+            // What is passed over counts too, as the clip path is read again for each use.
             $this->enter($child);
+            if ($child->name === 'title' || $child->name === 'desc') {
+                continue;
+            }
             $inner = $this->style($child, $style, $viewport);
             $at = $inner->transform === null ? $map : $map->times($inner->transform);
             if ($child->name === 'use') {
@@ -877,6 +901,7 @@ final class Builder
 
                 return $style;
             },
+            $this->enter(...),
             function (int $length): void {
                 $this->text += $length;
                 if ($this->text > $this->limits->maxSvgText) {

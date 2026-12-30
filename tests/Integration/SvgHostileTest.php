@@ -36,6 +36,12 @@ final class SvgHostileTest extends TestCase
         yield 'long text' => [$img('"<text>".str_repeat("a", 1000000)."</text>"'), 'maxSvgText'];
         yield 'many attributes' => ['img("<svg ".implode(" ", array_map(fn ($i) => "a$i=\'1\'", range(1, 200000)))."/>")', 'attributes'];
         yield 'huge dash array' => [$img('"<path d=\'M0 0H99\' stroke=\'red\' stroke-dasharray=\'".str_repeat("1 ", 500000)."\'/>"'), 'dash'];
+        yield 'very many classes' => ['img(svg("<style>.x.aa{fill:red}</style><rect class=\'x ".str_repeat("ab ", 1300000)."a\'/>"))', 'PDF'];
+        yield 'very many classes inline' => ['"<style>.x.aa{fill:red}</style><svg><rect class=\'x ".str_repeat("ab ", 2600000)."a\'/></svg>"', 'PDF'];
+        yield 'many foreign objects in a switch' => [$img('"<switch>".str_repeat("<foreignObject/>", 49000)."</switch>"'), 'foreignObject'];
+        yield 'long switch used often' => [$img('"<switch id=\'s\'>".str_repeat("<g systemLanguage=\'fr\'/>", 30000)."</switch>".str_repeat("<use href=\'#s\'/>", 9000)'), 'PDF'];
+        yield 'long style used often' => [$img('"<rect id=\'r\' width=\'9\' height=\'9\' style=\'".str_repeat("fill:red;", 40000)."\'/>".str_repeat("<use href=\'#r\'/>", 40000)'), 'PDF'];
+        yield 'gradients that share many children' => [$img('"<linearGradient id=\'z\'>".str_repeat("<desc/>", 24000)."<stop/></linearGradient>".implode("", array_map(fn ($i) => "<linearGradient id=\'g$i\' href=\'#z\'/><rect width=\'9\' height=\'9\' fill=\'url(#g$i)\'/>", range(1, 12000)))'), 'PDF'];
         yield 'entities that grow' => ['img(\'<!DOCTYPE svg [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]><svg xmlns="http://www.w3.org/2000/svg"><text>&b;&b;</text></svg>\')', 'entities'];
     }
 

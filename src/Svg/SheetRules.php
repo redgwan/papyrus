@@ -43,6 +43,15 @@ final class SheetRules
     /** Geometry that CSS can set too, which is not read from there */
     public const array GEOMETRY = ['x', 'y', 'width', 'height', 'cx', 'cy', 'r', 'rx', 'ry', 'd'];
 
+    /** Classes of one element that selectors are tried against */
+    private const int MAX_CLASSES = 1000;
+
+    /** A class="" longer than this is read once and kept */
+    private const int LONG = 200;
+
+    /** @var \WeakMap<Node, array<string, true>> */
+    private \WeakMap $classes;
+
     private const string COMPOUND = '(?:\*|[A-Za-z_][\w-]*+)?+(?:[.#][A-Za-z_\x80-\xFF-][\w\x80-\xFF-]*+)*+';
 
     /**
@@ -70,6 +79,7 @@ final class SheetRules
     /** @param \Closure(int=): void $tried Counts rules tried on elements, over the whole document */
     public function __construct(private readonly Warnings $warnings, private readonly \Closure $tried)
     {
+        $this->classes = new \WeakMap();
     }
 
     /** @param HTMLDocument|null $document The one whose elements are to match, null for an SVG file */
@@ -185,11 +195,14 @@ final class SheetRules
             return;
         }
         $keys = ['*', strtolower($node->name)];
-        if (isset($node->attributes['id'])) {
+        // No selector names an id or a class of this length, so none is copied to look.
+        if (isset($node->attributes['id']) && strlen($node->attributes['id']) <= 500) {
             $keys[] = '#'.$node->attributes['id'];
         }
-        foreach (array_slice(self::classes($node), 0, 32) as $class) {
-            $keys[] = ".$class";
+        foreach (array_slice($this->classes($node), 0, 32, true) as $class => $_) {
+            if (strlen((string) $class) <= 500) {
+                $keys[] = ".$class";
+            }
         }
         $found = [];
         foreach ($keys as $key) {
@@ -278,10 +291,33 @@ final class SheetRules
         return $compounds === [] || count($compounds) > 8 ? null : $compounds;
     }
 
-    /** @return list<string> */
-    private static function classes(Node $node): array
+    /**
+     * The classes of an element, read one at a time: splitting a long value would take many times
+     * its size.
+     *
+     * @return array<string, true>
+     */
+    private function classes(Node $node): array
     {
-        return preg_split('~\s++~', $node->attributes['class'] ?? '', -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $value = $node->attributes['class'] ?? '';
+        if (strlen($value) > self::LONG && isset($this->classes[$node])) {
+            return $this->classes[$node];
+        }
+        $classes = [];
+        for ($offset = 0; preg_match('~\G\s*+(\S++)~', $value, $match, 0, $offset) === 1; $offset += strlen($match[0])) {
+            Budget::check();
+            $classes[$match[1]] = true;
+            if (count($classes) >= self::MAX_CLASSES) {
+                $this->warnings->add('SVG: only the first '.self::MAX_CLASSES.' classes of an element are matched');
+
+                break;
+            }
+        }
+        if (strlen($value) > self::LONG) {
+            $this->classes[$node] = $classes;
+        }
+
+        return $classes;
     }
 
     /**
@@ -291,7 +327,7 @@ final class SheetRules
     private function matches(array $compounds, Node $node, array $ancestors): bool
     {
         $last = array_pop($compounds);
-        if ($last === null || ! self::fits($last, $node)) {
+        if ($last === null || ! $this->fits($last, $node)) {
             return false;
         }
         $combinator = $last[0];
@@ -299,10 +335,10 @@ final class SheetRules
         // The nearest ancestor that fits is taken, which is right but for rare uses of ">".
         while ($compounds !== []) {
             $compound = array_pop($compounds);
-            while ($at >= 0 && $combinator === ' ' && ! self::fits($compound, $ancestors[$at])) {
+            while ($at >= 0 && $combinator === ' ' && ! $this->fits($compound, $ancestors[$at])) {
                 $at--;
             }
-            if ($at < 0 || ! self::fits($compound, $ancestors[$at])) {
+            if ($at < 0 || ! $this->fits($compound, $ancestors[$at])) {
                 return false;
             }
             $at--;
@@ -313,12 +349,20 @@ final class SheetRules
     }
 
     /** @param array{string, string, string|null, list<string>} $compound */
-    private static function fits(array $compound, Node $node): bool
+    private function fits(array $compound, Node $node): bool
     {
         [, $type, $id, $classes] = $compound;
 
         return ($type === '' || $type === '*' || $type === $node->name)
             && ($id === null || ($node->attributes['id'] ?? null) === $id)
-            && ($classes === [] || array_diff($classes, self::classes($node)) === []);
+            && ($classes === [] || $this->has($node, $classes));
+    }
+
+    /** @param list<string> $classes */
+    private function has(Node $node, array $classes): bool
+    {
+        $own = $this->classes($node);
+
+        return array_all($classes, static fn (string $class): bool => isset($own[$class]));
     }
 }

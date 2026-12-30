@@ -338,7 +338,7 @@ final class SvgImages
                     $node->children[] = $this->convert($child, $rules, $count, $depth + 1, $hash);
                 }
             } elseif ($child instanceof Text && in_array($node->name, self::WITH_TEXT, true)) {
-                $node->children[] = $child->data;
+                $node->addText($child->data);
                 if ($hash !== null) {
                     hash_update($hash, serialize($child->data));
                 }

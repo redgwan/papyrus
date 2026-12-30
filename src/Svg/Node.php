@@ -20,4 +20,15 @@ final class Node
     public function __construct(public readonly string $name, public array $attributes = [])
     {
     }
+
+    /** Text that only comments divide is one, so that there are no more texts than elements. */
+    public function addText(string $text): void
+    {
+        $last = count($this->children) - 1;
+        if ($last >= 0 && is_string($this->children[$last])) {
+            $this->children[$last] .= $text;
+        } else {
+            $this->children[] = $text;
+        }
+    }
 }

@@ -30,6 +30,9 @@ final class PaintServers
     /** @var array<string, GradientFill> */
     private array $fills = [];
 
+    /** @var array<int, list<array{float, Color}>> Stops of each gradient element, by object id */
+    private array $stopsOf = [];
+
     /**
      * @param  \Closure(string): ?Node  $find
      * @param  \Closure(Node, Node): SvgStyle  $style  Of a <stop> in a gradient
@@ -278,6 +281,13 @@ final class PaintServers
 
     /** @return list<array{float, Color}> */
     private function stops(Node $gradient): array
+    {
+        // Many gradients may take their stops from one.
+        return $this->stopsOf[spl_object_id($gradient)] ??= $this->readStops($gradient);
+    }
+
+    /** @return list<array{float, Color}> */
+    private function readStops(Node $gradient): array
     {
         $stops = [];
         $offset = 0.0;

@@ -369,6 +369,14 @@ final class SvgImagesTest extends TestCase
     }
 
     #[Test]
+    public function a_character_reference_without_a_number_stays_as_it_is(): void
+    {
+        $texts = $this->texts('<text y="9">a&#;b&#xg;c&#65;</text>');
+
+        self::assertSame('a&#;b&#xg;cA', implode('', array_map(static fn (DrawText $t): string => $t->text, $texts)));
+    }
+
+    #[Test]
     public function a_foreign_object_that_a_switch_replaces_is_not_missed(): void
     {
         $this->drawing('<switch><foreignObject/><rect width="1" height="1"/></switch>');

@@ -255,13 +255,13 @@ final class XmlReader
         if ($references && str_contains($text, '&')) {
             $text = $this->references($text);
         }
-        $node->children[] = $text;
+        $node->addText($text);
     }
 
     /** Only the five entities of XML and numbered characters: nothing else is declared. */
     private function references(string $text): string
     {
-        return (string) preg_replace_callback('~&(#x[0-9a-fA-F]{1,6}|#\d{1,7}|[^;&\s<]{1,64});~', function (array $match): string {
+        return (string) preg_replace_callback('~&(#x[0-9a-fA-F]{1,6}|#\d{1,7}|[^#;&\s<][^;&\s<]{0,63});~', function (array $match): string {
             $name = $match[1];
             if ($name[0] === '#') {
                 $code = $name[1] === 'x' ? (int) hexdec(substr($name, 2)) : (int) substr($name, 1);
