@@ -25,6 +25,13 @@ final class ObjectFitTest extends TestCase
     }
 
     #[Test]
+    public function fillStillMovesByAnAbsoluteOffset(): void
+    {
+        // The free space is zero, but 10px is a fixed offset from the frame's edge, as in browsers.
+        $this->assertSame([20.0, 20.0, 100.0, 50.0], ObjectFit::picture('fill', self::FRAME, 40, 10, [new Length(10, 0), new Length(0, 0)]));
+    }
+
+    #[Test]
     public function containScalesByTheSmallerFactor(): void
     {
         // 2.5 across gives 100 x 25; the free height is 25, so 50 % of it is 12.5 down.

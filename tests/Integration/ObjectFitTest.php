@@ -92,6 +92,8 @@ final class ObjectFitTest extends TestCase
         // The picture is smaller than the frame, so scale-down keeps it at its natural size.
         yield 'scale-down' => ['object-fit: scale-down', [47.0, 37.0, 40.0, 10.0, false]];
         yield 'fill' => ['object-fit: fill', [17.0, 17.0, 100.0, 50.0, false]];
+        // The offset is fixed, so fill moves the picture 10 px right and clips it.
+        yield 'fill with an offset' => ['object-fit: fill; object-position: 10px 0', [27.0, 17.0, 100.0, 50.0, true]];
         yield 'cover at the right bottom' => ['object-fit: cover; object-position: right bottom', [-83.0, 17.0, 200.0, 50.0, true]];
         // 10px from the left puts the 100 px picture 10 px past the frame's edge, so it is clipped.
         yield 'contain with lengths' => ['object-fit: contain; object-position: 10px 20%', [27.0, 22.0, 100.0, 25.0, true]];

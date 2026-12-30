@@ -33,18 +33,15 @@ final class ObjectFit
         }
         $across = $width / $naturalWidth;
         $down = $height / $naturalHeight;
-        $scale = match ($fit) {
-            'contain' => min($across, $down),
-            'cover' => max($across, $down),
-            'none' => 1.0,
-            'scale-down' => min(1.0, min($across, $down)),
-            default => null,
+        // Fill stretches the picture to the frame, but an absolute offset in the position still moves it.
+        [$pictureWidth, $pictureHeight] = match ($fit) {
+            'fill' => [$width, $height],
+            'contain' => [$naturalWidth * min($across, $down), $naturalHeight * min($across, $down)],
+            'cover' => [$naturalWidth * max($across, $down), $naturalHeight * max($across, $down)],
+            'none' => [$naturalWidth, $naturalHeight],
+            'scale-down' => [$naturalWidth * min(1.0, min($across, $down)), $naturalHeight * min(1.0, min($across, $down))],
+            default => [$width, $height],
         };
-        if ($scale === null) {
-            return $frame;
-        }
-        $pictureWidth = $naturalWidth * $scale;
-        $pictureHeight = $naturalHeight * $scale;
         $position ??= [new Length(0, 50), new Length(0, 50)];
         $left = $x + $position[0]->resolve($width - $pictureWidth);
         $top = $y + $position[1]->resolve($height - $pictureHeight);
