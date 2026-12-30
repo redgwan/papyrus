@@ -144,7 +144,7 @@ final class Properties
         'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity',
     ];
 
-    private const array LIST_TYPES = [
+    public const array LIST_TYPES = [
         'none', 'disc', 'circle', 'square', 'decimal', 'decimal-leading-zero', 'lower-alpha', 'upper-alpha',
         'lower-latin', 'upper-latin', 'lower-roman', 'upper-roman', 'lower-greek', 'bengali',
         'arabic-indic', 'persian', 'hebrew',
@@ -197,7 +197,16 @@ final class Properties
             return ShadowValues::parse($value, $context);
         }
         if (str_starts_with($name, 'counter-')) {
-            return self::counters($value, $name === 'counter-increment' ? 1 : 0);
+            if ($name === 'counter-increment') {
+                return self::counters($value, 1);
+            }
+            // Unlike in CSS, pages start at 1: a missing number almost always means "start again".
+            $counters = self::counters($value, 0, ['page' => 1]);
+            if (self::isUnnumbered($value, 'page')) {
+                $context->warnings->add("\"$name: page\" has no number; Papyrus starts at 1, other tools may start at 0. Write \"$name: page 1\"");
+            }
+
+            return $counters;
         }
         if ($name === 'string-set') {
             return self::strings($value, $context);
@@ -309,9 +318,10 @@ final class Properties
      * Names, each with an optional whole number.
      *
      * @param  list<Token>  $value
+     * @param  array<string, int>  $defaults  for names that start elsewhere than the others
      * @return list<array{string, int}>
      */
-    private static function counters(array $value, int $default): array
+    private static function counters(array $value, int $default, array $defaults = []): array
     {
         if (Values::keyword($value) === 'none') {
             return [];
@@ -327,7 +337,7 @@ final class Properties
                 $result[] = [$name, (int) max(-2147483648.0, min(2147483647.0, $token->number))];
                 $numbered = true;
             } elseif ($token->type === 'ident' && strtolower($token->value) !== 'none' && count($result) < self::MAX_NAMES) {
-                $result[] = [$token->value, $default];
+                $result[] = [$token->value, $defaults[$token->value] ?? $default];
                 $numbered = false;
             } else {
                 throw new InvalidValue();
@@ -335,6 +345,19 @@ final class Properties
         }
 
         return $result;
+    }
+
+    /** @param list<Token> $value of a counter property, already found valid */
+    private static function isUnnumbered(array $value, string $counter): bool
+    {
+        $parts = Values::components($value);
+        foreach ($parts as $i => $part) {
+            if ($part[0]->type === 'ident' && $part[0]->value === $counter && ($parts[$i + 1][0]->type ?? null) !== 'number') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
