@@ -16,7 +16,7 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 4.1, 4.6 | merged | Done |
 | 7.1, 7.2 | merged | Done |
 | 8.1 | merged | Done |
-| 2.5, 2.6 | merged | 2.5 done. 2.6 open: [wpt-results.md](wpt-results.md) counts test results per folder, but no table generated from tests says which CSS properties and values Papyrus supports |
+| 2.5, 2.6 | merged | Done |
 | Layout bugs found by the browser tests | merged | Done |
 | 2.7 | merged | Done |
 | 2.10 | merged | Done, with the layout bugs above |

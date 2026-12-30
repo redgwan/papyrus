@@ -3,6 +3,7 @@
 What works today. Each entry is exercised by `tests/EndToEnd/CssSupportTest.php` or the other tests; what is not listed has not been verified. Ignored input does not stop rendering: it is reported in `PdfResult::warnings()`.
 
 The results of a sample of web-platform-tests are in [wpt-results.md](wpt-results.md).
+The values that Papyrus accepts and ignores for each property, generated from tests on Papyrus itself, are in [css-table.md](css-table.md).
 
 ## Properties
 

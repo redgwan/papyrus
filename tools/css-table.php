@@ -1,0 +1,269 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Writes docs/css-table.md: for each property, the values Papyrus accepts and the values it ignores,
+ * and how many chosen web-platform-tests that use the property pass (docs/adr/0020).
+ *
+ *   php tools/css-table.php           writes the file
+ *   php tools/css-table.php --check   writes nothing; exits 1 if the file is not what this writes
+ *
+ * Each value is rendered on a test element. It is accepted when that gives no warning and the
+ * declaration is kept. A value that changes nothing on the element is marked, by comparing the
+ * PDF with the one from the same element without the value. The values are in tools/css-table/values.php.
+ */
+
+require dirname(__DIR__).'/vendor/autoload.php';
+
+use Papyrus\Css\Compiler;
+use Papyrus\Css\Parser;
+use Papyrus\Css\Properties;
+use Papyrus\Css\RuleSet;
+use Papyrus\Css\Shorthands;
+use Papyrus\Diagnostics\Warnings;
+use Papyrus\Document;
+use Papyrus\Tests\Wpt\Source;
+use Papyrus\Tests\Wpt\TestList;
+
+/** Well-known properties that Papyrus does not support, which authors use often */
+const UNSUPPORTED = [
+    'float', 'clear', 'columns', 'column-count', 'column-width', 'column-gap', 'column-rule', 'column-fill',
+    'z-index', 'overflow', 'overflow-x', 'overflow-y', 'text-shadow', 'word-spacing', 'font-variant', 'hyphens',
+    'tab-size', 'flex', 'flex-direction', 'flex-wrap', 'flex-grow', 'flex-shrink', 'flex-basis', 'justify-content',
+    'align-items', 'align-self', 'gap', 'row-gap', 'grid-template-columns', 'quotes', 'text-overflow', 'top',
+    'right', 'bottom', 'left', 'inset', 'object-fit', 'aspect-ratio', 'writing-mode', 'font-feature-settings',
+    'clip-path', 'filter', 'text-wrap',
+];
+
+/** Shorthands and aliases that Shorthands::longhands() knows, which are not in Properties::FIELDS */
+const SHORTHANDS = [
+    'margin', 'padding', 'border', 'border-top', 'border-right', 'border-bottom', 'border-left', 'border-width',
+    'border-style', 'border-color', 'border-radius', 'background', 'font', 'list-style', 'text-decoration',
+    'page-break-before', 'page-break-after', 'page-break-inside', 'word-wrap', 'all',
+];
+
+/** Longhands of Properties::FIELDS that are not written in CSS */
+const NOT_CSS = ['-x-lang'];
+
+/**
+ * Properties whose effect one test element cannot show: counters, running elements, breaks, orphans
+ * and widows, and line-break, which needs Chinese, Japanese or Korean text. They are not marked.
+ */
+const UNSEEN = [
+    'counter-reset', 'counter-increment', 'counter-set', 'string-set', 'position', 'break-before', 'break-after',
+    'break-inside', 'page-break-before', 'page-break-after', 'page-break-inside', 'orphans', 'widows', 'line-break',
+];
+
+/** What a property needs beside it to show its effect, given to the test element with and without it */
+const NEEDS = ['transform-origin' => 'transform:rotate(10deg)'];
+
+/** The element a property applies to, where a plain block would not show its effect */
+const CONTEXT = [
+    'vertical-align' => 'td',
+    'border-collapse' => 'table', 'border-spacing' => 'table', 'table-layout' => 'table', 'empty-cells' => 'table',
+    'caption-side' => 'caption',
+    'list-style' => 'li', 'list-style-type' => 'li',
+];
+
+/**
+ * An element with the style given to it, and the same element without the declaration. $extra is
+ * what the property needs to show an effect, given to both, such as a transform for its origin.
+ */
+function markup(string $context, string $style, string $extra = ''): string
+{
+    $base = [
+        'div' => 'width:120px;padding:4px;border:1px solid;background:linear-gradient(red,blue);font-size:12px',
+        'li' => 'border:1px solid;padding:4px',
+        'td' => 'border:1px solid;padding:2px',
+        'table' => 'width:200px;border:1px solid;border-spacing:2px;border-collapse:separate',
+        'caption' => 'border:1px solid;padding:2px',
+    ][$context];
+    $attribute = static fn (string $css): string => htmlspecialchars(implode(';', array_filter([$base, $extra, $css], static fn (string $s): bool => $s !== '')), ENT_QUOTES);
+    $text = "Hello   wide\n<b>bold</b> <span>span</span> longwordwithoutbreaksinthebox ضيف عربي 3 end";
+    // A cell with one line beside one of three lines, so that vertical alignment shows
+    $cell = '<td style="border:1px solid">a<br>b<br>c</td>';
+
+    return match ($context) {
+        // The block after it shows a bottom margin, which nothing would show at the end of a page
+        'div' => '<div style="'.$attribute($style).'">'.$text.'</div><div>after</div>',
+        'li' => '<ul><li style="'.$attribute($style).'">'.$text.'</li></ul>',
+        'td' => '<table style="width:200px"><tr><td style="'.$attribute($style).'">Hi</td>'.$cell.'</tr></table>',
+        'table' => '<table style="'.$attribute($style).'"><tr><td style="border:1px solid">Hello</td><td style="border:1px solid">x<br>y</td></tr>'
+            .'<tr><td style="border:1px solid"></td><td style="border:1px solid">z</td></tr></table>',
+        'caption' => '<table style="width:200px"><caption style="'.$attribute($style).'">Caption text</caption><tr><td>x</td></tr></table>',
+        default => throw new RuntimeException("No test element for $context"),
+    };
+}
+
+/** @return array{string, list<string>} the PDF, and the warnings */
+function render(string $html): array
+{
+    $result = (new Document($html))->created(new DateTimeImmutable('2000-01-01'))->render();
+
+    return [$result->bytes(), $result->warnings()];
+}
+
+/** Whether Papyrus's parser and compiler keep the declaration, rather than dropping it without a word */
+function kept(string $name, string $value): bool
+{
+    $rule = (new Compiler(new Warnings()))->rule((new Parser(new Warnings()))->parseInline("$name: $value"), RuleSet::AUTHOR);
+
+    return $rule->normal !== [] || $rule->important !== [];
+}
+
+/**
+ * Every property and shorthand the table has a row for, sorted.
+ *
+ * @return list<string>
+ */
+function rows(): array
+{
+    $names = [];
+    foreach ([...array_keys(Properties::FIELDS), ...array_keys(Properties::LOGICAL), ...SHORTHANDS, ...UNSUPPORTED] as $name) {
+        $names[$name] = true;
+    }
+    foreach (NOT_CSS as $name) {
+        unset($names[$name]);
+    }
+    // Logical forms of the sides: block and inline, start and end, and for a border its width, style and colour
+    foreach (['margin', 'padding', 'border'] as $box) {
+        foreach (['block', 'inline'] as $axis) {
+            foreach (['', '-start', '-end'] as $side) {
+                foreach ($box === 'border' ? ['', '-width', '-style', '-color'] : [''] as $part) {
+                    $name = "$box-$axis$side$part";
+                    if (Shorthands::longhands($name) !== null) {
+                        $names[$name] = true;
+                    }
+                }
+            }
+        }
+    }
+    $names = array_keys($names);
+    sort($names, SORT_STRING);
+
+    return $names;
+}
+
+/** @return array<string, true> the names of the properties in a test's HTML, comments left out */
+function usedNames(string $html): array
+{
+    $html = preg_replace('~/\*.*?\*/|<!--.*?-->~s', '', $html) ?? '';
+    preg_match_all('/(?<![\w-])([a-z][a-z-]*)\s*:/i', $html, $match);
+
+    return array_fill_keys(array_map(strtolower(...), $match[1]), true);
+}
+
+/**
+ * For each name, how many judged tests use it in their source or reference, and how many of those pass.
+ * A test is judged when it passes or fails (docs/adr/0020).
+ *
+ * @param  list<string>  $names
+ * @return array<string, array{int, int}> passed and judged, by name
+ */
+function browserTests(array $names): array
+{
+    $counts = array_fill_keys($names, [0, 0]);
+    foreach (TestList::read() as $path => $outcome) {
+        if ($outcome !== 'pass' && $outcome !== 'fail') {
+            continue;
+        }
+        $source = new Source(TestList::ROOT, $path);
+        $used = usedNames($source->html);
+        foreach ($source->references() as [, $reference]) {
+            try {
+                $used += usedNames((new Source(TestList::ROOT, $reference))->html);
+            } catch (RuntimeException) {
+                // A reference that is missing counts for nothing; the runner reports it as unsupported.
+            }
+        }
+        foreach ($names as $name) {
+            if (isset($used[$name])) {
+                [$passed, $judged] = $counts[$name];
+                $counts[$name] = [$passed + ($outcome === 'pass' ? 1 : 0), $judged + 1];
+            }
+        }
+    }
+
+    return $counts;
+}
+
+$check = in_array('--check', $_SERVER['argv'] ?? [], true);
+$values = require __DIR__.'/css-table/values.php';
+$names = rows();
+$file = dirname(__DIR__).'/docs/css-table.md';
+
+$controls = [];
+$lines = '';
+$tests = browserTests($names);
+foreach ($names as $name) {
+    $values[$name] ?? throw new RuntimeException("tools/css-table/values.php has no values for $name");
+    $context = CONTEXT[$name] ?? 'div';
+    $extra = NEEDS[$name] ?? '';
+    $controls[$context.$extra] ??= render(markup($context, '', $extra));
+    [$plain, $warnings] = $controls[$context.$extra];
+    if ($warnings !== []) {
+        throw new RuntimeException("The test element for $name warns: ".implode('; ', $warnings));
+    }
+
+    $accepted = $ignored = [];
+    foreach ($values[$name] as $value) {
+        // The data URL of the example image is shortened in the table, which only needs its type.
+        $shown = '`'.str_replace('|', '\|', preg_replace('/url\("data:[^"]*"\)/', 'url(image)', $value) ?? $value).'`';
+        // A value the parser or compiler drops needs no rendering to be ignored.
+        if (! kept($name, $value)) {
+            $ignored[] = $shown;
+            continue;
+        }
+        [$pdf, $warned] = render(markup($context, "$name: $value", $extra));
+        if ($warned !== []) {
+            $ignored[] = $shown;
+            continue;
+        }
+        // null where the element cannot show the effect; a mark is only for a value seen to do nothing
+        $effect = in_array($name, UNSEEN, true) ? null : $pdf !== $plain;
+        $accepted[] = $shown.($effect === false ? '\*' : '');
+    }
+
+    [$passed, $judged] = $tests[$name];
+    $lines .= sprintf(
+        "| `%s` | %s | %s | %s |\n",
+        $name,
+        $accepted === [] ? '-' : implode(', ', $accepted),
+        $ignored === [] ? '-' : implode(', ', $ignored),
+        $judged === 0 ? '-' : "$passed / $judged",
+    );
+}
+
+$text = <<<'MD'
+# CSS support table
+
+Generated by `php tools/css-table.php`. Do not edit.
+What Papyrus supports, described by hand: [css-support.md](css-support.md). The browser tests are in [wpt-results.md](wpt-results.md).
+
+Each value of a property was tried on a test element. A value is **accepted** when Papyrus reads it and uses it. That does not mean every detail matches a browser; the details and limits are in [css-support.md](css-support.md). A value is **ignored** when Papyrus gives a warning for it, or drops it: it is then left out, or replaced by another value.
+
+- \* The value is accepted, but changes nothing on the test element, so Papyrus reads it and does nothing with it. Some of these are deliberate: `text-decoration-line: blink` is read and left out on purpose (see `decoration()` in `src/Css/Properties.php`). This is not a claim about other elements.
+- Counters, running elements, page and column breaks, `orphans`, `widows` and `line-break` are not marked: one test element cannot show their effect.
+- Every property also accepts `inherit`, `initial`, `unset` and `revert`, and `!important`; they are not listed.
+- Browser tests: "passed / judged" counts the chosen web-platform-tests that use the property in their source or in their reference, of those that passed or failed. A passed test uses the property, but may be about something else. Unsupported and blank tests are not counted. "-" means none was judged.
+- Not in this table: `content`, which is set on pseudo-elements, and screen-only properties such as `cursor`, which are dropped without a warning.
+
+The table is in alphabetical order.
+
+| Property | Values accepted | Values ignored | Browser tests |
+|---|---|---|---|
+
+MD;
+$text .= $lines;
+
+if ($check) {
+    if (@file_get_contents($file) !== $text) {
+        fwrite(STDERR, "docs/css-table.md is out of date: run php tools/css-table.php\n");
+        exit(1);
+    }
+    echo "docs/css-table.md is up to date\n";
+    exit(0);
+}
+file_put_contents($file, $text);
+echo 'Wrote docs/css-table.md: '.count($names)." properties\n";
