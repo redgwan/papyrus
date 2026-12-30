@@ -30,8 +30,17 @@ Rules every layout mode must keep:
 
 1. **Progress.** When `atPageTop` is true, a box must place something, even if it overflows. `moveToNextPage` is then forbidden. This is what prevents endless loops.
 2. **Boxes are read-only.** All state lives in fragments and tokens, so a box can be laid out again for measuring or a second pass.
-3. **Lines do not depend on pages.** `InlineLayout::lines()` is a function of the block and its width; tokens store a line index.
+3. **Lines do not depend on pages, except beside floats.** `InlineLayout::lines()` is a function of the block and its width; tokens store a line index. Beside floats `LinesBesideFloats` breaks one line at a time, each for the room at its height, and the token stores a position in the text.
 4. **Backgrounds and borders are sliced** at a break: top edges appear on the first fragment only, bottom edges on the last.
+
+### Floats
+
+[0019](adr/0019-floats.md) has the reasons. A `BoxKind::Float` in inline content holds the floating box. `BoxNotes::$floats` marks every box with one inside; without that mark, layout takes the same path as before.
+
+- **Context.** A box that contains its floats makes a `FloatContext` for this page: a `FloatArea` with the places taken, and the list of floats that go on. `Constraints::$floats` tells boxes inside where they are in it. It is never kept for another page.
+- **Fragments.** Floats that have a place are in `Fragment::$floats` of the block whose text holds them, relative to its corner. Those left from the page before are in `$floats` of the context's own box, inside holder boxes that carry the effects of the ancestors they left. A walk over `children` and `floats` of every fragment meets each float of a page once.
+- **Tokens.** `BreakToken::$resume` holds a position in the text, the floats that go on, or the width a box had beside a float. If a float from the page before leaves no room, a box returns `moveToNextPage` though it had begun, and its parents hand its token back unchanged.
+- **Dropped fragments.** Taking a fragment back always ends the page for its context, so only the list of open floats is cut back, never the area. Whoever lays out a box on trial must do it in a context of its own.
 
 ## Visual effects
 

@@ -9,7 +9,7 @@ The values that Papyrus accepts and ignores for each property, generated from te
 
 | Property | Values |
 |---|---|
-| `display` | `block`, `inline`, `list-item`, `none`, `table`, `table-row`, `table-cell`, `table-caption` and the other `table-*` values; missing table boxes are added |
+| `display` | `block`, `inline`, `list-item`, `none`, `table`, `table-row`, `table-cell`, `table-caption` and the other `table-*` values, `flow-root`; missing table boxes are added |
 | `margin`, `padding` and their sides | lengths, percentages; `auto` margins centre a box with a width; a top margin on `html` moves the content of the first page down |
 | `border` and its sides, `border-width`, `border-style`, `border-color` | widths (`thin`, `medium`, `thick`); `none`, `solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset` (shaded in two tones; in a collapsed table `inset` looks like `ridge` and `outset` like `groove`); `hidden` draws no border and, in a collapsed table, wins over the borders next to it; colours |
 | `border-radius` and the four `border-*-radius` | circular and elliptical, lengths and percentages; rounds borders, backgrounds and images. Cut edges of split boxes are square; collapsed table borders ignore it |
@@ -54,6 +54,9 @@ The values that Papyrus accepts and ignores for each property, generated from te
 | `content` | strings, `attr()`, quote keywords, `counter()`, `counters()`, `target-counter()`, `target-counters()`, `target-text()`; see [Counters and references](#counters-and-references) |
 | `counter-reset`, `counter-increment`, `counter-set` | names with whole numbers |
 | `string-set` | strings, `attr()`, `counter()`, `counters()`, `content(text\|before\|after\|first-letter)` |
+| `float` | `left`, `right`, `none`, `inline-start`, `inline-end`; see [Floats](#floats) |
+| `clear` | `left`, `right`, `both`, `none`, `inline-start`, `inline-end`; on blocks, tables, floats and `br` |
+| `overflow` | `visible`; `hidden`, `auto`, `scroll` contain floats and keep the box beside those before it, but cut nothing off (warned) |
 | `position` | `static`, `running(name)` |
 | `break-before`, `break-after` | `auto`, `avoid`, `page`, `always`; `left`, `right`, `recto`, `verso` and `all` break like `page`; `avoid-page` acts as `avoid`; `column` and `avoid-column` act as `auto`, without a warning, as there are no columns. `page-break-before` and `page-break-after` take only `auto`, `always`, `avoid`, `left` and `right`; other values are ignored with a warning |
 | `break-inside` | `auto`, `avoid`; `avoid-page` acts as `avoid` and `avoid-column` as `auto`. `page-break-inside` takes only `auto` and `avoid` |
@@ -61,6 +64,20 @@ The values that Papyrus accepts and ignores for each property, generated from te
 | `all`, custom properties | `var()` with fallbacks |
 
 All properties accept `inherit`, `initial`, `unset` and `revert`, and `!important`.
+
+## Floats
+
+Any element but the root may float: text, images, tables, and floats in floats, lists, table cells, running elements, headers and footers. `<img align="left">` and `<br clear="all">` work too. Text, tables, rules (`hr`) and boxes with `display: flow-root` stand beside floats or go below them, in both directions of text. Negative margins work, so columns can be made with them.
+
+Across pages:
+
+- A float that does not fit is split between its lines or rows, and what is left stands at the top of the next page. An image, or a float with `break-inside: avoid`, moves there whole; text goes on in the room it leaves, and later floats wait for it.
+- A box with `clear` goes below the end of the float, on whichever page that is.
+- An image higher than a page starts at the top of one and runs off its end.
+- The page end may cut the bottom margin of a float.
+- `break-before` and `break-after` on a float are ignored (warned). Forced breaks inside a float act on the float alone.
+
+Differences from Chromium: a table or `flow-root` box without a width goes below a float if its narrowest content does not fit beside it. Beside a float its percentages, such as `max-width: 50%`, refer to the room there and not to the container. `shape-outside` and `float: footnote` are not supported.
 
 ## Right-to-left scripts
 
@@ -152,8 +169,8 @@ Differences from browsers: a table's `height` is shared equally, not in proporti
 
 | Input | What happens |
 |---|---|
-| `float`, `clear`, `position` other than `static` and `running()`, `top`, `z-index`, `overflow`, `text-shadow`, `word-spacing`, `font-variant`, `hyphens`, `tab-size`, `column-count`, `flex-direction`, `gap`, `quotes`, `text-overflow` | the declaration is dropped |
-| `display: flex`, `grid`, `flow-root` | laid out as a block |
+| `position` other than `static` and `running()`, `top`, `z-index`, `text-shadow`, `word-spacing`, `font-variant`, `hyphens`, `tab-size`, `column-count`, `flex-direction`, `gap`, `quotes`, `text-overflow` | the declaration is dropped |
+| `display: flex`, `grid` | laid out as a block |
 | `display: inline-block`, `inline-flex`, `inline-grid`, `contents` | laid out inline |
 | `display: inline-table` | laid out as a table on a line of its own |
 | Tables wider than the page | laid out as narrow as possible; the rest is cut off |

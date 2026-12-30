@@ -19,28 +19,28 @@ version of Papyrus with another, not Papyrus with a browser.
 | `css/CSS2/backgrounds` | 50 | 32 | 30 | 2 | 18 | 0 | 94 % | 60 % |
 | `css/CSS2/borders` | 50 | 39 | 38 | 1 | 11 | 0 | 97 % | 76 % |
 | `css/CSS2/box` | 17 | 9 | 7 | 2 | 8 | 0 | - | - |
-| `css/CSS2/box-display` | 50 | 29 | 26 | 3 | 21 | 0 | 90 % | 52 % |
+| `css/CSS2/box-display` | 50 | 34 | 31 | 3 | 16 | 0 | 91 % | 62 % |
 | `css/CSS2/colors` | 19 | 15 | 15 | 0 | 4 | 0 | - | - |
-| `css/CSS2/linebox` | 50 | 7 | 7 | 0 | 43 | 0 | - | - |
-| `css/CSS2/lists` | 50 | 33 | 33 | 0 | 17 | 0 | 100 % | 66 % |
-| `css/CSS2/margin-padding-clear` | 50 | 34 | 33 | 1 | 16 | 0 | 97 % | 66 % |
-| `css/CSS2/normal-flow` | 53 | 23 | 22 | 1 | 30 | 0 | 96 % | 42 % |
-| `css/CSS2/pagination` | 43 | 29 | 27 | 2 | 14 | 0 | 93 % | 63 % |
+| `css/CSS2/linebox` | 50 | 8 | 8 | 0 | 42 | 0 | - | - |
+| `css/CSS2/lists` | 50 | 35 | 35 | 0 | 15 | 0 | 100 % | 70 % |
+| `css/CSS2/margin-padding-clear` | 50 | 39 | 38 | 1 | 11 | 0 | 97 % | 76 % |
+| `css/CSS2/normal-flow` | 53 | 25 | 24 | 1 | 28 | 0 | 96 % | 45 % |
+| `css/CSS2/pagination` | 43 | 32 | 30 | 2 | 11 | 0 | 94 % | 70 % |
 | `css/CSS2/tables` | 50 | 27 | 27 | 0 | 23 | 0 | 100 % | 54 % |
-| `css/CSS2/text` | 50 | 27 | 27 | 0 | 23 | 0 | 100 % | 54 % |
-| `css/CSS2/values` | 25 | 16 | 13 | 3 | 9 | 0 | - | - |
+| `css/CSS2/text` | 50 | 29 | 29 | 0 | 21 | 0 | 100 % | 58 % |
+| `css/CSS2/values` | 25 | 17 | 13 | 4 | 8 | 0 | - | - |
 | `css/CSS2/visudet` | 28 | 1 | 0 | 1 | 27 | 0 | - | - |
-| `css/css-backgrounds` | 50 | 6 | 6 | 0 | 44 | 0 | - | - |
+| `css/css-backgrounds` | 50 | 7 | 7 | 0 | 43 | 0 | - | - |
 | `css/css-box` | 48 | 0 | 0 | 0 | 48 | 0 | - | - |
 | `css/css-break` | 52 | 0 | 0 | 0 | 52 | 0 | - | - |
-| `css/css-sizing` | 100 | 1 | 1 | 0 | 99 | 0 | - | - |
+| `css/css-sizing` | 100 | 4 | 3 | 1 | 96 | 0 | - | - |
 | `css/css-tables` | 90 | 31 | 23 | 8 | 59 | 0 | 74 % | 26 % |
-| `css/printing` | 30 | 0 | 0 | 0 | 30 | 0 | - | - |
-| **All** | 955 | 359 | 335 | 24 | 596 | 0 | 93 % | 35 % |
+| `css/printing` | 30 | 1 | 1 | 0 | 29 | 0 | - | - |
+| **All** | 955 | 385 | 359 | 26 | 570 | 0 | 93 % | 38 % |
 
 ## Weak spots
 
-- 41 of the 335 passes also hold with the test's own CSS taken away, so they show little.
+- 42 of the 359 passes also hold with the test's own CSS taken away, so they show little.
 - A difference thinner than a CSS pixel is not seen.
 - CSS that Papyrus drops without a warning, such as `outline`, cannot make a test unsupported.
 
@@ -48,7 +48,6 @@ version of Papyrus with another, not Papyrus with a browser.
 
 What most often stood in the way, with the number of tests:
 
-- `css/CSS2/visudet`: Ignored unsupported CSS property "overflow" (12); Cannot load "css/CSS2/visudet/support/height-25-width-50.svg": SVG images are not supported (use PNG or JPEG) (9); Unsupported display value "inline-block"; treated as inline (5).
-- `css/css-box`: Ignored unsupported CSS property "margin-trim" (16); Ignored unsupported CSS property "position" (14); Ignored invalid value for "width": min-content (10).
-- `css/css-break`: Ignored unsupported CSS property "columns" (26); Ignored unsupported CSS property "column-count" (9); Ignored unsupported CSS property "position" (6).
-- `css/printing`: Ignored unsupported at-rule @container (5); Ignored unsupported CSS property "print-color-adjust" (3); Ignored unsupported CSS property "position" (3).
+- `css/CSS2/visudet`: Unsupported display value "inline-block"; treated as inline (16); Cannot load "css/CSS2/visudet/support/height-25-width-50.svg": SVG images are not supported (use PNG or JPEG) (9); Ignored invalid value for "list-style-type": "\2022" (1).
+- `css/css-box`: Ignored unsupported CSS property "position" (18); Ignored unsupported CSS property "margin-trim" (16); Ignored invalid value for "width": min-content (10).
+- `css/css-break`: Ignored unsupported CSS property "columns" (27); Ignored unsupported CSS property "column-count" (9); Ignored unsupported CSS property "position" (6).
