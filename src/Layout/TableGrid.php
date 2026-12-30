@@ -78,6 +78,7 @@ final class TableGrid
                 $this->groupOf[] = count($this->groups) - 1;
                 $column = 0;
                 foreach ($row->children as $cell) {
+                    Budget::check();
                     while (($free[$column] ?? 0) > $r) {
                         $column++;
                     }
@@ -117,6 +118,7 @@ final class TableGrid
         $this->slots = $this->check($this->columns, count($this->rows), $used, $limits);
         $this->cells = $this->rows === [] ? [] : array_fill(0, count($this->rows), []);
         foreach ($places as [$box, $row, $column, $rowSpan, $colSpan]) {
+            Budget::check();
             $cell = new TableCell($box, $row, $merged[$column], $rowSpan, $merged[$column + $colSpan] - $merged[$column]);
             $this->cells[$row][] = $cell;
             if ($rowSpan > 1) {

@@ -246,6 +246,7 @@ final class TableLayout
                 $own = array_filter($open, static fn (OpenCell $cell): bool => $cell->cell->row === $r);
             } else {
                 foreach ($grid->cells[$r] as $cell) {
+                    Budget::check();
                     $own[spl_object_id($cell)] = new OpenCell($cell, $this->models->cellBox($table, $cell), top: $y);
                 }
             }

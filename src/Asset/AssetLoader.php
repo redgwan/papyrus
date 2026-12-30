@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Asset;
 
+use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Limits;
 use Papyrus\Paint\Image;
@@ -171,6 +172,8 @@ final class AssetLoader implements ImageSource
 
             return null;
         }
+        // The text grows by copying itself.
+        Budget::need(2 * (int) @filesize($path));
         // Read in chunks: the file may grow after the size check.
         $bytes = '';
         while (strlen($bytes) <= $max) {
@@ -192,6 +195,7 @@ final class AssetLoader implements ImageSource
 
     private function decode(string $url): ?string
     {
+        Budget::need(3 * strlen($url));
         $comma = strpos($url, ',');
         if ($comma === false) {
             $this->warn($url, 'malformed data: URL');

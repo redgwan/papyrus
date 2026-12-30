@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus\Css;
 
+use Papyrus\Budget;
+
 /** Selector helpers. Matching itself is done by PHP's DOM extension. */
 final class Selector
 {
@@ -51,6 +53,7 @@ final class Selector
      */
     public static function split(array $tokens): array
     {
+        Budget::needItems(count($tokens));
         $parts = [[]];
         $depth = 0;
         foreach ($tokens as $token) {

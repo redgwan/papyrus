@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Pdf\Engine;
 
+use Papyrus\Budget;
 use Papyrus\Pdf\Engine\Image\PdfImage;
 use Papyrus\Pdf\Engine\Style\Orientation;
 use Papyrus\Pdf\Engine\Style\PaperSize;
@@ -410,6 +411,9 @@ final class Page
     /** The content once it is finished, compressed; null while it is being drawn */
     private ?string $packed = null;
 
+    /** Bytes of the content and of the largest group before that */
+    private int $unpackedSize = 0;
+
     /**
      * Compresses what is drawn, to which nothing may be added any more. A document keeps all its
      * pages until it is written, and this takes a fraction of the memory. Added by Papyrus.
@@ -422,9 +426,13 @@ final class Page
         if ($this->packed !== null || $content === '') {
             return;
         }
+        Budget::need(strlen($content));
+        $this->unpackedSize = strlen($content);
         $this->packed = (string) gzcompress($content, 6);
         $this->stream = new ContentStream;
         foreach ($this->groups as $name => $content) {
+            Budget::need(strlen($content));
+            $this->unpackedSize = max($this->unpackedSize, strlen($content));
             $this->groups[$name] = (string) gzcompress($content, 6);
         }
     }
@@ -437,6 +445,12 @@ final class Page
     public function packedContent(): ?string
     {
         return $this->packed;
+    }
+
+    /** @internal */
+    public function unpackedSize(): int
+    {
+        return $this->unpackedSize;
     }
 
     /** @var list<array{string, array<string, mixed>}> */

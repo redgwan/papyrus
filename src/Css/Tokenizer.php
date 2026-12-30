@@ -67,6 +67,8 @@ final class Tokenizer
         for ($step = 0; $offset < $length; $step++) {
             if (($step & 1023) === 0) {
                 Budget::check();
+                // The list doubles when it is full.
+                Budget::need(32 * count($tokens));
             }
             // Comments are skipped by hand: one full of "*" would exhaust PCRE's match limit.
             if (substr_compare($css, '/*', $offset, 2) === 0) {

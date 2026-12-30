@@ -155,10 +155,8 @@ final class PdfImage
             strlen($this->imageData),
         );
 
-        $id = $writer->addObject(sprintf(
-            "%s\nstream\n%s\nendstream",
-            $dict, $this->imageData,
-        ));
+        // Not with sprintf(), which takes more than twice the memory.
+        $id = $writer->addObject("$dict\nstream\n{$this->imageData}\nendstream");
         $this->objectIds[$writer] = $id;
 
         return $id;

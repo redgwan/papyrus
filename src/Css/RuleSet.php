@@ -184,6 +184,7 @@ final class RuleSet
         if ($this->matches > $this->limits->maxSelectorMatches) {
             throw new PapyrusException("The stylesheets match elements more than {$this->limits->maxSelectorMatches} times");
         }
+        Budget::needItems(count($elements));
         $group = count($this->groups);
         $packed = pack('N', $group);
         // Elements that shared a set move to one new set together.

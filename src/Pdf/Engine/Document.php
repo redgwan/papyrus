@@ -953,12 +953,13 @@ final class Document
                 }
                 // Palette and mask are part of the identity: the same indices
                 // over another palette are another picture.
-                $hash = md5($img->imageData."\0".$img->palette."\0".$img->alphaData);
+                $hash = self::imageHash($img);
                 if (isset($imageHashMap[$hash])) {
                     $imageObjectIds[$img] = $imageHashMap[$hash];
 
                     continue;
                 }
+                Budget::need(strlen($img->imageData) + strlen((string) $img->alphaData));
                 $id = $img->registerWith($writer);
                 $imageObjectIds[$img] = $id;
                 $imageHashMap[$hash] = $id;
@@ -987,6 +988,8 @@ final class Document
         // 4. Build Page objects + content streams + annotations.
         foreach ($this->pages as $i => $page) {
             Budget::check();
+            // Unpacked, put together with what goes around it, and compressed again.
+            Budget::need(3 * $page->unpackedSize());
             // Compressed already, and only read again where something goes around it.
             $packed = $this->compressStreams && $page->forms() === [] && $page->groups() === [] ? $page->packedContent() : null;
             $contentStreamBody = $packed === null ? $page->buildContentStream() : '';
@@ -1020,17 +1023,11 @@ final class Document
             }
             if ($packed !== null || ($this->compressStreams && $contentStreamBody !== '')) {
                 $compressed = $packed ?? (string) gzcompress($contentStreamBody, 6);
-                $contentId = $writer->addObject(sprintf(
-                    "<< /Length %d /Filter /FlateDecode >>\nstream\n%s\nendstream",
-                    strlen($compressed),
-                    $compressed,
-                ));
+                $length = strlen($compressed);
+                $contentId = $writer->addObject("<< /Length $length /Filter /FlateDecode >>\nstream\n$compressed\nendstream");
             } else {
-                $contentId = $writer->addObject(sprintf(
-                    "<< /Length %d >>\nstream\n%s\nendstream",
-                    strlen($contentStreamBody),
-                    $contentStreamBody,
-                ));
+                $length = strlen($contentStreamBody);
+                $contentId = $writer->addObject("<< /Length $length >>\nstream\n$contentStreamBody\nendstream");
             }
 
             // Build Page /Resources dict for the fonts/images used.
@@ -1659,9 +1656,8 @@ final class Document
             $ids[$name] = $images[$image];
         }
         $uses = static function (string $body) use (&$ids): string {
-            preg_match_all('~^/(Grp\d+|Im\d+) Do$~m', $body, $found);
             $entries = '';
-            foreach (array_unique($found[1]) as $name) {
+            foreach (self::drawn('Grp\d+|Im\d+', $body) as $name) {
                 $entries .= " /$name {$ids[$name]} 0 R";
             }
 
@@ -1670,6 +1666,7 @@ final class Document
         $packed = $page->packedContent() !== null;
         foreach ($page->groups() as $name => $data) {
             Budget::check();
+            Budget::need(2 * $page->unpackedSize());
             $body = $packed ? (string) gzuncompress($data) : $data;
             $xObjects = $uses($body);
             if ($packed !== $this->compressStreams) {
@@ -1685,13 +1682,38 @@ final class Document
                 $data,
             ));
         }
-        preg_match_all('~^/(Grp\d+) Do$~m', $content, $found);
         $entries = '';
-        foreach ($found[1] as $name) {
+        foreach (self::drawn('Grp\d+', $content) as $name) {
             $entries .= " /$name {$ids[$name]} 0 R";
         }
 
         return $entries;
+    }
+
+    /**
+     * The different names that the content draws, one by one: a pattern of tiles has very many.
+     *
+     * @return list<string>
+     */
+    private static function drawn(string $names, string $content): array
+    {
+        $found = [];
+        for ($offset = 0; preg_match("~^/($names) Do$~m", $content, $match, PREG_OFFSET_CAPTURE, $offset) === 1; $offset = $match[0][1] + strlen($match[0][0])) {
+            $found[$match[1][0]] = true;
+        }
+
+        return array_keys($found);
+    }
+
+    /** Palette and mask are part of it; put together they would be a copy. */
+    private static function imageHash(\Papyrus\Pdf\Engine\Image\PdfImage $image): string
+    {
+        $hash = hash_init('md5');
+        foreach ([$image->imageData, "\0", (string) $image->palette, "\0", (string) $image->alphaData] as $part) {
+            hash_update($hash, $part);
+        }
+
+        return hash_final($hash);
     }
 
     /** @var \SplObjectStorage<PdfShading, int> Objects written by the current buildWriter() */

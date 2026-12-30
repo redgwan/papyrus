@@ -20,6 +20,9 @@ use Papyrus\PapyrusException;
 /** Parses an HTML string and gathers its author CSS. Nothing is ever fetched from the network. */
 final class HtmlLoader
 {
+    /** Tokens of a media attribute */
+    private const int MAX_MEDIA = 10_000;
+
     public function __construct(
         private readonly AssetLoader $assets,
         private readonly Warnings $warnings,
@@ -34,7 +37,8 @@ final class HtmlLoader
      */
     public function load(string $html, array $css = []): LoadedDocument
     {
-        Budget::need(3 * strlen($html));
+        // Bytes that are not UTF-8 become three each.
+        Budget::need((mb_check_encoding($html, 'UTF-8') ? 3 : 9) * strlen($html));
         $html = $this->decode($html);
         $html = MarkupGuard::check($html, $this->limits);
         $document = HTMLDocument::createFromString($html, LIBXML_NOERROR, 'UTF-8');
@@ -51,11 +55,14 @@ final class HtmlLoader
 
         $meta = [];
         foreach ($document->querySelectorAll('meta[name][content]') as $element) {
+            Budget::needValue(2);
             $value = trim((string) $element->getAttribute('content'));
             if ($value !== '') {
                 $meta[strtolower((string) $element->getAttribute('name'))] ??= $value;
             }
         }
+
+        Budget::needValue(2);
 
         return new LoadedDocument(
             $document,
@@ -115,6 +122,7 @@ final class HtmlLoader
         if ($type !== '' && $type !== 'text/css') {
             return;
         }
+        Budget::needValue(2);
         $isLink = $element->localName === 'link';
         $href = trim($element->getAttribute('href') ?? '');
         if ($isLink) {
@@ -124,7 +132,7 @@ final class HtmlLoader
                 return;
             }
         }
-        $media = Parser::trim(Tokenizer::tokenize($element->getAttribute('media') ?? ''));
+        $media = Parser::trim(Tokenizer::tokenize($element->getAttribute('media') ?? '', self::MAX_MEDIA));
         if (! MediaQuery::matches($media, $this->warnings)) {
             return;
         }

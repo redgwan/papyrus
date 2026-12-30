@@ -94,6 +94,7 @@ final class PresentationalHints
         while ($node !== null) {
             Budget::check();
             if ($node instanceof Text) {
+                Budget::needValue(3);
                 $data = mb_scrub($node->data, 'UTF-8');
                 // Text before the first letter or control says nothing; skip it in one step.
                 for ($offset = 0, $length = strlen($data); preg_match('/[\p{L}\p{Mc}\x{200E}\x{200F}\x{2066}-\x{2069}]/u', $data, $match, PREG_OFFSET_CAPTURE, $offset) === 1; $offset = $match[0][1] + strlen($match[0][0])) {

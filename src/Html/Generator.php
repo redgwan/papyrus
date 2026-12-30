@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Html;
 
+use Papyrus\Budget;
 use Dom\Element;
 use Papyrus\Css\GeneratedContext;
 use Papyrus\Diagnostics\Warnings;
@@ -30,6 +31,7 @@ final class Generator implements GeneratedContext
             return $this->counter($part[1], $part[2], $part[3]);
         }
         if ($part[0] === 'target-counter' || $part[0] === 'target-text') {
+            Budget::needValue();
             $href = $part[1][0] === 'string' ? $part[1][1] : $element->getAttribute($part[1][1]) ?? '';
 
             return $part[0] === 'target-text'

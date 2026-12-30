@@ -147,6 +147,9 @@ final class Properties
     /** Counters or strings that one declaration may name, and parts that one string may have */
     private const int MAX_NAMES = 100;
 
+    /** Bytes of a font-family value, which is a key for every text measured */
+    private const int MAX_FAMILIES = 10_000;
+
     /** @return list<string> every longhand that "all" resets, which leaves the direction alone */
     public static function names(): array
     {
@@ -524,6 +527,13 @@ final class Properties
      */
     private static function fontFamily(array $value): array
     {
+        $bytes = 0;
+        foreach ($value as $token) {
+            $bytes += strlen($token->raw);
+        }
+        if ($bytes > self::MAX_FAMILIES) {
+            throw new InvalidValue();
+        }
         $families = [];
         foreach (Selector::split($value) as $family) {
             if (count($family) === 1 && $family[0]->type === 'string') {

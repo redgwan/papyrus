@@ -288,6 +288,7 @@ final class BoxBuilder
                 $box->notes->marks = [];
             }
             $count++;
+            Budget::needItems(count($box->children));
             array_push($stack, ...$box->children);
         }
         $many = ++$this->marks > $this->limits->maxStringSets;
@@ -330,6 +331,7 @@ final class BoxBuilder
             $value = '';
             foreach ($parts as $part) {
                 Budget::check();
+                Budget::needValue(2);
                 $value .= match ($part[0]) {
                     'string' => $part[1],
                     'attr' => $element->getAttribute($part[1]) ?? '',
@@ -404,13 +406,19 @@ final class BoxBuilder
             }
             if ($node instanceof Element) {
                 $this->element($node, $style, $depth + 1, $children);
-            } elseif ($node instanceof Text && $node->data !== '') {
+            } elseif ($node instanceof Text) {
+                Budget::needValue();
+                $text = $node->data;
+                if ($text === '') {
+                    continue;
+                }
                 $last = $children === [] ? null : $children[count($children) - 1];
                 if ($last?->kind === BoxKind::Text && $last->style === $style) {
                     // Only a comment stands between the two.
-                    $last->text .= $node->data;
+                    Budget::need(strlen($last->text));
+                    $last->text .= $text;
                 } else {
-                    $children[] = $this->text($node->data, $style);
+                    $children[] = $this->text($text, $style);
                 }
             }
         }
@@ -817,6 +825,7 @@ final class BoxBuilder
     /** @param list<Box> $out */
     private function image(Element $element, ComputedStyle $style, ComputedStyle $parent, array &$out): void
     {
+        Budget::needValue(2);
         $src = $element->getAttribute('src') ?? '';
         $image = trim($src) === '' ? null : $this->assets->image($src);
         $id = $this->id($element);
@@ -999,6 +1008,7 @@ final class BoxBuilder
     /** The link of an <a href>: "#" is the top of the document. */
     private function link(Element $element): ?string
     {
+        Budget::needValue(3);
         $href = $element->getAttribute('href');
         if ($href === null) {
             return null;
@@ -1035,6 +1045,7 @@ final class BoxBuilder
         if ($this->targets === null) {
             $this->targets = [];
             foreach ($this->document->querySelectorAll('[id], a[name]') as $element) {
+                Budget::check();
                 $this->targets[(string) ($element->getAttribute('id') ?: $element->getAttribute('name'))] = true;
             }
         }

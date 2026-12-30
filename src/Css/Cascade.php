@@ -82,6 +82,7 @@ final class Cascade
     {
         Budget::check();
         $root = $element === $this->document->documentElement;
+        Budget::needValue(2);
         $attribute = $element->getAttribute('style') ?? '';
         $signature = $this->ruleSet->signature($element, '');
         $key = ($root ? '^' : '').$signature.'|'.strlen($hints).':'.$hints.$attribute;
@@ -150,6 +151,7 @@ final class Cascade
         $room = $this->limits->maxGeneratedContent - $this->generated;
         foreach ($parts as $part) {
             Budget::check();
+            Budget::needValue(2);
             $piece = match ($part[0]) {
                 'string' => $part[1],
                 'attr' => $element->getAttribute($part[1]) ?? '',

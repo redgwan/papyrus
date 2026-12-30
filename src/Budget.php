@@ -20,6 +20,15 @@ final class Budget
     /** Memory that may be in use, which leaves room for what happens between two checks */
     private static int $memory = PHP_INT_MAX;
 
+    /** That room */
+    private static int $margin = 0;
+
+    /** Most bytes that one text or attribute of the document has */
+    private static int $longest = 0;
+
+    /** Memory for a small object or array in a list, with the growth of the list */
+    private const int ITEM_BYTES = 300;
+
     /**
      * Runs $work with at most $seconds for it; 0 adds no time limit. An outer limit still applies,
      * and so does max_execution_time, whose fatal error could not be caught.
@@ -31,7 +40,7 @@ final class Budget
      */
     public static function run(float $seconds, \Closure $work): mixed
     {
-        $outer = [self::$end, self::$seconds, self::$memory];
+        $outer = [self::$end, self::$seconds, self::$memory, self::$margin, self::$longest];
         $allowed = 0.9 * (int) ini_get('max_execution_time');
         $seconds = $allowed > 0 && ($seconds <= 0 || $allowed < $seconds) ? $allowed : $seconds;
         if ($seconds > 0) {
@@ -41,11 +50,12 @@ final class Budget
             }
         }
         $limit = ini_parse_quantity((string) ini_get('memory_limit'));
-        self::$memory = $limit <= 0 ? PHP_INT_MAX : $limit - max(8 << 20, intdiv($limit, 10));
+        self::$margin = max(8 << 20, intdiv($limit, 10));
+        self::$memory = $limit <= 0 ? PHP_INT_MAX : $limit - self::$margin;
         try {
             return $work();
         } finally {
-            [self::$end, self::$seconds, self::$memory] = $outer;
+            [self::$end, self::$seconds, self::$memory, self::$margin, self::$longest] = $outer;
         }
     }
 
@@ -66,11 +76,32 @@ final class Budget
         if (memory_get_usage(true) + $bytes <= self::$memory) {
             return;
         }
-        // Freed memory may still be held.
-        gc_collect_cycles();
+        // Freed memory may still be held. To look for more of it takes memory as well.
         gc_mem_caches();
+        if (memory_get_usage(true) <= self::$memory + intdiv(self::$margin, 2)) {
+            gc_collect_cycles();
+            gc_mem_caches();
+        }
         if (memory_get_usage(true) + $bytes > self::$memory) {
             throw new PapyrusException('The document needs more memory than memory_limit allows.');
         }
+    }
+
+    /** Notes how long a text or attribute can be: PHP's DOM tells it only by copying it. */
+    public static function expectValue(int $bytes): void
+    {
+        self::$longest = max(self::$longest, $bytes);
+    }
+
+    /** Fails unless there is room for copies of any text or attribute. */
+    public static function needValue(int $copies = 1): void
+    {
+        self::need($copies * self::$longest);
+    }
+
+    /** Fails unless a list of so many small objects or arrays fits. For loops that do nothing else. */
+    public static function needItems(int $count): void
+    {
+        self::need($count * self::ITEM_BYTES);
     }
 }

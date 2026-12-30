@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Css;
 
+use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 
 /**
@@ -36,6 +37,7 @@ final class MediaQuery
         if (Parser::trim($prelude) === []) {
             return true;
         }
+        Budget::needItems(count($prelude));
         $result = false;
         foreach (Selector::split($prelude) as $query) {
             $value = self::query(self::significant($query), $context);

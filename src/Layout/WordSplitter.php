@@ -21,6 +21,12 @@ final class WordSplitter
      */
     public function words(array $pieces, Box $block): \Generator
     {
+        $size = 0;
+        foreach ($pieces as $piece) {
+            $size += strlen($piece->text);
+        }
+        // The text is put together, marked and cut again.
+        Budget::need(6 * $size);
         $flat = '';
         foreach ($pieces as $piece) {
             $flat .= match ($piece->kind) {

@@ -70,6 +70,12 @@ final class MarkupGuard
     private const string CLEAN_ATTRIBUTES = '~\G(?>[\t\n\f\r ]++(?:[^\t\n\f\r />="\'<]++'
         .'(?:[\t\n\f\r ]*+=[\t\n\f\r ]*+(?:"[^"]*+"|\'[^\']*+\'|[^\t\n\f\r >"\'<=`]++(?:=[^\t\n\f\r >"\'<=`]*+)?+)(?![^\t\n\f\r />]))?+)?+)*+/?+$~';
 
+    /** Bytes of an attribute that is a name, number or short text; styles, addresses and data may be longer */
+    private const int MAX_VALUE = 50_000;
+
+    private const string LONG_VALUE = '~(?<![^\s"\'/])(?:id|name|lang|dir|type|rel|media|align|valign|bgcolor|color|size|face|width|height|border|alt|value|error'
+        .'|start|span|colspan|rowspan|cellpadding|cellspacing|data-toc)\s*+=\s*+(?:"[^"]{50000}|\'[^\']{50000}|[^\s"\'>]{50000})~i';
+
     /** Start tags that may close elements that are open */
     private const array CLOSERS = [
         ...self::BLOCKS, 'a', 'body', 'button', 'caption', 'col', 'colgroup', 'frameset', 'head', 'html', 'input',
@@ -107,6 +113,8 @@ final class MarkupGuard
     /** Attributes and comments */
     private int $halves = 0;
 
+    private int $longest = 0;
+
     /** Whether there was text or a start tag since reopened elements were last counted */
     private bool $progress = false;
 
@@ -141,6 +149,7 @@ final class MarkupGuard
             Budget::check();
             $at = $match[0][1];
             $this->progress = $this->progress || strspn($html, "\t\n\f\r ", $offset, $at - $offset) < $at - $offset;
+            $this->longest = max($this->longest, $at - $offset);
             $offset = $at + strlen($match[0][0]);
             if (! isset($match[5])) {
                 $this->odd(1);
@@ -178,6 +187,10 @@ final class MarkupGuard
                 $count = (int) preg_match_all('~[^\s/=]++(?:\s*+=\s*+(?:"[^"]*+"|\'[^\']*+\'|[^\s"\']++))?+~', $attributes);
                 if ($count > self::MAX_ATTRIBUTES) {
                     throw new PapyrusException('An element has too many attributes.');
+                }
+                $this->longest = max($this->longest, strlen($attributes));
+                if (strlen($attributes) > self::MAX_VALUE && preg_match(self::LONG_VALUE, $attributes) === 1) {
+                    throw new PapyrusException('An attribute is too long.');
                 }
                 // An attribute costs the parser about half as much memory as an element.
                 $this->halves += $count;
@@ -220,9 +233,12 @@ final class MarkupGuard
             throw new PapyrusException('The document markup is too malformed to read.');
         }
 
+        $this->longest = max($this->longest, strlen($html) - $offset);
         $markup = $this->copied === 0 ? $html : $this->output.substr($html, $this->copied);
         // The parser cannot be stopped once it runs.
         Budget::need($this->elements * self::ELEMENT_BYTES + $this->halves * self::HALF_BYTES + 2 * strlen($markup));
+        // The parser puts three bytes in place of an invalid one.
+        Budget::expectValue(mb_check_encoding($markup, 'UTF-8') ? $this->longest : 3 * $this->longest);
 
         return $markup;
     }
@@ -292,6 +308,7 @@ final class MarkupGuard
             return $offset;
         }
         $end = $name === 'plaintext' ? strlen($html) : ($this->rawEnd($html, $name, $offset) ?? strlen($html));
+        $this->longest = max($this->longest, $end - $offset);
         $text = substr($html, $offset, $end - $offset);
         self::needToEscape($text);
         // "xmp" and "plaintext" cannot hold escaped text, so they become "pre".

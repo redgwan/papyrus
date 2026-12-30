@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Html;
 
+use Papyrus\Budget;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\BoxNotes;
@@ -47,6 +48,7 @@ final class LooseMarks
         }
         $kept = [];
         foreach ($box->children as $child) {
+            Budget::check();
             if ($child->notes?->loose) {
                 $this->collect($child);
 
@@ -54,6 +56,7 @@ final class LooseMarks
             }
             if ($this->marks !== [] && ! self::placeless($child)) {
                 $notes = $child->notes ??= new BoxNotes;
+                Budget::needItems(count($this->marks));
                 $notes->marks = [...$this->marks, ...$notes->marks];
                 $this->marks = [];
             }

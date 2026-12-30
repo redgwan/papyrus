@@ -137,6 +137,7 @@ final class Painter
             foreach ($this->anchors->of($fragment) as $anchor) {
                 $this->anchor($anchor, $page, $left, $top);
             }
+            Budget::needItems(count($fragment->children));
             for ($i = count($fragment->children) - 1; $i >= 0; $i--) {
                 $child = $fragment->children[$i];
                 $stack[] = [$child, $left + $child->x, $top + $child->y, $contentWidth, $repeated];
@@ -172,6 +173,7 @@ final class Painter
             if ($fragment->lines !== []) {
                 return $y + $fragment->lines[0]->y + $fragment->lines[0]->baseline;
             }
+            Budget::needItems(count($fragment->children));
             for ($i = count($fragment->children) - 1; $i >= 0; $i--) {
                 $child = $fragment->children[$i];
                 $stack[] = [$child, $left + $child->x, $top + $child->y, $width];
