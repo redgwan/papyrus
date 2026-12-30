@@ -71,6 +71,8 @@ final class BoxBuilder
 
     private ?Contents $toc = null;
 
+    private ?HeadingLabels $labels = null;
+
     /** @var array<int|string, Box> boxes of running elements that had an id, which are not in the tree */
     private array $aside = [];
 
@@ -136,9 +138,10 @@ final class BoxBuilder
     }
 
     /** The box of the root element. */
-    public function build(HTMLDocument $document, Cascade $cascade, ?Contents $contents = null): Box
+    public function build(HTMLDocument $document, Cascade $cascade, ?Contents $contents = null, ?HeadingLabels $labels = null): Box
     {
         $this->toc = $contents;
+        $this->labels = $labels;
         $this->aside = $this->claimed = [];
         $this->document = $document;
         $this->cascade = $cascade;
@@ -156,6 +159,11 @@ final class BoxBuilder
         $this->contents = false;
         $this->marks = $this->strings = 0;
         $this->running = false;
+
+        // At the root, so that headings in different sections count on.
+        foreach ($labels?->counters() ?? [] as $counter) {
+            $this->generator->counters->apply(new ComputedStyle(counterReset: [[$counter, 0]]), 0);
+        }
 
         $boxes = [];
         if ($document->documentElement !== null) {
@@ -202,6 +210,13 @@ final class BoxBuilder
             $this->running($element, $style, $parent, $depth, $out);
 
             return;
+        }
+        if ($this->labels !== null && $this->labels->elements->offsetExists($element)) {
+            $counter = $this->labels->elements[$element];
+            // An increment of the author's for this counter replaces ours, as 0 to skip one.
+            if (! in_array($counter, array_column($style->counterIncrement, 0), true)) {
+                $style = $this->restyle($style, ['counterIncrement' => [...$style->counterIncrement, [$counter, 1]]]);
+            }
         }
         $this->generator->counters->apply($style, $depth);
         $start = count($out);

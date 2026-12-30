@@ -204,6 +204,23 @@ These are signs rather than letters and follow CSS Counter Styles 3 also beyond 
 - `Document::tableOfContents(depth)` lists the headings with links and page numbers, in place of a `<toc>` element or else at the start on pages of its own. Style it with `.papyrus-toc`, `.papyrus-toc-title`, `.papyrus-toc-page` and `.papyrus-toc-level-1` to `-6`; `data-toc="none"` leaves a heading out.
 - Headers and footers given to `header()` and `footer()` cannot use `target-counter(…, page)`, `string-set` or running elements.
 
+## Numbered headings
+
+`Document::numberHeadings()` writes a label such as অধ্যায় ১ above each heading that a selector matches, without CSS:
+
+```php
+->numberHeadings('section.chapter > h1', BookWord::Chapter, language: 'bn')   // অধ্যায় ১, অধ্যায় ২
+->numberHeadings('.appendix > h1', BookWord::Appendix, language: 'bn')        // পরিশিষ্ট ক, পরিশিষ্ট খ
+->numberHeadings('.lesson > h2', 'পাঠ {n}', format: 'bengali', inline: true)  // পাঠ ১ before the title
+```
+
+- The words and the usual number formats of each language are in [languages-table.md](languages-table.md). `BookWord::Chapter->in('bn')` and `->numbered(1, 'bn')` give them to PHP code. Only the Bangla words are checked by a reader.
+- The language is the `language:` argument, else the `lang` attribute around the element, else `language()` or the document's own. Without any of these a `BookWord` is an exception. A `language:` argument does not change how the heading is shaped or broken; the `lang` attribute does.
+- The label is the element's `::before`, a line of its own unless `inline: true`. Its rules belong to the default stylesheet, so any author rule wins: style it with `.chapter > h1::before { font-size: .6em }`, or all labels with `[data-papyrus-label]::before`. A `content` of your own for that `::before` replaces the label.
+- The counter is `papyrus-` and the word (`papyrus-chapter`, `papyrus-appendix`), and `papyrus-heading-1`, `-2` … for your own patterns. Calls with the same word count on together. `counter-reset: papyrus-chapter` starts again; `counter-increment: papyrus-chapter 0` on a heading gives it no new number.
+- Bookmarks read "অধ্যায় ১ ভূমিকা", and so does the table of contents. `target-text(attr(href), before)` gives the label and `target-counter(attr(href), papyrus-chapter, bengali)` the number. In `string-set`, `content()` is the title alone and `content(before)` the label: `content(before) " " content()` gives both.
+- Of two calls that match one element, the later wins. A selector that matches nothing is a warning; an unknown word, format or language and a selector that cannot be used are exceptions. At most 100 calls. As with `pageNumbering()`, do not take selectors from untrusted people.
+
 ## Ignored with a warning
 
 | Input | What happens |

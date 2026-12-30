@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus\Style;
 
+use Papyrus\PapyrusException;
+
 /** A counter value written in one of the supported list styles. */
 final class CounterFormat
 {
@@ -26,6 +28,20 @@ final class CounterFormat
         'tamil' => 0x0BE6, 'telugu' => 0x0C66, 'kannada' => 0x0CE6, 'malayalam' => 0x0D66,
         'arabic-indic' => 0x0660, 'persian' => 0x06F0,
     ];
+
+    /** The styles that write a number and are not in CounterLetters */
+    private const array NUMBERINGS = [
+        'decimal', 'decimal-leading-zero', 'lower-alpha', 'upper-alpha', 'lower-latin', 'upper-latin',
+        'lower-roman', 'upper-roman', 'lower-greek', 'hebrew',
+    ];
+
+    /** @throws PapyrusException for a name that no number can be written in */
+    public static function check(string $style): void
+    {
+        if (! isset(self::ZEROS[$style]) && ! in_array($style, self::NUMBERINGS, true) && ! CounterLetters::has($style)) {
+            throw new PapyrusException('Unknown number format "'.mb_strimwidth(mb_scrub($style, 'UTF-8'), 0, 40, '...', 'UTF-8').'": use a list style such as decimal, lower-roman, bengali or bengali-consonants.');
+        }
+    }
 
     /** Values a style cannot express, and unknown styles, are written as decimals. */
     public static function format(int $value, string $style): string
