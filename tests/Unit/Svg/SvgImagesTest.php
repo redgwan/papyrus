@@ -29,6 +29,7 @@ final class SvgImagesTest extends TestCase
     /** @var list<string> */
     private array $refused = [];
 
+    /** @param list<float> $expected */
     #[Test]
     #[TestWith(['translate(10 20) scale(2)', [2.0, 0.0, 0.0, 2.0, 10.0, 20.0]])]
     #[TestWith(['matrix(1,2,3,4,5,6)', [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]])]

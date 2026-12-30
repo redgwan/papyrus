@@ -109,7 +109,7 @@ final class SvgTest extends TestCase
 
     private static function forms(PdfResult $result): int
     {
-        return preg_match_all('~/Subtype /Form\b~', $result->bytes());
+        return (int) preg_match_all('~/Subtype /Form\b~', $result->bytes());
     }
 
     /** Everything the streams of a PDF hold, unpacked. */
