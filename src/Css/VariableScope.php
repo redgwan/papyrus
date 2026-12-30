@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus\Css;
 
+use Papyrus\Budget;
+
 /**
  * The custom properties in effect on an element: a large base shared down the tree, and the
  * few changes on top of it, so that an element does not copy what it inherits.
@@ -11,6 +13,9 @@ namespace Papyrus\Css;
 final readonly class VariableScope
 {
     private const int MAX_OVERLAY = 16;
+
+    /** Memory for one property in an array, with room to grow */
+    private const int ENTRY_BYTES = 100;
 
     /**
      * @param  array<string, list<Token>>  $base
@@ -73,6 +78,8 @@ final readonly class VariableScope
      */
     private static function merge(array $base, array $overlay): array
     {
+        // Changing $base copies it, and may double it.
+        Budget::need(self::ENTRY_BYTES * (count($base) + count($overlay)));
         foreach ($overlay as $name => $value) {
             if ($value === null) {
                 unset($base[$name]);

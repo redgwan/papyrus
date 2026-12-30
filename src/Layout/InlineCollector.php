@@ -21,6 +21,11 @@ final class InlineCollector
     /** Characters looked at on either side of an element's edge */
     private const int CLUSTER_MAX = 16;
 
+    /** Memory for a forced break and the text after it, and for a tab, which becomes eight spaces */
+    private const int LINE_BYTES = 600;
+
+    private const int TAB_BYTES = 40;
+
     /**
      * East Asian wide characters that are not Hangul: a source line end between two is no space,
      * and a justified line may widen the gap after one.
@@ -133,10 +138,17 @@ final class InlineCollector
     private function text(Box $box): void
     {
         $mode = $box->style->whiteSpace;
+        // The replacements below hold several copies at once.
+        Budget::need(4 * strlen($box->text));
         $text = (string) preg_replace('/[\x00-\x08\x0B\x0E-\x1F\x7F]/', '', mb_scrub($box->text, 'UTF-8'));
         $text = str_replace(["\r\n", "\r", "\u{FFFC}"], ["\n", "\n", "\u{FFFD}"], $text);
-        $lines = in_array($mode, ['pre', 'pre-wrap', 'pre-line'], true) ? explode("\n", $text) : [$text];
+        $lines = [$text];
+        if (in_array($mode, ['pre', 'pre-wrap', 'pre-line'], true)) {
+            Budget::need(self::LINE_BYTES * substr_count($text, "\n") + ($mode === 'pre-line' ? 0 : self::TAB_BYTES * substr_count($text, "\t")));
+            $lines = explode("\n", $text);
+        }
         foreach ($lines as $i => $line) {
+            Budget::check();
             if ($i > 0) {
                 $this->forceBreak($box);
             }

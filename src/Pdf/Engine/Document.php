@@ -987,7 +987,9 @@ final class Document
         // 4. Build Page objects + content streams + annotations.
         foreach ($this->pages as $i => $page) {
             Budget::check();
-            $contentStreamBody = $page->buildContentStream();
+            // Compressed already, and only read again where something goes around it.
+            $packed = $this->compressStreams && $page->forms() === [] && $page->groups() === [] ? $page->packedContent() : null;
+            $contentStreamBody = $packed === null ? $page->buildContentStream() : '';
             $resourcesForm = '';
             $resourcesOpacity = '';
             $behind = '';
@@ -1016,8 +1018,8 @@ final class Document
                 // The page's own commands must not leak their state into what comes after.
                 $contentStreamBody = $behind.($above === '' ? $contentStreamBody : "q\n".$contentStreamBody."\nQ\n".$above);
             }
-            if ($this->compressStreams && $contentStreamBody !== '') {
-                $compressed = (string) gzcompress($contentStreamBody, 6);
+            if ($packed !== null || ($this->compressStreams && $contentStreamBody !== '')) {
+                $compressed = $packed ?? (string) gzcompress($contentStreamBody, 6);
                 $contentId = $writer->addObject(sprintf(
                     "<< /Length %d /Filter /FlateDecode >>\nstream\n%s\nendstream",
                     strlen($compressed),
@@ -1665,10 +1667,14 @@ final class Document
 
             return $entries;
         };
-        foreach ($page->groups() as $name => $body) {
+        $packed = $page->packedContent() !== null;
+        foreach ($page->groups() as $name => $data) {
             Budget::check();
+            $body = $packed ? (string) gzuncompress($data) : $data;
             $xObjects = $uses($body);
-            $data = $this->compressStreams ? (string) gzcompress($body, 6) : $body;
+            if ($packed !== $this->compressStreams) {
+                $data = $packed ? $body : (string) gzcompress($body, 6);
+            }
             $ids[$name] = $writer->addObject(sprintf(
                 "<< /Type /XObject /Subtype /Form /BBox [-32000 -32000 32000 32000] /Group << /S /Transparency /I true /CS /DeviceRGB >> "
                 ."/Resources << %s /XObject <<%s >> >>%s /Length %d >>\nstream\n%s\nendstream",
@@ -1957,6 +1963,9 @@ final class Document
      */
     private function pdfString(string $s): string
     {
+        // Escaped, and then copied into the object around it.
+        Budget::need(8 * strlen($s));
+
         return '('.strtr($s, ['\\' => '\\\\', '(' => '\\(', ')' => '\\)']).')';
     }
 
@@ -1979,6 +1988,8 @@ final class Document
         if (preg_match('/[^\x20-\x7E\x09\x0A\x0D]/', $s) !== 1) {
             return $this->pdfString($s);
         }
+        // Up to four digits for a byte, in a few copies.
+        Budget::need(16 * strlen($s));
 
         $utf16 = mb_convert_encoding($s, 'UTF-16BE', 'UTF-8');
 

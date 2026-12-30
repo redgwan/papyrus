@@ -81,6 +81,9 @@ final class WordSplitter
                             if ($allowed && $word->pieces !== []) {
                                 yield $word;
                                 $word = new InlineWord;
+                            } else {
+                                // A line that may not wrap is one word of any length.
+                                Budget::check();
                             }
                         }
                         $size = strcspn($marked, LineBreakOpportunities::MARK, $at, $length);

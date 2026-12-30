@@ -220,6 +220,11 @@ final class Cascade
      */
     private static function over(array $under, array $over): array
     {
+        $size = count($under) + count($over);
+        if ($size > 1000) {
+            // Many custom properties. Two copies, with room to grow.
+            Budget::need(200 * $size);
+        }
         $moved = array_intersect_key($over, Properties::SIDED);
 
         return array_replace($moved === [] ? $under : array_diff_key($under, $moved), $over);

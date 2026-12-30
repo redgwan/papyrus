@@ -407,6 +407,38 @@ final class Page
     /** @var array<string, string> name → content of a transparency group, drawn as a form */
     private array $groups = [];
 
+    /** The content once it is finished, compressed; null while it is being drawn */
+    private ?string $packed = null;
+
+    /**
+     * Compresses what is drawn, to which nothing may be added any more. A document keeps all its
+     * pages until it is written, and this takes a fraction of the memory. Added by Papyrus.
+     *
+     * @internal
+     */
+    public function finish(): void
+    {
+        $content = $this->stream->toString();
+        if ($this->packed !== null || $content === '') {
+            return;
+        }
+        $this->packed = (string) gzcompress($content, 6);
+        $this->stream = new ContentStream;
+        foreach ($this->groups as $name => $content) {
+            $this->groups[$name] = (string) gzcompress($content, 6);
+        }
+    }
+
+    /**
+     * The content of a finished page as the file holds it, or null.
+     *
+     * @internal
+     */
+    public function packedContent(): ?string
+    {
+        return $this->packed;
+    }
+
     /** @var list<array{string, array<string, mixed>}> */
     private array $openGroups = [];
 
@@ -430,7 +462,8 @@ final class Page
     }
 
     /**
-     * In the order they were closed, so that a group comes after those inside it.
+     * In the order they were closed, so that a group comes after those inside it. Those of a
+     * finished page are compressed.
      *
      * @return array<string, string>
      *
@@ -1065,7 +1098,7 @@ final class Page
      */
     public function buildContentStream(): string
     {
-        return $this->stream->toString();
+        return $this->packed === null ? $this->stream->toString() : (string) gzuncompress($this->packed);
     }
 
     /**

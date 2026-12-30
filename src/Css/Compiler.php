@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Css;
 
+use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 
 /**
@@ -29,6 +30,7 @@ final class Compiler
         $normal = [];
         $important = [];
         foreach ($declarations as $declaration) {
+            Budget::check();
             foreach ($this->declaration($declaration) as $name => $entry) {
                 // Taken out first, so that the order is that of the declarations that count.
                 if ($declaration->important) {

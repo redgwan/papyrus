@@ -1155,6 +1155,12 @@ final class ContentStream
         return $this;
     }
 
+    /** Bytes written so far. Added by Papyrus. */
+    public function size(): int
+    {
+        return strlen($this->body);
+    }
+
     public function toString(): string
     {
         return $this->body;
