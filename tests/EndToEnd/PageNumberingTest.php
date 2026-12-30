@@ -231,8 +231,6 @@ final class PageNumberingTest extends TestCase
         // "D" and "W" are one letter each, but only the wider one wraps.
         yield 'few texts' => ['upper-alpha', 'Page {page}'];
         yield 'roman' => ['lower-roman', 'Page {page}', 40];
-        // More different numbers than are measured one by one.
-        yield 'many texts' => ['lower-roman', 'Page {page}', 1010];
     }
 
     #[Test]
@@ -251,6 +249,22 @@ final class PageNumberingTest extends TestCase
             self::assertNotEmpty($rest);
             self::assertLessThanOrEqual(min(array_column($text, 'y0')), max(array_column($rest, 'y1')));
         }
+    }
+
+    /** 1888 is the widest number here, and comes after the texts that are measured one by one. */
+    #[Test]
+    public function a_header_has_room_for_a_wide_number_after_a_thousand_others(): void
+    {
+        $result = self::document('<div class="x">text</div>'.str_repeat('<div>text</div>', 1009))
+            ->header('<div style="break-before: auto; width: 185px; font-size: 20px; line-height: 40px">Page {page}</div>')
+            ->pageNumbering(PageNumbering::parts(new NumberedPart('.x', 'lower-roman', 880)))
+            ->render();
+
+        $words = PdfInspector::pages($result->bytes())[1008]['words'];
+        $text = array_filter($words, static fn (array $word): bool => $word['text'] === 'text');
+        $rest = array_filter($words, static fn (array $word): bool => $word['text'] !== 'text' && ! str_contains($word['text'], '['));
+        self::assertContains('mdccclxxxviii', array_column($rest, 'text'));
+        self::assertLessThanOrEqual(min(array_column($text, 'y0')), max(array_column($rest, 'y1')));
     }
 
     #[Test]
