@@ -150,12 +150,27 @@ Differences from browsers: a table's `height` is shared equally, not in proporti
 
 ## Page numbers
 
-A book can count its front pages on their own and start at 1 with the first chapter. `Document::pageNumbering()` says so without CSS:
+A book can count its front pages on their own and start at 1 with the first chapter. `Document::pageNumbering()` says so without CSS.
+
+For a cover, a title page, the contents and then three pages of chapters:
+
+| Choice | `->pageNumbering(…)` | Numbers |
+|---|---|---|
+| a. Cover, front pages and chapters counted apart | `PageNumbering::frontAndChapters('.title-page', '.chapter')` | 1, 1, 2, 1, 2, 3 |
+| b. Only chapter one starts again | `PageNumbering::fromChapterOne('.chapter')` | 1, 2, 3, 1, 2, 3 |
+| c. Straight through | `PageNumbering::continuous()` | 1, 2, 3, 4, 5, 6 |
+| d. No number on title and contents, chapters start at 1 | `PageNumbering::chaptersOnly('.chapter')` | none, none, none, 1, 2, 3 |
+
+With d the cover has no number either, and the table of contents still shows the numbers of the chapters.
+
+Any other layout is made of parts:
 
 ```php
-->pageNumbering(PageNumbering::continuous())                              // 1, 2, 3, 4, 5, 6
-->pageNumbering(PageNumbering::fromChapterOne('.chapter'))                // 1, 2, 3, 1, 2, 3
-->pageNumbering(PageNumbering::frontAndChapters('.title-page', '.chapter')) // 1, 1, 2, 1, 2, 3
+// Only the contents page hides its number, and counting goes on: 1, 2, none, 4, 5, 6
+->pageNumbering(PageNumbering::parts(
+    new NumberedPart('.toc', 'none', null),
+    new NumberedPart('.chapter', start: null), // shows numbers again
+))
 
 // Roman front pages, Bangla chapters, no number on the cover
 ->pageNumbering(PageNumbering::parts(

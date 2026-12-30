@@ -42,6 +42,12 @@ final readonly class PageNumbering
         return new self($before, [new NumberedPart($chapter, $format)]);
     }
 
+    /** No number on the cover, title page and contents; chapter one starts at 1: -, -, -, 1, 2, 3. */
+    public static function chaptersOnly(string $chapter, string $format = 'decimal'): self
+    {
+        return self::fromChapterOne($chapter, $format, before: 'none');
+    }
+
     /**
      * The cover, the front pages and the chapters each start at 1: 1, 1, 2, 1, 2, 3.
      *

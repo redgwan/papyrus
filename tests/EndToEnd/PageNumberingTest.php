@@ -68,6 +68,36 @@ final class PageNumberingTest extends TestCase
     }
 
     #[Test]
+    public function chapters_alone_show_numbers(): void
+    {
+        $result = self::document(self::BOOK)
+            ->footer('<p style="margin:0">My book {page}</p>')
+            ->pageNumbering(PageNumbering::chaptersOnly('.chapter'))
+            ->render();
+
+        self::assertSame([
+            'Cover [] My book', 'Title [] My book', 'Contents one 1 [] My book',
+            'One [1] My book 1', 'Two [2] My book 2', 'end [3] My book 3',
+        ], self::pages($result->bytes()));
+        self::assertSame([], $result->warnings());
+    }
+
+    #[Test]
+    public function one_page_may_hide_its_number_while_counting_goes_on(): void
+    {
+        $result = self::document(self::BOOK)
+            ->pageNumbering(PageNumbering::parts(
+                new NumberedPart('.contents', 'none', null),
+                new NumberedPart('.chapter', start: null),
+            ))
+            ->render();
+
+        self::assertSame([
+            'Cover [1]', 'Title [2]', 'Contents one 4 []', 'One [4]', 'Two [5]', 'end [6]',
+        ], self::pages($result->bytes()));
+    }
+
+    #[Test]
     public function roman_front_pages_and_bangla_chapters(): void
     {
         $document = Papyrus::html('<style>'.self::CSS.'</style>'.self::BOOK)
