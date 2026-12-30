@@ -268,6 +268,17 @@ final class Builder
         return $box;
     }
 
+    /** Says what is not supported among the children of an element that does not draw them. */
+    private function unsupportedIn(Node $node): void
+    {
+        foreach ($node->children as $child) {
+            Budget::check();
+            if ($child instanceof Node && isset(self::UNSUPPORTED[$child->name])) {
+                $this->warnings->add('SVG: '.self::UNSUPPORTED[$child->name]);
+            }
+        }
+    }
+
     /**
      * @param  array{float, float}  $viewport
      * @return array{float, float, float, float}|null In the coordinates of the parent
@@ -283,11 +294,7 @@ final class Builder
         }
         if (in_array($name, self::NOT_DRAWN, true)) {
             // Animation and scripts hidden in these are still worth a word.
-            foreach ($node->children as $child) {
-                if ($child instanceof Node && isset(self::UNSUPPORTED[$child->name])) {
-                    $this->warnings->add('SVG: '.self::UNSUPPORTED[$child->name]);
-                }
-            }
+            $this->unsupportedIn($node);
 
             return null;
         }
@@ -305,6 +312,7 @@ final class Builder
         // A map that flattens everything, or leaves the range of numbers, shows nothing.
         if (self::usable($at)) {
             if (in_array($name, self::SHAPES, true)) {
+                $this->unsupportedIn($node);
                 $box = $this->shape($node, $style, $at, $viewport);
             } else {
                 // Opacity takes what an element draws as one.

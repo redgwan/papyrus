@@ -1,0 +1,132 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Papyrus\Tests\Integration;
+
+use Papyrus\Tests\EndToEnd\PdfInspector;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * SVG made to use up time or memory, or to reach outside: each ends in a PDF with a warning or a
+ * PapyrusException. Each runs in a process of its own at 128M, whatever this one holds by then.
+ */
+final class SvgHostileTest extends TestCase
+{
+    /** @return iterable<string, array{string, string}> what builds the HTML, and what the outcome says */
+    public static function inputs(): iterable
+    {
+        $img = static fn (string $body): string => 'img(svg('.$body.'))';
+        yield 'nested use' => [$img('$uses'), 'maxSvgElements'];
+        yield 'nested use inline' => ['svg($uses)', 'maxSvgElements'];
+        yield 'use of itself' => [$img('"<g id=\'a\'><use href=\'#a\'/></g>"'), 'itself'];
+        yield 'deep groups' => [$img('str_repeat("<g>", 100000)'), 'maxSvgDepth'];
+        yield 'deep inline' => ['svg(str_repeat("<g>", 190).str_repeat("</g>", 190))', 'maxSvgDepth'];
+        yield 'many elements' => [$img('str_repeat("<a/>", 500000)'), 'maxSvgElements'];
+        yield 'long path' => [$img('"<path d=\'M0 0".str_repeat("l1 1 ", 600000)."\'/>"'), 'maxSvgSegments'];
+        yield 'many arcs' => [$img('"<path d=\'M0 0".str_repeat("a1 1 0 1 1 1 1 ", 100000)."\'/>"'), 'maxSvgSegments'];
+        yield 'long paths together' => ['implode("", array_map(fn ($i) => img(svg("<path d=\'M0 $i".str_repeat("c1 1 2 2 3 3 ", 150000)."\'/>")), range(1, 6)))', 'maxTotalSvgSegments'];
+        // Two that fit the limits each, and together near what 128M holds: a PDF, or the memory message.
+        yield 'many gradient paints' => ['implode("", array_map(fn ($i) => img(svg("<linearGradient id=\'g\'><stop stop-color=\'red\' stop-opacity=\'.5\'/><stop offset=\'1\'/></linearGradient>".str_repeat("<rect width=\'5\' height=\'5\' fill=\'url(#g)\' stroke=\'url(#g)\'/>", 33000)."<desc>$i</desc>")), [1, 2]))', 'PDF'];
+        yield 'many stops' => [$img('"<linearGradient id=\'a\'>".str_repeat("<stop stop-color=\'red\'/>", 40000)."</linearGradient><rect width=\'9\' height=\'9\' fill=\'url(#a)\'/>"'), 'stops'];
+        yield 'endless repetition' => [$img('"<linearGradient id=\'a\' x2=\'1e-6\' spreadMethod=\'repeat\'><stop offset=\'0\' stop-color=\'red\'/><stop offset=\'1\'/></linearGradient>".str_repeat("<rect width=\'9\' height=\'9\' fill=\'url(#a)\'/>", 20000)'), 'maxGradientStops'];
+        yield 'long text' => [$img('"<text>".str_repeat("a", 1000000)."</text>"'), 'maxSvgText'];
+        yield 'many attributes' => ['img("<svg ".implode(" ", array_map(fn ($i) => "a$i=\'1\'", range(1, 200000)))."/>")', 'attributes'];
+        yield 'huge dash array' => [$img('"<path d=\'M0 0H99\' stroke=\'red\' stroke-dasharray=\'".str_repeat("1 ", 500000)."\'/>"'), 'dash'];
+        yield 'entities that grow' => ['img(\'<!DOCTYPE svg [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]><svg xmlns="http://www.w3.org/2000/svg"><text>&b;&b;</text></svg>\')', 'entities'];
+    }
+
+    #[Test]
+    #[DataProvider('inputs')]
+    public function ends_with_a_warning_or_a_papyrus_exception(string $html, string $expected): void
+    {
+        self::assertStringContainsString($expected, self::run_($html));
+    }
+
+    #[Test]
+    public function style_rules_that_match_too_often_stop(): void
+    {
+        $outcome = self::run_('img(svg("<style>".str_repeat("g g g g rect{fill:red}", 3000)."</style>".str_repeat("<g>", 40).str_repeat("<rect/>", 3000).str_repeat("</g>", 40)))');
+
+        self::assertStringContainsString('maxSelectorMatches', $outcome);
+    }
+
+    #[Test]
+    public function numbers_without_end_leave_a_sound_pdf(): void
+    {
+        $pdf = self::pdf('img(svg("<path d=\'M1e999 -1e999 L1e308 1e308\' stroke=\'red\' stroke-width=\'1e999\'/><rect x=\'1e999\' width=\'1e999\' height=\'1e999\' transform=\'scale(1e300) scale(1e300)\'/>"'
+            .'."<g transform=\'matrix(1e999 1e999 1e999 1e999 1e999 1e999)\'><circle r=\'1e999\'/></g><text x=\'1e999\' font-size=\'1e999\'>a</text><g transform=\'scale(0)\'><circle r=\'1\'/></g>"))');
+
+        preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdf, $matches);
+        $drawn = array_filter(array_map(static fn (string $data): string => (string) @gzuncompress($data), $matches[1]), static fn (string $s): bool => str_contains($s, "\nQ"));
+        self::assertNotSame([], $drawn);
+        self::assertDoesNotMatchRegularExpression('~(?<![\w/])(-?inf|nan)(?!\w)|\d[eE][+-]?\d+ ~i', implode("\n", $drawn));
+        if (PdfInspector::has('qpdf')) {
+            self::assertSame('', PdfInspector::check($pdf));
+        }
+    }
+
+    #[Test]
+    public function nothing_outside_is_read(): void
+    {
+        $secret = (string) tempnam(sys_get_temp_dir(), 'svg');
+        file_put_contents($secret, '<svg xmlns="http://www.w3.org/2000/svg"><g id="a"><text y="9">SECRET</text></g></svg>');
+        try {
+            $html = 'img(\'<!DOCTYPE svg [<!ENTITY x SYSTEM "file://'.$secret.'">]><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 9">'
+                .'<image href="'.$secret.'" width="9" height="9"/><image href="file://'.$secret.'" width="9" height="9"/><use href="'.$secret.'#a"/>'
+                .'<style>@import "'.$secret.'";</style><rect width="9" height="9" fill="url('.$secret.'#a)"/><text y="9">&x;ok</text></svg>\')';
+            $outcome = self::run_($html);
+            $pdf = self::pdf($html);
+        } finally {
+            unlink($secret);
+        }
+
+        self::assertStringContainsString('not loaded', $outcome);
+        self::assertStringNotContainsString($secret, $outcome);
+        if (PdfInspector::has('pdftotext')) {
+            $file = (string) tempnam(sys_get_temp_dir(), 'svg');
+            file_put_contents($file, $pdf);
+            $text = (string) shell_exec('pdftotext '.escapeshellarg($file).' -');
+            unlink($file);
+            self::assertStringContainsString('ok', $text);
+            self::assertStringNotContainsString('SECRET', $text);
+        }
+    }
+
+    private static function pdf(string $html): string
+    {
+        return (string) base64_decode(self::run_($html, true), true);
+    }
+
+    /** @return string the warnings or the message, or with $bytes the PDF in base64 */
+    private static function run_(string $html, bool $bytes = false): string
+    {
+        $script = <<<'PHP'
+            require $argv[1];
+            function svg(string $body): string { return "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>$body</svg>"; }
+            function img(string $svg): string { return '<img src="data:image/svg+xml;base64,'.base64_encode($svg).'" width="100">'; }
+            $uses = "<g id='l0'><rect width='1' height='1'/></g>";
+            for ($i = 1; $i <= 9; $i++) { $uses .= "<g id='l$i'>".str_repeat("<use href='#l".($i - 1)."'/>", 10).'</g>'; }
+            $uses = "<defs>$uses</defs><use href='#l9'/>";
+            try {
+                $result = Papyrus\Papyrus::html(eval("return $argv[2];"))->render();
+                echo $argv[3] === '1' ? base64_encode($result->bytes()) : 'PDF '.substr($result->bytes(), 0, 5)."\n".implode("\n", $result->warnings());
+            } catch (Papyrus\PapyrusException $e) {
+                echo 'PDF? ', $e->getMessage();
+            }
+            PHP;
+        $process = proc_open(
+            [PHP_BINARY, '-d', 'memory_limit=128M', '-r', $script, '--', dirname(__DIR__, 2).'/vendor/autoload.php', $html, $bytes ? '1' : '0'],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        $output = (string) stream_get_contents($pipes[1]).stream_get_contents($pipes[2]);
+        self::assertSame(0, proc_close($process), substr($output, 0, 2000));
+        self::assertStringNotContainsString('Fatal error', $output);
+
+        return $output;
+    }
+}
