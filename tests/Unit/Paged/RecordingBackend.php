@@ -15,9 +15,17 @@ final class RecordingBackend implements PdfBackend
     /** @var list<Page> */
     public array $pages = [];
 
+    /** @var list<array{int, string}> */
+    public array $numbers = [];
+
     public function addPage(Page $page): void
     {
         $this->pages[] = $page;
+    }
+
+    public function numberPage(int $number, string $style, bool $chosen = false): void
+    {
+        $this->numbers[] = [$number, $style];
     }
 
     public function finish(Metadata $metadata): string

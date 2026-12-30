@@ -1576,7 +1576,7 @@ final class Document
                     $parts[] = '/S /'.$styleMap[$range['style']];
                 }
                 if (isset($range['prefix']) && $range['prefix'] !== '') {
-                    $parts[] = '/P '.$this->pdfString($range['prefix']);
+                    $parts[] = '/P '.$this->pdfTextString($range['prefix']);
                 }
                 if (isset($range['firstNumber'])) {
                     $parts[] = '/St '.$range['firstNumber'];

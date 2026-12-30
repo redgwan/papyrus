@@ -13,6 +13,7 @@ use Papyrus\Css\ValueContext;
 use Papyrus\Css\Values;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Style\ComputedStyle;
+use Papyrus\Style\PageCounter;
 
 /**
  * Cascades @page rules: :first beats :left and :right, which beat rules without a pseudo-class.
@@ -32,6 +33,8 @@ final class PageStyles
     private const array SPECIFICITY = ['' => 0, 'left' => 1, 'right' => 1, 'first' => 2];
 
     private const array SIDES = ['top', 'right', 'bottom', 'left'];
+
+    private const array COUNTERS = ['counter-reset', 'counter-increment', 'counter-set'];
 
     private const string CONTEXT_PROPERTIES = '/^(?:--|color$|font|line-height$|letter-spacing$|text-|white-space$|visibility$'
         .'|background(?:-(?:color|image|position|size|repeat|attachment|origin|clip))?$|overflow-wrap$|line-break$|word-|orphans$|widows$)/';
@@ -61,7 +64,10 @@ final class PageStyles
             $this->warnings->add('@page margins must give every page the same content width; left and right margins were kept');
             $from = $keeps($side) ? $side : $base;
 
-            return new PageStyle($page->width, $page->height, $page->marginTop, $from->marginRight, $page->marginBottom, $from->marginLeft, $page->style, $page->marginBoxes);
+            return new PageStyle(
+                $page->width, $page->height, $page->marginTop, $from->marginRight, $page->marginBottom, $from->marginLeft,
+                $page->style, $page->marginBoxes, $page->counterSet, $page->counterStep,
+            );
         };
         $left = $fix($left, $base);
         $right = $fix($right, $base);
@@ -72,6 +78,12 @@ final class PageStyles
     public function page(int $number): PageStyle
     {
         return $this->pages[$number === 1 ? 0 : ($number % 2 === 0 ? 1 : 2)];
+    }
+
+    /** Whether any rule numbers pages otherwise than one by one. */
+    public function numbersPages(): bool
+    {
+        return array_any($this->pages, static fn (PageStyle $page): bool => $page->counterSet !== null || $page->counterStep !== 1);
     }
 
     public function contentWidth(): float
@@ -170,8 +182,10 @@ final class PageStyles
 
         $context = [];
         $boxes = [];
+        $counters = [];
         foreach ($rules as $rule) {
             array_push($context, ...$this->context($rule));
+            array_push($counters, ...array_values(array_filter($rule->declarations, self::isCounter(...))));
             foreach ($rule->marginBoxes as $name => $declarations) {
                 $boxes[$name] = [...($boxes[$name] ?? []), ...$declarations];
             }
@@ -199,7 +213,33 @@ final class PageStyles
         [$left, $right] = $this->fitting($margins['left'], $margins['right'], $this->setup->marginLeft, $this->setup->marginRight, $width);
         [$top, $bottom] = $this->fitting($margins['top'], $margins['bottom'], $this->setup->marginTop, $this->setup->marginBottom, $height);
 
-        return new PageStyle($width, $height, $top, $right, $bottom, $left, $style, $boxes);
+        // With the rest of the context, which may define the variables they use.
+        [$set, $step] = $this->counters($counters === [] ? [] : [...$context, ...$counters]);
+
+        return new PageStyle($width, $height, $top, $right, $bottom, $left, $style, $boxes, $set, $step);
+    }
+
+    /**
+     * counter-reset, -increment and -set of the page context.
+     *
+     * @param  list<Declaration>  $declarations  weakest first
+     * @return array{int|null, int} the number the page shows, or else what it adds to the one before
+     */
+    private function counters(array $declarations): array
+    {
+        if ($declarations === []) {
+            return [null, 1];
+        }
+        $style = $this->styler->compute($declarations, $this->setup->rootStyle);
+        foreach ([...$style->counterReset, ...$style->counterIncrement, ...$style->counterSet] as [$name]) {
+            if ($name !== 'page') {
+                $this->warnings->add("@page knows the counter \"page\" only, not \"$name\"");
+            }
+        }
+        [$reset, $increment, $set] = PageCounter::change($style) ?? [null, null, null];
+        $set ??= $reset === null ? null : PageCounter::add($reset, $increment ?? 0);
+
+        return [$set, $increment ?? 1];
     }
 
     /** @return list<Declaration> those of a rule that style the page context */
@@ -209,12 +249,17 @@ final class PageStyles
         foreach ($rule->declarations as $declaration) {
             if (preg_match(self::CONTEXT_PROPERTIES, $declaration->name) === 1) {
                 $context[] = $declaration;
-            } elseif (! self::isMargin($declaration) && ! in_array($declaration->name, ['size', 'marks', 'bleed'], true)) {
+            } elseif (! self::isMargin($declaration) && ! self::isCounter($declaration) && ! in_array($declaration->name, ['size', 'marks', 'bleed'], true)) {
                 $this->warnings->add("Ignored unsupported @page property \"{$declaration->name}\"");
             }
         }
 
         return $context;
+    }
+
+    private static function isCounter(Declaration $declaration): bool
+    {
+        return in_array($declaration->name, self::COUNTERS, true);
     }
 
     private static function isMargin(Declaration $declaration): bool
