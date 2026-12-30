@@ -187,6 +187,7 @@ final class PageNumberingTest extends TestCase
             $text = array_filter($page['words'], static fn (array $word): bool => $word['text'] === 'text');
             $rest = array_filter($page['words'], static fn (array $word): bool => $word['text'] !== 'text' && ! str_contains($word['text'], '['));
             self::assertNotEmpty($text);
+            self::assertNotEmpty($rest);
             // The whole number is on the page: what would fall off it is not read.
             self::assertSame(CounterFormat::format(88 + $i, 'lower-roman'), implode('', array_column($rest, 'text')));
             self::assertLessThanOrEqual(min(array_column($rest, 'y0')), max(array_column($text, 'y1')));

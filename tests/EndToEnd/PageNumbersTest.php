@@ -361,13 +361,14 @@ final class PageNumbersTest extends TestCase
         preg_match_all('~/P (?:<([0-9A-F]*)>|\(((?:\\\\.|[^\\\\)])*)\))~', self::labels($pdf), $matches, PREG_SET_ORDER);
 
         return array_map(static function (array $match): string {
-            if ($match[1] === '') {
+            $hex = $match[1] ?? '';
+            if ($hex === '') {
                 // A literal string is read as PDFDocEncoding, so only ASCII means what it says.
                 self::assertMatchesRegularExpression('/^[\x20-\x7E]*$/', $match[2] ?? '');
 
                 return stripslashes($match[2] ?? '');
             }
-            $bytes = (string) hex2bin($match[1] ?? '');
+            $bytes = (string) hex2bin($hex);
             self::assertStringStartsWith("\xFE\xFF", $bytes);
 
             return mb_convert_encoding(substr($bytes, 2), 'UTF-8', 'UTF-16BE');
