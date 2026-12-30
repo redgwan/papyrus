@@ -942,6 +942,60 @@ final class ContentStream
         return $this;
     }
 
+    /** Appends operators as they are; they must leave colour and text state as they found them. */
+    public function raw(string $operators): self
+    {
+        $this->body .= $operators;
+
+        return $this;
+    }
+
+    /**
+     * q, remembering the state that the matching Q brings back.
+     *
+     * @return array<string, mixed>
+     */
+    public function openScope(): array
+    {
+        $state = $this->mark()[1];
+        $this->body .= "q\n";
+
+        return $state;
+    }
+
+    /** @param  array<string, mixed>  $state  From openScope() */
+    public function closeScope(array $state): self
+    {
+        $this->body .= "Q\n";
+        $this->restoreState($state);
+
+        return $this;
+    }
+
+    /**
+     * Sets the stream aside and starts an empty one, for a form; endCapture() returns what
+     * was written and brings the stream back.
+     *
+     * @return array{string, array<string, mixed>}
+     */
+    public function beginCapture(): array
+    {
+        $saved = [$this->body, $this->mark()[1]];
+        $this->restoreState(get_object_vars(new self));
+
+        return $saved;
+    }
+
+    /** @param  array{string, array<string, mixed>}  $saved */
+    public function endCapture(array $saved): string
+    {
+        $written = $this->body;
+        $this->restoreState($saved[1]);
+        $this->body = $saved[0];
+
+        return $written;
+    }
+
     public function popGraphicsState(): self
     {
         $this->body .= "Q\n";

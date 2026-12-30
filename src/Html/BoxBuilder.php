@@ -365,6 +365,13 @@ final class BoxBuilder
     {
         $name = $element->localName;
         $isBlock = $style->display !== 'inline';
+        if (in_array($style->display, ['table-row', 'table-row-group', 'table-header-group', 'table-footer-group', 'table-column', 'table-column-group'], true)) {
+            foreach (['opacity' => $style->opacity < 1, 'transform' => $style->transform !== [], 'box-shadow' => $style->boxShadow !== [], 'mix-blend-mode' => $style->blendMode !== 'normal'] as $property => $set) {
+                if ($set) {
+                    $this->warnings->add("\"$property\" on table rows, row groups and columns is not supported");
+                }
+            }
+        }
         $marker = $style->display === 'list-item' ? $this->marker($element, $style) : null;
 
         $list = $name === 'ol' || $name === 'ul' || $name === 'menu';

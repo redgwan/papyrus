@@ -404,6 +404,88 @@ final class Page
         return $this->registerExtGState(new PdfExtGState(fillOpacity: $clamped, strokeOpacity: $clamped));
     }
 
+    /** @var array<string, string> name → content of a transparency group, drawn as a form */
+    private array $groups = [];
+
+    /** @var list<array{string, array<string, mixed>}> */
+    private array $openGroups = [];
+
+    /** Draws what follows, up to endGroup(), into a group of its own; added by Papyrus. */
+    public function beginGroup(): void
+    {
+        $this->openGroups[] = $this->stream->beginCapture();
+    }
+
+    /** Paints the group as one object with the given graphics state. */
+    public function endGroup(?PdfExtGState $state): void
+    {
+        $saved = array_pop($this->openGroups) ?? throw new \LogicException('No group is open.');
+        $content = $this->stream->endCapture($saved);
+        $name = 'Grp'.(count($this->groups) + 1);
+        $this->groups[$name] = $content;
+        $this->blends = true;
+        $gs = $state === null ? '' : '/'.$this->registerExtGState($state)." gs\n";
+        // The form starts with what is in force here, and was written for the initial state.
+        $this->stream->raw("q\n0 g\n0 G\n0 Tc\n".$gs."/$name Do\nQ\n");
+    }
+
+    /**
+     * In the order they were closed, so that a group comes after those inside it.
+     *
+     * @return array<string, string>
+     *
+     * @internal
+     */
+    public function groups(): array
+    {
+        return $this->groups;
+    }
+
+    /** @var array<string, PdfShading> name → shading that the sh operator paints */
+    private array $shadings = [];
+
+    /** @var array<int, string> spl_object_id of a shading → its name */
+    private array $shadingNames = [];
+
+    /** @var array<string, string> hash of key() → name, so that each key is made once */
+    private array $extGStateKeys = [];
+
+    /** @var array<int, string> spl_object_id of a state in $extGStates → its name */
+    private array $extGStateNames = [];
+
+    /** Set when the page draws with soft masks, blend modes or groups, which need a group colour space */
+    private bool $blends = false;
+
+    /** Registers a shading for the sh operator, which follows the matrix in force; added by Papyrus. */
+    public function registerShading(PdfShading $shading): string
+    {
+        // The object is kept in $shadings, so its id stands for it as long as the page lives.
+        $id = spl_object_id($shading);
+        if (! isset($this->shadingNames[$id])) {
+            $name = 'Sh'.(count($this->shadings) + 1);
+            $this->shadings[$name] = $shading;
+            $this->shadingNames[$id] = $name;
+        }
+
+        return $this->shadingNames[$id];
+    }
+
+    /**
+     * @return array<string, PdfShading>
+     *
+     * @internal
+     */
+    public function shadings(): array
+    {
+        return $this->shadings;
+    }
+
+    /** @internal */
+    public function blends(): bool
+    {
+        return $this->blends;
+    }
+
     /**
      * Register shading pattern, return resource name.
      */
@@ -1040,16 +1122,20 @@ final class Page
      */
     public function registerExtGState(PdfExtGState $state): string
     {
-        $key = $state->key();
-        foreach ($this->extGStates as $name => $existing) {
-            if ($existing->key() === $key) {
-                return $name;
-            }
+        $this->blends = $this->blends || $state->mask !== null || $state->blendMode !== null;
+        $known = $this->extGStateNames[spl_object_id($state)] ?? null;
+        if ($known !== null) {
+            return $known;
+        }
+        $key = hash('xxh128', $state->key());
+        if (isset($this->extGStateKeys[$key])) {
+            return $this->extGStateKeys[$key];
         }
         $name = 'Gs'.(++$this->extGStateCounter);
         $this->extGStates[$name] = $state;
+        $this->extGStateNames[spl_object_id($state)] = $name;
 
-        return $name;
+        return $this->extGStateKeys[$key] = $name;
     }
 
     /**

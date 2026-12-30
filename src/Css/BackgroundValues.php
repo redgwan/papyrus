@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Papyrus\Css;
 
+use Papyrus\Diagnostics\Warnings;
 use Papyrus\Style\BackgroundImage;
+use Papyrus\Style\Gradient;
 use Papyrus\Style\Length;
 
 /** The background longhands other than the colour. Each is a comma-separated list, one entry per layer. */
@@ -14,11 +16,17 @@ final class BackgroundValues
 
     public const int MAX_LAYERS = 8;
 
+    /** Bytes of a gradient that is remembered */
+    private const int MAX_KEY = 4096;
+
     private const string UNSUPPORTED_IMAGE = '/gradient$|^(?:-[a-z]+-)?(?:image|image-set|cross-fade|element)$/';
 
     private const array X = ['left' => 0.0, 'center' => 50.0, 'right' => 100.0];
 
     private const array Y = ['top' => 0.0, 'center' => 50.0, 'bottom' => 100.0];
+
+    /** @var array<string, array{Gradient, list<string>}> Computed before, as many elements take one rule's value */
+    private static array $gradients = [];
 
     /**
      * @param  list<Token>  $value
@@ -96,7 +104,7 @@ final class BackgroundValues
     }
 
     /** @param non-empty-list<non-empty-list<Token>> $parts */
-    private static function image(array $parts, PropertyContext $context): ?BackgroundImage
+    private static function image(array $parts, PropertyContext $context): BackgroundImage|Gradient|null
     {
         if (count($parts) !== 1 || ! self::isImage($parts[0])) {
             throw new InvalidValue();
@@ -109,8 +117,11 @@ final class BackgroundValues
         if ($first->type !== 'function') {
             return null;
         }
+        if (in_array($first->value, GradientValues::FUNCTIONS, true)) {
+            return self::gradient($part, $context);
+        }
         if ($first->value !== 'url') {
-            $context->warnings->add('Gradients and image-set() in backgrounds are not supported');
+            $context->warnings->add('Conic and prefixed gradients and image-set() in backgrounds are not supported');
 
             return null;
         }
@@ -122,13 +133,52 @@ final class BackgroundValues
         return $inside[0]->value === '' ? null : new BackgroundImage($inside[0]->value, $inside[0]->directory);
     }
 
+    /** @param non-empty-list<Token> $part */
+    private static function gradient(array $part, PropertyContext $context): Gradient
+    {
+        $values = $context->values;
+        $color = $context->currentColor;
+        $key = "$values->fontSize $values->rootFontSize $values->viewportWidth $values->viewportHeight "
+            ."$color->red $color->green $color->blue $color->alpha ";
+        foreach ($part as $token) {
+            $key .= $token->raw;
+        }
+        if (strlen($key) > self::MAX_KEY) {
+            return GradientValues::parse($part, $context);
+        }
+        if (! isset(self::$gradients[$key])) {
+            // Its warnings are kept with it, as every render has to report them.
+            $found = new Warnings;
+            $own = clone $context;
+            $own->warnings = $found;
+            self::remember($key, GradientValues::parse($part, $own), $found->all());
+        }
+        [$gradient, $warnings] = self::$gradients[$key];
+        foreach ($warnings as $warning) {
+            $context->warnings->add($warning);
+        }
+
+        return $gradient;
+    }
+
+    /** @param list<string> $warnings */
+    private static function remember(string $key, Gradient $gradient, array $warnings): void
+    {
+        // Forgotten as a whole now and then, which bounds what a long-running process keeps.
+        if (count(self::$gradients) >= 256) {
+            self::$gradients = [];
+        }
+
+        self::$gradients[$key] = [$gradient, $warnings];
+    }
+
     /**
      * One to four values. An offset from the right or bottom edge is kept as one from the left or top.
      *
      * @param  non-empty-list<non-empty-list<Token>>  $parts
      * @return array{Length, Length}
      */
-    private static function position(array $parts, ValueContext $values): array
+    public static function position(array $parts, ValueContext $values): array
     {
         $count = count($parts);
         $words = array_map(Values::keyword(...), $parts);

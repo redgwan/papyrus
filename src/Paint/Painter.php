@@ -24,10 +24,13 @@ final class Painter
 
     private BackgroundPainter $backgrounds;
 
-    public function __construct(private readonly FontProvider $fonts, ?BackgroundPainter $backgrounds = null)
+    private Layers $layers;
+
+    public function __construct(private readonly FontProvider $fonts, ?BackgroundPainter $backgrounds = null, ?Layers $layers = null)
     {
         $this->backgrounds = $backgrounds ?? new BackgroundPainter;
-        $this->lines = new LinePainter($fonts, $this->backgrounds);
+        $this->layers = $layers ?? new Layers;
+        $this->lines = new LinePainter($fonts, $this->backgrounds, $this->layers);
         $this->anchors = new LostAnchors;
     }
 
@@ -42,22 +45,55 @@ final class Painter
             $this->backgrounds->canvas($page, $canvas->style);
         }
 
-        // Every block's background and borders come first, then the content (CSS 2.2 appendix E).
-        $this->content($this->blocks($root, $page, $x, $y, $containerWidth, $canvas), $page);
+        $blocks = new AnchorList;
+        $lines = new AnchorList;
+        $this->stacked($root, $page, $x, $y, $containerWidth, $canvas, false, $blocks, $lines);
+        $page->anchors = null;
+        // Those of the block boxes first, then those on the lines, each in tree order.
+        $blocks->appendTo($page->commands);
+        $lines->appendTo($page->commands);
+    }
+
+    /**
+     * Paints a box that is composited as one, and then those of its own inside it, which
+     * come over the rest of its content (CSS 2.2 appendix E).
+     */
+    private function stacked(Fragment $root, Page $page, float $x, float $y, float $containerWidth, ?Box $canvas, bool $repeated, AnchorList $blockAnchors, AnchorList $lineAnchors): void
+    {
+        $page->isRepeat = $repeated;
+        $close = $this->layers->open($page, $root->box->style, $x, $y, $root->width, $root->height);
+        if ($close !== null) {
+            // Every block's background and borders come first, then the content.
+            $inside = [];
+            $page->anchors = $blockAnchors;
+            $content = $this->blocks($root, $page, $x, $y, $containerWidth, $canvas, $repeated, $inside);
+            $page->anchors = $lineAnchors;
+            $this->content($content, $page);
+            foreach ($inside as [$fragment, $left, $top, $container, $again, $blocks, $lines]) {
+                $this->stacked($fragment, $page, $left, $top, $container, $canvas, $again, $blocks, $lines);
+            }
+            $this->layers->close($page, $close);
+        }
+        $page->isRepeat = false;
     }
 
     /**
      * Paints the block boxes in tree order.
      *
-     * @return list<array{Fragment, float, float, float|null, bool}> Fragments with lines or a marker, with the
-     *                                                         origin and width of their content box;
-     *                                                         a null width marks the end of a list item;
-     *                                                         and whether it repeats what another page has
+     * @return list<array{0: Fragment, 1: float, 2: float, 3: float|null, 4: bool, 5?: AnchorList}> Fragments
+     *                                                         with lines or a marker, with the origin and width
+     *                                                         of their content box; a null width marks the end
+     *                                                         of a list item; and whether it repeats what
+     *                                                         another page has. With a list, where a box painted
+     *                                                         on its own stands: its border box and the width
+     *                                                         around it
+     *
+     * @param  list<array{Fragment, float, float, float, bool, AnchorList, AnchorList}>  $layered  Receives the boxes to paint on their own
      */
-    private function blocks(Fragment $root, Page $page, float $x, float $y, float $containerWidth, ?Box $canvas): array
+    private function blocks(Fragment $root, Page $page, float $x, float $y, float $containerWidth, ?Box $canvas, bool $isRepeat, array &$layered): array
     {
         $content = [];
-        $stack = [[$root, $x, $y, $containerWidth, false]];
+        $stack = [[$root, $x, $y, $containerWidth, $isRepeat]];
         while (($entry = array_pop($stack)) !== null) {
             Budget::check();
             [$fragment, $left, $top, $container, $repeated] = $entry;
@@ -69,12 +105,19 @@ final class Painter
             }
             $box = $fragment->box;
             $style = $box->style;
+            if ($fragment !== $root && $this->layers->isLayer($style)) {
+                $blocks = new AnchorList;
+                $lines = new AnchorList;
+                if ($page->anchors !== null) {
+                    $page->anchors->items[] = $blocks;
+                }
+                $content[] = [$fragment, $left, $top, $container, $repeated, $lines];
+                $layered[] = [$fragment, $left, $top, $container, $repeated, $blocks, $lines];
+
+                continue;
+            }
             $this->box($fragment, $page, $left, $top, $container, $box === $canvas);
-            $paddingLeft = $style->paddingLeft->resolve($container);
-            $contentLeft = $left + $style->borderLeftWidth + $paddingLeft;
-            $contentTop = $top + ($fragment->isFirst ? $style->borderTopWidth + $style->paddingTop->resolve($container) : 0.0);
-            $contentWidth = max(0.0, $fragment->width - $style->borderLeftWidth - $style->borderRightWidth
-                - $paddingLeft - $style->paddingRight->resolve($container));
+            [$contentLeft, $contentTop, $contentWidth] = self::contentBox($fragment, $left, $top, $container);
 
             $isItem = $box->marker !== null && ($fragment->hasMarker ?? $fragment->isFirst);
             if ($isItem || $fragment->lines !== []) {
@@ -104,18 +147,68 @@ final class Painter
         return $content;
     }
 
-    /** @param list<array{Fragment, float, float, float|null, bool}> $content */
+    /** @return array{float, float, float} left, top and width */
+    private static function contentBox(Fragment $fragment, float $left, float $top, float $container): array
+    {
+        $style = $fragment->box->style;
+        $paddingLeft = $style->paddingLeft->resolve($container);
+
+        return [
+            $left + $style->borderLeftWidth + $paddingLeft,
+            $top + ($fragment->isFirst ? $style->borderTopWidth + $style->paddingTop->resolve($container) : 0.0),
+            max(0.0, $fragment->width - $style->borderLeftWidth - $style->borderRightWidth
+                - $paddingLeft - $style->paddingRight->resolve($container)),
+        ];
+    }
+
+    /** Where the baseline of the first line in a box lies, if it has one. */
+    private static function firstBaseline(Fragment $root, float $left, float $top, float $container): ?float
+    {
+        $stack = [[$root, $left, $top, $container]];
+        while (($entry = array_pop($stack)) !== null) {
+            Budget::check();
+            [$fragment, $left, $top, $container] = $entry;
+            [$x, $y, $width] = self::contentBox($fragment, $left, $top, $container);
+            if ($fragment->lines !== []) {
+                return $y + $fragment->lines[0]->y + $fragment->lines[0]->baseline;
+            }
+            for ($i = count($fragment->children) - 1; $i >= 0; $i--) {
+                $child = $fragment->children[$i];
+                $stack[] = [$child, $left + $child->x, $top + $child->y, $width];
+            }
+        }
+
+        return null;
+    }
+
+    /** @param list<array{0: Fragment, 1: float, 2: float, 3: float|null, 4: bool, 5?: AnchorList}> $content */
     private function content(array $content, Page $page): void
     {
         /** @var list<array{Fragment, float, float, float}> $markers List items still waiting for a line */
         $markers = [];
-        foreach ($content as [$fragment, $left, $top, $width, $repeated]) {
+        foreach ($content as $entry) {
+            [$fragment, $left, $top, $width, $repeated] = $entry;
             $page->isRepeat = $repeated;
             if ($width === null) {
                 $last = $markers[count($markers) - 1] ?? null;
                 if ($last !== null && $last[0] === $fragment) {
                     array_pop($markers);
                     $this->markerWithoutLine($fragment->box, $page, $last[1], $last[2], $last[3]);
+                }
+
+                continue;
+            }
+            if (isset($entry[5])) {
+                // Its lines come later, but a list marker waiting for the first one is not part of it.
+                if ($page->anchors !== null) {
+                    $page->anchors->items[] = $entry[5];
+                }
+                $baseline = $markers === [] ? null : self::firstBaseline($fragment, $left, $top, $width);
+                if ($baseline !== null) {
+                    foreach ($markers as [$item, $itemLeft, , $itemWidth]) {
+                        $this->marker($item->box, $page, $itemLeft, $itemWidth, $baseline);
+                    }
+                    $markers = [];
                 }
 
                 continue;
@@ -173,9 +266,12 @@ final class Painter
         }
         $top = $fragment->isFirst || $fragment->topEdge;
         $bottom = $fragment->isLast || $fragment->bottomEdge;
-        if (! $onCanvas) {
-            // A part of a split box is positioned and sized on its own, without the cut edges.
-            $area = BoxArea::of($style, $x, $y, $fragment->width, $fragment->height, $container, top: $top, bottom: $bottom);
+        // A part of a split box is positioned and sized on its own, without the cut edges.
+        $area = BoxArea::of($style, $x, $y, $fragment->width, $fragment->height, $container, top: $top, bottom: $bottom);
+        if ($onCanvas) {
+            // The box whose background covers the page still has its own shadows.
+            $this->backgrounds->shadows($page, $style, $area);
+        } else {
             $this->backgrounds->paint($page, $style, $area);
         }
         BorderPainter::borders($page, $style, $x, $y, $fragment->width, $fragment->height, top: $top, bottom: $bottom);

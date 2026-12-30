@@ -40,6 +40,30 @@ final readonly class Limits
         public int $maxBackgroundTiles = 10_000,
         /** The same, summed over all boxes and pages of one document. */
         public int $maxTotalBackgroundTiles = 500_000,
+        /**
+         * Colour stops written for one gradient, the copies of a repeating one included.
+         * A gradient that needs more is filled with its average colour.
+         */
+        public int $maxGradientStops = 1000,
+        /**
+         * The same, summed over the gradients of one document that differ in what they say or in
+         * their size; each counts four more for itself. Later ones are filled with one colour.
+         */
+        public int $maxTotalGradientStops = 40_000,
+        /**
+         * Groups for opacity and blend modes inside one another. Each costs a viewer a picture
+         * of the page, so deeper ones are drawn without their effect.
+         */
+        public int $maxGroupDepth = 10,
+        /** Such groups in one document */
+        public int $maxGroups = 10_000,
+        /** Shapes drawn for blurred shadows in one document; later ones are drawn sharp */
+        public int $maxShadowLayers = 100_000,
+        /**
+         * Transforms inside one another; boxes deeper than that are drawn without theirs.
+         * PDF/A allows 28 saved graphics states, some of which other effects need.
+         */
+        public int $maxTransformDepth = 20,
         /** @font-face rules that are used */
         public int $maxFontFaces = 200,
         /** Bytes of all different font files loaded by @font-face; of a collection file, the faces it names */

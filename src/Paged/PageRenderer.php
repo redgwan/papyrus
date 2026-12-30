@@ -15,6 +15,7 @@ use Papyrus\Layout\LineBuilder;
 use Papyrus\Layout\TableModels;
 use Papyrus\Paint\BackgroundPainter;
 use Papyrus\Paint\ImageSource;
+use Papyrus\Paint\Layers;
 use Papyrus\Paint\Page;
 use Papyrus\Paint\Painter;
 use Papyrus\PapyrusException;
@@ -57,7 +58,7 @@ final class PageRenderer
         $lines = new LineCache(new LineBuilder($this->fonts));
         $tables = new TableModels($lines, $setup->limits, $this->warnings);
         $backgrounds = new BackgroundPainter($this->images, $this->warnings, $setup->limits);
-        $painter = new Painter($this->fonts, $backgrounds);
+        $painter = new Painter($this->fonts, $backgrounds, new Layers($this->warnings, $setup->limits));
         $stamp = new Stamp($lines, $painter);
         $margins = new MarginBoxes($styles->styler, $lines, $stamp, $this->warnings, $setup->limits);
 

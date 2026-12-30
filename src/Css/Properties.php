@@ -46,6 +46,15 @@ final class Properties
         'max-width' => ['maxWidth', false],
         'max-height' => ['maxHeight', false],
         'box-sizing' => ['borderBox', false],
+        'border-top-left-radius' => ['borderTopLeftRadius', false],
+        'border-top-right-radius' => ['borderTopRightRadius', false],
+        'border-bottom-right-radius' => ['borderBottomRightRadius', false],
+        'border-bottom-left-radius' => ['borderBottomLeftRadius', false],
+        'opacity' => ['opacity', false],
+        'mix-blend-mode' => ['blendMode', false],
+        'box-shadow' => ['boxShadow', false],
+        'transform' => ['transform', false],
+        'transform-origin' => ['transformOrigin', false],
         'color' => ['color', true],
         'background-color' => ['backgroundColor', false],
         'background-image' => ['backgroundImage', false],
@@ -123,6 +132,11 @@ final class Properties
         'table-footer-group', 'table-column', 'table-column-group',
     ];
 
+    private const array BLEND_MODES = [
+        'normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn',
+        'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity',
+    ];
+
     private const array LIST_TYPES = [
         'none', 'disc', 'circle', 'square', 'decimal', 'decimal-leading-zero', 'lower-alpha', 'upper-alpha',
         'lower-latin', 'upper-latin', 'lower-roman', 'upper-roman', 'lower-greek', 'bengali',
@@ -166,6 +180,15 @@ final class Properties
         if (str_starts_with($name, 'background-') && $name !== 'background-color') {
             return BackgroundValues::compute($name, $value, $context);
         }
+        if ($name === 'transform') {
+            return TransformValues::parse($value, $context);
+        }
+        if ($name === 'transform-origin') {
+            return TransformValues::origin($value, $context->values);
+        }
+        if ($name === 'box-shadow') {
+            return ShadowValues::parse($value, $context);
+        }
         if (str_starts_with($name, 'counter-')) {
             return self::counters($value, $name === 'counter-increment' ? 1 : 0);
         }
@@ -176,6 +199,9 @@ final class Properties
             return self::position($value);
         }
         $parts = Values::components($value);
+        if (str_ends_with($name, '-radius')) {
+            return self::radius($parts, $context->values);
+        }
         if ($name === 'border-spacing') {
             return self::spacing($parts, $context->values);
         }
@@ -194,6 +220,10 @@ final class Properties
             '-x-lang' => self::language($part[0]),
             'unicode-bidi' => self::oneOf($keyword, ['normal', 'embed', 'isolate', 'bidi-override', 'isolate-override', 'plaintext']),
             'display' => self::display($keyword, $context),
+            'mix-blend-mode' => self::oneOf($keyword, self::BLEND_MODES),
+            'opacity' => max(0.0, min(1.0, $part[0]->type === 'percentage' && count($part) === 1
+                ? Calc::finite($part[0]->number) / 100
+                : Values::number($part, $values))),
             'margin-top', 'margin-right', 'margin-bottom', 'margin-left' => $keyword === 'auto' ? null : Values::length($part, $values),
             'padding-top', 'padding-right', 'padding-bottom', 'padding-left' => Values::length($part, $values, true, false),
             'border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width' => match ($keyword) {
@@ -247,6 +277,22 @@ final class Properties
             'orphans', 'widows' => self::positiveInteger($part, $values),
             default => throw new InvalidValue(),
         };
+    }
+
+    /**
+     * The horizontal and vertical radius of one corner.
+     *
+     * @param  list<non-empty-list<Token>>  $parts
+     * @return array{Length, Length}
+     */
+    private static function radius(array $parts, ValueContext $values): array
+    {
+        if ($parts === [] || count($parts) > 2) {
+            throw new InvalidValue();
+        }
+        $radii = array_map(static fn (array $part): Length => Values::length($part, $values, true, false), $parts);
+
+        return [$radii[0], $radii[1] ?? $radii[0]];
     }
 
     /**

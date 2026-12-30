@@ -8,6 +8,7 @@ use Papyrus\Diagnostics\Warnings;
 use Papyrus\Limits;
 use Papyrus\Style\BackgroundImage;
 use Papyrus\Style\ComputedStyle;
+use Papyrus\Style\Gradient;
 use Papyrus\Style\Length;
 
 /**
@@ -21,18 +22,24 @@ final class BackgroundPainter
 
     private int $tiles = 0;
 
+    private readonly Gradients $gradients;
+
+    private readonly Shadows $shadows;
+
     public function __construct(
         private readonly ?ImageSource $images = null,
         private readonly Warnings $warnings = new Warnings,
         private readonly Limits $limits = new Limits,
     ) {
+        $this->gradients = new Gradients($warnings, $limits);
+        $this->shadows = new Shadows($warnings, $limits);
     }
 
     /** Whether a style has a colour or an image to show. */
     public static function visible(ComputedStyle $style): bool
     {
         return $style->backgroundColor->alpha > 0
-            || array_any($style->backgroundImage, static fn (?BackgroundImage $image): bool => $image !== null);
+            || array_any($style->backgroundImage, static fn (BackgroundImage|Gradient|null $image): bool => $image !== null);
     }
 
     /** The background of the page: all of it, margins included, is positioning and painting area. */
@@ -43,16 +50,30 @@ final class BackgroundPainter
         $this->layers($page, $style, $area, $area);
     }
 
+    /** The shadows alone, for the box whose background is painted as the page's. */
+    public function shadows(Page $page, ComputedStyle $style, BoxArea $area): void
+    {
+        $this->shadows->outer($page, $style, $area);
+        $this->shadows->inner($page, $style, $area);
+    }
+
     /** @param BoxArea|null $position What positions and sizes the images, when not $area itself */
     public function paint(Page $page, ComputedStyle $style, BoxArea $area, ?BoxArea $position = null): void
     {
+        $this->shadows->outer($page, $style, $area);
         if ($style->backgroundColor->alpha > 0) {
             // The colour is clipped as the bottom layer is.
             $clip = $style->backgroundClip[(count($style->backgroundImage) - 1) % max(1, count($style->backgroundClip))] ?? 'border-box';
             [$x, $y, $width, $height] = $area->rectangle($clip);
-            BorderPainter::background($page, $style->backgroundColor, $x, $y, $width, $height);
+            $shape = $area->shape($clip);
+            if ($shape === null) {
+                BorderPainter::background($page, $style->backgroundColor, $x, $y, $width, $height);
+            } elseif ($width > 0 && $height > 0) {
+                $page->add(new FillShape([$shape], $style->backgroundColor));
+            }
         }
         $this->layers($page, $style, $area, $position ?? $area);
+        $this->shadows->inner($page, $style, $area);
     }
 
     private function layers(Page $page, ComputedStyle $style, BoxArea $area, BoxArea $position): void
@@ -60,19 +81,27 @@ final class BackgroundPainter
         // The first layer is on top, so it is drawn last.
         for ($i = count($style->backgroundImage) - 1; $i >= 0; $i--) {
             $source = $style->backgroundImage[$i];
-            $image = $source === null ? null : $this->load($source);
+            $image = $source instanceof BackgroundImage ? $this->load($source) : $source;
             if ($image === null) {
                 continue;
+            }
+            $clip = $style->backgroundClip[$i % count($style->backgroundClip)];
+            $shape = $area->shape($clip);
+            if ($shape !== null) {
+                $page->add(new BeginClip([$shape]));
             }
             $this->layer(
                 $page,
                 $image,
-                $area->rectangle($style->backgroundClip[$i % count($style->backgroundClip)]),
+                $area->rectangle($clip),
                 $position->rectangle($style->backgroundOrigin[$i % count($style->backgroundOrigin)]),
                 $style->backgroundSize[$i % count($style->backgroundSize)],
                 $style->backgroundPosition[$i % count($style->backgroundPosition)],
                 $style->backgroundRepeat[$i % count($style->backgroundRepeat)],
             );
+            if ($shape !== null) {
+                $page->add(new EndClip);
+            }
         }
     }
 
@@ -96,15 +125,16 @@ final class BackgroundPainter
      * @param  array{Length, Length}  $position
      * @param  array{bool, bool}  $repeat
      */
-    private function layer(Page $page, Image $image, array $clip, array $origin, string|array $size, array $position, array $repeat): void
+    private function layer(Page $page, Image|Gradient $image, array $clip, array $origin, string|array $size, array $position, array $repeat): void
     {
         [$areaX, $areaY, $areaWidth, $areaHeight] = $origin;
         [$width, $height] = self::size($size, $image, $areaWidth, $areaHeight);
-        // What is off the page is not tiled.
-        $left = max(0.0, $clip[0]);
-        $top = max(0.0, $clip[1]);
-        $right = min($page->width, $clip[0] + $clip[2]);
-        $bottom = min($page->height, $clip[1] + $clip[3]);
+        // What is off the page is not tiled, unless a transform may bring it back.
+        $moved = $page->transformed > 0;
+        $left = $moved ? $clip[0] : max(0.0, $clip[0]);
+        $top = $moved ? $clip[1] : max(0.0, $clip[1]);
+        $right = $moved ? $clip[0] + $clip[2] : min($page->width, $clip[0] + $clip[2]);
+        $bottom = $moved ? $clip[1] + $clip[3] : min($page->height, $clip[1] + $clip[3]);
         if ($width <= 0 || $height <= 0 || $right <= $left || $bottom <= $top) {
             return;
         }
@@ -132,15 +162,46 @@ final class BackgroundPainter
                 }
             }
         }
-        $page->add(new TileImage($image, $x, $y, $width, $height, (int) $columns, (int) $rows, $left, $top, $right - $left, $bottom - $top));
+        $area = [(int) $columns, (int) $rows, $left, $top, $right - $left, $bottom - $top];
+        if ($image instanceof Image) {
+            $page->add(new TileImage($image, $x, $y, $width, $height, ...$area));
+
+            return;
+        }
+        $fill = $this->gradients->fill($image, $width, $height);
+        if ($fill instanceof GradientFill) {
+            $page->add(new FillGradient($fill, $x, $y, $width, $height, ...$area));
+
+            return;
+        }
+        // One colour: what the tiles cover of the clip.
+        $from = max($left, $repeat[0] ? $left : $x);
+        $till = max($top, $repeat[1] ? $top : $y);
+        BorderPainter::background(
+            $page,
+            $fill,
+            $from,
+            $till,
+            min($right, $repeat[0] ? $right : $x + $width) - $from,
+            min($bottom, $repeat[1] ? $bottom : $y + $height) - $till,
+        );
     }
 
     /**
      * @param  'cover'|'contain'|array{Length|null, Length|null}  $size
      * @return array{float, float}
      */
-    private static function size(string|array $size, Image $image, float $areaWidth, float $areaHeight): array
+    private static function size(string|array $size, Image|Gradient $image, float $areaWidth, float $areaHeight): array
     {
+        if ($image instanceof Gradient) {
+            // A gradient has no size or proportions of its own.
+            $sizes = is_string($size) ? [null, null] : $size;
+
+            return [
+                $sizes[0] === null ? $areaWidth : max(0.0, $sizes[0]->resolve($areaWidth)),
+                $sizes[1] === null ? $areaHeight : max(0.0, $sizes[1]->resolve($areaHeight)),
+            ];
+        }
         if (is_string($size)) {
             $across = $areaWidth / $image->width;
             $down = $areaHeight / $image->height;

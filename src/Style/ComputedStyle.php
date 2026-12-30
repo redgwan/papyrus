@@ -26,7 +26,7 @@ final readonly class ComputedStyle
      * @param  string  $breakAfter  auto, avoid or page
      * @param  string  $breakInside  auto or avoid
      * @param  array<string, list<\Papyrus\Css\Token>>  $custom  Custom properties, inherited
-     * @param  list<BackgroundImage|null>  $backgroundImage  One per layer, top first; the other
+     * @param  list<BackgroundImage|Gradient|null>  $backgroundImage  One per layer, top first; the other
      *                                                       background lists repeat to match it
      * @param  list<array{Length, Length}>  $backgroundPosition  x and y; a percentage is of the free space
      * @param  list<'cover'|'contain'|array{Length|null, Length|null}>  $backgroundSize  null is auto
@@ -34,6 +34,14 @@ final readonly class ComputedStyle
      * @param  list<string>  $backgroundOrigin  border-box, padding-box or content-box
      * @param  list<string>  $backgroundClip  As for the origin
      * @param  array{float, float}  $borderSpacing  Across and down
+     * @param  list<BoxShadow>  $boxShadow  The first is on top
+     * @param  list<array{string, list<Length|float>}>  $transform  translate, scale, rotate, skew or
+     *                                                        matrix functions; angles in degrees
+     * @param  array{Length, Length}  $transformOrigin  Percentages are of the border box
+     * @param  array{Length, Length}|null  $borderTopLeftRadius  Across and down; null is square, likewise the other corners
+     * @param  array{Length, Length}|null  $borderTopRightRadius
+     * @param  array{Length, Length}|null  $borderBottomRightRadius
+     * @param  array{Length, Length}|null  $borderBottomLeftRadius
      * @param  string  $captionSide  top or bottom
      */
     public function __construct(
@@ -106,6 +114,15 @@ final readonly class ComputedStyle
         public array $borderSpacing = [0.0, 0.0],
         public string $captionSide = 'top',
         public bool $emptyCells = true,
+        public ?array $borderTopLeftRadius = null,
+        public ?array $borderTopRightRadius = null,
+        public ?array $borderBottomRightRadius = null,
+        public ?array $borderBottomLeftRadius = null,
+        public float $opacity = 1.0,
+        public string $blendMode = 'normal',
+        public array $boxShadow = [],
+        public array $transform = [],
+        public array $transformOrigin = [new Length(0, 50), new Length(0, 50)],
         /** @var list<array{string, int}> */
         public array $counterReset = [],
         /** @var list<array{string, int}> */

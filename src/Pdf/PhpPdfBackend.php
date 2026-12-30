@@ -8,6 +8,7 @@ use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Import\PageForm;
 use Papyrus\Import\PageLink;
+use Papyrus\Paint\GradientFill;
 use Papyrus\Paint\Bookmark;
 use Papyrus\Paint\Command;
 use Papyrus\Paint\DrawBarcode;
@@ -81,6 +82,9 @@ final class PhpPdfBackend implements PdfBackend
 
     private bool $warnedSize = false;
 
+    /** @var \WeakMap<GradientFill, array{Engine\PdfShading, Engine\PdfExtGState|null}|null> */
+    private \WeakMap $gradients;
+
     public function __construct(
         private readonly Warnings $warnings,
         private readonly int $maxPages = PHP_INT_MAX,
@@ -88,6 +92,7 @@ final class PhpPdfBackend implements PdfBackend
     )
     {
         $this->document = Document::new();
+        $this->gradients = new \WeakMap();
         $this->fonts = new \WeakMap();
         $this->images = new \WeakMap();
     }
@@ -108,9 +113,12 @@ final class PhpPdfBackend implements PdfBackend
         $this->sectionPages++;
         $this->stamp($pdf, $width, $height, behind: true, local: true);
 
+        $effects = new EffectDrawer($pdf, $height, $this->gradients);
         foreach ($page->commands as $command) {
             Budget::check();
-            $this->draw($pdf, $command, $height);
+            if (! $effects->draw($command)) {
+                $this->draw($pdf, $effects->place($command), $height);
+            }
         }
         $this->stamp($pdf, $width, $height, behind: false, local: true);
     }

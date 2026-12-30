@@ -317,7 +317,7 @@ final class BackgroundTest extends TestCase
     #[Test]
     public function unsupportedImagesWarnAndKeepTheColour(): void
     {
-        $result = self::render('div { background: linear-gradient(red, blue) fixed lime; background-repeat: space }');
+        $result = self::render('div { background: conic-gradient(red, blue) fixed lime; background-repeat: space }');
 
         self::assertCount(3, $result->warnings());
         self::assertStringContainsString('0 1 0 rg', implode('', self::streams($result)));

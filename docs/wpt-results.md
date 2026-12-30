@@ -30,17 +30,17 @@ version of Papyrus with another, not Papyrus with a browser.
 | `css/CSS2/text` | 50 | 27 | 27 | 0 | 23 | 0 | 100 % | 54 % |
 | `css/CSS2/values` | 25 | 16 | 13 | 3 | 9 | 0 | - | - |
 | `css/CSS2/visudet` | 28 | 1 | 0 | 1 | 27 | 0 | - | - |
-| `css/css-backgrounds` | 50 | 4 | 4 | 0 | 46 | 0 | - | - |
+| `css/css-backgrounds` | 50 | 6 | 6 | 0 | 44 | 0 | - | - |
 | `css/css-box` | 48 | 0 | 0 | 0 | 48 | 0 | - | - |
 | `css/css-break` | 52 | 0 | 0 | 0 | 52 | 0 | - | - |
 | `css/css-sizing` | 100 | 1 | 1 | 0 | 99 | 0 | - | - |
-| `css/css-tables` | 90 | 30 | 22 | 8 | 60 | 0 | 73 % | 24 % |
+| `css/css-tables` | 90 | 31 | 23 | 8 | 59 | 0 | 74 % | 26 % |
 | `css/printing` | 30 | 0 | 0 | 0 | 30 | 0 | - | - |
-| **All** | 955 | 356 | 332 | 24 | 599 | 0 | 93 % | 35 % |
+| **All** | 955 | 359 | 335 | 24 | 596 | 0 | 93 % | 35 % |
 
 ## Weak spots
 
-- 41 of the 332 passes also hold with the test's own CSS taken away, so they show little.
+- 41 of the 335 passes also hold with the test's own CSS taken away, so they show little.
 - A difference thinner than a CSS pixel is not seen.
 - CSS that Papyrus drops without a warning, such as `outline`, cannot make a test unsupported.
 

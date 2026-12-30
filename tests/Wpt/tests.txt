@@ -626,11 +626,11 @@ unsupported css/css-backgrounds/background-size/vector/wide--cover--nonpercent-w
 unsupported css/css-backgrounds/background-size/vector/wide--cover--percent-width-nonpercent-height-viewbox.html
 unsupported css/css-backgrounds/background-size/vector/wide--cover--percent-width-omitted-height-viewbox.html
 unsupported css/css-backgrounds/background-size/vector/wide--cover--percent-width-percent-height.html
-unsupported css/css-backgrounds/box-shadow-041.html
+pass css/css-backgrounds/box-shadow-041.html
 unsupported css/css-backgrounds/box-shadow-inset-without-border-radius.html
 unsupported css/css-backgrounds/box-shadow-overlapping-003.html
 unsupported css/css-backgrounds/box-shadow-svg-root-fixed-position.html
-unsupported css/css-backgrounds/box-shadow/inset-shadow-large-spread-fragmented-inline.html
+pass css/css-backgrounds/box-shadow/inset-shadow-large-spread-fragmented-inline.html
 unsupported css/css-backgrounds/box-shadow/slice-block-fragmentation-001.html
 unsupported css/css-backgrounds/css3-background-clip-padding-box.html
 unsupported css/css-box/margin-trim/block-container-block-001.html
@@ -855,7 +855,7 @@ pass css/css-tables/collapsed-border-overflow-001.html
 pass css/css-tables/collapsed-border-overflow-002.html
 unsupported css/css-tables/collapsed-border-overflow-003.html
 unsupported css/css-tables/collapsed-border-overflow-005.html
-unsupported css/css-tables/collapsed-border-overflow-006.html
+pass css/css-tables/collapsed-border-overflow-006.html
 unsupported css/css-tables/collapsed-border-paint-phase-001.html
 unsupported css/css-tables/collapsed-border-sideways-rl-rtl-overflow.html
 pass css/css-tables/colspan-001.html

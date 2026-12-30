@@ -16,4 +16,6 @@ signatures, encryption, PDF/X, layers, page transitions, scripts and launch link
 Changed since the copy: glyph runs (`Page::showGlyphs()`), the default producer name, limits in
 bytes on the font caches that outlive a document and a limit on remembered kerning pairs, a
 subset that keeps only the tables a reader of the PDF needs, forms that pages share
-(`FormXObject`, `Page::placeForm()`), and a memory check before the file is put together.
+(`FormXObject`, `Page::placeForm()`), a memory check before the file is put together, shadings for
+the `sh` operator, blend modes and soft masks in graphics states, transparency groups
+(`Page::beginGroup()`) and saved scopes and captures in `ContentStream`.

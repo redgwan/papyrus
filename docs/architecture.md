@@ -33,6 +33,15 @@ Rules every layout mode must keep:
 3. **Lines do not depend on pages.** `InlineLayout::lines()` is a function of the block and its width; tokens store a line index.
 4. **Backgrounds and borders are sliced** at a break: top edges appear on the first fragment only, bottom edges on the last.
 
+## Visual effects
+
+The display list has pairs of commands that nest: `BeginClip`, `BeginTransform` and `BeginGroup` with their ends ([0022](adr/0022-scopes-in-the-display-list.md)). Commands inside keep the coordinates the box has without the effect, so layout never sees a transform.
+
+- **Layers.** A box with `opacity`, `transform` or `mix-blend-mode` is painted on its own with all it contains, after the rest of the layer around it (`Paint\Painter`, `Paint\Layers`).
+- **Split boxes.** Each part is a box of its own: corners and shadows are missing at cut edges, and a transform or group applies to each part.
+- **Tables.** Collapsed borders ignore `border-radius`, and their cells take no layers or shadows.
+- **Shadows** are vectors. A blur is a stack of nested shapes, so that it needs no extension.
+
 ## Background images
 
 `Paint\BackgroundPainter` loads images through `ImageSource` (implemented by `AssetLoader`, so its limits apply) while painting. One `TileImage` command holds a whole grid and its clip rectangle, and the PDF stores each image once. A relative URL starts from the folder of the stylesheet that names it: the parser notes that folder on the URL token, so it survives `var()`.
@@ -44,7 +53,9 @@ Choices specific to paged media:
 - **An inline box split across lines** takes size and position from its first part; later parts carry the tiling on.
 - **Too many tiles** (`Limits::$maxBackgroundTiles`, `$maxTotalBackgroundTiles`): the image is stretched along the repeating sides, with a warning.
 
-Gradients, `image-set()`, `background-attachment` other than `scroll`, and `space` and `round` are not supported; each warns.
+`linear-gradient()`, `radial-gradient()` and their repeating forms are drawn as PDF shadings (`FillGradient`), with a soft mask when the alpha changes. A gradient has no size of its own, so its tile is the positioning area unless `background-size` says otherwise. Radial ellipses are circles under a stretched matrix, and a repeating gradient is written out, up to `Limits::$maxGradientStops`. Colours of different alpha are graded premultiplied by adding stops. Equal gradients of equal size share their PDF objects.
+
+Conic gradients, `image-set()`, `background-attachment` other than `scroll`, and `space` and `round` are not supported; each warns.
 
 ## Errors
 

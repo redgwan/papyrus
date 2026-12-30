@@ -918,6 +918,10 @@ final class Document
             }
         }
         $drawn = [...$this->pages, ...array_values($canvases)];
+        // What pages share is written once.
+        $this->shadingIds = new \SplObjectStorage;
+        $this->stateIds = new \SplObjectStorage;
+        $this->functionIds = [];
         /** @var \SplObjectStorage<FormXObject, int> */
         $formIds = new \SplObjectStorage;
         /** @var array<string, int> opacity → ExtGState object */
@@ -1040,8 +1044,16 @@ final class Document
             // separate PDF object, referenced from page /Resources.
             $resourcesExtGState = $resourcesOpacity;
             foreach ($page->extGStates() as $name => $gs) {
-                $gsId = $writer->addObject($gs->toDictBody());
+                if (! isset($this->stateIds[$gs])) {
+                    $maskForm = $gs->mask === null ? null : $this->maskForm($writer, $gs->mask, $gs->maskBox ?? [0.0, 0.0, 0.0, 0.0]);
+                    $this->stateIds[$gs] = $writer->addObject($gs->toDictBody($maskForm));
+                }
+                $gsId = $this->stateIds[$gs];
                 $resourcesExtGState .= sprintf(' /%s %d 0 R', $name, $gsId);
+            }
+            $resourcesShading = '';
+            foreach ($page->shadings() as $name => $shading) {
+                $resourcesShading .= sprintf(' /%s %d 0 R', $name, $this->shading($writer, $shading));
             }
 
             // Pattern objects — emit Function (Type 2 or Type 3 stitching
@@ -1085,6 +1097,16 @@ final class Document
                 $resourcesPattern .= sprintf(' /%s %d 0 R', $name, $tpId);
             }
 
+            if ($page->groups() !== []) {
+                // The groups draw with the same resources, which are written once for them all.
+                $shared = [];
+                foreach (['Font' => $resourcesFont, 'ExtGState' => $resourcesExtGState, 'Shading' => $resourcesShading] as $kind => $entries) {
+                    if ($entries !== '') {
+                        $shared[$kind] = "/$kind ".$writer->addObject("<<$entries >>").' 0 R';
+                    }
+                }
+                $resourcesXObj .= $this->groupForms($writer, $page, $contentStreamBody, implode(' ', $shared), $imageObjectIds);
+            }
             $resourcesParts = [];
             if ($resourcesFont !== '') {
                 $resourcesParts[] = '/Font <<'.$resourcesFont.' >>';
@@ -1097,6 +1119,9 @@ final class Document
             }
             if ($resourcesPattern !== '') {
                 $resourcesParts[] = '/Pattern <<'.$resourcesPattern.' >>';
+            }
+            if ($resourcesShading !== '') {
+                $resourcesParts[] = '/Shading <<'.$resourcesShading.' >>';
             }
             $resourcesDict = $resourcesParts === []
                 ? '<< >>'
@@ -1224,6 +1249,10 @@ final class Document
                 $tabOrder = 'S';
             }
             $tabsRef = $tabOrder !== null ? ' /Tabs /'.$tabOrder : '';
+            if ($page->blends()) {
+                // Blending happens in the colour space of the output, whatever the viewer's device.
+                $tabsRef .= ' /Group << /Type /Group /S /Transparency /CS /DeviceRGB >>';
+            }
             $writer->setObject($pageIds[$i], sprintf(
                 '<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %s %s] '
                 .'/Contents %d 0 R /Resources %s%s%s%s%s%s >>',
@@ -1613,6 +1642,96 @@ final class Document
         $writer->setInfo($infoId);
 
         return $writer;
+    }
+
+    /**
+     * Writes the groups of a page as forms. Added by Papyrus.
+     *
+     * @param  \SplObjectStorage<\Papyrus\Pdf\Engine\Image\PdfImage, int>  $images
+     * @return string The /XObject entries for the groups that the page itself draws
+     */
+    private function groupForms(Writer $writer, Page $page, string $content, string $shared, \SplObjectStorage $images): string
+    {
+        $ids = [];
+        foreach ($page->images() as $name => $image) {
+            $ids[$name] = $images[$image];
+        }
+        $uses = static function (string $body) use (&$ids): string {
+            preg_match_all('~^/(Grp\d+|Im\d+) Do$~m', $body, $found);
+            $entries = '';
+            foreach (array_unique($found[1]) as $name) {
+                $entries .= " /$name {$ids[$name]} 0 R";
+            }
+
+            return $entries;
+        };
+        foreach ($page->groups() as $name => $body) {
+            Budget::check();
+            $xObjects = $uses($body);
+            $data = $this->compressStreams ? (string) gzcompress($body, 6) : $body;
+            $ids[$name] = $writer->addObject(sprintf(
+                "<< /Type /XObject /Subtype /Form /BBox [-32000 -32000 32000 32000] /Group << /S /Transparency /I true /CS /DeviceRGB >> "
+                ."/Resources << %s /XObject <<%s >> >>%s /Length %d >>\nstream\n%s\nendstream",
+                $shared,
+                $xObjects,
+                $this->compressStreams ? ' /Filter /FlateDecode' : '',
+                strlen($data),
+                $data,
+            ));
+        }
+        preg_match_all('~^/(Grp\d+) Do$~m', $content, $found);
+        $entries = '';
+        foreach ($found[1] as $name) {
+            $entries .= " /$name {$ids[$name]} 0 R";
+        }
+
+        return $entries;
+    }
+
+    /** @var \SplObjectStorage<PdfShading, int> Objects written by the current buildWriter() */
+    private \SplObjectStorage $shadingIds;
+
+    /** @var \SplObjectStorage<PdfExtGState, int> */
+    private \SplObjectStorage $stateIds;
+
+    /** @var array<string, int> body of a function → its object */
+    private array $functionIds = [];
+
+    /** Writes a shading and its functions, each of them once. Added by Papyrus. */
+    private function shading(Writer $writer, PdfShading $shading): int
+    {
+        if (isset($this->shadingIds[$shading])) {
+            return $this->shadingIds[$shading];
+        }
+        $function = $shading->function;
+        if ($function instanceof PdfStitchingFunction) {
+            $ids = [];
+            foreach ($function->subFunctions as $sub) {
+                $body = $sub->toDictBody();
+                $ids[] = $this->functionIds[$body] ??= $writer->addObject($body);
+            }
+            $body = $function->toDictBody($ids);
+        } else {
+            $body = $function->toDictBody();
+        }
+        $functionId = $this->functionIds[$body] ??= $writer->addObject($body);
+
+        return $this->shadingIds[$shading] = $writer->addObject($shading->toDictBody($functionId));
+    }
+
+    /**
+     * The group that a soft mask takes its lightness from. Added by Papyrus.
+     *
+     * @param  array{float, float, float, float}  $box
+     */
+    private function maskForm(Writer $writer, PdfShading $shading, array $box): int
+    {
+        return $writer->addObject(sprintf(
+            "<< /Type /XObject /Subtype /Form /BBox [%s] /Group << /S /Transparency /CS /DeviceRGB >> "
+            ."/Resources << /Shading << /Sh %d 0 R >> >> /Length 6 >>\nstream\n/Sh sh\nendstream",
+            implode(' ', array_map($this->fmt(...), $box)),
+            $this->shading($writer, $shading),
+        ));
     }
 
     /**
