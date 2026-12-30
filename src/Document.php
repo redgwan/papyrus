@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus;
 
+use Dom\Element;
 use Papyrus\Asset\AssetLoader;
 use Papyrus\Css\Cascade;
 use Papyrus\Css\MediaContext;
@@ -19,6 +20,7 @@ use Papyrus\Html\Contents;
 use Papyrus\Html\FontFaces;
 use Papyrus\Html\HtmlLoader;
 use Papyrus\Html\LoadedDocument;
+use Papyrus\Html\PartStarts;
 use Papyrus\Html\TableOfContents;
 use Papyrus\Import\Composer;
 use Papyrus\Import\PageRanges;
@@ -97,6 +99,8 @@ final class Document
     private ?int $tocDepth = null;
 
     private ?PdfA $pdfA = null;
+
+    private ?PageNumbering $numbering = null;
 
     /** @var list<Attachment> */
     private array $attachments = [];
@@ -268,6 +272,18 @@ final class Document
             throw new PapyrusException("The depth of a table of contents is 1 to 6, not $depth.");
         }
         $this->tocDepth = $depth;
+
+        return $this;
+    }
+
+    /**
+     * Numbers the pages of a book in parts, without CSS. It wins over what the stylesheet does
+     * to the page counter of an element that starts a part; a style written in the CSS wins over
+     * the format of the part.
+     */
+    public function pageNumbering(PageNumbering $numbering): self
+    {
+        $this->numbering = $numbering;
 
         return $this;
     }
@@ -547,6 +563,8 @@ final class Document
             }
             $contents = TableOfContents::insert($doc->document, $this->tocDepth, $warnings, $this->limits);
         }
+        // After the contents are added, so that a selector sees what the stylesheet sees.
+        $parts = $this->numbering === null ? null : PartStarts::find($doc->document, $this->numbering, $warnings);
         // Before any layout, so that the header and footer can use the same faces.
         (new FontFaces($doc->styles, $assets, $fonts, $warnings, $this->limits))->register();
         $root = count($chain) === 1;
@@ -561,13 +579,13 @@ final class Document
         $first = $styles->page(1);
         $width = $styles->contentWidth();
         $height = $first->height - $first->marginTop - $first->marginBottom;
-        $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height, $contents);
+        $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height, $contents, $parts);
 
         // Root style: @page margins may use var() and em, so the page is set up again from it.
         $checked = (new PageStyles($this->setup($doc->styles->pages, $box->style), new Warnings()))->contentWidth();
         if (abs($checked - $width) > 0.01) {
             $width = $checked;
-            $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height, $contents);
+            $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height, $contents, $parts);
         }
 
         $header = $this->band($this->header, $ua, $assets, $warnings, $width, $height);
@@ -678,6 +696,7 @@ final class Document
             pageRules: $pageRules,
             rootStyle: $rootStyle,
             limits: $this->limits,
+            pageFormat: $this->numbering?->format,
         );
     }
 
@@ -686,11 +705,12 @@ final class Document
         return new MediaContext($this->width, $this->height);
     }
 
-    private function box(LoadedDocument $loaded, StyleSheet $ua, AssetLoader $assets, Warnings $warnings, float $width, float $height, ?Contents $contents = null): Box
+    /** @param \SplObjectStorage<Element, array{int|null, string}>|null $parts */
+    private function box(LoadedDocument $loaded, StyleSheet $ua, AssetLoader $assets, Warnings $warnings, float $width, float $height, ?Contents $contents = null, ?\SplObjectStorage $parts = null): Box
     {
         $cascade = new Cascade($loaded->document, $ua, $loaded->styles, $warnings, $width, $height, $this->limits);
 
-        return (new BoxBuilder($assets, $warnings, $this->limits, $this->baseUrl))->build($loaded->document, $cascade, $contents);
+        return (new BoxBuilder($assets, $warnings, $this->limits, $this->baseUrl))->build($loaded->document, $cascade, $contents, $parts);
     }
 
     private function band(?string $html, StyleSheet $ua, AssetLoader $assets, Warnings $warnings, float $width, float $height): ?Box

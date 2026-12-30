@@ -25,11 +25,16 @@ final class PageLabels
         $this->pages[] = [$number, 'decimal'];
     }
 
-    /** The number the last page shows. */
-    public function number(int $number, string $style): void
+    /**
+     * The number the last page shows.
+     *
+     * @param  bool  $chosen  Whether the style was chosen by the caller, so that viewers should show it too
+     */
+    public function number(int $number, string $style, bool $chosen = false): void
     {
         $last = count($this->pages) - 1;
-        $this->needed = $this->needed || $number !== $this->pages[$last][0];
+        $this->needed = $this->needed || $number !== $this->pages[$last][0]
+            || ($chosen && preg_match('/-(?:roman|alpha|latin)$/', $style) === 1);
         $this->pages[$last] = [$number, $style];
     }
 

@@ -17,11 +17,11 @@ final class BoxNotes
      * What page margin boxes learn from the page this box starts on, and further ids that
      * lead to it, and what the box does to the page counter
      *
-     * @var list<array{'string', string, string}|array{'running', string, Box}|array{'id', string, string}|array{'page', int, array{int|null, int|null, int|null}}>
+     * @var list<array{'string', string, string}|array{'running', string, Box}|array{'id', string, string}|array{'page', int, array{int|null, int|null, int|null, string|null}}>
      */
     public array $marks = [];
 
-    /** @var list<array{'string', string, string}|array{'running', string, Box}|array{'id', string, string}|array{'page', int, array{int|null, int|null, int|null}}> On the root box: marks that nothing follows */
+    /** @var list<array{'string', string, string}|array{'running', string, Box}|array{'id', string, string}|array{'page', int, array{int|null, int|null, int|null, string|null}}> On the root box: marks that nothing follows */
     public array $endMarks = [];
 
     /** On the root box: what needs to know about pages */

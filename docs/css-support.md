@@ -150,7 +150,29 @@ Differences from browsers: a table's `height` is shared equally, not in proporti
 
 ## Page numbers
 
-A book can count its front pages on their own and start at 1 with the first chapter:
+A book can count its front pages on their own and start at 1 with the first chapter. `Document::pageNumbering()` says so without CSS:
+
+```php
+->pageNumbering(PageNumbering::continuous())                              // 1, 2, 3, 4, 5, 6
+->pageNumbering(PageNumbering::fromChapterOne('.chapter'))                // 1, 2, 3, 1, 2, 3
+->pageNumbering(PageNumbering::frontAndChapters('.title-page', '.chapter')) // 1, 1, 2, 1, 2, 3
+
+// Roman front pages, Bangla chapters, no number on the cover
+->pageNumbering(PageNumbering::parts(
+    new NumberedPart('.cover', 'none'),
+    new NumberedPart('.title-page', 'lower-roman'),
+    new NumberedPart('.chapter', 'bengali'),
+))
+```
+
+- A part starts on the page where the first element that its selector matches lands. Only the first match counts, so a class that all chapters share works. Of two parts on one page, the later one in the document wins.
+- A part starts at 1; `new NumberedPart(…, start: 7)` starts it elsewhere, `start: null` counts on and changes only the format. The setting wins over what the CSS does to the page counter of the same element.
+- The format of a part is used wherever the CSS names no style: `counter(page)`, `{page}`, and `target-counter(…, page)`, which takes the format of the page it points to. `counter(page, upper-roman)` stays as written. `counter(pages)` is not affected.
+- Formats are the list styles (`decimal`, `lower-roman`, `bengali`, …) and `none`, which prints no number; other text of the margin box stays. `continuous('bengali')` numbers the whole document in one format, and `frontAndChapters()` gives the cover the format of the front pages.
+- A selector that matches nothing, or only an element that is not shown, is a warning, and numbering goes on. A selector or format that cannot be used is an exception. At most 100 parts.
+- A selector is matched by PHP's DOM, which can take very long for a selector with many combinators on a large document: do not take selectors from untrusted people.
+
+The same with CSS:
 
 ```css
 @page { @bottom-center { content: counter(page) } }
@@ -172,10 +194,10 @@ The usual patterns, for a cover, a title page, the contents and then three pages
 - The page is the one the element lands on: after `break-before`, `break-inside`, `orphans` and `widows`, and when a table row moves. In a repeated table header it counts once, where the table starts; in a repeated footer where the table ends. A block split over pages counts where it starts. `::before` and `::after` work like elements. An element with `position: running()` counts for the page of what follows it, and so does an empty inline element that stands between blocks; an empty block counts where it stands. Changes inside a running element are ignored with a warning, as is any in a margin box.
 - In `@page` rules, `counter-reset` and `counter-set` set the number of every page the rule matches (usually only `:first` makes sense; prefer `counter-set`, see [ADR 0021](adr/0021-counters-and-page-values.md)), and `counter-increment: page N` makes such pages add N instead of 1. An element's change on the same page comes after.
 - `counter(page)` in any list style, `target-counter(…, page)` (so also the table of contents) and `{page}` in headers and footers show this number. `counter(pages)` and `{pages}` stay the number of pages of the whole document.
-- A margin box writes the number in the same style on every page its rule matches. Roman front pages and other digits from chapter one, in one document, would need named pages, which are not supported.
+- In CSS alone, a margin box writes the number in the same style on every page its rule matches. For another format from chapter one, use `pageNumbering()`.
 - `:first`, `:left` and `:right` go by the place of the page in the document, not by its number. So do the `pages` of watermarks.
 - Numbers stay within 32 bits. Zero and negative numbers are written in decimal digits by the roman and alphabetic styles, as are numbers above 3999 by the roman ones.
-- Page labels: when a number differs from the place of its page in its own document, the PDF tells viewers which number each page shows. Joining documents with `prepend()` or `append()` alone writes none, although each counts from 1. Roman and letter styles are kept (taken from the margin box); other digits, such as `bengali`, are labelled 1, 2, 3. Pages of an imported PDF are labelled with their place in the file.
+- Page labels: when a number differs from the place of its page in its own document, the PDF tells viewers which number each page shows. Joining documents with `prepend()` or `append()` alone writes none, although each counts from 1. Roman and letter styles are kept (the part's format with `pageNumbering()`, else taken from the margin box); PDF has no labels in other digits, such as `bengali`, which are labelled 1, 2, 3, and so are pages of a part with `none`. Pages of an imported PDF are labelled with their place in the file.
 - Each document given to `append()` or `prepend()` counts its own pages from 1, as before.
 - A document may change the page counter and set strings 50,000 times together (`Limits::$maxStringSets`).
 

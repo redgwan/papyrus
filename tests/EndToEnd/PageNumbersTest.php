@@ -367,7 +367,7 @@ final class PageNumbersTest extends TestCase
 
                 return stripslashes($match[2] ?? '');
             }
-            $bytes = (string) hex2bin($match[1]);
+            $bytes = (string) hex2bin($match[1] ?? '');
             self::assertStringStartsWith("\xFE\xFF", $bytes);
 
             return mb_convert_encoding(substr($bytes, 2), 'UTF-8', 'UTF-16BE');

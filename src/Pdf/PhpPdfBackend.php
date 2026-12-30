@@ -100,9 +100,9 @@ final class PhpPdfBackend implements PdfBackend
         $this->images = new \WeakMap();
     }
 
-    public function numberPage(int $number, string $style): void
+    public function numberPage(int $number, string $style, bool $chosen = false): void
     {
-        $this->labels->number($number, $style);
+        $this->labels->number($number, $style, $chosen);
     }
 
     public function addPage(Page $page): void

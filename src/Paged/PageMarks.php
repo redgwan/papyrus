@@ -9,6 +9,7 @@ use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\Fragment;
 use Papyrus\Paint\LostAnchors;
+use Papyrus\Style\CounterFormat;
 use Papyrus\Style\PageCounter;
 
 /**
@@ -40,10 +41,14 @@ final class PageMarks
     /** @var array<int, int> the number each page read so far shows */
     private array $shown = [];
 
-    /** @var list<array{int, array{int|null, int|null, int|null}}> the page counter changes on this page */
+    /** @var array<int, string> the format of the number on each page read so far */
+    private array $formats = [];
+
+    /** @var list<array{int, array{int|null, int|null, int|null, string|null}}> the page counter changes on this page */
     private array $changes = [];
 
-    public function __construct(private readonly ?PageStyles $styles = null)
+    /** @param string|null $format With Document::pageNumbering(), the format of the first pages */
+    public function __construct(private readonly ?PageStyles $styles = null, private ?string $format = null)
     {
         $this->seen = new \WeakMap;
         $this->anchors = new LostAnchors;
@@ -113,6 +118,36 @@ final class PageMarks
         return $widest;
     }
 
+    /** The format of the part that the page last read is in; empty when the caller chose none. */
+    public function format(): string
+    {
+        return $this->formats[$this->number] ?? '';
+    }
+
+    /** The format of the page where the element with an id starts. */
+    public function formatOf(string $id): string
+    {
+        return $this->formats[$id === '' ? 1 : $this->ids[$id] ?? 0] ?? '';
+    }
+
+    /**
+     * The longest number written in each format on the pages read, to measure headers with.
+     *
+     * @return list<string>
+     */
+    public function widestTexts(): array
+    {
+        $widest = [];
+        foreach ($this->formats as $page => $format) {
+            $text = CounterFormat::format($this->shown[$page], $format);
+            if (mb_strlen($text, 'UTF-8') >= mb_strlen($widest[$format] ?? '', 'UTF-8')) {
+                $widest[$format] = $text;
+            }
+        }
+
+        return array_values($widest);
+    }
+
     /** The number of the page before, and then what the @page rules and the elements of this page do. */
     private function count(int $number): int
     {
@@ -120,10 +155,14 @@ final class PageMarks
         $value = $style->counterSet ?? PageCounter::add($this->shown[$number - 1] ?? 0, $style->counterStep ?? 1);
         // In document order, wherever on the page the boxes ended up.
         usort($this->changes, static fn (array $a, array $b): int => $a[0] <=> $b[0]);
-        foreach ($this->changes as [, [$reset, $increment, $set]]) {
+        foreach ($this->changes as [, [$reset, $increment, $set, $format]]) {
             $value = $set ?? PageCounter::add($reset ?? $value, $increment ?? 0);
+            $this->format = $format ?? $this->format;
         }
         $this->changes = [];
+        if ($this->format !== null) {
+            $this->formats[$number] = $this->format;
+        }
 
         return $value;
     }
@@ -173,7 +212,7 @@ final class PageMarks
         $this->marks($marks);
     }
 
-    /** @param list<array{'string', string, string}|array{'running', string, Box}|array{'id', string, string}|array{'page', int, array{int|null, int|null, int|null}}> $marks */
+    /** @param list<array{'string', string, string}|array{'running', string, Box}|array{'id', string, string}|array{'page', int, array{int|null, int|null, int|null, string|null}}> $marks */
     private function marks(array $marks): void
     {
         foreach ($marks as $mark) {

@@ -23,7 +23,7 @@ final class RecordingBackend implements PdfBackend
         $this->pages[] = $page;
     }
 
-    public function numberPage(int $number, string $style): void
+    public function numberPage(int $number, string $style, bool $chosen = false): void
     {
         $this->numbers[] = [$number, $style];
     }

@@ -269,7 +269,7 @@ final class PageRendererTest extends TestCase
                 $this->usage[] = memory_get_usage();
             }
 
-            public function numberPage(int $number, string $style): void
+            public function numberPage(int $number, string $style, bool $chosen = false): void
             {
             }
 

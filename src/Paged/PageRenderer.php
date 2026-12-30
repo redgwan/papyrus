@@ -20,6 +20,7 @@ use Papyrus\Paint\Page;
 use Papyrus\Paint\Painter;
 use Papyrus\PapyrusException;
 use Papyrus\Pdf\PdfBackend;
+use Papyrus\Style\CounterFormat;
 use Papyrus\Text\FontProvider;
 
 /**
@@ -65,12 +66,17 @@ final class PageRenderer
         $header = $setup->header;
         $footer = $setup->footer;
         // Measured with numbers as wide as allowed, so the content area is known before the count.
-        $measure = function (int $largest) use (&$header, &$footer, $styles, $stamp, $width): array {
-            $number = (int) str_repeat('8', min(18, strlen((string) $largest)));
-            $heights = array_map(
-                static fn (?Box $box): float => $box === null ? 0.0 : $stamp->layout(self::numbered($box, $number, $number), $width)->height,
-                [$header, $footer],
-            );
+        $measure = function (int $largest, array $numbers = []) use (&$header, &$footer, $styles, $stamp, $width): array {
+            $number = str_repeat('8', min(18, strlen((string) $largest)));
+            $heights = [0.0, 0.0];
+            // With formats of its own, "{page}" is measured with what each of them writes.
+            foreach ($numbers === [] ? [$number] : $numbers as $page) {
+                foreach ([$header, $footer] as $i => $box) {
+                    if ($box !== null) {
+                        $heights[$i] = max($heights[$i], $stamp->layout(self::numbered($box, $page, $number), $width)->height);
+                    }
+                }
+            }
             foreach ([1, 2, 3] as $page) {
                 $style = $styles->page($page);
                 if ($style->height - max($style->marginTop, $heights[0]) - max($style->marginBottom, $heights[1]) < 1) {
@@ -84,7 +90,7 @@ final class PageRenderer
             return $heights;
         };
         $needs = $root->notes?->needs;
-        $renumbers = ($needs->renumbers ?? false) || $styles->numbersPages();
+        $renumbers = ($needs->renumbers ?? false) || $styles->numbersPages() || $setup->pageFormat !== null;
         [$headerHeight, $footerHeight] = $measure($setup->limits->maxPages);
 
         $area = static function (PageStyle $style) use (&$headerHeight, &$footerHeight): array {
@@ -109,7 +115,7 @@ final class PageRenderer
             }
             // Headers and footers are measured with the numbers the pages show.
             if ($numbers !== null || ($shows && $renumbers)) {
-                $found = new PageMarks($styles);
+                $found = new PageMarks($styles, $setup->pageFormat);
             }
             $total = 0;
             foreach ($this->pages($root, $styles, $area, $lines, $tables, $setup) as $number => $fragment) {
@@ -125,7 +131,7 @@ final class PageRenderer
         $measured = static function () use ($measure, &$total, &$found, $renumbers): array {
             $widest = $renumbers ? $found?->widest() ?? 0 : 0;
 
-            return $measure(strlen((string) $widest) > strlen((string) $total) ? $widest : $total);
+            return $measure(strlen((string) $widest) > strlen((string) $total) ? $widest : $total, $found?->widestTexts() ?? []);
         };
         for ($pass = 1; $shows || $numbers !== null; $pass++) {
             $total = $counted();
@@ -159,7 +165,7 @@ final class PageRenderer
         if ($numbers !== null) {
             $fresh();
         }
-        $marks = ($needs->marks ?? false) || $renumbers ? new PageMarks($styles) : null;
+        $marks = ($needs->marks ?? false) || $renumbers ? new PageMarks($styles, $setup->pageFormat) : null;
 
         $count = 0;
         $last = [0, 'decimal'];
@@ -175,20 +181,21 @@ final class PageRenderer
             $format = $margins->paint($style, $shown, $total, $page, $marks);
             if ($header !== null) {
                 $y = $headerHeight <= $style->marginTop / 2 ? $style->marginTop / 2 : max(0.0, $style->marginTop - $headerHeight);
-                $stamp->paint($stamp->layout(self::numbered($header, $shown, $total), $width), $page, $style->marginLeft, $y);
+                $stamp->paint($stamp->layout(self::numbered($header, CounterFormat::format($shown, $marks?->format() ?? ''), $total), $width), $page, $style->marginLeft, $y);
             }
             if ($footer !== null) {
                 $half = $style->marginBottom / 2;
                 $y = $footerHeight <= $half
                     ? $style->height - $half - $footerHeight
                     : $style->height - max($style->marginBottom, $footerHeight);
-                $stamp->paint($stamp->layout(self::numbered($footer, $shown, $total), $width), $page, $style->marginLeft, $y);
+                $stamp->paint($stamp->layout(self::numbered($footer, CounterFormat::format($shown, $marks?->format() ?? ''), $total), $width), $page, $style->marginLeft, $y);
             }
             $backend->addPage($page);
             if ($renumbers) {
                 // A page that shows no number, such as a blank one, goes on as the one before.
-                $last = [$shown, $format ?? ($shown === $last[0] + 1 ? $last[1] : 'decimal')];
-                $backend->numberPage(...$last);
+                $chosen = $setup->pageFormat !== null;
+                $last = [$shown, $chosen ? $marks->format() : $format ?? ($shown === $last[0] + 1 ? $last[1] : 'decimal')];
+                $backend->numberPage($last[0], $last[1], $chosen);
             }
             $count = $number;
         }
@@ -253,11 +260,11 @@ final class PageRenderer
     }
 
     /** A copy of the template with the page numbers filled in. */
-    private static function numbered(Box $box, int $number, int $total): Box
+    private static function numbered(Box $box, string $number, int|string $total): Box
     {
         $copy = clone $box;
         if ($box->kind === BoxKind::Text) {
-            $copy->text = strtr($box->text, ['{page}' => (string) $number, '{pages}' => (string) $total]);
+            $copy->text = strtr($box->text, ['{page}' => $number, '{pages}' => (string) $total]);
         }
         $copy->children = array_map(static fn (Box $child): Box => self::numbered($child, $number, $total), $box->children);
 

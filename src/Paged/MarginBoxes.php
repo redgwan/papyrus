@@ -86,11 +86,14 @@ final class MarginBoxes
     {
         Budget::check();
         $shown = null;
-        $counter = function (string $name, string $format) use ($number, $total, &$shown): string {
+        $counter = function (string $name, string $format) use ($number, $total, $marks, &$shown): string {
             if ($name !== 'page' && $name !== 'pages') {
                 $this->warnings->add("Margin boxes know the counters \"page\" and \"pages\" only, not \"$name\"; use string-set");
             }
 
+            if ($name === 'page' && $format === '') {
+                $format = $marks?->format() ?? '';
+            }
             $shown ??= $name === 'page' && $format !== 'none' ? $format : null;
 
             return CounterFormat::format(match ($name) {

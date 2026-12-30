@@ -137,7 +137,7 @@ final class Properties
         'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity',
     ];
 
-    private const array LIST_TYPES = [
+    public const array LIST_TYPES = [
         'none', 'disc', 'circle', 'square', 'decimal', 'decimal-leading-zero', 'lower-alpha', 'upper-alpha',
         'lower-latin', 'upper-latin', 'lower-roman', 'upper-roman', 'lower-greek', 'bengali',
         'arabic-indic', 'persian', 'hebrew',

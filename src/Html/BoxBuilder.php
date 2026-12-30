@@ -92,6 +92,12 @@ final class BoxBuilder
     /** Page counter changes so far; their place in the document decides among those on one page */
     private int $pageChanges = 0;
 
+    /** @var \SplObjectStorage<Element, array{int|null, string}>|null where the parts of Document::pageNumbering() begin */
+    private ?\SplObjectStorage $parts = null;
+
+    /** @var array<int, true> the elements of $parts that have their mark */
+    private array $started = [];
+
     /** Whether the boxes being built are those of a running element */
     private bool $running = false;
 
@@ -139,9 +145,15 @@ final class BoxBuilder
         );
     }
 
-    /** The box of the root element. */
-    public function build(HTMLDocument $document, Cascade $cascade, ?Contents $contents = null): Box
+    /**
+     * The box of the root element.
+     *
+     * @param  \SplObjectStorage<Element, array{int|null, string}>|null  $parts  number and format by element
+     */
+    public function build(HTMLDocument $document, Cascade $cascade, ?Contents $contents = null, ?\SplObjectStorage $parts = null): Box
     {
+        $this->parts = $parts;
+        $this->started = [];
         $this->toc = $contents;
         $this->aside = $this->claimed = [];
         $this->document = $document;
@@ -164,6 +176,10 @@ final class BoxBuilder
         $boxes = [];
         if ($document->documentElement !== null) {
             $this->element($document->documentElement, null, 1, $boxes);
+        }
+
+        if ($parts !== null && count($this->started) < count($parts)) {
+            $this->warnings->add('Page numbering: an element that starts a part is not shown, so that part does not start');
         }
 
         // The root is always a block, so there is no box only when it is not displayed.
@@ -208,7 +224,7 @@ final class BoxBuilder
             return;
         }
         $this->generator->counters->apply($style, $depth);
-        $page = $this->pageMark($style);
+        $page = $this->pageMark($style, $element);
         $start = count($out);
         $this->generate($element, $style, $parent, $depth, $out);
         if ($page !== null) {
@@ -233,11 +249,13 @@ final class BoxBuilder
     /**
      * The mark for what a style does to the page counter, which the layout into pages reads.
      *
-     * @return array{'page', int, array{int|null, int|null, int|null}}|null
+     * @param  Element|null  $element  Null for a pseudo-element, which starts no part
+     * @return array{'page', int, array{int|null, int|null, int|null, string|null}}|null
      */
-    private function pageMark(ComputedStyle $style): ?array
+    private function pageMark(ComputedStyle $style, ?Element $element = null): ?array
     {
-        if ($style->counterReset === [] && $style->counterIncrement === [] && $style->counterSet === []) {
+        $part = $element === null ? null : $this->parts[$element] ?? null;
+        if ($part === null && $style->counterReset === [] && $style->counterIncrement === [] && $style->counterSet === []) {
             return null;
         }
         foreach ([...$style->counterReset, ...$style->counterIncrement, ...$style->counterSet] as [$name]) {
@@ -246,7 +264,11 @@ final class BoxBuilder
             }
         }
         $change = PageCounter::change($style);
-        if ($change === null) {
+        // The setting is an explicit call, so it wins over the stylesheet for the number.
+        if ($part !== null && $part[0] !== null) {
+            $change = [null, null, $part[0]];
+        }
+        if ($change === null && $part === null) {
             return null;
         }
         if ($this->running) {
@@ -260,10 +282,15 @@ final class BoxBuilder
             return null;
         }
 
-        return ['page', ++$this->pageChanges, $change];
+        if ($part !== null) {
+            $this->started[spl_object_id($element)] = true;
+        }
+        [$reset, $increment, $set] = $change ?? [null, null, null];
+
+        return ['page', ++$this->pageChanges, [$reset, $increment, $set, $part[1] ?? null]];
     }
 
-    /** @param array{'page', int, array{int|null, int|null, int|null}} $mark */
+    /** @param array{'page', int, array{int|null, int|null, int|null, string|null}} $mark */
     private function mark(Box $box, array $mark): void
     {
         $notes = $box->notes ??= new BoxNotes;
@@ -317,7 +344,7 @@ final class BoxBuilder
         $boxes = [];
         $this->generator->counters->apply($style, $depth);
         // Before the element's own content: it changes the page where the element stood.
-        $page = $this->pageMark($style);
+        $page = $this->pageMark($style, $element);
         $this->running = true;
         $this->generate($element, $this->restyle($style, ['display' => $display, 'running' => null]), $parent, $depth, $boxes);
         $this->generator->counters->leave($depth);
@@ -681,7 +708,7 @@ final class BoxBuilder
      * to the next part, or else the one before.
      *
      * @param  list<Box>  $children
-     * @return array{list<Box>, list<array{'string', string, string}|array{'running', string, Box}|array{'id', string, string}|array{'page', int, array{int|null, int|null, int|null}}>}
+     * @return array{list<Box>, list<array{'string', string, string}|array{'running', string, Box}|array{'id', string, string}|array{'page', int, array{int|null, int|null, int|null, string|null}}>}
      *                                                  the children, and marks with no part to take them
      */
     private function unhook(array $children): array
