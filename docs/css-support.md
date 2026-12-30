@@ -170,7 +170,6 @@ A book can count its front pages on their own and start at 1 with the first chap
 - The format of a part is used wherever the CSS names no style: `counter(page)`, `{page}`, and `target-counter(…, page)`, which takes the format of the page it points to. `counter(page, upper-roman)` stays as written. `counter(pages)` is not affected.
 - Formats are the list styles (`decimal`, `lower-roman`, `bengali`, …) and `none`, which prints no number; other text of the margin box stays. `continuous('bengali')` numbers the whole document in one format, and `frontAndChapters()` gives the cover the format of the front pages.
 - A selector that matches nothing, or only an element that is not shown, is a warning, and numbering goes on. A selector or format that cannot be used is an exception. At most 100 parts.
-- A selector is matched by PHP's DOM, which can take very long for a selector with many combinators on a large document: do not take selectors from untrusted people.
 
 The same with CSS:
 
