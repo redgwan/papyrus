@@ -134,6 +134,8 @@ Each phase ends with working, tested code.
 
 **8. Release 1.0.** Remaining visual effects, docs, published CSS table, Packagist.
 
+**Version 1.1.** Hyphenation, and tagged PDFs for screen readers (PDF/UA and PDF/A level A).
+
 **Not in v1:** passwords, digital signatures, form filling, framework packages.
 
 ## Main risks

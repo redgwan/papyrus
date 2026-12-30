@@ -124,6 +124,13 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 8.3 | User documentation | 7.1, 8.2 | H | Describes finished features | Every code sample runs |
 | 8.4 | Whole-project review and 1.0 sign-off | all | O | Judges the system as a whole | All checks pass; user approves release |
 
+## Version 1.1
+
+| ID | Task | Needs | Model | Why this model | Done when |
+|---|---|---|---|---|---|
+| 9.1 | Hyphenation: `hyphens` (`auto`, `manual`, `none`) by `lang`, soft hyphens, limits for short words, a list of own exceptions | 1.0 | O | Touches line breaking; the licence of each language's patterns must allow MIT use | Known words of each language break where a dictionary says; copied text has no extra hyphens; documents without it are unchanged |
+| 9.2 | Tagged PDFs for screen readers: headings, paragraphs, lists, tables with header cells, links, picture descriptions (`alt`), notes, language and reading order | 1.0 | O | Every painted item must know its element, also across pages; needs an ADR | veraPDF passes PDF/UA-1 and PDF/A-2a; a blind or low-vision reader or a screen reader test confirms the order |
+
 ## Decisions and inputs from the user
 
 - **A (decided):** keep our own MIT copy of php-pdf's PDF layer, with its notice, and make the changes there.
