@@ -6,6 +6,7 @@ namespace Papyrus\Css;
 
 use Papyrus\Style\BorderStyle;
 use Papyrus\Style\Color;
+use Papyrus\Style\CounterLetters;
 use Papyrus\Style\Length;
 
 /** The supported longhands: the ComputedStyle field each one sets, and how its value is computed. */
@@ -147,6 +148,12 @@ final class Properties
     /** Counters or strings that one declaration may name, and parts that one string may have */
     private const int MAX_NAMES = 100;
 
+    /** Whether a list style or counter() can write in this style */
+    public static function isListStyle(string $name): bool
+    {
+        return in_array($name, self::LIST_TYPES, true) || CounterLetters::has($name);
+    }
+
     /** @return list<string> every longhand that "all" resets, which leaves the direction alone */
     public static function names(): array
     {
@@ -266,7 +273,7 @@ final class Properties
             'word-break' => self::oneOf($keyword, ['normal', 'keep-all', 'break-all', 'break-word']),
             'line-break' => self::oneOf($keyword, ['auto', 'loose', 'normal', 'strict', 'anywhere']),
             'letter-spacing' => $keyword === 'normal' ? 0.0 : Values::length($part, $values, false)->px,
-            'list-style-type' => self::oneOf($keyword, self::LIST_TYPES),
+            'list-style-type' => $keyword !== null && self::isListStyle($keyword) ? $keyword : throw new InvalidValue(),
             'visibility' => self::visibility($keyword, $context),
             'break-before', 'break-after' => match ($keyword) {
                 'auto', 'column', 'avoid-column' => 'auto',

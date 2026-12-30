@@ -6,9 +6,9 @@ namespace Papyrus;
 
 use Papyrus\Css\DomSelector;
 use Papyrus\Css\Parser;
-use Papyrus\Css\Properties;
 use Papyrus\Css\Selector;
 use Papyrus\Css\Tokenizer;
+use Papyrus\Style\CounterFormat;
 
 /**
  * A part of a book for PageNumbering: it begins on the page where the first element that
@@ -40,8 +40,14 @@ final readonly class NumberedPart
     /** @internal */
     public static function check(string $format): void
     {
-        if (! in_array($format, Properties::LIST_TYPES, true)) {
-            throw new PapyrusException('Unknown page number format "'.mb_strimwidth($format, 0, 40, '...', 'UTF-8').'": use '.implode(', ', Properties::LIST_TYPES).'.');
+        if ($format === 'none') {
+            return;
+        }
+        try {
+            CounterFormat::check($format);
+        } catch (PapyrusException) {
+            throw new PapyrusException('Unknown page number format "'.mb_strimwidth(mb_scrub($format, 'UTF-8'), 0, 40, '...', 'UTF-8')
+                .'": use a list style such as decimal, lower-roman, bengali or bengali-consonants, or none.');
         }
     }
 

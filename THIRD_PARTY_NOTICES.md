@@ -30,6 +30,35 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Ready-made Counter Styles (W3C)
+
+The symbols of the counter styles in `src/Style/CounterLetters.php` that carry the names of the W3C
+note "Ready-made Counter Styles" (<https://www.w3.org/TR/predefined-counter-styles/>, source
+<https://github.com/w3c/predefined-counter-styles>) or of CSS Counter Styles Level 3 are copied from
+that note, changed only in form: written as PHP tables. This software includes material copied from
+or derived from those documents. Copyright © 2014-2026 World Wide Web Consortium. They are used under
+the W3C Software and Document License:
+
+```
+This work is being provided by the copyright holders under the following license.
+
+License
+By obtaining and/or copying this work, you (the licensee) agree that you have read, understood, and will comply with the following terms and conditions.
+
+Permission to copy, modify, and distribute this work, with or without modification, for any purpose and without fee or royalty is hereby granted, provided that you include the following on ALL copies of the work or portions thereof, including modifications:
+
+     • The full text of this NOTICE in a location viewable to users of the redistributed or derivative work.
+     • Any pre-existing intellectual property disclaimers, notices, or terms and conditions. If none exist, the W3C Software and Document Short Notice should be included.
+     • Notice of any changes or modifications, through a copyright statement on the new code or document such as "This software or document includes material copied from or derived from [title and URI of the W3C document]. Copyright (c) [YEAR] W3C® (MIT, ERCIM, Keio, Beihang)."
+
+Disclaimers
+THIS WORK IS PROVIDED "AS IS," AND COPYRIGHT HOLDERS MAKE NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO, WARRANTIES OF MERCHANTABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR THAT THE USE OF THE SOFTWARE OR DOCUMENT WILL NOT INFRINGE ANY THIRD PARTY PATENTS, COPYRIGHTS, TRADEMARKS OR OTHER RIGHTS.
+
+COPYRIGHT HOLDERS WILL NOT BE LIABLE FOR ANY DIRECT, INDIRECT, SPECIAL OR CONSEQUENTIAL DAMAGES ARISING OUT OF ANY USE OF THE SOFTWARE OR DOCUMENT.
+
+The name and trademarks of copyright holders may NOT be used in advertising or publicity pertaining to the work without specific, written prior permission. Title to copyright in this work will at all times remain with copyright holders.
+```
+
 ## web-platform-tests
 
 `tests/Wpt/web-platform-tests/` holds unchanged copies of some tests of
@@ -57,7 +86,7 @@ Project Authors, <https://github.com/rsms/inter>), under the same licence.
 
 ## Unicode data
 
-`src/Text/Clusters.php`, `src/Text/LineBreakTable.php`, `src/Text/Bidi/BidiData.php` and `src/Text/Shaping/IndicTable.php` hold tables generated from the Unicode Character Database 18.0.0 (East Asian widths: 17.0.0), `tests/fixtures/GraphemeBreakTest.txt` and `tests/fixtures/LineBreakTest.txt` are copies of two of its files, and the files in `tests/fixtures/bidi/` are samples of two others. Most words in `tests/fixtures/shaping/*.txt.gz` come from the Unicode Common Locale Data Repository 48. They are used under the license below. The bundled fonts have their own license in `resources/fonts/OFL.txt`.
+`src/Text/Clusters.php`, `src/Text/LineBreakTable.php`, `src/Text/Bidi/BidiData.php` and `src/Text/Shaping/IndicTable.php` hold tables generated from the Unicode Character Database 18.0.0 (East Asian widths: 17.0.0), `tests/fixtures/GraphemeBreakTest.txt` and `tests/fixtures/LineBreakTest.txt` are copies of two of its files, and the files in `tests/fixtures/bidi/` are samples of two others. Most words in `tests/fixtures/shaping/*.txt.gz` come from the Unicode Common Locale Data Repository 48, and the choice of letters in the rows of `src/Style/CounterLetters.php` that the W3C note does not define follows its index characters. They are used under the license below. The bundled fonts have their own license in `resources/fonts/OFL.txt`.
 
 ```
 UNICODE LICENSE V3
