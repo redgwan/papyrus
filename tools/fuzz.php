@@ -7,6 +7,7 @@ declare(strict_types=1);
  * memory_limit=128M. Each must end in a PDF or a PapyrusException.
  *
  *   php tools/fuzz.php --count=100 --size=50 --seed=1    100 documents of about 50 KB
+ *   php tools/fuzz.php --count=100 --wide                tens of thousands of small elements, near the memory limit
  *   php tools/fuzz.php --one=17 --size=50                document 17 alone; --html prints its source
  *
  * Checks each PDF with qpdf where that is installed.
@@ -20,13 +21,13 @@ use Papyrus\PdfA;
 
 const SECONDS = 180;
 
-$options = getopt('', ['count:', 'size:', 'seed:', 'one:', 'html']);
+$options = getopt('', ['count:', 'size:', 'seed:', 'one:', 'html', 'wide']);
 $number = static fn (string $name, int $default): int => is_string($options[$name] ?? null) ? (int) $options[$name] : $default;
 $size = $number('size', 20);
 
 if (isset($options['one'])) {
     mt_srand($number('one', 0) * 100_003 + $size);
-    $source = source($size * 1024);
+    $source = isset($options['wide']) ? wide() : source($size * 1024);
     if (isset($options['html'])) {
         echo $source;
         exit;
@@ -57,7 +58,7 @@ $file = tempnam(sys_get_temp_dir(), 'papyrus-fuzz') ?: exit("No temporary file.\
 $failed = 0;
 for ($seed = $number('seed', 1), $end = $seed + $number('count', 20); $seed < $end; $seed++) {
     $start = hrtime(true);
-    $command = [PHP_BINARY, '-d', 'memory_limit=128M', '-d', 'display_errors=stderr', '-d', 'log_errors=0', __FILE__, "--one=$seed", "--size=$size"];
+    $command = [PHP_BINARY, '-d', 'memory_limit=128M', '-d', 'display_errors=stderr', '-d', 'log_errors=0', __FILE__, "--one=$seed", "--size=$size", ...(isset($options['wide']) ? ['--wide'] : [])];
     $process = proc_open(['timeout', (string) SECONDS, ...$command], [1 => ['file', $file, 'w'], 2 => ['pipe', 'w']], $pipes);
     if ($process === false) {
         exit("Cannot start PHP.\n");
@@ -244,6 +245,24 @@ function source(int $size): string
         $copies = min(one([1, 1, 3, 50, 1000]), 1 + intdiv(max(0, $size), strlen($part) + 1));
         $html .= str_repeat($part, $copies);
         $size = min($size, $before) - strlen($part) * ($copies - 1);
+    }
+
+    return $html;
+}
+
+/** The same few small elements up to the limit of 100,000, so that every list made of them is long. */
+function wide(): string
+{
+    $html = '<title>t</title><style>'.(mt_rand(0, 1) === 0 ? sheet() : 'p, b, td { '.declarations().'}').'</style>';
+    $left = (int) (100_000 * mt_rand(20, 99) / 100);
+    for ($parts = mt_rand(1, 3); $parts > 0; $parts--) {
+        $part = one(['<p>', '<p>x', '<hr>', '<li>x', '<b>x</b>', '<i></i>', '<br>', '<td>', '<td>x', '<tr>', '<tr><td>x', '<h2>x</h2>', '<p class=a>x <b class=b>y</b>',
+            '<div><div>x</div></div>', '<p id=i7><a href=#i7>x</a>', '<p title=t style="'.htmlspecialchars(declarations()).'">x', '<table><tr><td>x</table>',
+            '<img src="'.htmlspecialchars(image()).'">', '<!---->x', text()]);
+        $before = one(['', '', '<div>', '<p>', '<ul>', '<table>', '<table><thead>', '<table><tr>', '<table><tr><td>', '<pre>', '<div style="'.htmlspecialchars(declarations()).'">']);
+        $many = intdiv($left, $parts);
+        $html .= $before.str_repeat($part, min(intdiv($many, max(1, substr_count($part, '<'))), intdiv(8_000_000, strlen($part)))).'</div></ul></table></pre>';
+        $left -= $many;
     }
 
     return $html;

@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class MemoryLimitTest extends TestCase
 {
-    /** @return iterable<string, array{string}> PHP code that gives the HTML */
+    /** @return iterable<string, array{0: string, 1?: string}> PHP code that gives the HTML, and the memory limit if not 128M */
     public static function documents(): iterable
     {
         yield 'preformatted lines' => ['"<pre>".str_repeat("a b\n", 500_000)'];
@@ -23,10 +23,10 @@ final class MemoryLimitTest extends TestCase
         yield 'one line without breaks' => ['"<p style=\"white-space: nowrap\">".str_repeat("word ", 1_600_000)'];
         // The number of pages goes into a page after everything else on it is drawn.
         $pages = '<style>@page { @bottom-center { content: counter(page) counter(pages) } }</style>';
-        yield 'one long word' => ['"<p>".str_repeat("a", 12_000_000)'];
-        yield 'one long word in a cell' => ['"'.$pages.'<table><tr><td>".str_repeat("a", 12_000_000)'];
-        yield 'one long paragraph' => ['"'.$pages.'<p>".str_repeat("word ", 1_600_000)'];
-        yield 'one long paragraph in a cell' => ['"<table><tr><td>".str_repeat("word ", 1_600_000)'];
+        yield 'one long word' => ['"<p>".str_repeat("a", 5_000_000)', '64M'];
+        yield 'one long word in a cell' => ['"'.$pages.'<table><tr><td>".str_repeat("a", 5_000_000)', '64M'];
+        yield 'one long paragraph' => ['"'.$pages.'<p>".str_repeat("word ", 700_000)', '64M'];
+        yield 'one long paragraph in a cell' => ['"<table><tr><td>".str_repeat("word ", 700_000)', '64M'];
         yield 'text with markup' => ['"<xmp>".str_repeat("<b>&", 4_000_000)'];
         yield 'title' => ['"<title>".str_repeat("wörd ", 3_000_000)."</title>x"'];
         yield 'link address' => ['"<a href=\"https://example.com/".str_repeat("x", 6_000_000)."\">".str_repeat("word ", 1000)."</a>"'];
@@ -36,9 +36,9 @@ final class MemoryLimitTest extends TestCase
     }
 
     #[DataProvider('documents')]
-    public function testTheRenderEndsCleanly(string $html): void
+    public function testTheRenderEndsCleanly(string $html, string $memory = '128M'): void
     {
-        [$status, $output] = $this->render($html);
+        [$status, $output] = $this->render($html, $memory);
 
         self::assertSame(0, $status, $output);
         self::assertSame('The document needs more memory than memory_limit allows.', $output);
