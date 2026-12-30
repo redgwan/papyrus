@@ -79,7 +79,18 @@ final class ObjectFitFrameTest extends TestCase
     {
         preg_match_all('/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/', $clip, $pairs, PREG_SET_ORDER);
 
-        return array_map(static fn (array $p): array => [(float) $p[1], (float) $p[2]], $pairs);
+        $points = array_map(static fn (array $p): array => [(float) $p[1], (float) $p[2]], $pairs);
+
+        return $points === [] ? self::fail('The clip has no points') : $points;
+    }
+
+    /**
+     * @param  list<float>  $values
+     * @return array{float, float} the smallest and largest of the values
+     */
+    private static function bounds(array $values): array
+    {
+        return $values === [] ? self::fail('No values') : [min($values), max($values)];
     }
 
     #[Test]
@@ -154,24 +165,20 @@ final class ObjectFitFrameTest extends TestCase
     {
         // The content box is 17 to 117 px across and 17 to 67 px down: 12.75 to 87.75 pt, and y from the bottom.
         [, $streams] = self::render('img { object-fit: cover }', '<img src="SRC">');
-        $points = self::points(self::clip($streams));
+        $points = self::points(self::clip($streams) ?? self::fail('No clip'));
 
-        $xs = array_column($points, 0);
-        $ys = array_column($points, 1);
-        $this->assertEqualsWithDelta([12.75, 87.75], [min($xs), max($xs)], 0.01);
-        $this->assertEqualsWithDelta([99.75, 137.25], [min($ys), max($ys)], 0.01);
+        $this->assertEqualsWithDelta([12.75, 87.75], self::bounds(array_column($points, 0)), 0.01);
+        $this->assertEqualsWithDelta([99.75, 137.25], self::bounds(array_column($points, 1)), 0.01);
     }
 
     #[Test]
     public function theRoundedClipFollowsTheContentBoxToo(): void
     {
         [, $streams] = self::render('img { object-fit: cover; border-radius: 20px }', '<img src="SRC">');
-        $points = self::points(self::clip($streams));
+        $points = self::points(self::clip($streams) ?? self::fail('No clip'));
 
-        $xs = array_column($points, 0);
-        $ys = array_column($points, 1);
-        $this->assertEqualsWithDelta([12.75, 87.75], [min($xs), max($xs)], 0.01);
-        $this->assertEqualsWithDelta([99.75, 137.25], [min($ys), max($ys)], 0.01);
+        $this->assertEqualsWithDelta([12.75, 87.75], self::bounds(array_column($points, 0)), 0.01);
+        $this->assertEqualsWithDelta([99.75, 137.25], self::bounds(array_column($points, 1)), 0.01);
     }
 
     #[Test]
