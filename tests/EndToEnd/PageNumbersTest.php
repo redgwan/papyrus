@@ -7,6 +7,7 @@ namespace Papyrus\Tests\EndToEnd;
 use Papyrus\Document;
 use Papyrus\Limits;
 use Papyrus\Papyrus;
+use Papyrus\Pdf\Engine\Document as Engine;
 use Papyrus\PdfSource;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -147,6 +148,24 @@ final class PageNumbersTest extends TestCase
     }
 
     #[Test]
+    public function a_label_given_as_text_reads_as_the_number_in_decimal_digits(): void
+    {
+        $result = self::document('@page { @bottom-center { content: counter(page, bengali) } }', '<p style="counter-reset: page -5">a</p>')->render();
+
+        self::assertSame(['-5'], self::textLabels($result->bytes()));
+    }
+
+    #[Test]
+    public function a_label_beyond_ascii_is_written_as_a_text_string(): void
+    {
+        $document = Engine::new();
+        $document->addPage();
+        $document->setPageLabels([['startPage' => 0, 'prefix' => 'ক-১ (ii)']]);
+
+        self::assertSame(['ক-১ (ii)'], self::textLabels($document->toBytes()));
+    }
+
+    #[Test]
     public function headers_and_footers_show_the_same_number(): void
     {
         $result = self::document('', '<p class="hundred">a</p><p style="break-before: page">b</p>')
@@ -234,6 +253,22 @@ final class PageNumbersTest extends TestCase
             static fn (array $page): string => implode(' ', array_column($page['words'], 'text')),
             PdfInspector::pages($pdf),
         );
+    }
+
+    /** @return list<string> the /P entries of the page labels, decoded as PDF text strings */
+    private static function textLabels(string $pdf): array
+    {
+        preg_match_all('~/P (?:<([0-9A-F]*)>|\(((?:\\\\.|[^\\\\)])*)\))~', self::labels($pdf), $matches, PREG_SET_ORDER);
+
+        return array_map(static function (array $match): string {
+            if ($match[1] === '') {
+                return stripslashes($match[2] ?? '');
+            }
+            $bytes = (string) hex2bin($match[1]);
+            self::assertStringStartsWith("\xFE\xFF", $bytes);
+
+            return mb_convert_encoding(substr($bytes, 2), 'UTF-8', 'UTF-16BE');
+        }, $matches);
     }
 
     private static function labels(string $pdf): string

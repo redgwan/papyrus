@@ -51,7 +51,8 @@ final class PageLabels
             };
             // A viewer cannot count to such a number, so it is given as text.
             if ($number < 1 || ($number > $max && str_ends_with($kind, 'alpha'))) {
-                $ranges[] = ['startPage' => $index, 'prefix' => CounterFormat::format($number, $style)];
+                // Zero and below in decimal digits, as for the other numbers a viewer cannot be told the script of.
+                $ranges[] = ['startPage' => $index, 'prefix' => $number < 1 ? (string) $number : CounterFormat::format($number, $style)];
                 $next = null;
 
                 continue;

@@ -45,7 +45,7 @@ final class PageLabelsTest extends TestCase
     public function numbers_a_viewer_cannot_count_to_are_given_as_text(): void
     {
         $labels = new PageLabels;
-        foreach ([[0, 'decimal'], [-4, 'lower-roman'], [27, 'lower-alpha'], [4000, 'upper-roman']] as $i => [$number, $style]) {
+        foreach ([[0, 'bengali'], [-4, 'lower-roman'], [27, 'lower-alpha'], [4000, 'upper-roman']] as $i => [$number, $style]) {
             $labels->add($i + 1);
             $labels->number($number, $style);
         }
