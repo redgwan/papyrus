@@ -179,7 +179,7 @@ $same = static function (string $a, string $b): bool {
         return false;
     }
     foreach ($x as $i => [, $page, $left, $top]) {
-        if ($page !== $y[$i][1] || abs($left - $y[$i][2]) > 1 || abs($top - $y[$i][3]) > 1) {
+        if ($page !== $y[$i][1] || abs((int) $left - (int) $y[$i][2]) > 1 || abs((int) $top - (int) $y[$i][3]) > 1) {
             return false;
         }
     }

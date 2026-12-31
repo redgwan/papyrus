@@ -149,7 +149,7 @@ final class Positioner
         foreach ($this->due as $key => $list) {
             foreach ($list as $i => $waiting) {
                 if ($waiting->staticX === null && ($waiting->bottom === null || $waiting->key === null)) {
-                    unset($this->due[$key][$i]);
+                    array_splice($this->due[$key], $i, 1);
                     if ($this->due[$key] === []) {
                         unset($this->due[$key]);
                     }
