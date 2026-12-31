@@ -58,7 +58,8 @@ final class Compiler
     /** @return array<string, Entry> */
     private function declaration(Declaration $declaration): array
     {
-        $name = $declaration->name;
+        // WebKit's name is the one that works in Safari and was long the only one.
+        $name = $declaration->name === '-webkit-initial-letter' ? 'initial-letter' : $declaration->name;
         $value = $declaration->value;
         // Custom properties start with "-" like vendor prefixes, but are not silent.
         if (Values::keyword($value) === 'revert-layer' && (str_starts_with($name, '--') || preg_match(self::SILENT, $name) !== 1)) {

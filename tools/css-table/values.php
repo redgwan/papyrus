@@ -31,6 +31,7 @@ return [
     'counter-set' => ['none', 'item', 'item 2'],
     'string-set' => ['none', 'chapter "Intro"', 'chapter attr(title)', 'chapter counter(item)', 'chapter counter(page)'],
     'float' => ['left', 'right', 'none', 'inline-start', 'inline-end', 'footnote'],
+    'initial-letter' => ['2', '3 1', '2.5 drop', 'raise 3', 'normal', '0.5'],
     'clear' => ['left', 'right', 'both', 'none', 'inline-start', 'inline-end'],
     'overflow' => ['hidden', 'visible', 'scroll', 'auto', 'clip'],
     'overflow-x' => ['hidden', 'visible', 'scroll', 'auto', 'clip'],

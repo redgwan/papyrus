@@ -12,8 +12,11 @@ use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\BoxNotes;
 use Papyrus\Limits;
+use Papyrus\Style\Color;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Style\Length;
+use Papyrus\Style\Placement;
+use Papyrus\Style\Side;
 use Papyrus\Text\Bidi\Unicode;
 use Papyrus\Text\FirstLetter;
 
@@ -58,6 +61,7 @@ final class FirstLetters
         private readonly Warnings $warnings,
         private readonly Limits $limits,
         private readonly \Closure $restyle,
+        private readonly ?InitialLetter $initials = null,
     ) {
         $this->taken = new \SplObjectStorage();
         $this->unknown = new \SplObjectStorage();
@@ -116,7 +120,33 @@ final class FirstLetters
             return false;
         }
 
-        return $this->build($parts, $styles, $rest, substr($this->text, $start, $end - $start), substr($this->text, $end, 64));
+        $letter = substr($this->text, $start, $end - $start);
+        $following = substr($this->text, $end, 64);
+        $raise = 0.0;
+        $strut = [0.0, 0.0];
+        $initial = $styles[0]->placement?->initialLetter;
+        if ($initial !== null && $this->initials !== null) {
+            $text = $parts[0][0][1]->style;
+            [$fontSize, $lineHeight, $margins, $raise] = $this->initials->measure(
+                $block->style, $text, $styles[0], self::transform($letter, $styles[0]->textTransform), $following, $initial,
+            );
+            // It stands at the start side of its paragraph, whatever "float" says.
+            $side = $block->style->direction === 'rtl' ? Side::Right : Side::Left;
+            $first = $styles[0];
+            foreach ($styles as $i => $style) {
+                $sized = ['fontSize' => $fontSize, 'lineHeight' => $lineHeight];
+                $styles[$i] = ($this->restyle)($style, $style === $first
+                    ? $sized + $margins + ['display' => 'block', 'placement' => Placement::of(null, $side, $style->placement?->clear, false)]
+                    : $sized);
+            }
+            $strut = $raise > 0 ? $this->initials->strut($block->style, $text, $raise) : $strut;
+        }
+        $isFloat = $this->build($parts, $styles, $rest, $letter, $following);
+        if ($raise > 0) {
+            $this->raise($parts[0][0], $strut);
+        }
+
+        return $isFloat;
     }
 
     /**
@@ -271,6 +301,32 @@ final class FirstLetters
         }
 
         return $isFloat;
+    }
+
+    /**
+     * Puts an empty inline box beside a raised letter, which makes the first line as much higher
+     * as the letter stands above it.
+     *
+     * @param  array{Box, Box, ?string}  $slot  Where the letter began
+     * @param  array{float, float}  $strut  Line height and shift
+     */
+    private function raise(array $slot, array $strut): void
+    {
+        [$parent, $text] = $slot;
+        foreach ($parent->children as $i => $child) {
+            if ($child->kind !== BoxKind::Float || ! isset($child->children[0]->notes?->isDropCap)) {
+                continue;
+            }
+            $strut = new Box(BoxKind::Inline, ($this->restyle)($this->holder($text->style), [
+                'lineHeight' => $strut[0], 'baselineShift' => $strut[1], 'verticalAlign' => 'baseline', 'textDecoration' => [],
+                'backgroundColor' => new Color(0, 0, 0, 0), 'backgroundImage' => [null], 'boxShadow' => [],
+                'borderTopWidth' => 0.0, 'borderBottomWidth' => 0.0,
+                'paddingTop' => new Length(0), 'paddingBottom' => new Length(0),
+            ]));
+            array_splice($parent->children, $i + 1, 0, [$strut]);
+
+            return;
+        }
     }
 
     private static function cut(Box $box, int $from, int $length): Box

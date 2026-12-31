@@ -617,17 +617,17 @@ final class Document
         $first = $styles->page(1);
         $width = $styles->contentWidth();
         $height = $first->height - $first->marginTop - $first->marginBottom;
-        $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height, $contents, $parts, $labels);
+        $box = $this->box($doc, $documentUa, $assets, $fonts, $warnings, $width, $height, $contents, $parts, $labels);
 
         // Root style: @page margins may use var() and em, so the page is set up again from it.
         $checked = (new PageStyles($this->setup($doc->styles->pages, $box->style), new Warnings()))->contentWidth();
         if (abs($checked - $width) > 0.01) {
             $width = $checked;
-            $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height, $contents, $parts, $labels);
+            $box = $this->box($doc, $documentUa, $assets, $fonts, $warnings, $width, $height, $contents, $parts, $labels);
         }
 
-        $header = $this->band($this->header, $ua, $assets, $warnings, $width, $height);
-        $footer = $this->band($this->footer, $ua, $assets, $warnings, $width, $height);
+        $header = $this->band($this->header, $ua, $assets, $fonts, $warnings, $width, $height);
+        $footer = $this->band($this->footer, $ua, $assets, $fonts, $warnings, $width, $height);
         $setup = $this->setup($doc->styles->pages, $box->style, $header, $footer);
 
         $letterhead = null;
@@ -744,21 +744,21 @@ final class Document
     }
 
     /** @param \SplObjectStorage<Element, array{int|null, string}>|null $parts */
-    private function box(LoadedDocument $loaded, StyleSheet $ua, AssetLoader $assets, Warnings $warnings, float $width, float $height, ?Contents $contents = null, ?\SplObjectStorage $parts = null, ?HeadingLabels $labels = null): Box
+    private function box(LoadedDocument $loaded, StyleSheet $ua, AssetLoader $assets, FontRegistry $fonts, Warnings $warnings, float $width, float $height, ?Contents $contents = null, ?\SplObjectStorage $parts = null, ?HeadingLabels $labels = null): Box
     {
         $cascade = new Cascade($loaded->document, $ua, $loaded->styles, $warnings, $width, $height, $this->limits);
 
-        return (new BoxBuilder($assets, $warnings, $this->limits, $this->baseUrl))->build($loaded->document, $cascade, $contents, $parts, $labels);
+        return (new BoxBuilder($assets, $warnings, $this->limits, $this->baseUrl, $fonts))->build($loaded->document, $cascade, $contents, $parts, $labels);
     }
 
-    private function band(?string $html, StyleSheet $ua, AssetLoader $assets, Warnings $warnings, float $width, float $height): ?Box
+    private function band(?string $html, StyleSheet $ua, AssetLoader $assets, FontRegistry $fonts, Warnings $warnings, float $width, float $height): ?Box
     {
         if ($html === null) {
             return null;
         }
         $loaded = (new HtmlLoader($assets, $warnings, $this->limits, $this->media()))->load($html, [self::HEADER_CSS, ...$this->css]);
 
-        $box = $this->box($loaded, $ua, $assets, $warnings, $width, $height);
+        $box = $this->box($loaded, $ua, $assets, $fonts, $warnings, $width, $height);
         if ($box->notes?->needs !== null) {
             $warnings->add('Headers and footers cannot use target-counter() page numbers, string-set, running elements or the page counter');
         }

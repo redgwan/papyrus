@@ -126,7 +126,7 @@ final class Cascade
     }
 
     /** Properties that apply to ::first-letter (CSS Pseudo-Elements 4, 2.3); prefixes end in "-" */
-    private const string FIRST_LETTER = '/^(?:--|float$|color$|opacity$|font-|line-height$|letter-spacing$|text-transform$|text-decoration-|vertical-align$|margin-|padding-|border-(?!collapse$|spacing$)|background-|box-shadow$|-x-lang$)/';
+    private const string FIRST_LETTER = '/^(?:--|float$|initial-letter$|color$|opacity$|font-|line-height$|letter-spacing$|text-transform$|text-decoration-|vertical-align$|margin-|padding-|border-(?!collapse$|spacing$)|background-|box-shadow$|-x-lang$)/';
 
     /**
      * Like $cache, for ::first-letter; false stands for no style.

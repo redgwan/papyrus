@@ -235,7 +235,30 @@ These are signs rather than letters and follow CSS Counter Styles 3 also beyond 
 
 ## First letters and drop caps
 
-`::first-letter` (or `:first-letter`) styles the first letter of a paragraph, heading, list item, table cell or other block. A drop cap for a book is a floated first letter:
+`::first-letter` (or `:first-letter`) styles the first letter of a paragraph, heading, list item, table cell or other block. `initial-letter` makes it a drop cap: you say how many lines high it is, and Papyrus works out the size and place from the fonts.
+
+```css
+p.chapter-start::first-letter {
+    initial-letter: 3;          /* three lines high */
+    margin-right: 6px;
+    color: #8a1c1c;
+}
+```
+
+It works the same in other scripts. In Bangla and Devanagari the headline of the letter is level with the headline of the first line:
+
+```html
+<p class="chapter-start" lang="bn">ছোট একটি নৌকা ভোরের কুয়াশায় ধীরে ধীরে ঘাট ছেড়ে চলে গেল।</p>
+```
+
+- `initial-letter: 3` is three lines high and stands on the baseline of the third line. `3 1` (or `3 raise`) is a raised initial on the first line, and `3 2` sinks two lines. The second number is a whole number or `drop`, the same as none.
+- The top of the letter is level with the top of the letters in the first line: the capitals in Latin, Greek and Cyrillic, the headline in Bangla, Devanagari and Gurmukhi, and the height of alef in Hebrew and Arabic.
+- The letter stands at the start side of the paragraph without `float`. `font-size`, `line-height` and `float` on it have no effect; `font-family`, `font-weight`, colour, margins, padding, border and background do. `em` in its margins means the `font-size` you gave it, not the size it is drawn at.
+- Lines go beside it down to the line it stands on, and one more if a part of the letter hangs lower, as the vowel sign of `কু` does.
+- A paragraph shorter than the letter does not get higher: the next one runs beside the letter. Put `clear: left` (`right` in right-to-left text) on the paragraphs that must start below it.
+- `-webkit-initial-letter` works too. It needs a `::first-letter` rule: on other elements it is ignored with a warning.
+
+Where you want to choose every measure yourself, float the letter instead:
 
 ```css
 p.chapter-start::first-letter {
@@ -243,11 +266,12 @@ p.chapter-start::first-letter {
     font-size: 4.8em;
     line-height: 0.8;
     padding-right: 0.08em;
-    color: #8a1c1c;
 }
 ```
 
-With the default font and `line-height` this letter is three lines high. The right numbers depend on the font and on the line height of the text: change them until the letter fits the lines beside it. A quotation mark makes the drop cap taller than a letter alone. In right-to-left text use `float: right`. A floated cap and the lines beside it go to the next page together.
+With the default font and `line-height` this letter is three lines high. The right numbers depend on the font and on the line height of the text. A quotation mark makes a drop cap taller than a letter alone. In right-to-left text use `float: right`.
+
+Either way, a drop cap and the lines beside it go to the next page together.
 
 What the first letter is:
 
@@ -256,7 +280,7 @@ What the first letter is:
 - It may be a digit or a sign, and it may come from `::before`, or from an element inside the block. A list marker does not count.
 - There is none if a picture or a line break comes first. Inline elements have none.
 
-It takes `float`, `color`, `opacity`, the `font` and `letter-spacing`, `line-height`, `text-transform`, `text-decoration`, `vertical-align` (not on a floated letter), margins, padding, borders and backgrounds. Other properties are ignored with a warning. `initial-letter` is not supported.
+It takes `initial-letter`, `float`, `color`, `opacity`, the `font` and `letter-spacing`, `line-height`, `text-transform`, `text-decoration`, `vertical-align` (not on a floated letter), margins, padding, borders and backgrounds. Other properties are ignored with a warning.
 
 Copied text, bookmarks, `string-set` and `target-text()` keep the word whole. `content(first-letter)` and `target-text(…, first-letter)` give the same whole letter with the punctuation before it, but without the punctuation after it: `A` of `A.B. Smith`.
 
@@ -378,7 +402,6 @@ The usual patterns, for a cover, a title page, the contents and then three pages
 | `revert-layer` | treated as `revert` |
 | `min()`, `max()`, `clamp()` mixing lengths and percentages; `color-mix()`; `counter(page)` outside margin boxes | the value is dropped |
 | `::first-line`, `::marker` | the rule is dropped |
-| `initial-letter` | the declaration is dropped |
 | `@supports`, `@container`, `@keyframes`, `@import`, `@page :blank` | the rule is dropped |
 | `marks`, `bleed`, `size` on `@page :first`, `:left`, `:right` | the declaration is dropped |
 | `svg`, `math`, `iframe`, `embed`, `input`, `select` | not shown |

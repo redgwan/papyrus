@@ -316,6 +316,67 @@ final class PhpPdfFont implements Font, KernsAcrossSpaces
         return $this->ttf->advanceWidth($gid);
     }
 
+    /** The height of the capitals as the font states it, in em, or null if it does not. */
+    public function capHeight(): ?float
+    {
+        $height = $this->signed('OS/2', 0) >= 2 ? $this->signed('OS/2', 88) : 0;
+
+        return $height > 0 ? $height / $this->ttf->unitsPerEm() : null;
+    }
+
+    /**
+     * Where the ink of a short text is, from the glyph outlines, in em: how high and how low over
+     * its baseline, and how far in from the left and the right end of its advance. Null when the
+     * font does not say (CFF outlines).
+     *
+     * @return array{float, float, float, float}|null
+     */
+    public function ink(string $text): ?array
+    {
+        $glyphs = [];
+        $run = $this->glyphs($text);
+        if ($run === null) {
+            foreach (mb_str_split($text, 1, 'UTF-8') as $character) {
+                $gid = $this->ttf->glyphIdForChar((int) mb_ord($character, 'UTF-8'));
+                $glyphs[] = [$gid, 0, 0, $this->ttf->advanceWidth($gid)];
+            }
+        } else {
+            foreach ($run->glyphs as $glyph) {
+                $glyphs[] = [$glyph->gid, $glyph->xOffset, $glyph->yOffset, $glyph->advance];
+            }
+        }
+        $loca = $this->ttf->tableInfo('loca');
+        $glyf = $this->ttf->tableInfo('glyf');
+        if ($loca === null || $glyf === null) {
+            return null;
+        }
+        $isLong = $this->signed('head', 50) !== 0;
+        $offset = function (int $gid) use ($isLong): int {
+            $high = $this->signed('loca', $gid * ($isLong ? 4 : 2)) & 0xFFFF;
+
+            return $isLong ? $high << 16 | ($this->signed('loca', $gid * 4 + 2) & 0xFFFF) : 2 * $high;
+        };
+        $top = $bottom = $left = $right = null;
+        $pen = 0;
+        foreach ($glyphs as [$gid, $xShift, $yShift, $advance]) {
+            $x = $pen + $xShift;
+            $pen += $advance;
+            $at = $offset($gid);
+            // An empty glyph, such as a space, has no outline and no box.
+            if ($offset($gid + 1) <= $at) {
+                continue;
+            }
+            $top = max($top ?? PHP_INT_MIN, $yShift + $this->signed('glyf', $at + 8));
+            $bottom = min($bottom ?? PHP_INT_MAX, $yShift + $this->signed('glyf', $at + 4));
+            $left = min($left ?? PHP_INT_MAX, $x + $this->signed('glyf', $at + 2));
+            $right = max($right ?? PHP_INT_MIN, $x + $this->signed('glyf', $at + 6));
+        }
+        $unitsPerEm = $this->ttf->unitsPerEm();
+
+        return $top === null ? null
+            : [$top / $unitsPerEm, $bottom / $unitsPerEm, $left / $unitsPerEm, ($pen - $right) / $unitsPerEm];
+    }
+
     public function ascent(float $size): float
     {
         return $this->verticalMetrics()[0] * $size / $this->ttf->unitsPerEm();

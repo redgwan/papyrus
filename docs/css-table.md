@@ -120,6 +120,7 @@ The table is in alphabetical order.
 | `height` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 249 / 269 |
 | `hyphens` | - | `auto`, `none`, `manual` | - |
 | `image-orientation` | - | `from-image`, `none` | - |
+| `initial-letter` | `2`, `3 1`, `2.5 drop`, `raise 3`, `normal` | `0.5` | - |
 | `inset` | - | `0`, `10px auto` | - |
 | `justify-content` | - | `center`, `space-between` | - |
 | `left` | - | `10px`, `auto`, `10%` | - |

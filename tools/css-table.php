@@ -83,6 +83,7 @@ const CONTEXT = [
     'border-collapse' => 'table', 'border-spacing' => 'table', 'table-layout' => 'table', 'empty-cells' => 'table',
     'caption-side' => 'caption',
     'vertical-align' => 'span',
+    'initial-letter' => 'first-letter',
     'list-style' => 'li', 'list-style-type' => 'li',
     // A picture in a box of its own: a div would show nothing of object-fit
     'object-fit' => 'img', 'object-position' => 'img',
@@ -94,6 +95,9 @@ const CONTEXT = [
  */
 function markup(string $context, string $style, string $extra = ''): string
 {
+    if ($context === 'first-letter') {
+        return "<style>p::first-letter { $extra; $style }</style><p style=\"font-size:12px;width:120px\">Hello wide words that fill more than one line</p>";
+    }
     $base = [
         'div' => 'width:120px;padding:4px;border:1px solid;background:linear-gradient(red,blue);font-size:12px',
         'li' => 'border:1px solid;padding:4px',

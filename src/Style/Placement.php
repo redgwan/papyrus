@@ -16,22 +16,28 @@ final readonly class Placement
      * @param  Side|null  $float  Left or Right
      * @param  bool  $isContext  Starts a block formatting context of its own (flow-root, overflow): it
      *                           holds its floats, and keeps beside those of others
+     * @param  array{float, int}|null  $initialLetter  The height of "initial-letter" in lines, and the line it stands on
      */
     public function __construct(
         public ?string $running = null,
         public ?Side $float = null,
         public ?Side $clear = null,
         public bool $isContext = false,
+        public ?array $initialLetter = null,
     ) {
     }
 
-    /** One object for all elements alike, or null for the usual case. */
-    public static function of(?string $running, ?Side $float, ?Side $clear, bool $isContext): ?self
+    /**
+     * One object for all elements alike, or null for the usual case.
+     *
+     * @param  array{float, int}|null  $initialLetter
+     */
+    public static function of(?string $running, ?Side $float, ?Side $clear, bool $isContext, ?array $initialLetter = null): ?self
     {
         /** @var array<string, self> $known */
         static $known = [];
-        if ($running !== null) {
-            return new self($running, $float, $clear, $isContext);
+        if ($running !== null || $initialLetter !== null) {
+            return new self($running, $float, $clear, $isContext, $initialLetter);
         }
         if ($float === null && $clear === null && ! $isContext) {
             return null;

@@ -58,7 +58,8 @@ final class ArchiveSamples
         $documents['drop-caps-2B'] = Papyrus::html('<style>p::first-letter { float: left; font-size: 48px; line-height: 40px; color: #900 }
             [dir=rtl]::first-letter { float: right } .raised::first-letter { float: none }</style>
             <p>“Once” upon a time.</p><p>ছোট নদী</p><p dir="rtl" lang="ar">محمد يقرأ كتابا</p><p dir="rtl" lang="ar">لا تخف</p>
-            <p class="raised" dir="rtl" lang="ur">کتاب</p>')->pdfA(PdfA::A2b)->title('Drop caps')->language('en');
+            <p class="raised" dir="rtl" lang="ur">کتاب</p>
+            <p class="initial">Initial letters too.</p><style>.initial::first-letter { initial-letter: 3 1 }</style>')->pdfA(PdfA::A2b)->title('Drop caps')->language('en');
         $documents['attachments'] = Papyrus::html('<p>Files</p>')->pdfA(PdfA::A3b)
             ->attach(new Attachment('numbers.csv', "a,b\n1,2\n", 'text/csv', 'Numbers ü', AfRelationship::Data))
             ->attach(new Attachment('Zusatz ü (1).bin', "\0\1\2"));

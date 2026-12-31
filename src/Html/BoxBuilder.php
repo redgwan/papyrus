@@ -23,6 +23,7 @@ use Papyrus\Layout\PageNeeds;
 use Papyrus\Limits;
 use Papyrus\Paint\Image;
 use Papyrus\PapyrusException;
+use Papyrus\Text\FontProvider;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Style\CounterFormat;
 use Papyrus\Style\Length;
@@ -145,6 +146,7 @@ final class BoxBuilder
         private readonly Warnings $warnings,
         private readonly Limits $limits = new Limits(),
         private readonly ?string $baseUrl = null,
+        private readonly ?FontProvider $fonts = null,
     ) {
         if ($baseUrl !== null && preg_match('~^https?://[^/?#\s]+[^\s]*$~iD', $baseUrl) !== 1) {
             throw new PapyrusException('The base URL must be an absolute http or https URL.');
@@ -242,13 +244,19 @@ final class BoxBuilder
         if ($blocks === []) {
             return;
         }
-        $this->firstLetters ??= new FirstLetters($this->cascade, $this->warnings, $this->limits, $this->restyle(...));
+        $this->firstLetters ??= $this->lettering();
         foreach ($numbers as [$text]) {
             $this->firstLetters->unknown($text);
         }
         foreach ($blocks as [$box, $element]) {
             $this->floats = $this->firstLetters->apply($box, $element) || $this->floats;
         }
+    }
+
+    private function lettering(): FirstLetters
+    {
+        return new FirstLetters($this->cascade, $this->warnings, $this->limits, $this->restyle(...),
+            $this->fonts === null ? null : new InitialLetter($this->fonts));
     }
 
     /** @param list<Box> $out receives the element's boxes: none, one, or the parts of a split inline */
@@ -277,6 +285,9 @@ final class BoxBuilder
             $this->running($element, $style, $parent, $depth, $out, $counter);
 
             return;
+        }
+        if ($style->placement?->initialLetter !== null) {
+            $this->warnings->add('"initial-letter" works on ::first-letter only');
         }
         $this->generator->counters->apply($style, $depth, $counter);
         // A column outside a table is left out of the pages, so it cannot start a part.
@@ -447,7 +458,7 @@ final class BoxBuilder
         // Those of text that is not known yet have no first letter.
         foreach ($this->deferred as [$text]) {
             if ($this->lettered !== [] && count($this->lettered) > $lettered) {
-                $this->firstLetters ??= new FirstLetters($this->cascade, $this->warnings, $this->limits, $this->restyle(...));
+                $this->firstLetters ??= $this->lettering();
                 $this->firstLetters->unknown($text);
             }
         }

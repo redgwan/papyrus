@@ -24,6 +24,7 @@ final class Properties
         'string-set' => ['stringSet', false],
         'position' => ['running', false],
         'float' => ['float', false],
+        'initial-letter' => ['initialLetter', false],
         'clear' => ['clear', false],
         'overflow-x' => ['overflowX', false],
         'overflow-y' => ['overflowY', false],
@@ -237,6 +238,9 @@ final class Properties
         if ($name === 'border-spacing') {
             return self::spacing($parts, $context->values);
         }
+        if ($name === 'initial-letter') {
+            return self::initialLetter($parts, $context->values);
+        }
         if (count($parts) !== 1) {
             throw new InvalidValue();
         }
@@ -440,6 +444,40 @@ final class Properties
     }
 
     /** @param list<string> $allowed */
+    /**
+     * "normal", or a height of one line or more with the line to stand on: a whole number, "drop"
+     * or "raise" (CSS Inline 3, 7). Without one the letter sinks as deep as it is high.
+     *
+     * @param  list<list<Token>>  $parts
+     * @return array{float, int}|null
+     */
+    private static function initialLetter(array $parts, ValueContext $context): ?array
+    {
+        if (count($parts) === 1 && Values::keyword($parts[0]) === 'normal') {
+            return null;
+        }
+        $size = $sink = null;
+        foreach ($parts as $part) {
+            $keyword = Values::keyword($part);
+            if ($sink === null && ($keyword === 'drop' || $keyword === 'raise')) {
+                $sink = $keyword === 'raise' ? 1 : 0;
+            } elseif ($size === null && count($part) === 1 && $part[0]->type === 'number') {
+                $size = Values::number($part, $context);
+            } elseif ($sink === null && $size !== null && count($part) === 1 && $part[0]->type === 'number') {
+                $number = Values::number($part, $context);
+                $sink = $number >= 1 && floor($number) === $number ? (int) min(100.0, $number) : throw new InvalidValue();
+            } else {
+                throw new InvalidValue();
+            }
+        }
+        if ($size === null || $size < 1) {
+            throw new InvalidValue();
+        }
+        $size = min(100.0, $size);
+
+        return [$size, $sink === null || $sink === 0 ? (int) $size : $sink];
+    }
+
     private static function oneOf(?string $keyword, array $allowed): string
     {
         return $keyword !== null && in_array($keyword, $allowed, true) ? $keyword : throw new InvalidValue();

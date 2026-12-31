@@ -23,7 +23,7 @@ final class StyleBuilder
     private const array SIDES = ['Top', 'Right', 'Bottom', 'Left'];
 
     /** Fields that ComputedStyle::$placement stands for, with their initial values */
-    private const array PLACEMENT = ['running' => null, 'float' => 'none', 'clear' => 'none', 'overflowX' => 'visible', 'overflowY' => 'visible'];
+    private const array PLACEMENT = ['running' => null, 'float' => 'none', 'clear' => 'none', 'overflowX' => 'visible', 'overflowY' => 'visible', 'initialLetter' => null];
 
     /** @var array<string, mixed> */
     private readonly array $initial;
@@ -217,6 +217,7 @@ final class StyleBuilder
             'clear' => strtolower($placement->clear->name ?? 'none'),
             'overflowX' => $overflow,
             'overflowY' => $overflow,
+            'initialLetter' => $placement->initialLetter,
         ];
     }
 
@@ -254,7 +255,7 @@ final class StyleBuilder
             $fields['textDecoration'] = array_slice($fields['textDecoration'], $decorations);
         }
         $fields['display'] = $display === 'flow-root' ? 'block' : $display;
-        $fields['placement'] = Placement::of($fields['running'], $float, $clear, $isContext && in_array($fields['display'], ['block', 'list-item'], true));
+        $fields['placement'] = Placement::of($fields['running'], $float, $clear, $isContext && in_array($fields['display'], ['block', 'list-item'], true), $fields['initialLetter']);
 
         return array_diff_key($fields, self::PLACEMENT);
     }
