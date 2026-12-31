@@ -30,10 +30,10 @@ use Papyrus\Tests\Wpt\TestList;
 /** Well-known properties that Papyrus does not support, which authors use often */
 const UNSUPPORTED = [
     'columns', 'column-count', 'column-width', 'column-gap', 'column-rule', 'column-fill',
-    'z-index', 'text-shadow', 'word-spacing', 'font-variant', 'hyphens',
+    'text-shadow', 'word-spacing', 'font-variant', 'hyphens',
     'tab-size', 'flex', 'flex-direction', 'flex-wrap', 'flex-grow', 'flex-shrink', 'flex-basis', 'justify-content',
-    'align-items', 'align-self', 'gap', 'row-gap', 'grid-template-columns', 'quotes', 'text-overflow', 'top',
-    'right', 'bottom', 'left', 'inset', 'object-fit', 'aspect-ratio', 'writing-mode', 'font-feature-settings',
+    'align-items', 'align-self', 'gap', 'row-gap', 'grid-template-columns', 'quotes', 'text-overflow',
+    'object-fit', 'aspect-ratio', 'writing-mode', 'font-feature-settings',
     'clip-path', 'filter', 'text-wrap', 'image-orientation',
 ];
 
@@ -42,6 +42,7 @@ const SHORTHANDS = [
     'margin', 'padding', 'border', 'border-top', 'border-right', 'border-bottom', 'border-left', 'border-width',
     'border-style', 'border-color', 'border-radius', 'background', 'font', 'list-style', 'text-decoration',
     'page-break-before', 'page-break-after', 'page-break-inside', 'word-wrap', 'overflow',
+    'inset', 'inset-block', 'inset-inline',
 ];
 
 /** Longhands of Properties::FIELDS that are not written in CSS */
@@ -54,6 +55,7 @@ const NOT_CSS = ['-x-lang'];
 const UNSEEN = [
     'counter-reset', 'counter-increment', 'counter-set', 'string-set', 'position', 'break-before', 'break-after',
     'break-inside', 'page-break-before', 'page-break-after', 'page-break-inside', 'orphans', 'widows', 'line-break', 'clear',
+    'z-index',
 ];
 
 /** A 1 x 1 PNG as a data URL, the same one that tools/css-table/values.php tries */
@@ -76,7 +78,14 @@ const ALTERNATIVE = [
 ];
 
 /** What a property needs beside it to show its effect, given to the test element with and without it */
-const NEEDS = ['transform-origin' => 'transform:rotate(10deg)', 'object-position' => 'object-fit:none'];
+const NEEDS = [
+    'transform-origin' => 'transform:rotate(10deg)', 'object-position' => 'object-fit:none',
+    // Offsets move positioned boxes only
+    'top' => 'position:relative', 'right' => 'position:relative', 'bottom' => 'position:relative', 'left' => 'position:relative',
+    'inset' => 'position:relative', 'inset-block' => 'position:relative', 'inset-inline' => 'position:relative',
+    'inset-block-start' => 'position:relative', 'inset-block-end' => 'position:relative',
+    'inset-inline-start' => 'position:relative', 'inset-inline-end' => 'position:relative',
+];
 
 /** The element a property applies to, where a plain block would not show its effect */
 const CONTEXT = [

@@ -112,7 +112,7 @@ final class Painter
                 $anchors = $page->anchors;
                 $this->stacked($fragment, $page, $left, $top, $container, $canvas, $again, $blocks, $lines);
                 $page->anchors = $anchors;
-                $this->found[$slot] = [$fragment->box->style->placement->zIndex ?? 0, $page->commands];
+                array_splice($this->found, $slot, 1, [[$fragment->box->style->placement->zIndex ?? 0, $page->commands]]);
                 $page->commands = $kept;
             }
             if ($isContext) {
@@ -190,7 +190,7 @@ final class Painter
             $kept = $page->commands;
             $page->commands = [];
             $this->stacked($fragment, $page, $x, $y, $container, $canvas, $repeated, $blocks, $lines);
-            $this->found[$slot] = [$fragment->box->style->placement->zIndex ?? 0, $page->commands];
+            array_splice($this->found, $slot, 1, [[$fragment->box->style->placement->zIndex ?? 0, $page->commands]]);
             $page->commands = $kept;
         } else {
             $this->stacked($fragment, $page, $x, $y, $container, $canvas, $repeated, $blocks, $lines);

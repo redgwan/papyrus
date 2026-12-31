@@ -16,31 +16,31 @@ version of Papyrus with another, not Papyrus with a browser.
 
 | Area | Tests | Judged | Passed | Failed | Unsupported | Blank | Passed of judged | Passed of all |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
-| `css/CSS2/backgrounds` | 50 | 32 | 30 | 2 | 18 | 0 | 94 % | 60 % |
-| `css/CSS2/borders` | 50 | 39 | 38 | 1 | 11 | 0 | 97 % | 76 % |
-| `css/CSS2/box` | 17 | 9 | 7 | 2 | 8 | 0 | - | - |
-| `css/CSS2/box-display` | 50 | 34 | 31 | 3 | 16 | 0 | 91 % | 62 % |
-| `css/CSS2/colors` | 19 | 15 | 15 | 0 | 4 | 0 | - | - |
-| `css/CSS2/linebox` | 50 | 8 | 8 | 0 | 42 | 0 | - | - |
-| `css/CSS2/lists` | 50 | 35 | 35 | 0 | 15 | 0 | 100 % | 70 % |
-| `css/CSS2/margin-padding-clear` | 50 | 39 | 38 | 1 | 11 | 0 | 97 % | 76 % |
-| `css/CSS2/normal-flow` | 53 | 25 | 24 | 1 | 28 | 0 | 96 % | 45 % |
-| `css/CSS2/pagination` | 43 | 35 | 33 | 2 | 8 | 0 | 94 % | 77 % |
-| `css/CSS2/tables` | 50 | 27 | 27 | 0 | 23 | 0 | 100 % | 54 % |
-| `css/CSS2/text` | 50 | 29 | 29 | 0 | 21 | 0 | 100 % | 58 % |
-| `css/CSS2/values` | 25 | 17 | 13 | 4 | 8 | 0 | - | - |
-| `css/CSS2/visudet` | 28 | 1 | 0 | 1 | 27 | 0 | - | - |
-| `css/css-backgrounds` | 50 | 7 | 7 | 0 | 43 | 0 | - | - |
+| `css/CSS2/backgrounds` | 50 | 39 | 36 | 3 | 11 | 0 | 92 % | 72 % |
+| `css/CSS2/borders` | 50 | 45 | 44 | 1 | 5 | 0 | 98 % | 88 % |
+| `css/CSS2/box` | 17 | 15 | 12 | 3 | 2 | 0 | - | - |
+| `css/CSS2/box-display` | 50 | 46 | 42 | 4 | 4 | 0 | 91 % | 84 % |
+| `css/CSS2/colors` | 19 | 17 | 17 | 0 | 2 | 0 | - | - |
+| `css/CSS2/linebox` | 50 | 45 | 43 | 2 | 5 | 0 | 96 % | 86 % |
+| `css/CSS2/lists` | 50 | 36 | 36 | 0 | 14 | 0 | 100 % | 72 % |
+| `css/CSS2/margin-padding-clear` | 50 | 48 | 47 | 1 | 2 | 0 | 98 % | 94 % |
+| `css/CSS2/normal-flow` | 53 | 37 | 34 | 3 | 16 | 0 | 92 % | 64 % |
+| `css/CSS2/pagination` | 43 | 37 | 35 | 2 | 6 | 0 | 95 % | 81 % |
+| `css/CSS2/tables` | 50 | 44 | 40 | 4 | 6 | 0 | 91 % | 80 % |
+| `css/CSS2/text` | 50 | 32 | 29 | 3 | 18 | 0 | 91 % | 58 % |
+| `css/CSS2/values` | 25 | 18 | 13 | 5 | 7 | 0 | - | - |
+| `css/CSS2/visudet` | 28 | 11 | 10 | 1 | 17 | 0 | - | - |
+| `css/css-backgrounds` | 50 | 15 | 14 | 1 | 35 | 0 | - | - |
 | `css/css-box` | 48 | 0 | 0 | 0 | 48 | 0 | - | - |
 | `css/css-break` | 52 | 0 | 0 | 0 | 52 | 0 | - | - |
-| `css/css-sizing` | 100 | 4 | 3 | 1 | 96 | 0 | - | - |
-| `css/css-tables` | 90 | 32 | 23 | 9 | 58 | 0 | 72 % | 26 % |
-| `css/printing` | 30 | 1 | 1 | 0 | 29 | 0 | - | - |
-| **All** | 955 | 389 | 362 | 27 | 566 | 0 | 93 % | 38 % |
+| `css/css-sizing` | 100 | 5 | 4 | 1 | 95 | 0 | - | - |
+| `css/css-tables` | 90 | 46 | 35 | 11 | 44 | 0 | 76 % | 39 % |
+| `css/printing` | 30 | 4 | 3 | 1 | 26 | 0 | - | - |
+| **All** | 955 | 540 | 494 | 46 | 415 | 0 | 91 % | 52 % |
 
 ## Weak spots
 
-- 42 of the 362 passes also hold with the test's own CSS taken away, so they show little.
+- 45 of the 494 passes also hold with the test's own CSS taken away, so they show little.
 - A difference thinner than a CSS pixel is not seen.
 - CSS that Papyrus drops without a warning, such as `outline`, cannot make a test unsupported.
 
@@ -48,6 +48,5 @@ version of Papyrus with another, not Papyrus with a browser.
 
 What most often stood in the way, with the number of tests:
 
-- `css/CSS2/visudet`: Unsupported display value "inline-block"; treated as inline (16); Cannot load "css/CSS2/visudet/support/height-25-width-50.svg": SVG images are not supported (use PNG or JPEG) (9); Ignored invalid value for "list-style-type": "\2022" (1).
-- `css/css-box`: Ignored unsupported CSS property "position" (18); Ignored unsupported CSS property "margin-trim" (16); Ignored invalid value for "width": min-content (10).
-- `css/css-break`: Ignored unsupported CSS property "columns" (27); Ignored unsupported CSS property "column-count" (9); Ignored unsupported CSS property "position" (6).
+- `css/css-box`: Ignored unsupported CSS property "margin-trim" (29); Ignored invalid value for "width": min-content (10); Ignored unsupported CSS property "columns" (6).
+- `css/css-break`: Ignored unsupported CSS property "columns" (31); Ignored unsupported CSS property "column-count" (9); Ignored unsupported CSS property "flex-wrap" (3).

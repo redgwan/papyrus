@@ -52,6 +52,11 @@ final class CssSupportTest extends TestCase
         yield 'counters()' => $on('counter-increment: n', '.t::before { content: counters(n, ".") }');
         yield 'counter-set' => $on('counter-set: n 7', '.t::before { content: counter(n) }');
         yield 'position: running()' => $on('position: running(r)');
+        yield 'position: relative' => $on('position: relative; top: 4px');
+        yield 'position: absolute' => $on('position: absolute; left: 40px');
+        yield 'position: fixed' => $on('position: fixed; bottom: 0');
+        yield 'display: inline-block' => $on('display: inline-block; width: 50px');
+        yield 'display: inline-table' => $on('display: inline-table; width: 50px');
 
         yield 'display: inline' => $on('display: inline', '.t { background-color: #ccc }');
 
@@ -260,17 +265,16 @@ final class CssSupportTest extends TestCase
     /** @return iterable<string, array{0: string, 1: string, 2?: string}> CSS, part of the warning, body */
     public static function reported(): iterable
     {
-        foreach (['position: absolute', 'top: 0', 'z-index: 1',
-            'text-shadow: none', 'word-spacing: 2px', 'font-variant: small-caps', 'hyphens: auto', 'tab-size: 4',
+        foreach (['text-shadow: none', 'word-spacing: 2px', 'font-variant: small-caps', 'hyphens: auto', 'tab-size: 4',
             'column-count: 2', 'flex-direction: column', 'gap: 4px', 'quotes: none',
             'text-overflow: ellipsis'] as $declaration) {
             $name = strstr($declaration, ':', true);
             yield $declaration => [".t { $declaration }", "Ignored unsupported CSS property \"$name\""];
         }
-        foreach (['inline-block', 'inline-flex', 'inline-grid', 'contents', 'flex', 'grid'] as $value) {
+        foreach (['inline-flex', 'inline-grid', 'contents', 'flex', 'grid'] as $value) {
             yield "display: $value" => [".t { display: $value }", "Unsupported display value \"$value\""];
         }
-        yield 'display: inline-table' => ['.t { display: inline-table }', 'Unsupported display value "inline-table"'];
+        yield 'position: sticky' => ['.t { position: sticky; top: 0 }', 'position: sticky'];
         yield 'visibility: collapse' => ['.t { visibility: collapse }', 'treated as hidden'];
         yield 'table wider than the page' => ['', 'A table is wider than the space it has', '<table><tr><td>'.str_repeat('long', 60).'</table>'];
         foreach (['top', 'middle', 'bottom', 'text-top', 'text-bottom'] as $value) {

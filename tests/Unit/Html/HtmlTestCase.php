@@ -62,6 +62,8 @@ abstract class HtmlTestCase extends TestCase
             BoxKind::Image => 'image',
             BoxKind::LineBreak => 'br',
             BoxKind::Float => 'float',
+            BoxKind::Atomic => 'atomic',
+            BoxKind::Positioned => 'positioned',
         };
         $children = implode(' ', array_map(self::tree(...), $box->children));
 

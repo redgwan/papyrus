@@ -562,9 +562,9 @@ final class CountersTest extends TestCase
     #[Test]
     public function other_position_values_are_still_reported(): void
     {
-        $result = self::render('p { position: absolute } div { position: static }', '<p>x</p>');
+        $result = self::render('p { position: page } div { position: static }', '<p>x</p>');
 
-        self::assertSame(['Ignored unsupported CSS property "position"'], $result->warnings());
+        self::assertSame(['Ignored invalid value for "position": page'], $result->warnings());
     }
 
     private static function document(string $css, string $body): Document

@@ -318,10 +318,10 @@ final class BoxBuilder
             }
             $holder = new Box(
                 $isAbsolute ? BoxKind::Positioned : BoxKind::Atomic,
-                $isAbsolute ? $this->holder($parent, $placement->inline ?? false) : $box->style,
+                $isAbsolute ? $this->holder($parent, $placement->inline) : $box->style,
             );
             $holder->children = [$box];
-            $out[$i] = $holder;
+            array_splice($out, $i, 1, [$holder]);
         }
     }
 

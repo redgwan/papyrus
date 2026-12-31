@@ -181,7 +181,9 @@ final class LineComposer
         }
         $flush();
         foreach ($this->align() as $i => $shift) {
-            $items[$i]['shift'] = $shift;
+            if (isset($items[$i])) {
+                $items[$i]['shift'] = $shift;
+            }
         }
 
         $free = $this->lineWidth - $indent - $x;

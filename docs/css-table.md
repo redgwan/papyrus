@@ -18,16 +18,16 @@ The table is in alphabetical order.
 | `align-items` | - | `center`, `stretch` | - |
 | `align-self` | - | `center`, `end` | - |
 | `aspect-ratio` | - | `16 / 9`, `auto` | - |
-| `background` | `red`, `none`, `url(image) no-repeat center`, `linear-gradient(red, blue)`, `center / cover url(image)` | - | 104 / 118 |
-| `background-attachment` † | `scroll` | `fixed`, `local` | - |
-| `background-clip` | `border-box`, `padding-box`, `content-box` | `text` | 1 / 1 |
-| `background-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `hsl(0 100% 50%)`, `oklch(60% 0.2 30)`, `currentcolor`, `transparent` | - | 134 / 144 |
-| `background-image` | `none`, `url(image)`, `linear-gradient(red, blue)`, `radial-gradient(red, blue)`, `repeating-linear-gradient(red 0 10px, blue 10px 20px)` | `conic-gradient(red, blue)` (partly) | 23 / 24 |
-| `background-origin` | `border-box`, `padding-box`, `content-box` | `text` | - |
-| `background-position` | `center`, `left top`, `10px 20%`, `calc(10px + 2%) center`, `50% 50%` | - | 16 / 17 |
-| `background-repeat` | `repeat`, `no-repeat`, `repeat-x`, `repeat-y`, `repeat no-repeat` | `space`, `round` | 17 / 18 |
-| `background-size` | `auto`, `cover`, `contain`, `10px 20px`, `50%`, `calc(10px + 2%) auto` | - | 2 / 2 |
-| `border` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)`, `medium` | - | 35 / 44 |
+| `background` | `red`, `none`, `url(image) no-repeat center`, `linear-gradient(red, blue)`, `center / cover url(image)` | - | 160 / 187 |
+| `background-attachment` † | `scroll` | `fixed`, `local` | 1 / 1 |
+| `background-clip` | `border-box`, `padding-box`, `content-box` | `text` | 5 / 5 |
+| `background-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `hsl(0 100% 50%)`, `oklch(60% 0.2 30)`, `currentcolor`, `transparent` | - | 191 / 204 |
+| `background-image` | `none`, `url(image)`, `linear-gradient(red, blue)`, `radial-gradient(red, blue)`, `repeating-linear-gradient(red 0 10px, blue 10px 20px)` | `conic-gradient(red, blue)` (partly) | 31 / 35 |
+| `background-origin` | `border-box`, `padding-box`, `content-box` | `text` | 2 / 3 |
+| `background-position` | `center`, `left top`, `10px 20%`, `calc(10px + 2%) center`, `50% 50%` | - | 19 / 22 |
+| `background-repeat` | `repeat`, `no-repeat`, `repeat-x`, `repeat-y`, `repeat no-repeat` | `space`, `round` | 23 / 26 |
+| `background-size` | `auto`, `cover`, `contain`, `10px 20px`, `50%`, `calc(10px + 2%) auto` | - | 3 / 4 |
+| `border` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)`, `medium` | - | 69 / 85 |
 | `border-block` | `1px solid red`, `none`, `thin dashed #f00` | - | - |
 | `border-block-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `currentcolor`, `transparent` | - | - |
 | `border-block-end` | `1px solid red`, `none`, `thin dashed #f00` | - | 0 / 1 |
@@ -40,14 +40,14 @@ The table is in alphabetical order.
 | `border-block-start-width` | `thin`, `medium`, `thick`, `2px`, `calc(1px + 1px)` | `-1px` | - |
 | `border-block-style` | `none`, `solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`, `hidden` | - | - |
 | `border-block-width` | `thin`, `medium`, `thick`, `2px`, `calc(1px + 1px)` | `-1px` | - |
-| `border-bottom` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)` | - | 18 / 19 |
+| `border-bottom` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)` | - | 25 / 26 |
 | `border-bottom-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `currentcolor`, `transparent` | - | 5 / 5 |
 | `border-bottom-left-radius` | `4px`, `10%`, `4px 8px`, `10px 5px`, `calc(1px + 2%)` | `10px / 5px` | - |
 | `border-bottom-right-radius` | `4px`, `10%`, `4px 8px`, `10px 5px`, `calc(1px + 2%)` | `10px / 5px` | - |
-| `border-bottom-style` | `none`, `solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`, `hidden` | - | 7 / 7 |
-| `border-bottom-width` | `thin`, `medium`, `thick`, `2px`, `calc(1px + 1px)` | `-1px` | 7 / 7 |
-| `border-collapse` | `separate`, `collapse` | - | 39 / 43 |
-| `border-color` | `red`, `#f00 blue`, `currentcolor`, `transparent` | - | 5 / 7 |
+| `border-bottom-style` | `none`, `solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`, `hidden` | - | 10 / 10 |
+| `border-bottom-width` | `thin`, `medium`, `thick`, `2px`, `calc(1px + 1px)` | `-1px` | 8 / 8 |
+| `border-collapse` | `separate`, `collapse` | - | 52 / 58 |
+| `border-color` | `red`, `#f00 blue`, `currentcolor`, `transparent` | - | 6 / 8 |
 | `border-inline` | `1px solid red`, `none`, `thin dashed #f00` | - | - |
 | `border-inline-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `currentcolor`, `transparent` | - | - |
 | `border-inline-end` | `1px solid red`, `none`, `thin dashed #f00` | - | 1 / 1 |
@@ -60,34 +60,34 @@ The table is in alphabetical order.
 | `border-inline-start-width` | `thin`, `medium`, `thick`, `2px`, `calc(1px + 1px)` | `-1px` | - |
 | `border-inline-style` | `none`, `solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`, `hidden` | - | - |
 | `border-inline-width` | `thin`, `medium`, `thick`, `2px`, `calc(1px + 1px)` | `-1px` | - |
-| `border-left` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)` | - | 23 / 23 |
+| `border-left` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)` | - | 26 / 27 |
 | `border-left-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `currentcolor`, `transparent` | - | 6 / 6 |
 | `border-left-style` | `none`, `solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`, `hidden` | - | 14 / 16 |
 | `border-left-width` | `thin`, `medium`, `thick`, `2px`, `calc(1px + 1px)` | `-1px` | 7 / 7 |
-| `border-radius` | `4px`, `10% 5px`, `4px 8px / 2px`, `calc(1px + 2%)` | - | - |
-| `border-right` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)` | - | 23 / 23 |
+| `border-radius` | `4px`, `10% 5px`, `4px 8px / 2px`, `calc(1px + 2%)` | - | 0 / 1 |
+| `border-right` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)` | - | 26 / 26 |
 | `border-right-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `currentcolor`, `transparent` | - | 7 / 7 |
-| `border-right-style` | `none`, `solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`, `hidden` | - | 16 / 18 |
-| `border-right-width` | `thin`, `medium`, `thick`, `2px`, `calc(1px + 1px)` | `-1px` | 9 / 9 |
-| `border-spacing` | `2px`, `2px 4px`, `calc(1px + 1px)` | `10%` | 10 / 13 |
-| `border-style` | `solid`, `dashed dotted`, `none`, `double solid none` | - | 5 / 6 |
-| `border-top` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)` | - | 28 / 29 |
+| `border-right-style` | `none`, `solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`, `hidden` | - | 17 / 19 |
+| `border-right-width` | `thin`, `medium`, `thick`, `2px`, `calc(1px + 1px)` | `-1px` | 10 / 10 |
+| `border-spacing` | `2px`, `2px 4px`, `calc(1px + 1px)` | `10%` | 26 / 32 |
+| `border-style` | `solid`, `dashed dotted`, `none`, `double solid none` | - | 6 / 7 |
+| `border-top` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)` | - | 36 / 40 |
 | `border-top-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `currentcolor`, `transparent` | - | 4 / 4 |
 | `border-top-left-radius` | `4px`, `10%`, `4px 8px`, `10px 5px`, `calc(1px + 2%)` | `10px / 5px` | - |
 | `border-top-right-radius` | `4px`, `10%`, `4px 8px`, `10px 5px`, `calc(1px + 2%)` | `10px / 5px` | - |
-| `border-top-style` | `none`, `solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`, `hidden` | - | 8 / 8 |
-| `border-top-width` | `thin`, `medium`, `thick`, `2px`, `calc(1px + 1px)` | `-1px` | 8 / 8 |
-| `border-width` | `thin`, `1px`, `1px 2px`, `1px 2px 3px 4px`, `thick` | - | 4 / 4 |
-| `bottom` | - | `10px`, `auto`, `10%` | - |
-| `box-shadow` | `none`, `2px 2px red`, `0 0 4px rgb(0 0 0 / 50%)`, `1px 1px 2px 1px #000 inset`, `0 0 0 1em red, 1px 1px blue` | - | 4 / 4 |
-| `box-sizing` | `content-box`, `border-box` | `padding-box` | - |
+| `border-top-style` | `none`, `solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`, `hidden` | - | 10 / 10 |
+| `border-top-width` | `thin`, `medium`, `thick`, `2px`, `calc(1px + 1px)` | `-1px` | 10 / 10 |
+| `border-width` | `thin`, `1px`, `1px 2px`, `1px 2px 3px 4px`, `thick` | - | 6 / 7 |
+| `bottom` | `10px`, `auto`, `10%` | - | 7 / 7 |
+| `box-shadow` | `none`, `2px 2px red`, `0 0 4px rgb(0 0 0 / 50%)`, `1px 1px 2px 1px #000 inset`, `0 0 0 1em red, 1px 1px blue` | - | 5 / 5 |
+| `box-sizing` | `content-box`, `border-box` | `padding-box` | 1 / 2 |
 | `break-after` | `auto`, `avoid`, `avoid-page`, `page`, `always`, `left`, `right`, `column` | - | - |
 | `break-before` | `auto`, `avoid`, `avoid-page`, `page`, `always`, `left`, `right`, `column` | - | 1 / 1 |
 | `break-inside` | `auto`, `avoid`, `avoid-page` | `always` | 1 / 1 |
-| `caption-side` | `top`, `bottom` | `left`, `block-start` | 2 / 2 |
-| `clear` | `left`, `right`, `both`, `none`, `inline-start`, `inline-end` | - | 5 / 5 |
+| `caption-side` | `top`, `bottom` | `left`, `block-start` | 3 / 3 |
+| `clear` | `left`, `right`, `both`, `none`, `inline-start`, `inline-end` | - | 6 / 6 |
 | `clip-path` | - | `circle(50%)`, `none` | - |
-| `color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `hsl(0 100% 50%)`, `oklch(60% 0.2 30)`, `currentcolor` | - | 51 / 55 |
+| `color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `hsl(0 100% 50%)`, `oklch(60% 0.2 30)`, `currentcolor` | - | 92 / 100 |
 | `column-count` | - | `2`, `auto` | - |
 | `column-fill` | - | `auto`, `balance` | - |
 | `column-gap` | - | `10px`, `normal` | - |
@@ -97,9 +97,9 @@ The table is in alphabetical order.
 | `counter-increment` | `none`, `item`, `item 2` | - | 15 / 15 |
 | `counter-reset` | `none`, `item`, `item 2`, `item -1` | - | 12 / 12 |
 | `counter-set` | `none`, `item`, `item 2` | - | - |
-| `direction` | `ltr`, `rtl` | `all`, `ltr rtl` | 9 / 11 |
-| `display` | `block`, `inline`, `list-item`, `none`, `table`, `table-row`, `table-cell`, `table-caption`, `flow-root` | `inline-block` (partly), `flex`, `grid`, `contents` (partly), `inline-table` (partly) | 108 / 113 |
-| `empty-cells` | `show`, `hide` | - | 6 / 6 |
+| `direction` | `ltr`, `rtl` | `all`, `ltr rtl` | 13 / 15 |
+| `display` | `block`, `inline`, `inline-block`, `list-item`, `none`, `table`, `table-row`, `table-cell`, `table-caption`, `flow-root`, `inline-table` | `flex`, `grid`, `contents` (partly) | 174 / 191 |
+| `empty-cells` | `show`, `hide` | - | 6 / 7 |
 | `filter` | - | `blur(2px)`, `none` | - |
 | `flex` | - | `1`, `none`, `1 1 auto` | - |
 | `flex-basis` | - | `10px`, `auto` | - |
@@ -107,73 +107,79 @@ The table is in alphabetical order.
 | `flex-grow` | - | `1`, `0` | - |
 | `flex-shrink` | - | `0`, `1` | - |
 | `flex-wrap` | - | `wrap`, `nowrap` | - |
-| `float` | `left`, `right`, `none`, `inline-start`, `inline-end` | `footnote` | 24 / 26 |
-| `font` | `12px serif`, `italic bold 12px/1.5 serif`, `bold 1em sans-serif` | `small-caps 12px serif` (partly), `condensed 12px serif` (partly) | 54 / 61 |
-| `font-family` | `serif`, `sans-serif`, `monospace`, `"Noto Nastaliq Urdu"`, `Arial, serif` | `no-such-font` | 10 / 11 |
+| `float` | `left`, `right`, `none`, `inline-start`, `inline-end` | `footnote` | 29 / 32 |
+| `font` | `12px serif`, `italic bold 12px/1.5 serif`, `bold 1em sans-serif` | `small-caps 12px serif` (partly), `condensed 12px serif` (partly) | 94 / 111 |
+| `font-family` | `serif`, `sans-serif`, `monospace`, `"Noto Nastaliq Urdu"`, `Arial, serif` | `no-such-font` | 17 / 20 |
 | `font-feature-settings` | - | `"liga" 0`, `normal` | - |
-| `font-size` | `medium`, `xx-small`, `xxx-large`, `smaller`, `larger`, `12px`, `12pt`, `1.5em`, `10%`, `calc(1em + 2px)` | - | 29 / 31 |
+| `font-size` | `medium`, `xx-small`, `xxx-large`, `smaller`, `larger`, `12px`, `12pt`, `1.5em`, `10%`, `calc(1em + 2px)` | - | 51 / 58 |
 | `font-style` | `normal`, `italic`, `oblique` | `oblique 10deg` | - |
 | `font-variant` | - | `small-caps`, `normal` | - |
 | `font-weight` | `normal`, `bold`, `bolder`, `lighter`, `100`, `600`, `1000` | - | - |
 | `gap` | - | `10px`, `10px 20px` | - |
 | `grid-template-columns` | - | `1fr 2fr`, `repeat(2, 1fr)`, `none` | - |
-| `height` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 249 / 269 |
+| `height` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 348 / 381 |
 | `hyphens` | - | `auto`, `none`, `manual` | - |
 | `image-orientation` | - | `from-image`, `none` | - |
-| `inset` | - | `0`, `10px auto` | - |
+| `inset` | `0`, `10px auto` | - | - |
+| `inset-block` | `0`, `10px 20px` | - | - |
+| `inset-block-end` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | - |
+| `inset-block-start` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | - |
+| `inset-inline` | `0`, `10px 20px` | - | - |
+| `inset-inline-end` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | - |
+| `inset-inline-start` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | - |
 | `justify-content` | - | `center`, `space-between` | - |
-| `left` | - | `10px`, `auto`, `10%` | - |
+| `left` | `10px`, `auto`, `10%` | - | 53 / 64 |
 | `letter-spacing` | `normal`, `1px`, `0.1em`, `-1px`, `calc(1px + 1px)` | `2%` | 6 / 6 |
 | `line-break` | `auto`, `loose`, `normal`, `strict`, `anywhere` | - | - |
-| `line-height` | `normal`, `1.5`, `20px`, `150%`, `calc(1em + 2px)` | - | 4 / 4 |
-| `list-style` | `square`, `decimal outside` | `none inside` (partly), `upper-roman url("a.png")` (partly) | 8 / 8 |
-| `list-style-type` | `none`, `disc`, `circle`, `square`, `decimal`, `decimal-leading-zero`, `lower-alpha`, `upper-alpha`, `lower-latin`, `upper-latin`, `lower-roman`, `upper-roman`, `lower-greek`, `bengali`, `arabic-indic`, `persian`, `hebrew`, `devanagari` | `armenian`, `georgian`, `cjk-ideographic` | 3 / 3 |
-| `margin` | `0`, `auto`, `4px 8px`, `10% auto`, `1px 2px 3px 4px`, `calc(4px + 2%)` | - | 57 / 67 |
+| `line-height` | `normal`, `1.5`, `20px`, `150%`, `calc(1em + 2px)` | - | 32 / 36 |
+| `list-style` | `square`, `decimal outside` | `none inside` (partly), `upper-roman url("a.png")` (partly) | 9 / 9 |
+| `list-style-type` | `none`, `disc`, `circle`, `square`, `decimal`, `decimal-leading-zero`, `lower-alpha`, `upper-alpha`, `lower-latin`, `upper-latin`, `lower-roman`, `upper-roman`, `lower-greek`, `bengali`, `arabic-indic`, `persian`, `hebrew`, `devanagari` | `armenian`, `georgian`, `cjk-ideographic` | 4 / 4 |
+| `margin` | `0`, `auto`, `4px 8px`, `10% auto`, `1px 2px 3px 4px`, `calc(4px + 2%)` | - | 83 / 98 |
 | `margin-block` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | - |
 | `margin-block-end` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | - |
 | `margin-block-start` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | - |
-| `margin-bottom` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 27 / 29 |
-| `margin-inline` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | - |
-| `margin-inline-end` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 1 / 1 |
+| `margin-bottom` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 34 / 36 |
+| `margin-inline` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 3 / 3 |
+| `margin-inline-end` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 1 / 2 |
 | `margin-inline-start` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 1 / 1 |
-| `margin-left` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 52 / 56 |
-| `margin-right` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 14 / 16 |
-| `margin-top` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 29 / 36 |
-| `max-height` | `10px`, `10%`, `calc(10px + 2%)`, `none` | `auto`, `min-content`, `max-content`, `fit-content` | 3 / 4 |
+| `margin-left` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 63 / 72 |
+| `margin-right` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 20 / 23 |
+| `margin-top` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 41 / 50 |
+| `max-height` | `10px`, `10%`, `calc(10px + 2%)`, `none` | `auto`, `min-content`, `max-content`, `fit-content` | 5 / 7 |
 | `max-width` | `10px`, `10%`, `calc(10px + 2%)`, `none` | `auto`, `min-content`, `max-content`, `fit-content` | 2 / 3 |
-| `min-height` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 2 / 5 |
-| `min-width` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 6 / 8 |
+| `min-height` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 5 / 9 |
+| `min-width` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 7 / 9 |
 | `mix-blend-mode` | `normal`, `multiply`, `screen`, `overlay`, `darken`, `lighten`, `color-dodge`, `color-burn`, `hard-light`, `soft-light`, `difference`, `exclusion`, `hue`, `saturation`, `color`, `luminosity` | `plus-lighter` | - |
 | `object-fit` | `fill`, `contain`, `cover`, `none`, `scale-down` | `auto` | - |
 | `object-position` | `center`, `left top`, `10px 20%`, `calc(10px + 2%) center`, `50% 50%` | - | - |
 | `opacity` | `0`, `0.5`, `50%`, `1`, `1.5` | `auto` | - |
 | `orphans` | `1`, `2` | `0`, `-1`, `2.5` | - |
-| `overflow` † | `visible` | `hidden`, `scroll`, `auto`, `clip` | 3 / 4 |
+| `overflow` † | `visible` | `hidden`, `scroll`, `auto`, `clip` | 7 / 8 |
 | `overflow-wrap` | `normal`, `break-word`, `anywhere` | - | - |
 | `overflow-x` † | `visible` | `hidden`, `scroll`, `auto`, `clip` | - |
 | `overflow-y` † | `visible` | `hidden`, `scroll`, `auto`, `clip` | - |
-| `padding` | `0`, `4px 8px`, `1px 2px 3px 4px`, `calc(4px + 2%)` | `10% auto`, `-5px` | 36 / 46 |
+| `padding` | `0`, `4px 8px`, `1px 2px 3px 4px`, `calc(4px + 2%)` | `10% auto`, `-5px` | 76 / 93 |
 | `padding-block` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | - |
 | `padding-block-end` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | - |
 | `padding-block-start` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | - |
-| `padding-bottom` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 7 / 7 |
+| `padding-bottom` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 8 / 8 |
 | `padding-inline` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | - |
 | `padding-inline-end` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 1 / 1 |
 | `padding-inline-start` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 1 / 1 |
-| `padding-left` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 21 / 23 |
-| `padding-right` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 10 / 12 |
-| `padding-top` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 20 / 20 |
-| `page-break-after` | `always`, `avoid`, `left`, `auto` | `column` | 23 / 24 |
+| `padding-left` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 29 / 34 |
+| `padding-right` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 15 / 17 |
+| `padding-top` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 23 / 24 |
+| `page-break-after` | `always`, `avoid`, `left`, `auto` | `column` | 25 / 26 |
 | `page-break-before` | `always`, `avoid`, `left`, `auto` | `column` | 11 / 11 |
-| `page-break-inside` | `avoid`, `auto` | `always` | 33 / 35 |
-| `position` | `static`, `running(header)` | `relative`, `absolute`, `fixed`, `sticky` | 1 / 2 |
+| `page-break-inside` | `avoid`, `auto` | `always` | 35 / 37 |
+| `position` | `static`, `running(header)`, `relative`, `absolute`, `fixed` | `sticky` (partly) | 92 / 105 |
 | `quotes` | - | `none`, `"«" "»"` | - |
-| `right` | - | `10px`, `auto`, `10%` | - |
+| `right` | `10px`, `auto`, `10%` | - | 13 / 14 |
 | `row-gap` | - | `10px`, `normal` | - |
 | `string-set` | `none`, `chapter "Intro"`, `chapter attr(title)`, `chapter counter(item)` | `chapter counter(page)` | - |
 | `tab-size` | - | `4`, `8px` | - |
-| `table-layout` | `auto`, `fixed` | - | 37 / 37 |
-| `text-align` | `left`, `right`, `center`, `justify`, `start`, `end` | `match-parent` | 6 / 6 |
+| `table-layout` | `auto`, `fixed` | - | 46 / 46 |
+| `text-align` | `left`, `right`, `center`, `justify`, `start`, `end` | `match-parent` | 7 / 7 |
 | `text-decoration` | `underline`, `line-through solid`, `none` | `underline red` (partly), `overline dotted red` (partly) | 2 / 2 |
 | `text-decoration-line` | `none`, `underline`, `overline`, `line-through`, `underline overline`, `blink` | - | - |
 | `text-indent` | `10px`, `10%`, `calc(1em + 2px)`, `-5px`, `2em` | - | 10 / 10 |
@@ -181,17 +187,17 @@ The table is in alphabetical order.
 | `text-shadow` | - | `1px 1px red`, `none` | - |
 | `text-transform` | `none`, `uppercase`, `lowercase`, `capitalize` | `full-width` | - |
 | `text-wrap` | - | `balance`, `pretty` | - |
-| `top` | - | `10px`, `auto`, `10%` | - |
+| `top` | `10px`, `auto`, `10%` | - | 71 / 82 |
 | `transform` | `none`, `rotate(45deg)`, `scale(2)`, `translate(10px, 10%)`, `skew(10deg)`, `matrix(1, 0, 0, 1, 0, 0)` | `translate3d(1px, 1px, 1px)` | - |
 | `transform-origin` | `center`, `top left`, `10px 20%`, `calc(10px + 2%) 50%` | - | - |
 | `unicode-bidi` | `normal`, `embed`, `isolate`, `bidi-override`, `isolate-override`, `plaintext` | - | - |
-| `vertical-align` | `baseline`, `sub`, `super`, `top`, `middle`, `bottom`, `2px`, `10%`, `calc(1px + 2%)` | `text-top`, `text-bottom` | 9 / 9 |
-| `visibility` | `visible`, `hidden` | `collapse` (partly) | - |
-| `white-space` | `normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line` | `break-spaces` | 7 / 7 |
+| `vertical-align` | `baseline`, `sub`, `super`, `top`, `middle`, `bottom`, `2px`, `10%`, `calc(1px + 2%)` | `text-top`, `text-bottom` | 34 / 35 |
+| `visibility` | `visible`, `hidden` | `collapse` (partly) | 1 / 1 |
+| `white-space` | `normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line` | `break-spaces` | 12 / 15 |
 | `widows` | `1`, `2` | `0`, `-1`, `2.5` | - |
-| `width` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 216 / 236 |
+| `width` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 316 / 352 |
 | `word-break` | `normal`, `break-all`, `keep-all`, `break-word` | - | - |
 | `word-spacing` | - | `2px`, `normal`, `10%` | - |
 | `word-wrap` | `break-word`, `anywhere`, `normal` | - | - |
 | `writing-mode` | - | `vertical-rl`, `horizontal-tb` | - |
-| `z-index` | - | `1`, `-1`, `auto` | - |
+| `z-index` | `1`, `-1`, `auto` | - | 13 / 17 |

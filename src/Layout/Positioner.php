@@ -360,7 +360,7 @@ final class Positioner
                 if ($fragment->lines === [] && $fragment->isFirst && ($fragment->isLast || $fragment->floats === [])) {
                     $at = [match (true) {
                         $aligned === 'center' || $aligned === '-webkit-center' => $left + $width / 2,
-                        $aligned === 'right' || ($rtl && $aligned !== 'left') || ($rtl && $aligned === null) => $left + $width,
+                        $aligned === 'right' || ($rtl && $aligned !== 'left') => $left + $width,
                         default => $left,
                     }, $top, $rtl];
                 } elseif ($isTrailing && $fragment->isLast && $fragment->lines !== []) {
@@ -428,7 +428,7 @@ final class Positioner
                 if ($isBroken) {
                     $trailing[count($holders)] = true;
                 }
-                $holders[] = [$box, $around, false];
+                $holders[] = [$box, $around];
             } elseif ($box->kind === BoxKind::LineBreak) {
                 $isBroken = true;
                 $trailing = [];
@@ -453,11 +453,12 @@ final class Positioner
                 }
             }
         }
-        foreach ($trailing as $i => $_) {
-            $holders[$i][2] = true;
+        $result = [];
+        foreach ($holders as $i => [$holder, $around]) {
+            $result[] = [$holder, $around, isset($trailing[$i])];
         }
 
-        return [$holders, $shifts];
+        return [$result, $shifts];
     }
 
     /**
@@ -613,8 +614,9 @@ final class Positioner
         $marginBottom = $style->marginBottom?->resolve($across);
         if ($whole !== null) {
             foreach (['height', 'minHeight', 'maxHeight'] as $name) {
-                if ($isPercent($style->$name)) {
-                    $changes[$name] = new Length(max(0.0, $style->$name->resolve($whole)));
+                $length = $style->$name;
+                if ($length !== null && $length->percent !== 0.0) {
+                    $changes[$name] = new Length(max(0.0, $length->resolve($whole)));
                 }
             }
             if ($style->height === null && $top !== null && $bottom !== null && ! $isReplaced && ! $isTable) {
@@ -675,7 +677,7 @@ final class Positioner
                 // Over-constrained: the end gives way.
                 $l = $across - $r - $marginRight - $width - $marginLeft;
             }
-            $x = $l + ($marginLeft ?? 0.0);
+            $x = $l + $marginLeft;
         } else {
             $x = $l !== null ? $l + ($marginLeft ?? 0.0) : $across - $r - ($marginRight ?? 0.0) - $width;
         }
