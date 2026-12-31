@@ -1,4 +1,4 @@
-# 0026 Positioning and inline-block
+# 0027 Positioning and inline-block
 
 - Status: Proposed
 - Date: 2026-12-31
@@ -56,7 +56,7 @@ A line never splits, so an inline-block never does. One higher than the page are
 
 ### Limits
 
-Positioned boxes are counted against `Limits::$maxPositioned`; those above it are left out. Fixed boxes cost their layout on every page, so there may be at most `Limits::$maxFixed` of them. Loops call `Budget::check()`. Inline-blocks inside one another are laid out once per width, and too many levels count as blocks.
+Positioned boxes are counted against `Limits::$maxPositioned`; those above it are left out. Fixed boxes cost their layout on every page, so there may be at most `Limits::$maxFixed` of them. Loops call `Budget::check()`. Inline-blocks inside one another are laid out once per width.
 
 ## Not supported
 
