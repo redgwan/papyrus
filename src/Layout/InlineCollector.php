@@ -136,7 +136,7 @@ final class InlineCollector
     {
         $mode = $box->style->whiteSpace;
         $text = (string) preg_replace('/[\x00-\x08\x0B\x0E-\x1F\x7F]/', '', mb_scrub($box->text, 'UTF-8'));
-        $text = str_replace(["\r\n", "\r", "\u{FFFC}"], ["\n", "\n", "\u{FFFD}"], $text);
+        $text = str_replace(["\r\n", "\r", "\u{FFFC}", GlyphRun::JOINER], ["\n", "\n", "\u{FFFD}", "\u{FFFD}"], $text);
         $lines = in_array($mode, ['pre', 'pre-wrap', 'pre-line'], true) ? explode("\n", $text) : [$text];
         foreach ($lines as $i => $line) {
             if ($i > 0) {

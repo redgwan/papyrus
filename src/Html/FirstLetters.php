@@ -23,6 +23,8 @@ use Papyrus\Text\FirstLetter;
  */
 final class FirstLetters
 {
+    private const string SPACES = " \t\r\n\f";
+
     /** Boxes looked at in one document, for each element it may have */
     private const int WORK = 20;
 
@@ -30,6 +32,9 @@ final class FirstLetters
     private array $slots = [];
 
     private string $text = '';
+
+    /** The letter is complete, and the text that follows it is looked for */
+    private bool $isAfterLetter = false;
 
     /** @var array{int, int, bool}|null */
     private ?array $found = null;
@@ -72,6 +77,7 @@ final class FirstLetters
         $this->slots = [];
         $this->text = '';
         $this->found = null;
+        $this->isAfterLetter = false;
         $this->walk($block, null);
         $found = $this->found;
         $slots = $this->slots;
@@ -93,7 +99,7 @@ final class FirstLetters
             if ($to > $from) {
                 $parts[] = [$slot, $from, $to];
             }
-            if ($rest === null && $end - $at < $length && strspn($text, " \t\r\n\f", max(0, $end - $at)) < $length - max(0, $end - $at)) {
+            if ($rest === null && $end - $at < $length && strspn($text, self::SPACES, max(0, $end - $at)) < $length - max(0, $end - $at)) {
                 $rest = $slot[1];
             }
             $at += $length;
@@ -146,10 +152,24 @@ final class FirstLetters
                     }
                     $this->slots[] = [$parent, $child, $link];
                     $this->text .= mb_strcut($child->text, 0, 2 * FirstLetter::WINDOW, 'UTF-8');
+                    if ($this->isAfterLetter) {
+                        if (strspn($child->text, self::SPACES) < strlen($child->text)) {
+                            return false;
+                        }
+                        break;
+                    }
                     $this->found = FirstLetter::find($this->text, $preserved, $child->style->language);
-                    if ($this->found === null || ! $this->found[2] || strlen($this->text) > FirstLetter::WINDOW
+                    if ($this->found === null || strlen($this->text) > FirstLetter::WINDOW
                         || strlen($child->text) > 2 * FirstLetter::WINDOW) {
                         return false;
+                    }
+                    if (! $this->found[2]) {
+                        // The word may go on in another element, after the space that ends this one.
+                        $end = $this->found[1];
+                        if (strspn($this->text, self::SPACES, $end) < strlen($this->text) - $end) {
+                            return false;
+                        }
+                        $this->isAfterLetter = true;
                     }
                     break;
                 case BoxKind::Inline:
@@ -210,7 +230,7 @@ final class FirstLetters
             }
             $notes = $rest->notes ??= new BoxNotes;
             $notes->readBefore = self::transform($letter, $style->textTransform)
-                .(strspn($following, " \t\r\n\f") > 0 ? ' ' : '');
+                .(strspn($following, self::SPACES) > 0 ? ' ' : '');
         }
 
         $boxes = [];

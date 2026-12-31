@@ -336,8 +336,9 @@ final class Page
         // The cluster that the text begins with, wherever it is drawn.
         $head = $readBefore === '' || $rtl ? null : min(array_map(static fn (array $c): int => $c['glyphs'][0]->cluster, $clusters));
         foreach ($clusters as ['text' => $text, 'glyphs' => $glyphs]) {
+            // Where ActualText is empty, PDFium reads the glyph all the same; a line end it takes.
             $read = match (true) {
-                $unread => '',
+                $unread => "\n",
                 $glyphs[0]->cluster === $head => $readBefore.$text,
                 default => $text,
             };
@@ -350,10 +351,12 @@ final class Page
             // offsets would pull that box off the cluster's, a glyph without ink marks the
             // edge, or words would be split.
             $pad = $plain ? null : $font->blankGlyph();
+            // MuPDF takes the first glyph of a span for the first character read.
+            $isPrefixed = ! $unread && $read !== $text;
             if (!$plain) {
                 $operations[] = ['begin', $read];
                 $first = $glyphs[0];
-                if ($pad !== null && (abs($first->xOffset * $scale) > self::EDGE_TOLERANCE || $first->yOffset !== 0)) {
+                if ($pad !== null && ($isPrefixed || abs($first->xOffset * $scale) > self::EDGE_TOLERANCE || $first->yOffset !== 0)) {
                     $show($pad, $pen, 0);
                 }
             }

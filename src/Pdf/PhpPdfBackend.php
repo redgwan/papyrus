@@ -577,7 +577,7 @@ final class PhpPdfBackend implements PdfBackend
             return;
         }
         if ($command->unread) {
-            $pdf->beginActualText('');
+            $pdf->beginActualText("\n");
             $this->drawChunk($pdf, self::plain($command), $text, $x, $baseline);
             $pdf->endActualText();
 
@@ -589,6 +589,7 @@ final class PhpPdfBackend implements PdfBackend
             $head = $whole === '' ? '' : $font->clusters($font->segments($text)[0])[0]['text'];
             $tail = substr($whole, strlen($head));
             $pdf->beginActualText($command->readBefore.$head);
+            $this->drawChunk($pdf, self::plain($command), ' ', $x, $baseline);
             $this->drawChunk($pdf, self::plain($command), $head, $x, $baseline);
             $pdf->endActualText();
             if ($tail !== '') {

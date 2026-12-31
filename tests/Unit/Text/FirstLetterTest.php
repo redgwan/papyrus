@@ -28,6 +28,9 @@ final class FirstLetterTest extends TestCase
         yield 'a space without punctuation after' => ["A\u{202F}B", 'A'];
         yield 'a narrow space and punctuation after' => ["A\u{202F}! x", "A\u{202F}!"];
         yield 'an ideographic space' => ["「\u{3000}字", null];
+        yield 'a no-break space before, which stays with it' => ["\u{A0}Hello", "\u{A0}H"];
+        yield 'an em space before' => ["\u{2003}Hello", "\u{2003}H"];
+        yield 'an ideographic space before' => ["\u{3000}Hello", "\u{3000}H"];
         yield 'punctuation alone' => ['... ', null];
         yield 'white space alone' => ['   ', null];
         yield 'nothing' => ['', null];

@@ -94,6 +94,72 @@ final class DropCapsTest extends TestCase
         self::assertSame([], $result->warnings());
     }
 
+    /** @return iterable<string, array{string, string}> */
+    public static function spaces(): iterable
+    {
+        yield 'a number from ::before' => ['<style>.c { counter-increment: k } .c::before { content: counter(k) ". " }</style><p class="cap c">First</p>', '1. First'];
+        yield 'a space that ends the element of the letter' => ['<p class="cap"><b>A </b>tree</p>', 'A tree'];
+        yield 'a space in an element of its own' => ['<p class="cap"><b>A</b><i> </i>tree</p>', 'A tree'];
+    }
+
+    #[Test]
+    #[DataProvider('spaces')]
+    public function a_space_after_the_letter_in_another_element_is_kept(string $html, string $text): void
+    {
+        self::assertSame($text, self::read(self::render($html)));
+    }
+
+    /**
+     * PDFium reads the glyph where ActualText is empty, and MuPDF takes the first glyph of a span
+     * for its first character. A line end and a blank glyph answer both.
+     */
+    #[Test]
+    public function the_large_letter_reads_as_a_line_end_and_the_word_starts_with_a_blank(): void
+    {
+        foreach (['<p class="cap">Morning</p>', '<p class="cap" style="letter-spacing: 1px">Morning</p>'] as $html) {
+            $content = PdfInspector::contents(self::render($html)->bytes())[0]['content'];
+
+            self::assertStringContainsStringIgnoringCase('/ActualText <FEFF000A>', $content);
+            self::assertStringNotContainsStringIgnoringCase('/ActualText <FEFF>', $content);
+            // "Mo": the span of the first cluster begins with the blank glyph, not with "o".
+            self::assertMatchesRegularExpression('/ActualText <FEFF004D006F>>> BDC\s+(?:BT[^<\[]*)?\[?<0003/i', $content);
+        }
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function directions(): iterable
+    {
+        yield 'a number in right-to-left text' => ['<p class="cap" dir="rtl">שלום 2024 עולם</p>', 'עולם 2024 שלום'];
+        yield 'a Latin word first in right-to-left text' => ['<p class="cap" dir="rtl">Test שלום</p>', 'שלום Test'];
+        yield 'an Arabic word first in left-to-right text' => ['<p class="cap">محمد reads books</p>', 'محمد reads books'];
+    }
+
+    #[Test]
+    #[DataProvider('directions')]
+    public function the_letter_is_read_with_the_word_it_began_in_either_direction(string $html, string $raw): void
+    {
+        $words = implode(' ', array_column(PdfInspector::pages(self::render($html)->bytes())[0]['words'], 'text'));
+        // With positions, poppler gives a right-to-left word from left to right.
+        $words = implode(' ', array_map(
+            static fn (string $word): string => preg_match('/[\x{0590}-\x{06FF}]/u', $word) === 1 ? implode('', array_reverse(mb_str_split($word))) : $word,
+            explode(' ', (string) preg_replace('/[\x{200E}\x{200F}\x{202A}-\x{202E}]/u', '', $words)),
+        ));
+
+        $expected = explode(' ', $raw);
+        $actual = explode(' ', $words);
+        sort($expected);
+        sort($actual);
+        self::assertSame($expected, $actual);
+    }
+
+    #[Test]
+    public function the_character_that_stands_for_a_joiner_cannot_come_from_the_document(): void
+    {
+        $result = self::render("<p>a\u{FDD0}b</p>");
+
+        self::assertStringContainsString("\u{FFFD}", implode('', self::text($result)));
+    }
+
     #[Test]
     public function bookmarks_strings_and_contents_keep_the_word(): void
     {

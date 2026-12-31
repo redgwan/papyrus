@@ -9,6 +9,7 @@ use Papyrus\PapyrusException;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Text\Bidi\Bidi;
 use Papyrus\Text\Bidi\Unicode;
+use Papyrus\Text\GlyphRun;
 
 /**
  * Finds the embedding level of a block's inline content, before it is broken into lines. Text
@@ -152,7 +153,8 @@ final class BidiParagraphs
                 foreach (mb_str_split($piece->text, 1, 'UTF-8') as $character) {
                     $code = mb_ord($character, 'UTF-8');
                     $codes[] = $code;
-                    $classes .= Unicode::bidiClass($code);
+                    // The joiner beside a first letter belongs to the run of its letters.
+                    $classes .= $character === GlyphRun::JOINER ? 'b' : Unicode::bidiClass($code);
                 }
             }
         }
@@ -168,6 +170,13 @@ final class BidiParagraphs
             } else {
                 $previous = $level;
                 $highest = max($highest, $level);
+            }
+        }
+        // A joiner before its word goes with what follows it.
+        foreach ($pieces as $i => $piece) {
+            $at = $starts[$i];
+            if ($piece->kind === InlinePieceKind::Text && str_starts_with($piece->text, GlyphRun::JOINER) && $at + 1 < strlen($classes)) {
+                $levels[$at] = $levels[$at + 1];
             }
         }
         // A plain text paragraph says where its lines start, even when nothing is reordered.

@@ -10,6 +10,7 @@ use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\PageNumberRef;
 use Papyrus\Limits;
+use Papyrus\Text\FirstLetter;
 
 /**
  * Fills in target-counter() and target-text() once the box tree is whole. Page numbers are
@@ -142,11 +143,13 @@ final class References
             static fn (Box $child): bool => ($child->kind === BoxKind::Float ? $child->children[0] : $child)->notes?->pseudo === $pseudo,
         )));
         $text = '';
+        $language = null;
         $read = 0;
         while (($box = array_pop($stack)) !== null && strlen($text) <= $max && $read++ < 4 * $max) {
             Budget::check();
             if ($box->kind === BoxKind::Text) {
                 $text .= mb_strcut($box->text, 0, $max + 4, 'UTF-8');
+                $language ??= $box->style->language;
             } elseif ($box->kind !== BoxKind::Inline) {
                 $text .= ' ';
             }
@@ -158,7 +161,13 @@ final class References
         $text = (string) preg_replace('/[ \t\r\n\f]+/', ' ', $text);
         $text = $trim || $what === 'first-letter' ? trim($text, ' ') : $text;
         if ($what === 'first-letter') {
-            return preg_match('/^\p{P}*+./u', $text, $match) === 1 ? $match[0] : '';
+            $found = FirstLetter::find($text, false, $language ?? '');
+            if ($found === null || $found[1] < 0) {
+                return '';
+            }
+
+            // Unlike ::first-letter, without the punctuation after it: "A.B." gives "A".
+            return (string) preg_replace('/^\p{Zs}+|[\p{P}\p{Zs}]+$/u', '', substr($text, $found[0], $found[1] - $found[0]));
         }
 
         return mb_strcut($text, 0, $max, 'UTF-8');

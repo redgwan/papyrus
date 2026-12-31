@@ -43,6 +43,18 @@ final class FirstLetterTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('cursive')]
+    public function the_forms_stay_in_a_left_to_right_paragraph(string $word): void
+    {
+        $whole = self::render("<p>$word and more</p>");
+        foreach ([self::RED, '<style>p::first-letter { float: left; color: red }</style>'] as $style) {
+            $split = self::render("$style<p>$word and more</p>");
+
+            self::assertSame([], array_values(array_diff(self::glyphs($whole), self::glyphs($split))), $style);
+        }
+    }
+
+    #[Test]
     public function without_the_form_of_the_word_the_glyphs_would_differ(): void
     {
         $whole = self::glyphs(self::render('<p dir="rtl">محمد</p>'));

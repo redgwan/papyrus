@@ -272,14 +272,35 @@ final class LinePainter
     }
 
     /**
+     * The item of a box that is read first: the first from the side its paragraph starts on, or,
+     * where a run of the other direction stands there, the far end of that run.
+     */
+    private static function firstRead(Line $line, Box $box): ?LineItem
+    {
+        $items = array_values(array_filter($line->items, static fn (LineItem $item): bool => $item->box === $box && $item->text !== ''));
+        usort($items, static fn (LineItem $a, LineItem $b): int => $a->x <=> $b->x);
+        $isRtl = $box->style->direction === 'rtl';
+        $items = $isRtl ? array_reverse($items) : $items;
+        $first = $items[0] ?? null;
+        foreach ($items as $item) {
+            if ($item->rtl === $isRtl || $item->rtl !== $first?->rtl) {
+                break;
+            }
+            $first = $item;
+        }
+
+        return $first;
+    }
+
+    /**
      * What is read out before this item: the drop cap taken from the first word of its box, once a
-     * page. From right to left that word is the item furthest right.
+     * page.
      */
     private function readBefore(Line $line, LineItem $item, Page $page): string
     {
         $box = $item->box;
         if (($this->readOn[$box] ?? null)?->get() === $page
-            || ($item->rtl && array_any($line->items, static fn (LineItem $other): bool => $other->box === $box && $other->x > $item->x))) {
+            || $item !== self::firstRead($line, $box)) {
             return '';
         }
         $this->readOn[$box] = \WeakReference::create($page);
