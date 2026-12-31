@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Papyrus\Layout;
 
 use Papyrus\Budget;
+use Papyrus\Diagnostics\Warnings;
+use Papyrus\Style\ComputedStyle;
+use Papyrus\Style\Length;
 
 /**
  * Sizes and lays out inline-blocks, each as one block that no page breaks. What it made is kept
@@ -18,8 +21,12 @@ final class Atomics
     /** @var \WeakMap<Box, array{float, Fragment, float|null}> */
     private \WeakMap $previous;
 
-    public function __construct(private readonly InlineLayout $inline, private readonly TableModels $models)
+    /** @var \WeakMap<Box, Box> Blocks as they are laid out, decided where they begin */
+    private \WeakMap $unfolded;
+
+    public function __construct(private readonly InlineLayout $inline, private readonly TableModels $models, private readonly Warnings $warnings = new Warnings)
     {
+        $this->unfolded = new \WeakMap;
         $this->current = new \WeakMap;
         $this->previous = new \WeakMap;
     }
@@ -28,6 +35,74 @@ final class Atomics
     {
         $this->previous = $this->current;
         $this->current = new \WeakMap;
+    }
+
+    /**
+     * A block whose inline-block is higher than a page, which a line cannot hold, with that box as
+     * an ordinary block between the lines before and after it. Any other block is returned as it is.
+     *
+     * @param  float  $width  Of the block's content
+     * @param  float  $page  Height of the page area
+     */
+    public function unfold(Box $block, float $width, float $page): Box
+    {
+        return $this->unfolded[$block] ??= $this->apart($block, $width, $page);
+    }
+
+    private function apart(Box $block, float $width, float $page): Box
+    {
+        $children = $run = [];
+        $around = null;
+        foreach ($block->children as $child) {
+            $inner = $child->kind === BoxKind::Atomic ? $child->children[0] ?? null : null;
+            if ($inner === null || $inner->notes?->around === null) {
+                $run[] = $child;
+
+                continue;
+            }
+            $style = $inner->style;
+            $margins = ($style->marginTop?->resolve($width) ?? 0.0) + ($style->marginBottom?->resolve($width) ?? 0.0);
+            if ($this->layout($inner, $width)[0]->height + $margins <= $page + 0.01) {
+                $run[] = $child;
+
+                continue;
+            }
+            $this->warnings->add('An inline-block that is higher than a page was laid out as a block');
+            $first = $around === null;
+            $around = $inner->notes->around;
+            if ($run !== []) {
+                $children[] = $this->anonymous($run, $around, $first);
+                $run = [];
+            }
+            $children[] = $inner;
+        }
+        if ($around === null) {
+            return $block;
+        }
+        if ($run !== []) {
+            $children[] = $this->anonymous($run, $around, false);
+        }
+        $copy = $block->withStyle($block->style);
+        $copy->children = $children;
+
+        return $copy;
+    }
+
+    /**
+     * @param  list<Box>  $run
+     * @param  bool  $first  Whether it is the start of the block, which alone is indented
+     */
+    private function anonymous(array $run, ComputedStyle $style, bool $first): Box
+    {
+        if (! $first && ($style->textIndent->px !== 0.0 || $style->textIndent->percent !== 0.0)) {
+            $style = new ComputedStyle(...[...get_object_vars($style), 'textIndent' => new Length(0)]);
+        }
+        $box = new Box(BoxKind::Block, $style);
+        $box->children = $run;
+        $box->notes = new BoxNotes;
+        $box->notes->positions = true;
+
+        return $box;
     }
 
     /** @return array{float, float} The narrowest and widest margin box */

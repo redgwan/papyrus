@@ -303,7 +303,9 @@ final class BoxBuilder
     {
         $placement = $style->placement;
         $isAbsolute = $placement?->isAbsolute() ?? false;
-        $this->positions = $this->positions || ($placement !== null && $placement->position !== null) || $style->transform !== [];
+        // Inline-blocks count too: their blocks are looked at again when one is higher than a page.
+        $this->positions = $this->positions || ($placement !== null && $placement->position !== null) || $style->transform !== []
+            || $style->display === 'inline-block';
         if (! $isAbsolute && $style->display !== 'inline-block') {
             return;
         }
@@ -321,6 +323,10 @@ final class BoxBuilder
                 $isAbsolute ? $this->holder($parent, $placement->inline) : $box->style,
             );
             $holder->children = [$box];
+            if (! $isAbsolute) {
+                $box->notes ??= new BoxNotes;
+                $box->notes->around = $this->holder($parent, false);
+            }
             array_splice($out, $i, 1, [$holder]);
         }
     }
@@ -351,9 +357,11 @@ final class BoxBuilder
         $box->children = $inside;
         $notes = $box->notes = new BoxNotes;
         $notes->isInlineTable = true;
+        $notes->around = $this->holder($parent ?? $style, false);
         $holder = new Box(BoxKind::Atomic, $box->style);
         $holder->children = [$box];
         $out[] = $holder;
+        $this->positions = true;
     }
 
     /**

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus\Layout;
 
+use Papyrus\Style\ComputedStyle;
+
 /**
  * What few boxes carry. It stands aside so that a box stays small: a large table holds
  * tens of thousands of them.
@@ -43,6 +45,9 @@ final class BoxNotes
     public bool $isReplaced = false;
 
     /** On the block around an inline table, whose baseline is that of its first row */
+    /** Of an inline-block: the style of an anonymous block beside it */
+    public ?ComputedStyle $around = null;
+
     public bool $isInlineTable = false;
 
     /**

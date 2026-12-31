@@ -41,7 +41,7 @@ final class BlockLayout
      * @param  \WeakMap<Box, array{float, int}>|null  $lastSolid  kept from page to page, so that it is found once
      * @param  TableModels|null  $models  likewise
      */
-    public function __construct(private readonly InlineLayout $inline, ?\WeakMap $lastSolid = null, ?TableModels $models = null)
+    public function __construct(private readonly InlineLayout $inline, ?\WeakMap $lastSolid = null, ?TableModels $models = null, private readonly ?Atomics $atomics = null)
     {
         $this->models = $models ?? new TableModels($inline);
         if ($lastSolid === null) {
@@ -193,6 +193,9 @@ final class BlockLayout
         $style = $box->style;
         $isCell = $ownWidth !== null && $style->display === 'table-cell';
         $width = $ownWidth ?? BoxSizes::borderBoxWidth($style, $constraints->width);
+        if ($this->atomics !== null && $this->page[1] > 0 && $box->notes?->positions && $box->hasInlineChildren()) {
+            $box = $this->atomics->unfold($box, max(0.0, $width - BoxSizes::horizontalEdges($style, $constraints->width)), $this->page[1]);
+        }
         $fragment = new Fragment($box, width: $width, isFirst: $token === null);
         if ($token?->remaining !== null) {
             return $this->fill($fragment, $token->remaining, $constraints->available, $token->consumed);

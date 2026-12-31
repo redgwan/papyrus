@@ -210,7 +210,7 @@ final class PageRenderer
         $builder = new LineBuilder($this->fonts);
         $lines = new LineCache($builder);
         $tables = new TableModels($lines, $setup->limits, $this->warnings);
-        $atomics = new Atomics($lines, $tables);
+        $atomics = new Atomics($lines, $tables, $this->warnings);
         $builder->atomicsWith($atomics);
 
         return [$lines, $tables, $atomics];
@@ -242,7 +242,7 @@ final class PageRenderer
             $height = $area($styles->page($number))[1];
             $constraints = new Constraints($width, $height, true);
             // A new layout for each page, so that only the line cache outlives it.
-            $layout = new BlockLayout($lines, $solid, $tables);
+            $layout = new BlockLayout($lines, $solid, $tables, $atomics);
             $isOver = $number > 1 && $token === null;
             $fragment = self::withoutCollector(static function () use ($layout, $root, $constraints, $token, $positioner, $isOver, $width, $height): Fragment {
                 // A page below the end of the flow has only positioned boxes.
