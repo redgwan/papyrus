@@ -48,7 +48,7 @@ final class Positioner
     /** @var \WeakMap<Box, array{float, float, float}> Width of padding boxes and the two content widths */
     private \WeakMap $contentWidths;
 
-    /** @var \WeakMap<Box, array{list<array{Box, Box|null, bool}>, \WeakMap<Box, list<Placement>>}> What the lines of a block have to be read for */
+    /** @var \WeakMap<Box, array{list<array{Box, Box|null, bool}>, \WeakMap<Box, list<Placement>>, bool}> What the lines of a block have to be read for */
     private \WeakMap $inline;
 
     private BlockLayout $layout;
@@ -88,6 +88,7 @@ final class Positioner
     public function page(Fragment $root, BlockLayout $layout, float $width, float $height): Fragment
     {
         $this->layout = $layout;
+        $layout->onPage($width, $height);
         $this->width = $width;
         $this->height = $height;
         $this->placed = new \WeakMap;
@@ -309,7 +310,7 @@ final class Positioner
     private function lines(Fragment $fragment, float $left, float $top, float $width, ?float $height, Containing $absolute, Containing $fixed, array &$added): array
     {
         $box = $fragment->box;
-        [$holders, $shifts] = $this->inline[$box] ??= $this->read($box);
+        [$holders, $shifts, $isEmpty] = $this->inline[$box] ??= $this->read($box);
         $rtl = $box->style->direction === 'rtl';
         /** @var \WeakMap<Box, array{float, float}> $moved */
         $moved = new \WeakMap;
@@ -390,14 +391,14 @@ final class Positioner
             if ($at === null) {
                 // Not on a line: there is nothing else in the block, or nothing follows the last break.
                 $aligned = $holder->style->display === 'block' ? null : $box->style->textAlign;
-                // A block with no line at all: one that only has not got its lines onto this page does not count.
-                if ($fragment->lines === [] && $fragment->isFirst && $fragment->isLast && $fragment->breakToken === null) {
+                // A block that never has a line, as nothing else is in it.
+                if ($isEmpty && $fragment->isFirst) {
                     $at = [match (true) {
                         $aligned === 'center' || $aligned === '-webkit-center' => $left + $width / 2,
                         $aligned === 'right' || ($rtl && $aligned !== 'left') => $left + $width,
                         default => $left,
                     }, $top, $rtl];
-                } elseif ($isTrailing && $fragment->isLast && $fragment->lines !== []) {
+                } elseif ($isTrailing && $fragment->breakToken === null && $fragment->lines !== []) {
                     $last = $fragment->lines[count($fragment->lines) - 1];
                     $at = [$rtl ? $left + $width : $left, $top + $last->y + $last->height, $rtl];
                 } else {
@@ -439,9 +440,9 @@ final class Positioner
     /**
      * The placeholders in the line content of a block, each with the positioned inline element
      * around it and whether nothing but white space follows the last forced break before it, and
-     * what each inline element, text and picture is shifted by.
+     * what each inline element, text and picture is shifted by, and whether there is nothing else.
      *
-     * @return array{list<array{Box, Box|null, bool}>, \WeakMap<Box, list<Placement>>}
+     * @return array{list<array{Box, Box|null, bool}>, \WeakMap<Box, list<Placement>>, bool}
      */
     private function read(Box $block): array
     {
@@ -454,6 +455,7 @@ final class Positioner
             $stack[] = [$child, null, []];
         }
         $isBroken = false;
+        $isEmpty = true;
         while (($entry = array_pop($stack)) !== null) {
             Budget::check();
             [$box, $around, $placements] = $entry;
@@ -465,9 +467,11 @@ final class Positioner
                 $holders[] = [$box, $around];
             } elseif ($box->kind === BoxKind::LineBreak) {
                 $isBroken = true;
+                $isEmpty = false;
                 $trailing = [];
             } elseif ($box->kind === BoxKind::Image || $box->kind === BoxKind::Atomic || ($box->kind === BoxKind::Text && trim($box->text) !== '')) {
                 $isBroken = false;
+                $isEmpty = false;
                 $trailing = [];
             }
             // Text shares the style, and so the placement, of its element.
@@ -492,7 +496,7 @@ final class Positioner
             $result[] = [$holder, $around, isset($trailing[$i])];
         }
 
-        return [$result, $shifts];
+        return [$result, $shifts, $isEmpty];
     }
 
     /**
@@ -740,7 +744,7 @@ final class Positioner
         if ($isWhole || $this->onePage) {
             return $this->finish($fragment, $box, $x, $y, $containerWidth);
         }
-        if ($y < 0 && $containing->before > 0 && ($top === null ? $bottom !== null : $top->percent !== 0.0)) {
+        if ($y < 0 && $containing->before > 0) {
             // Its top is on a page that is finished.
             $y = 0.0;
         }

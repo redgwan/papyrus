@@ -46,18 +46,16 @@ final class PositioningFuzzTest extends TestCase
         $body = $this->blocks(0);
         $height = $this->random->getInt(60, 260);
         // Wide margins keep on the paper what sticks out of the page area.
-        $html = '<!DOCTYPE html><style>@page { size: 900px '.($height + 600).'px; margin: 300px }
+        $html = '<!DOCTYPE html><style>@page { size: 2000px '.($height + 600).'px; margin: 300px 700px }
             body { margin: 0; font-size: 10px; line-height: 14px } p { margin: 3px 0 } td { padding: 1px }</style>'.$body;
         $pages = PdfInspector::pages(Papyrus::html($html)->render()->bytes());
 
         $seen = [];
         foreach ($pages as $number => ['words' => $words]) {
-            // Words that touch or overlap may come out as one.
-            foreach ($words as $word) {
-                preg_match_all('/w\d+\./', $word['text'], $matches);
-                foreach ($matches[0] as $name) {
-                    $seen[$name][] = $number;
-                }
+            // Words that overlap come out joined or cut in two, in the order they are painted.
+            preg_match_all('/w\d+\./', implode('', array_column($words, 'text')), $matches);
+            foreach ($matches[0] as $name) {
+                $seen[$name][] = $number;
             }
         }
         for ($i = 0; $i < $this->words; $i++) {
@@ -95,7 +93,7 @@ final class PositioningFuzzTest extends TestCase
             $html .= match ($depth > 2 ? 0 : $this->random->getInt(0, 9)) {
                 1 => '<span style="display:inline-block;margin:'.$this->random->getInt(-2, 6).'px;vertical-align:'.$this->one(['baseline', 'top', 'middle', 'bottom']).'">'.$this->inline($depth + 1).'</span> ',
                 2 => '<span style="position:relative;top:'.$this->random->getInt(-5, 30).'px;left:'.$this->random->getInt(-5, 30).'px">'.$this->inline($depth + 1).'</span> ',
-                3 => '<span style="'.$this->absolute().'">'.$this->word().'</span> ',
+                3 => '<span style="'.$this->absolute(isSmall: true).'">'.$this->word().'</span> ',
                 4 => '<span style="display:inline-block;width:'.$this->random->getInt(40, 300).'px">'.$this->block($depth + 1).'</span> ',
                 5 => '<br>',
                 default => $this->word().' ',
@@ -105,10 +103,13 @@ final class PositioningFuzzTest extends TestCase
         return $html;
     }
 
-    private function absolute(): string
+    /** @param bool $isSmall One word, which stays on the paper above a bottom edge */
+    private function absolute(bool $isSmall = false): string
     {
-        // Nothing above or left of where it could be seen: bottom and right would need that room.
-        return 'position:absolute;'.$this->one(['', '', 'top:'.$this->random->getInt(0, 400).'px', 'top:'.$this->random->getInt(0, 100).'%', 'bottom:'.$this->random->getInt(-60, 0).'px'])
+        // Nothing above or left of where it could be seen.
+        $vertical = ['', '', 'top:'.$this->random->getInt(0, 400).'px', 'top:'.$this->random->getInt(0, 100).'%'];
+
+        return 'position:absolute;'.$this->one($isSmall ? [...$vertical, 'bottom:'.$this->random->getInt(-60, 0).'px'] : $vertical)
             .';'.$this->one(['', '', 'left:'.$this->random->getInt(0, 200).'px', 'right:0', 'left:'.$this->random->getInt(0, 40).'%']);
     }
 

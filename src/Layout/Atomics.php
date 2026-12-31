@@ -71,7 +71,7 @@ final class Atomics
             $first = $around === null;
             $around = $inner->notes->around;
             if ($run !== []) {
-                $children[] = $this->anonymous($run, $around, $first);
+                $children[] = $this->anonymous($block, $run, $around, $first);
                 $run = [];
             }
             $children[] = $inner;
@@ -80,7 +80,7 @@ final class Atomics
             return $block;
         }
         if ($run !== []) {
-            $children[] = $this->anonymous($run, $around, false);
+            $children[] = $this->anonymous($block, $run, $around, false);
         }
         $copy = $block->withStyle($block->style);
         $copy->children = $children;
@@ -92,7 +92,7 @@ final class Atomics
      * @param  list<Box>  $run
      * @param  bool  $first  Whether it is the start of the block, which alone is indented
      */
-    private function anonymous(array $run, ComputedStyle $style, bool $first): Box
+    private function anonymous(Box $block, array $run, ComputedStyle $style, bool $first): Box
     {
         if (! $first && ($style->textIndent->px !== 0.0 || $style->textIndent->percent !== 0.0)) {
             $style = new ComputedStyle(...[...get_object_vars($style), 'textIndent' => new Length(0)]);
@@ -101,6 +101,8 @@ final class Atomics
         $box->children = $run;
         $box->notes = new BoxNotes;
         $box->notes->positions = true;
+        // Floats among the lines stay seen.
+        $box->notes->floats = $block->notes->floats ?? false;
 
         return $box;
     }

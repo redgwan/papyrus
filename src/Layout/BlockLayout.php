@@ -67,6 +67,12 @@ final class BlockLayout
         return new FloatPlacement($this, $this->models);
     }
 
+    /** For boxes out of the flow on a page whose root is not laid out, below the end of the flow. */
+    public function onPage(float $width, float $height): void
+    {
+        $this->page = [$width, $height];
+    }
+
     /** Lays out the root box, whose margins do not collapse with its children's. Its y is its top margin. */
     public function layoutRoot(Box $root, Constraints $constraints, ?BreakToken $token = null): Fragment
     {
