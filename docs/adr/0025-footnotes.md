@@ -1,6 +1,6 @@
 # 0025 Footnotes
 
-- Status: Proposed, nothing built
+- Status: Accepted and built. Where the code differs from the text below, [As built](#as-built) says so
 - Date: 2026-12-29
 - Review: [30 December 2026](../review/reports/2026-12-30-floats-and-footnotes.md). No decision changed; cases 45 to 47 were added
 
@@ -177,6 +177,31 @@ The call is an ordinary inline box, and `LineComposer` records an area for each 
 | `counter-reset: footnote` in `@page` | yes, in the last package |
 | `@footnote { float: bottom }` | accepted, as it is what we do anyway |
 | Notes at the end of the document, beside the text or per column | no |
+
+## As built
+
+Floats and restarting page numbers were merged between the design and the code. The method of chapter 2 is unchanged. These parts differ:
+
+| Design | Code | Why |
+|---|---|---|
+| `Layout\Footnotes`, a `WeakMap` from call to note, in `PageSetup` | `BoxNotes::$footnote` on the call's box holds a `Layout\Footnote`; the root's `PageNeeds` lists all notes | `BoxNotes` came with floats. It survives copies of a box, which a `WeakMap` does not, and costs nothing for boxes without notes |
+| A WORD JOINER before the call | `WordSplitter` allows no break before the inline box of a call | The bundled fonts drew it as a wide gap, and it would be in copied text |
+| No more than three passes for numbers per page | Five, the limit that `target-counter()` has | It is the same loop |
+| The search ends when the first call stays on a page too low for it | It goes on halving, within the same eight layouts | A split row or a float may give up its call at a lower height only. In 450 random documents the notes that begin late without need went from 10 to 6 |
+| At most one more layout for a forced page | Up to three | A lower page may move the first call up |
+| The note's text in a header, a running element or a nested note is printed in place | Likewise, as inline text after a space | The note is not part of the word before it |
+| `layoutCell()` or `layoutIndependent()` lays out a note | `BlockLayout::layoutFootnote()` | Tables in a note need the height of the page |
+
+Not in the design:
+
+- A split note is as high as its lines, not as the room it had, so its last line is at the bottom of the page.
+- On a page where the area's margins, borders and padding take more than half, they are left out, with a warning.
+- A block that is split before its first line does not count its calls yet (`LostAnchors::of()` with `$isExact`). Without this, a note could stand on the page before its call.
+- `symbols()` works wherever a counter style does. A symbol repeated more than 60 times for one number gives a decimal.
+- `target-counter(#id, footnote)` to a footnote gives the document's count, also when the numbers start again on each page.
+- Inside a note, page breaks, `string-set` and `position: running()` are ignored with a warning.
+
+Memory: a short note takes about 12 KB up to the finished PDF, not 3 KB: 4.6 KB of boxes, and the rest mostly links and their targets. With 128 MB a document of 10,000 notes ends in a `PapyrusException`.
 
 ## Alternatives
 

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<title>পাদটীকা</title>
+<style>
+@page {
+    size: 120mm 133mm; margin: 14mm 15mm 16mm;
+    @top-center { content: string(chapter); font-size: 8pt; color: #555 }
+    @bottom-center { content: counter(page, bengali); font-size: 8pt }
+    @footnote { margin-top: 4mm; border-top: 0.6pt solid #844; padding-top: 2mm }
+}
+@page :first { @top-center { content: none } }
+body { margin: 0; font-size: 10.5pt; line-height: 1.6 }
+h1 { margin: 6mm 0 4mm; font-size: 16pt; text-align: center; string-set: chapter content(); counter-reset: footnote }
+p { margin: 0 0 2mm; text-align: justify; text-indent: 6mm }
+table { width: 100%; border-collapse: collapse; margin: 3mm 0; font-size: 9pt }
+td, th { border: 0.5pt solid #888; padding: 1mm 2mm; text-align: left }
+.photo { float: left; width: 32mm; margin: 1mm 4mm 1mm 0; border: 0.5pt solid #888; padding: 2mm; font-size: 8.5pt; line-height: 1.4; background: #f6f1e7 }
+.note { float: footnote; font-size: 8pt; line-height: 1.5; text-align: left; text-indent: 0; font-weight: normal }
+.note p { margin: 0; text-indent: 0 }
+.note ul { margin: 0; padding-left: 5mm }
+::footnote-call { content: counter(footnote, bengali); color: #844 }
+::footnote-marker { content: counter(footnote, bengali) "। "; color: #844 }
+.english { counter-reset: footnote }
+.english ::footnote-call { content: counter(footnote, symbols("*" "†" "‡")) }
+.english ::footnote-marker { content: counter(footnote, symbols("*" "†" "‡")) " " }
+</style>
+</head>
+<body>
+<h1>নদীর ধারের গ্রাম<span class="note">এই লেখার সব নাম ও ঘটনা বানানো।</span></h1>
+<p>গ্রামের পুব দিকে একটি ছোট নদী।<span class="note">বর্ষায় নদীটি দুই গুণ চওড়া হয়।</span> সকালে জেলেরা নৌকা নিয়ে বের হয়, দুপুরে হাটে মাছ আসে। নদীর পাড়ে পুরোনো একটি বটগাছ আছে, তার নিচে বসে গ্রামের মানুষ গল্প করে। বিকেলে ছেলেমেয়েরা সেখানে খেলতে আসে আর সন্ধ্যায় সবাই ঘরে ফেরে।</p>
+<div class="photo">বটগাছের ছবি এখানে বসবে<span class="note">ছবির গাছটির বয়স কেউ ঠিক জানে না।</span></div>
+<p>হাটের দিন দূরের গ্রাম থেকেও লোক আসে। কেউ আনে শাকসবজি, কেউ মাটির হাঁড়ি, কেউ কাপড়। দরদাম চলে সারা সকাল। বৃষ্টি হলে দোকানিরা বড় ছাতা মেলে ধরে, তবু বেচাকেনা থামে না। সন্ধ্যার আগে হাট ভেঙে যায় আর মাঠ আবার ফাঁকা হয়।</p>
+<table>
+<thead><tr><th>পণ্য</th><th>দর<span class="note">টাকায়, এক কেজির দর।</span></th></tr></thead>
+<tr><td>আলু<span class="note"><p>দুই রকম আলু পাওয়া যায়:</p><ul><li>লাল আলু</li><li>সাদা আলু</li></ul></span></td><td>৩০</td></tr>
+<tr><td>বেগুন</td><td>৪৫</td></tr>
+</table>
+<p>শীতের শুরুতে মাঠে নতুন ধান ওঠে। তখন ঘরে ঘরে পিঠা হয়।<span class="note">পিঠার নাম এলাকা ভেদে বদলায়। কোথাও চালের গুঁড়া, কোথাও গুড় আর নারকেল বেশি দেওয়া হয়। এই টীকাটি লম্বা, তাই পাতার নিচে জায়গা না হলে বাকি অংশ পরের পাতায় যায়। সেখানেও এটি একই রেখার নিচে থাকে, আর লেখার বাকি অংশ তার ওপরে চলতে থাকে। পাঠক তাই টীকাটি হারিয়ে ফেলেন না। টীকার শেষ লাইনগুলো পরের পাতার নিচে একসঙ্গে থাকে, একা একটি লাইন পড়ে থাকে না। নতুন কোনো টীকা থাকলে সেটি এর পরে বসে। কোন বাড়ির পিঠা সবচেয়ে ভালো, তা নিয়ে প্রতি বছর তর্ক হয় আর সেই তর্ক কখনো শেষ হয় না।</span> উঠানে মাদুর পেতে সবাই একসঙ্গে খায়। দূর থেকে আত্মীয়রা আসে, রাত পর্যন্ত গান আর গল্প চলে। ভোরে কুয়াশায় নদী দেখা যায় না, শুধু বৈঠার শব্দ শোনা যায়।</p>
+<p>স্কুলটি নদীর ওপারে।<span class="note">বাঁশের সাঁকো পার হয়ে যেতে হয়।</span> বর্ষায় ছাত্ররা নৌকায় যায়। স্কুলের পেছনে একটি বাগান, সেখানে তারা নিজেরাই গাছ লাগায়। বছর শেষে সেরা বাগানের জন্য একটি পুরস্কার দেওয়া হয়, আর সেই দিন সবার ছুটি।</p>
+<div class="english" lang="en">
+<p>The village also keeps a small library.<span class="note">It opens on two mornings a week.</span> Its oldest book<span class="note">A handwritten list of trees.</span> lies in a glass case, and every new reader signs<span class="note">In ink, never in pencil.</span> the big register at the door.</p>
+</div>
+</body>
+</html>

@@ -56,8 +56,10 @@ The values that Papyrus accepts and ignores for each property, generated from te
 | `content` | strings, `attr()`, quote keywords, `counter()`, `counters()`, `target-counter()`, `target-counters()`, `target-text()`; see [Counters and references](#counters-and-references) |
 | `counter-reset`, `counter-increment`, `counter-set` | names with whole numbers; `page` counts pages, see [Page numbers](#page-numbers) |
 | `string-set` | strings, `attr()`, `counter()`, `counters()`, `content(text\|before\|after\|first-letter)` |
-| `float` | `left`, `right`, `none`, `inline-start`, `inline-end`; see [Floats](#floats) |
+| `float` | `left`, `right`, `none`, `inline-start`, `inline-end`; see [Floats](#floats). `footnote`; see [Footnotes](#footnotes) |
 | `clear` | `left`, `right`, `both`, `none`, `inline-start`, `inline-end`; on blocks, tables, floats and `br` |
+| `footnote-policy` | `auto`, `line`, `block`; see [Footnotes](#footnotes) |
+| `footnote-display` | `block`, `compact` (as `block`); `inline` is warned about and works as `block` |
 | `overflow` | `visible`; `hidden`, `auto`, `scroll` contain floats and keep the box beside those before it, but cut nothing off; that is warned about when the box also has a `width`, `height` or `max-height` |
 | `position` | `static`, `running(name)` |
 | `break-before`, `break-after` | `auto`, `avoid`, `page`, `always`; `left`, `right`, `recto`, `verso` and `all` break like `page`; `avoid-page` acts as `avoid`; `column` and `avoid-column` act as `auto`, without a warning, as there are no columns. `page-break-before` and `page-break-after` take only `auto`, `always`, `avoid`, `left` and `right`; other values are ignored with a warning |
@@ -87,7 +89,39 @@ When you update from a version without floats, three things change in documents 
 - The page end may cut the bottom margin of a float.
 - `break-before` and `break-after` on a float are ignored (warned). Forced breaks inside a float act on the float alone.
 
-Differences from Chromium: a table or `flow-root` box without a width goes below a float if its narrowest content does not fit beside it. Beside a float its percentages, such as `max-width: 50%`, refer to the room there and not to the container. `shape-outside` and `float: footnote` are not supported.
+Differences from Chromium: a table or `flow-root` box without a width goes below a float if its narrowest content does not fit beside it. Beside a float its percentages, such as `max-width: 50%`, refer to the room there and not to the container. `shape-outside` is not supported.
+
+## Footnotes
+
+An element with `float: footnote` leaves a small number in the text and moves to the bottom of the page that number is on.
+
+```html
+<style>
+.note { float: footnote; font-size: 8pt }
+@page { @footnote { border-top: 1px solid #999; margin-top: 4mm; padding-top: 2mm } }
+</style>
+<p>The bridge is old<span class="note">Built of oak and stone.</span> but still in use.</p>
+```
+
+Use `<span>`, also for notes that hold lists or tables. A `<div>` or `<p>` for the note would end the paragraph around it; that is how HTML is read, in browsers too. Inside the `<span>`, paragraphs, lists, tables and pictures are fine, as long as the text around it is in a `<div>` and not in a `<p>`. A note takes its font from the text around it, so a note in a heading needs `font-size` and `font-weight` of its own.
+
+| What | How |
+|---|---|
+| Number in the text | `::footnote-call { content: counter(footnote); vertical-align: super; font-size: smaller; line-height: 0 }` is the default. It never stands at the start of a line |
+| Number before the note | `::footnote-marker { content: counter(footnote) ". " }` is the default. It stands at the start of the note's first line |
+| Digits and letters | any [counter style](#letters-and-signs-of-other-scripts), such as `counter(footnote, bengali)` for ১, ২ or `bengali-consonants` for ক, খ, and `symbols()`: `counter(footnote, symbols("*" "†" "‡"))` gives *, †, ‡, **, and so on |
+| Count per chapter | `h1 { counter-reset: footnote }` |
+| Count per page | `@page { counter-reset: footnote }` |
+| Area at the bottom | `@footnote` inside `@page`, also with `:first`, `:left` and `:right`: `margin`, `border`, `padding`, `background` and `max-height` (75% of the page unless you set it). Its width must be the same on all pages |
+
+- A note begins on the page of its number. One that does not fit is split, by its `orphans`, `widows` and `break-inside`, and goes on at the bottom of the next page, before the notes of that page. If it may not be split there, the line with the number moves to the next page.
+- `footnote-policy: line` moves the line rather than split the note, and `block` moves the whole paragraph. Both give way at the top of a page.
+- A page with more notes than it can hold lets the last ones begin on the next page, with a warning.
+- The number links to the note and the note's number back to the text.
+- In a repeated table header or footer the number is on every page and the note once, on the first.
+- Notes are left out of the table of contents, bookmarks, `string-set` and `target-text()`.
+- Not supported, each with a warning: a note inside a note, in page headers and footers, in a running element or on `::before` and `::after`, where the text is printed in place; page breaks and `string-set` inside a note; `float: footnote` on `body` and table parts. Notes at the end of the document or beside the text do not exist.
+- At most `Limits::$maxFootnotes` notes (10,000). With `memory_limit=128M` a document holds about 8,000 short notes; with more, Papyrus throws an exception.
 
 ## Right-to-left scripts
 
@@ -108,7 +142,7 @@ Arabic, Urdu, Persian and Hebrew are shaped with the font's own rules. Noto Nask
 | Simple | type, `*`, `.class`, `#id`, attribute selectors (`=`, `~=`, `^=`, `$=`, `*=`, `\|=`) |
 | Combinators | descendant, `>`, `+`, `~`, lists, CSS nesting with `&` |
 | Pseudo-classes | `:root`, `:empty`, `:link`, `:any-link`, `:first-child`, `:last-child`, `:only-child`, `:first-of-type`, `:last-of-type`, `:only-of-type`, `:nth-child()`, `:nth-last-child()`, `:nth-of-type()`, `:nth-last-of-type()`, `:not()`, `:is()`, `:where()`, `:has()` |
-| Pseudo-elements | `::before`, `::after` |
+| Pseudo-elements | `::before`, `::after`; `::footnote-call`, `::footnote-marker` for [footnotes](#footnotes) |
 
 `:hover`, `:focus`, `::selection` and other screen-only selectors never match and are not reported.
 
@@ -119,7 +153,7 @@ Arabic, Urdu, Persian and Hebrew are shaped with the font's own rules. Noto Nask
 | `@media` | `print`, `screen` (never matches), size features such as `min-width` |
 | `@layer` | yes |
 | `@font-face` | TrueType and OpenType files (`.ttf`, `.otf`), and collections (`.ttc`, `.otc`) with the face as a fragment of the URL, by number from 0 or by PostScript name: `url(cjk.ttc#2)`, `url(cjk.ttc#NotoSansCJKsc-Regular)`; see the limits below |
-| `@page` | `size`, `margin`, `:first`, `:left`, `:right`, and `counter-reset`, `counter-increment`, `counter-set` for the [page counter](#page-numbers) |
+| `@page` | `size`, `margin`, `:first`, `:left`, `:right`, and `counter-reset`, `counter-increment`, `counter-set` for the [page counter](#page-numbers). `@footnote` and `counter-reset: footnote` for [footnotes](#footnotes) |
 | Margin boxes | all sixteen, with `counter(page)` and `counter(pages)` in any list style, `string()` and `element()` |
 
 Every page has the same content width, so left and right margins must have the same sum.

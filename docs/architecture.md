@@ -42,6 +42,15 @@ Rules every layout mode must keep:
 - **Tokens.** `BreakToken::$resume` holds a position in the text, the floats that go on, or the width a box had beside a float. If a float from the page before leaves no room, a box returns `moveToNextPage` though it had begun, and its parents hand its token back unchanged.
 - **Dropped fragments.** Taking a fragment back always ends the page for its context, so only the list of open floats is cut back, never the area. Whoever lays out a box on trial must do it in a context of its own.
 
+### Footnotes
+
+[0025](adr/0025-footnotes.md) has the reasons. `BoxBuilder` leaves an inline box for the call in the text; its `BoxNotes::$footnote` holds the note, a block that is in no other tree. Layout of the text knows nothing about notes.
+
+- **Page loop.** With footnotes, `FootnotePages` makes each page. It lays out the text, finds the calls with `FootnoteCalls`, and lays out again with less height until the notes fit: at most eight times, and up to three more for a page that has to begin with a call it has no room for. Only the page that is accepted changes its state.
+- **Finding calls.** `FootnoteCalls` walks the finished fragments. Whoever adds a list of fragments beside `children` and `floats` must add it there, or notes are lost; `FootnoteFuzzTest` finds that.
+- **Page height.** `layoutRoot()` gets the height of the page apart from the room for the text, because tables compare rows and headers with the page.
+- **Numbers per page.** `FootnoteNumbers` corrects them after each layout pass, in the same loop as `target-counter()`.
+
 ## Visual effects
 
 The display list has pairs of commands that nest: `BeginClip`, `BeginTransform` and `BeginGroup` with their ends ([0022](adr/0022-scopes-in-the-display-list.md)). Commands inside keep the coordinates the box has without the effect, so layout never sees a transform.

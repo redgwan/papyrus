@@ -107,7 +107,7 @@ The table is in alphabetical order.
 | `flex-grow` | - | `1`, `0` | - |
 | `flex-shrink` | - | `0`, `1` | - |
 | `flex-wrap` | - | `wrap`, `nowrap` | - |
-| `float` | `left`, `right`, `none`, `inline-start`, `inline-end` | `footnote` | 24 / 26 |
+| `float` | `left`, `right`, `none`, `inline-start`, `inline-end`, `footnote` | - | 24 / 26 |
 | `font` | `12px serif`, `italic bold 12px/1.5 serif`, `bold 1em sans-serif` | `small-caps 12px serif` (partly), `condensed 12px serif` (partly) | 54 / 61 |
 | `font-family` | `serif`, `sans-serif`, `monospace`, `"Noto Nastaliq Urdu"`, `Arial, serif` | `no-such-font` | 10 / 11 |
 | `font-feature-settings` | - | `"liga" 0`, `normal` | - |
@@ -115,6 +115,7 @@ The table is in alphabetical order.
 | `font-style` | `normal`, `italic`, `oblique` | `oblique 10deg` | - |
 | `font-variant` | - | `small-caps`, `normal` | - |
 | `font-weight` | `normal`, `bold`, `bolder`, `lighter`, `100`, `600`, `1000` | - | - |
+| `footnote-policy` † | `auto`, `line`, `block` | - | - |
 | `gap` | - | `10px`, `10px 20px` | - |
 | `grid-template-columns` | - | `1fr 2fr`, `repeat(2, 1fr)`, `none` | - |
 | `height` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 249 / 269 |
