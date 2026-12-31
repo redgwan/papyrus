@@ -59,6 +59,7 @@ final class LinesBesideFloats
         $starts = [];
         $y = $top;
         $isWhole = true;
+        $before = [count($fragment->floats), count($this->context->open)];
         while (($start = $this->steps->position()) !== null) {
             $clear = $this->steps->clearAt($start);
             if ($clear !== null) {
@@ -91,6 +92,12 @@ final class LinesBesideFloats
             foreach ($this->room->below as $float) {
                 FloatRoom::place($this->floats, $this->space, $float, $this->space->y + $y, false, $fragment);
             }
+        }
+        // A drop cap and the lines beside it stay on one page.
+        if (! $this->constraints->atPageTop && ! $this->context->isTop($this->space->y) && $this->partsDropCap($y, $isWhole, ...$before)) {
+            $fragment->defer();
+
+            return $top;
         }
         if ($isWhole) {
             return $this->clearEnd($y);
@@ -131,6 +138,33 @@ final class LinesBesideFloats
         $last = $fragment->lines[$wanted - 1] ?? null;
 
         return $last === null ? $top : $top + $last->y + $last->height;
+    }
+
+    /**
+     * Whether the page ends between a drop cap of this block and lines beside it: the cap has no
+     * place here, or the next line would still stand beside it.
+     *
+     * @param  int  $placed  Floats of the fragment that are not this block's own
+     * @param  int  $open  Likewise, of those that wait for a place
+     */
+    private function partsDropCap(float $y, bool $isWhole, int $placed, int $open): bool
+    {
+        for ($i = $open, $count = count($this->context->open); $i < $count; $i++) {
+            if ($this->context->open[$i]->box->notes->isDropCap ?? false) {
+                return true;
+            }
+        }
+        if ($isWhole) {
+            return false;
+        }
+        for ($i = $placed, $count = count($this->fragment->floats); $i < $count; $i++) {
+            $float = $this->fragment->floats[$i];
+            if (($float->box->notes->isDropCap ?? false) && $float->y + $float->height > $y + self::EPSILON) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** A line break at the very end may clear floats too. */

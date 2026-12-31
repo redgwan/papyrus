@@ -16,8 +16,11 @@ final class FirstLetter
     /** A longer run of punctuation is not a first letter */
     private const int MAX_UNITS = 64;
 
-    /** Spaces that may stand between a letter and its punctuation: not those between words */
+    /** Spaces that may stand between a letter and the punctuation after it: not those between words */
     private const string SPACE = '/^[\x{1680}\x{2000}-\x{200A}\x{202F}\x{205F}]/u';
+
+    /** Before the letter any space may, as in browsers: "« Oui »". Not the ideographic one. */
+    private const string SPACE_BEFORE = '/^(?!\x{3000})[\p{Zs}\t\r\n\f]/u';
 
     /** Characters that show nothing and go with what follows */
     private const string UNSEEN = '/^[\p{Cc}\x{AD}\x{61C}\x{200B}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2060}\x{2066}-\x{2069}\x{FEFF}]/u';
@@ -45,7 +48,7 @@ final class FirstLetter
             $unit = $units[$i];
             if (preg_match('/^\p{P}/u', $unit) === 1) {
                 $punctuated = true;
-            } elseif (preg_match(self::UNSEEN, $unit) !== 1 && ! ($punctuated && preg_match(self::SPACE, $unit) === 1)) {
+            } elseif (preg_match(self::UNSEEN, $unit) !== 1 && ! ($punctuated && preg_match(self::SPACE_BEFORE, $unit) === 1)) {
                 break;
             }
             if ($preserved && ($unit === "\n" || $unit === "\r" || $unit === "\r\n")) {
