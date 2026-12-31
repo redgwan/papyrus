@@ -103,10 +103,9 @@ $style = '<!DOCTYPE html><meta charset=utf-8><style>@page { size: 300px 200px; m
     .a { page: a } .b { page: b }</style>';
 $directory = sys_get_temp_dir().'/papyrus-pages-'.getmypid();
 mkdir($directory);
-$names = [];
-foreach (array_keys($cases) as $i => $name) {
-    $names[$i] = $name;
-    file_put_contents("$directory/$i.html", $style.$cases[$name]);
+$bodies = array_values($cases);
+foreach ($bodies as $i => $body) {
+    file_put_contents("$directory/$i.html", $style.$body);
 }
 passthru('node '.escapeshellarg(__DIR__.'/compare-floats.js').' '.escapeshellarg($directory));
 
@@ -120,9 +119,9 @@ $pages = static fn (string $pdf): array => array_map(static function (array $pag
 }, PdfInspector::pages($pdf));
 
 $same = 0;
-foreach ($names as $i => $name) {
+foreach (array_map(null, array_keys($cases), $bodies) as $i => [$name, $body]) {
     $theirs = is_file("$directory/$i.html.pdf") ? $pages((string) file_get_contents("$directory/$i.html.pdf")) : ['not printed'];
-    $ours = $pages(Papyrus::html($style.$cases[$name])->font('Ahem', $font)->render()->bytes());
+    $ours = $pages(Papyrus::html($style.$body)->font('Ahem', $font)->render()->bytes());
     if ($ours === $theirs) {
         $same++;
 
@@ -136,4 +135,4 @@ foreach ($names as $i => $name) {
 }
 array_map(unlink(...), glob("$directory/*") ?: []);
 rmdir($directory);
-echo "$same of ".count($names)." cases are the same\n";
+echo "$same of ".count($cases)." cases are the same\n";
