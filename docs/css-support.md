@@ -133,9 +133,9 @@ Korean text breaks between any two syllables, also without styles; `word-break: 
 
 This holds for `img`, background images and watermarks.
 
-- A JPEG is turned or mirrored by its EXIF orientation, as in browsers. Its width and height are those of the upright picture, also in layout. A PNG is turned by an `eXIf` chunk that stands before its pixels, as in Chromium. The data is embedded as it is in the file, not decoded or compressed again. Damaged EXIF data counts as none.
+- A JPEG is turned or mirrored by its EXIF orientation, as in browsers. Its width and height are those of the upright picture, also in layout. A PNG is turned by an `eXIf` chunk that stands before its pixels, as in Chromium. Turning does not decode or recompress the picture (a PNG with transparency or interlacing is decoded anyway). EXIF data that cannot be read counts as none.
 - The resolution in EXIF data is ignored: one picture pixel is one CSS pixel. Chromium shows a picture whose EXIF data gives, say, 144 dpi and half its pixel size at half the size.
-- A CMYK or YCCK JPEG is read as browsers read it, with or without the Adobe marker: the numbers in the file count as Photoshop writes them, 0 for full ink. It stays CMYK in the PDF, so each viewer and printer turns it into its own colours. The colours can differ a little from a browser's: a pure cyan is darker in Poppler than in Chromium.
+- A CMYK or YCCK JPEG is read as browsers read it, with or without the Adobe marker: the numbers in the file count as Photoshop writes them, 0 for full ink. A CMYK JPEG written with 0 for no ink therefore comes out as a negative, as in a browser. The picture stays CMYK in the PDF, so each viewer and printer turns it into its own colours. These can differ clearly from a browser's, which converts CMYK in a simple way: a pure cyan, for example, is noticeably darker in Poppler than in Chromium.
 - A colour profile inside a picture is ignored.
 - PDF/A output is RGB, so a CMYK picture is left out, with a warning.
 

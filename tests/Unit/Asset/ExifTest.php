@@ -49,7 +49,7 @@ final class ExifTest extends TestCase
         return 'II'.pack('vV', $magic, $at).str_repeat("\0", max(0, min($at, 64) - 8)).$body.pack('V', 0);
     }
 
-    /** @return iterable<string, array{string, int}> what Chromium does with each, but for the huge count */
+    /** @return iterable<string, array{string, int}> what Chromium does with each, but for a directory inside the header */
     public static function segments(): iterable
     {
         $six = [0x0112, 3, 1, 6];
@@ -72,7 +72,33 @@ final class ExifTest extends TestCase
         yield 'directory at the highest offset' => [self::jpegOf(self::exif(self::directory([$six], at: 0xFFFFFFFF))), 1];
         yield 'wrong magic number' => [self::jpegOf(self::exif(self::directory([$six], magic: 43))), 1];
         yield 'unknown byte order' => [self::jpegOf(self::exif('XX'.substr(Photos::tiff(6), 2))), 1];
-        yield 'more entries than fit' => [self::jpegOf(self::exif(self::directory([$six], count: 65535))), 1];
+        // The count says more than is there: the whole entries that are there are read.
+        foreach ([2, 50, 65535] as $count) {
+            yield "a count of $count for one entry" => [self::jpegOf(self::exif(self::directory([$six], count: $count))), 6];
+        }
+        $other = [0x010F, 3, 1, 1];
+        yield 'a count of 3 for two entries' => [self::jpegOf(self::exif(self::directory([$other, $six], count: 3))), 6];
+        // Without the four bytes of the next directory, the last entry ends the data.
+        $toTheEnd = static fn (int $count, int $cut = 0): string => self::jpegOf(self::exif(substr(self::directory([$other, $six], count: $count), 0, -4 - $cut)));
+        yield 'entries to the last byte' => [$toTheEnd(2), 6];
+        yield 'too high a count, entries to the last byte' => [$toTheEnd(3), 6];
+        foreach ([1, 3, 11] as $cut) {
+            yield "the last entry $cut bytes short" => [$toTheEnd(2, $cut), 1];
+        }
+        // At offset 2 the magic number would be read as a count of 42, which reaches the entry at 16.
+        // Chromium does turn this one.
+        yield 'directory at offset 2' => [self::jpegOf(self::exif('II'.pack('vV', 42, 2).str_repeat("\0", 8).pack('vvVvv', 0x0112, 3, 1, 6, 0).pack('V', 0))), 1];
+        foreach (['0x01' => "\x01", 'a second start' => "\xD8", 'the first restart' => "\xD0", 'the last restart' => "\xD7"] as $name => $marker) {
+            yield "after $name, a marker without a length" => [self::jpegOf("\xFF".$marker, $good), 6];
+        }
+        yield 'Exif without its NUL' => [self::jpegOf(self::app1('Exif '."\0".Photos::tiff(6))), 1];
+        foreach (['Exif'."\0\0", 'Exif'."\0"] as $i => $empty) {
+            yield "after an Exif segment with nothing in it, $i" => [self::jpegOf(self::app1($empty), $good), 6];
+        }
+        yield 'not after a segment with one byte in it' => [self::jpegOf(self::app1("Exif\0\0I"), $good), 1];
+        foreach ([0, 41, 0x2A00] as $magic) {
+            yield "magic number $magic" => [self::jpegOf(self::exif(self::directory([$six], magic: $magic))), 1];
+        }
         yield 'a LONG' => [self::jpegOf(self::exif(self::directory([[0x0112, 4, 1, 6]]))), 1];
         yield 'two values' => [self::jpegOf(self::exif(self::directory([[0x0112, 3, 2, 6]]))), 1];
         yield 'zero' => [self::jpegOf(self::exif(self::directory([[0x0112, 3, 1, 0]]))), 1];

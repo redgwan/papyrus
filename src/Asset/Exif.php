@@ -39,8 +39,8 @@ final class Exif
             if ($marker === 0xDA || $marker === 0xD9 || $size < 2 || $at + 2 + $size > $length) {
                 break;
             }
-            // Chromium takes any byte after "Exif\0".
-            if ($marker === 0xE1 && $size >= 8 && substr_compare($bytes, "Exif\0", $at + 4, 5) === 0) {
+            // Chromium takes any byte after "Exif\0", and passes over a segment with nothing behind it.
+            if ($marker === 0xE1 && $size > 8 && substr_compare($bytes, "Exif\0", $at + 4, 5) === 0) {
                 return self::ofTiff($bytes, $at + 10, $size - 8);
             }
             $at += 2 + $size;
@@ -87,11 +87,8 @@ final class Exif
         if ($directory < 8 || $directory > $size - 2) {
             return 1;
         }
-        $entries = self::number($bytes, $start + $directory, 2, $little);
-        // A count that the data cannot hold means the directory is damaged.
-        if (12 * $entries > $size - $directory - 2) {
-            return 1;
-        }
+        // As in Chromium, a count that the data cannot hold leaves the whole entries that are there.
+        $entries = min(self::number($bytes, $start + $directory, 2, $little), intdiv($size - $directory - 2, 12));
         for ($i = 0; $i < $entries; $i++) {
             $entry = $start + $directory + 2 + 12 * $i;
             if (self::number($bytes, $entry, 2, $little) === self::ORIENTATION_TAG
