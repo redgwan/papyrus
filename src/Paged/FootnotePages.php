@@ -187,15 +187,16 @@ final class FootnotePages
                 $works = $height;
             } else {
                 $fails = $height;
-                if ($calls === [] || $calls[0]->bottom > $height + self::EPSILON) {
-                    // The page has to begin with this, however low it is.
+                if ($calls === []) {
                     return $best;
                 }
             }
             if ($i >= self::MAX_LAYOUTS) {
                 return $best;
             }
-            $next = $i < self::MAX_AIMED ? $this->aim($calls, $used, $isClosed) : INF;
+            // A page that kept its first call although it was too low for it may still give it up when lower.
+            $isStuck = $notes === null && $calls[0]->bottom > $height + self::EPSILON;
+            $next = $i < self::MAX_AIMED && ! $isStuck ? $this->aim($calls, $used, $isClosed) : INF;
             if ($next > $fails - self::EPSILON) {
                 if ($i >= self::MAX_AIMED && $fails - $works < $this->height / 16) {
                     return $best;

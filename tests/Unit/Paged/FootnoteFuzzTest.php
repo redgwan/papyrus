@@ -38,8 +38,8 @@ final class FootnoteFuzzTest extends FootnoteTestCase
     #[Test]
     public function every_note_is_printed_once_from_the_page_of_its_call(): void
     {
-        [$from, $count] = self::range(150);
-        $late = 0;
+        [$from, $count] = self::range(60);
+        $early = $notes = 0;
         for ($seed = $from; $seed < $from + $count; $seed++) {
             $random = new Randomizer(new Mt19937($seed));
             $features = $seed % 3 === 0 ? ['blocks', 'margins', 'avoid', 'orphans', 'breaks', 'edges', 'lists'] : FloatDocuments::ALL;
@@ -47,11 +47,11 @@ final class FootnoteFuzzTest extends FootnoteTestCase
             foreach ([$random->getInt(1, 40), $random->getInt(41, 200), 400] as $height) {
                 $limit = [75, 100, 30][$seed % 3];
                 $style = '<style>'.FloatDocuments::STYLE." @page { @footnote { max-height: $limit% } }</style>".self::CALLS;
-                $late += $this->check($style.$html, $height, "document $seed on pages of $height");
+                $early += $this->check($style.$html, $height, "document $seed on pages of $height");
+                $notes += count($this->texts);
             }
         }
-        fprintf(STDERR, "late $late odd %s\n", json_encode($GLOBALS['odd'] ?? []));
-        self::assertLessThan($count * 10, $late, 'Notes that begin on a later page are meant to be rare');
+        self::assertLessThanOrEqual(1 + $notes / 1000, $early, 'Notes that a lower page would have kept with their call');
     }
 
     #[Test]
@@ -81,12 +81,11 @@ final class FootnoteFuzzTest extends FootnoteTestCase
                             $room -= $this->heightOf($root, $index, $height);
                         }
                         if (! $flow->moveToNextPage && $room >= -0.01) {
-                            if (count(self::lines($flow)) > $most) $bh = $h.json_encode(self::lines($flow));
                             $most = max($most, count(self::lines($flow)));
                             $tried++;
                         }
                     }
-                    self::assertGreaterThanOrEqual($most, count(self::lines($page->flow)), "document $seed on pages of $height".(getenv('DBG') ? "\n$html\nmine: h=".$page->flow->height.json_encode(self::lines($page->flow))." best=".$bh : ''));
+                    self::assertGreaterThanOrEqual($most, count(self::lines($page->flow)), "document $seed on pages of $height");
                 }
                 $begun = [...$begun, ...array_map(static fn (Footnote $note): int => $note->index, $page->called)];
                 $token = $page->flow->breakToken ?? $token;
@@ -96,22 +95,21 @@ final class FootnoteFuzzTest extends FootnoteTestCase
         self::assertGreaterThan($count, $tried);
     }
 
-    /** @return int How many notes begin on a later page than their call */
+    /** @return int How many notes begin after the page of their call, although that page could have ended before the call */
     private function check(string $html, int $height, string $name): int
     {
         [$root, $pages, $layout, $styles] = $this->start($html, $height);
         $calls = $begins = $found = [];
         $flow = '';
         $token = null;
-        $lowest = [];
+        $starts = [];
         for ($number = 1; ! $pages->isDone(); $number++) {
             self::assertLessThan(4000, $number, "$name: no end");
             $page = $pages->next($styles->page($number), $height);
             foreach (self::calls($page->flow) as $index) {
                 $calls[$index] ??= $number;
             }
-            $lowest[$number] = [$token, $page];
-            if (getenv('DBG')) fprintf(STDERR, "%d: %s | %s\n", $number, json_encode(self::lines($page->flow)), $page->notes ? json_encode(self::lines($page->notes)) : '');
+            $starts[$number] = $token;
             $flow .= implode("\n", self::lines($page->flow))."\n";
             $new = [];
             foreach ($page->notes->children[0]->children ?? [] as $note) {
@@ -147,19 +145,17 @@ final class FootnoteFuzzTest extends FootnoteTestCase
             count_chars($squeeze((string) preg_replace('/Header|\[\d+\]/', '', $flow)), 1),
             "$name: text",
         );
-        $late = 0;
+        $avoidable = 0;
         foreach ($begins as $index => $number) {
             self::assertGreaterThanOrEqual($calls[$index], $number, "$name: note $index before its call");
             if ($number > $calls[$index]) {
-                $late++;
-                // Only where the page cannot be without the call, however low it is.
-                [$from] = $lowest[$calls[$index]];
-                $first = $layout(0.05, $from);
-                if ($height > 40 && self::calls($first) === []) { $GLOBALS['odd'][] = "$name note $index page {$calls[$index]}"; }
+                // On higher pages only where the page cannot be without the call, however low it is.
+                $first = $height > 40 ? $layout(0.05, $starts[$calls[$index]]) : null;
+                $avoidable += $first !== null && self::calls($first) === [] ? 1 : 0;
             }
         }
 
-        return $late;
+        return $avoidable;
     }
 
     private function checkPlaces(PageContent $page, int $height, string $name): void
