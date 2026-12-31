@@ -7,6 +7,7 @@ namespace Papyrus\Tests\Unit\Css;
 use Papyrus\Css\Declaration;
 use Papyrus\Css\MediaContext;
 use Papyrus\Css\Parser;
+use Papyrus\Css\PageRule;
 use Papyrus\Css\Selector;
 use Papyrus\Css\StyleRule;
 use Papyrus\Css\StyleSheet;
@@ -364,6 +365,36 @@ final class ParserTest extends TestCase
         self::assertSame([], $this->warnings->all());
     }
 
+    public function testPageSelectors(): void
+    {
+        $sheet = $this->parse('@page Cover:FIRST:left, :blank {} @page a:nth(2n + 1), a:nth(even) { margin: 0 } @page :nth( -n+3 ), :nth(4), :NTH(-3n), :nth(+n-99999999999999999999) {}');
+
+        self::assertSame([
+            ['Cover', 'first:left'], ['', 'blank'], ['a', 'nth(2n+1)'], ['a', 'nth(2n+0)'],
+            ['', 'nth(-1n+3)'], ['', 'nth(0n+4)'], ['', 'nth(-3n+0)'], ['', 'nth(1n-1000000)'],
+        ], array_map(static fn (PageRule $rule): array => [$rule->name, $rule->pseudo], $sheet->pages));
+        self::assertSame(['margin: 0'], self::text($sheet->pages[3]->declarations));
+        self::assertSame([], $this->warnings->all());
+    }
+
+    public function testWhichPagesARuleIsAbout(): void
+    {
+        $numbers = static fn (string $pseudo): array => array_values(array_filter(range(1, 9), static fn (int $n): bool => (new PageRule($pseudo, [], []))->matches('', $n, $n % 2 === 0, $n === 4)));
+
+        self::assertSame(range(1, 9), $numbers(''));
+        self::assertSame([1], $numbers('first'));
+        self::assertSame([], $numbers('first:left'));
+        self::assertSame([4], $numbers('blank:left'));
+        self::assertSame([1, 2, 3], $numbers('nth(-1n+3)'));
+        self::assertSame([2, 5, 8], $numbers('nth(3n+2)'));
+        self::assertSame([7], $numbers('nth(0n+7)'));
+        self::assertSame([], $numbers('nth(-3n+0)'));
+        self::assertSame([5, 7, 9], $numbers('right:nth(1n+4)'));
+        self::assertTrue((new PageRule('', [], [], 'Aa'))->matches('Aa', 1, false, false));
+        self::assertFalse((new PageRule('', [], [], 'Aa'))->matches('aa', 1, false, false));
+        self::assertSame([1, 2, 1], (new PageRule('first:left:blank', [], [], 'a'))->specificity());
+    }
+
     public function testAllMarginBoxesAreKept(): void
     {
         $sheet = $this->parse('@page { @left-top { content: "a" } @bottom-right-corner { content: "b" } }');
@@ -374,13 +405,16 @@ final class ParserTest extends TestCase
 
     public function testUnsupportedPageContent(): void
     {
-        $sheet = $this->parse('@page first {} @page :blank {} @page { @nope {} a {} }');
+        $sheet = $this->parse('@page first second {} @page :frist {} @page a, :left:x {} @page a, {} @page a :left {} @page { @nope {} a {} }');
 
         self::assertCount(1, $sheet->pages);
         self::assertSame([], $sheet->pages[0]->marginBoxes);
         self::assertSame([
-            'Ignored unsupported page selector "@page first"',
-            'Ignored unsupported page selector "@page :blank"',
+            'Ignored unsupported page selector "@page first second"',
+            'Ignored unsupported page selector "@page :frist"',
+            'Ignored unsupported page selector "@page a, :left:x"',
+            'Ignored unsupported page selector "@page a,"',
+            'Ignored unsupported page selector "@page a :left"',
             'Ignored unknown rule "@nope" in @page',
             'Ignored malformed CSS near "a"',
         ], $this->warnings->all());

@@ -113,6 +113,9 @@ final class PhpPdfBackend implements PdfBackend
             throw new PapyrusException('PDF/A needs pages of at least 3pt in each direction.');
         }
         $pdf = $this->newPage($width, $height);
+        if ($page->rotation !== 0) {
+            $pdf->setRotation($page->rotation);
+        }
 
         $this->tops[$this->section] ??= [$pdf, $height];
         if ($this->letterhead !== null) {

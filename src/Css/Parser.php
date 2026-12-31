@@ -374,7 +374,7 @@ final class Parser
                 if ($start === null) {
                     $this->warnings->add('Ignored @page without a block');
                 } else {
-                    $this->page(strtolower(Tokenizer::serialize($prelude)), $start, $end, $sheet);
+                    $this->page($prelude, $start, $end, $sheet);
                 }
 
                 return;
@@ -452,12 +452,19 @@ final class Parser
         }
     }
 
-    private function page(string $selector, int $start, int $end, StyleSheet $sheet): void
+    /** @param list<Token> $prelude */
+    private function page(array $prelude, int $start, int $end, StyleSheet $sheet): void
     {
-        if (! in_array($selector, ['', ':first', ':left', ':right'], true)) {
-            $this->warnings->add("Ignored unsupported page selector \"@page $selector\"");
+        $selectors = [];
+        foreach ($prelude === [] ? [[]] : Selector::split($prelude) as $tokens) {
+            $selector = PageRule::selector(self::trim($tokens));
+            if ($selector === null || ($tokens === [] && $prelude !== [])) {
+                // As in other rules, one bad selector makes the whole list invalid.
+                $this->warnings->add('Ignored unsupported page selector "@page '.mb_strimwidth(Tokenizer::serialize($prelude), 0, 60, '...', 'UTF-8').'"');
 
-            return;
+                return;
+            }
+            $selectors[] = $selector;
         }
         $declarations = [];
         $boxes = [];
@@ -484,7 +491,9 @@ final class Parser
                 $this->warnings->add("Ignored unknown rule \"@$name\" in @page");
             }
         }
-        $sheet->pages[] = new PageRule(ltrim($selector, ':'), $declarations, $boxes);
+        foreach ($selectors as [$name, $pseudo]) {
+            $sheet->pages[] = new PageRule($pseudo, $declarations, $boxes, $name);
+        }
     }
 
     private function declaration(int $start, int $end): ?Declaration

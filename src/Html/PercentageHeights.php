@@ -53,6 +53,12 @@ final class PercentageHeights
         return $box;
     }
 
+    /** $new stands where $old did. */
+    public function replaced(Box $old, Box $new): Box
+    {
+        return isset($this->passing[$old]) ? $this->lookThrough($new) : $new;
+    }
+
     /** @param Box $root The finished tree, which has no container */
     public function resolve(Box $root): Box
     {

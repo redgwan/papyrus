@@ -55,7 +55,6 @@ final class PageRenderer
     private function paginate(Box $root, PageSetup $setup, PdfBackend $backend): int
     {
         $styles = new PageStyles($setup, $this->warnings);
-        $width = $styles->contentWidth();
         $lines = new LineCache(new LineBuilder($this->fonts));
         $tables = new TableModels($lines, $setup->limits, $this->warnings);
         $backgrounds = new BackgroundPainter($this->images, $this->warnings, $setup->limits);
@@ -63,42 +62,10 @@ final class PageRenderer
         $stamp = new Stamp($lines, $painter);
         $margins = new MarginBoxes($styles->styler, $lines, $stamp, $this->warnings, $setup->limits);
 
-        $header = $setup->header;
-        $footer = $setup->footer;
-        // Measured with numbers as wide as allowed, so the content area is known before the count.
-        $measure = function (int $largest, array $numbers = []) use (&$header, &$footer, $styles, $stamp, $width): array {
-            $number = str_repeat('8', min(18, strlen((string) $largest)));
-            $heights = [0.0, 0.0];
-            // With formats of its own, "{page}" is measured with what each of them writes.
-            foreach ($numbers === [] ? [$number] : $numbers as $page) {
-                Budget::check();
-                foreach ([$header, $footer] as $i => $box) {
-                    if ($box !== null) {
-                        $heights[$i] = max($heights[$i], $stamp->layout(self::numbered($box, $page, $number), $width)->height);
-                    }
-                }
-            }
-            foreach ([1, 2, 3] as $page) {
-                $style = $styles->page($page);
-                if ($style->height - max($style->marginTop, $heights[0]) - max($style->marginBottom, $heights[1]) < 1) {
-                    $this->warnings->add('Ignored header and footer: they leave no room for content');
-                    $header = $footer = null;
-
-                    return [0.0, 0.0];
-                }
-            }
-
-            return $heights;
-        };
+        $bands = new Bands($setup, $styles, $stamp, $this->warnings);
         $needs = $root->notes?->needs;
         $renumbers = ($needs->renumbers ?? false) || $styles->numbersPages() || $setup->pageFormat !== null;
-        [$headerHeight, $footerHeight] = $measure($setup->limits->maxPages);
-
-        $area = static function (PageStyle $style) use (&$headerHeight, &$footerHeight): array {
-            $top = max($style->marginTop, $headerHeight);
-
-            return [$top, $style->height - $top - max($style->marginBottom, $footerHeight)];
-        };
+        $area = $bands->area(...);
         $numbers = $needs === null || $needs->numbers === [] ? null : new PageNumbers($needs->numbers);
         // Lines and table columns depend on the numbers, so a new pass with numbers measures anew.
         $fresh = function () use (&$lines, &$tables, $setup): void {
@@ -106,9 +73,8 @@ final class PageRenderer
             $tables = new TableModels($lines, $setup->limits, $this->warnings);
         };
         // A number that starts again may be wider than any page count, so it is counted before it is measured.
-        $shows = self::shows($header, '{pages}') || self::shows($footer, '{pages}')
-            || ($renumbers && (self::shows($header, '{page}') || self::shows($footer, '{page}')))
-            || array_any([1, 2, 3], static fn (int $number): bool => $margins->usesPageCount($styles->page($number)));
+        $shows = $bands->show('{pages}') || ($renumbers && $bands->show('{page}'))
+            || array_any($styles->plain(), $margins->usesPageCount(...)) || $styles->mayShowPageCount();
         $found = null;
         $counted = function () use ($root, $styles, $area, &$lines, &$tables, $setup, $numbers, $fresh, &$found, $renumbers, $shows): int {
             if ($numbers !== null) {
@@ -129,29 +95,22 @@ final class PageRenderer
 
         $total = 0;
         // With the widest of the page count and the numbers that the last pass showed.
-        $measured = static function () use ($measure, &$total, &$found, $renumbers): array {
+        $measured = static function (bool $grows = false) use ($bands, &$total, &$found, $renumbers): bool {
             $widest = $renumbers ? $found?->widest() ?? 0 : 0;
 
-            return $measure(strlen((string) $widest) > strlen((string) $total) ? $widest : $total, $found?->widestTexts() ?? []);
+            return $bands->measure(strlen((string) $widest) > strlen((string) $total) ? $widest : $total, $found?->widestTexts() ?? [], $grows);
         };
         for ($pass = 1; $shows || $numbers !== null; $pass++) {
             $total = $counted();
             if ($pass === 2 && $numbers === null) {
                 if ($renumbers) {
                     // Moved blocks may have brought out a wider number. No further pass, so the room only grows.
-                    $heights = $measured();
-                    $headerHeight = max($headerHeight, $heights[0]);
-                    $footerHeight = max($footerHeight, $heights[1]);
+                    $measured(true);
                 }
                 break;
             }
-            $changed = false;
-            if ($shows) {
-                // The real count may need less room than the widest one; then the pages are counted again.
-                $heights = $measured();
-                $changed = $heights !== [$headerHeight, $footerHeight];
-                [$headerHeight, $footerHeight] = $heights;
-            }
+            // The real count may need less room than the widest one; then the pages are counted again.
+            $changed = $shows && $measured();
             if ($numbers !== null && $numbers->update($found ?? new PageMarks)) {
                 $changed = true;
             }
@@ -172,7 +131,8 @@ final class PageRenderer
         $last = [0, 'decimal'];
         foreach ($this->pages($root, $styles, $area, $lines, $tables, $setup) as $number => $fragment) {
             $style = $styles->page($number);
-            $page = new Page($style->width, $style->height);
+            $width = $style->contentWidth();
+            $page = new Page($style->width, $style->height, $style->rotation);
             $backgrounds->canvas($page, $style->style);
             $offset = $root->style->marginLeft?->resolve($width) ?? 0.0;
             $painter->paint($fragment, $page, $style->marginLeft + $offset, $area($style)[0] + $fragment->y, $width);
@@ -180,17 +140,7 @@ final class PageRenderer
             // What counter(page) shows; $number stays the place of the page.
             $shown = $marks?->number() ?? $number;
             $format = $margins->paint($style, $shown, $total, $page, $marks);
-            if ($header !== null) {
-                $y = $headerHeight <= $style->marginTop / 2 ? $style->marginTop / 2 : max(0.0, $style->marginTop - $headerHeight);
-                $stamp->paint($stamp->layout(self::numbered($header, CounterFormat::format($shown, $marks?->format() ?? ''), $total), $width), $page, $style->marginLeft, $y);
-            }
-            if ($footer !== null) {
-                $half = $style->marginBottom / 2;
-                $y = $footerHeight <= $half
-                    ? $style->height - $half - $footerHeight
-                    : $style->height - max($style->marginBottom, $footerHeight);
-                $stamp->paint($stamp->layout(self::numbered($footer, CounterFormat::format($shown, $marks?->format() ?? ''), $total), $width), $page, $style->marginLeft, $y);
-            }
+            $bands->paint($style, $page, CounterFormat::format($shown, $marks?->format() ?? ''), $total);
             $backend->addPage($page);
             if ($renumbers) {
                 // A page that shows no number, such as a blank one, goes on as the one before.
@@ -217,14 +167,22 @@ final class PageRenderer
         $solid = new \WeakMap;
         // Building the boxes left cycles behind, which layout would otherwise hold on to.
         gc_collect_cycles();
+        $sequence = new PageSequence($root, $styles, $tables);
         do {
             $number++;
             if ($number > $limits->maxPages) {
                 throw new PapyrusException("The document needs more than {$limits->maxPages} pages (Limits::\$maxPages).");
             }
             Budget::check();
+            $isBlank = $sequence->next($number, $token);
+            $style = $styles->page($number);
+            if ($isBlank) {
+                yield $number => new Fragment($root, width: $style->contentWidth(), isFirst: false, isLast: false);
+
+                continue;
+            }
             $lines->nextPage();
-            $constraints = new Constraints($styles->contentWidth(), $area($styles->page($number))[1], true);
+            $constraints = new Constraints($style->contentWidth(), $area($style)[1], true);
             // A new layout for each page, so that only the line cache outlives it.
             $layout = new BlockLayout($lines, $solid, $tables);
             $fragment = self::withoutCollector(static fn (): Fragment => $layout->layoutRoot($root, $constraints, $token));
@@ -251,24 +209,5 @@ final class PageRenderer
                 gc_enable();
             }
         }
-    }
-
-    /** Whether a header or footer has this placeholder. */
-    private static function shows(?Box $box, string $placeholder): bool
-    {
-        return $box !== null && (($box->kind === BoxKind::Text && str_contains($box->text, $placeholder))
-            || array_any($box->children, static fn (Box $child): bool => self::shows($child, $placeholder)));
-    }
-
-    /** A copy of the template with the page numbers filled in. */
-    private static function numbered(Box $box, string $number, int|string $total): Box
-    {
-        $copy = clone $box;
-        if ($box->kind === BoxKind::Text) {
-            $copy->text = strtr($box->text, ['{page}' => $number, '{pages}' => (string) $total]);
-        }
-        $copy->children = array_map(static fn (Box $child): Box => self::numbered($child, $number, $total), $box->children);
-
-        return $copy;
     }
 }

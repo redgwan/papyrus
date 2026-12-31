@@ -15,6 +15,8 @@ final readonly class PageStyle
      * @param  array<string, list<Declaration>>  $marginBoxes  Weakest first, per margin box
      * @param  int|null  $counterSet  The number such a page shows, when the rules say
      * @param  int  $counterStep  Otherwise what it adds to the number of the page before
+     * @param  float|null  $content  The content width, when it is not simply what the margins leave
+     * @param  int  $rotation  Degrees by which the finished page is turned to the right
      */
     public function __construct(
         public float $width,
@@ -27,11 +29,13 @@ final readonly class PageStyle
         public array $marginBoxes = [],
         public ?int $counterSet = null,
         public int $counterStep = 1,
+        public ?float $content = null,
+        public int $rotation = 0,
     ) {
     }
 
     public function contentWidth(): float
     {
-        return $this->width - $this->marginLeft - $this->marginRight;
+        return $this->content ?? $this->width - $this->marginLeft - $this->marginRight;
     }
 }

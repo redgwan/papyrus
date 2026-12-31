@@ -22,7 +22,8 @@ final class Page
     /** Where destinations and bookmarks are collected, to be added in tree order */
     public ?AnchorList $anchors = null;
 
-    public function __construct(public readonly float $width, public readonly float $height)
+    /** @param int $rotation Degrees by which the finished page is turned to the right */
+    public function __construct(public readonly float $width, public readonly float $height, public readonly int $rotation = 0)
     {
     }
 

@@ -23,7 +23,7 @@ final class StyleBuilder
     private const array SIDES = ['Top', 'Right', 'Bottom', 'Left'];
 
     /** Fields that ComputedStyle::$placement stands for, with their initial values */
-    private const array PLACEMENT = ['running' => null, 'float' => 'none', 'clear' => 'none', 'overflowX' => 'visible', 'overflowY' => 'visible'];
+    private const array PLACEMENT = ['running' => null, 'float' => 'none', 'clear' => 'none', 'overflowX' => 'visible', 'overflowY' => 'visible', 'page' => null];
 
     /** @var array<string, mixed> */
     private readonly array $initial;
@@ -105,6 +105,12 @@ final class StyleBuilder
         }
 
         $from = $parent === null ? $this->initial : get_object_vars($parent) + self::placementFields($parent->placement);
+        if ($parent?->placement?->sideBefore !== null) {
+            $from['breakBefore'] = strtolower($parent->placement->sideBefore->name);
+        }
+        if ($parent?->placement?->sideAfter !== null) {
+            $from['breakAfter'] = strtolower($parent->placement->sideAfter->name);
+        }
         $fields = $this->initial;
         foreach (array_keys($this->inheritedInitial) as $field) {
             $fields[$field] = $from[$field];
@@ -217,6 +223,7 @@ final class StyleBuilder
             'clear' => strtolower($placement->clear->name ?? 'none'),
             'overflowX' => $overflow,
             'overflowY' => $overflow,
+            'page' => $placement->page,
         ];
     }
 
@@ -254,7 +261,18 @@ final class StyleBuilder
             $fields['textDecoration'] = array_slice($fields['textDecoration'], $decorations);
         }
         $fields['display'] = $display === 'flow-root' ? 'block' : $display;
-        $fields['placement'] = Placement::of($fields['running'], $float, $clear, $isContext && in_array($fields['display'], ['block', 'list-item'], true));
+        $sides = [];
+        foreach (['breakBefore', 'breakAfter'] as $edge) {
+            // Layout knows one kind of forced break; the side matters to the page loop alone.
+            $sides[] = match ($fields[$edge]) {
+                // The first page is a right one, so the front of a sheet always is.
+                'right', 'recto' => Side::Right,
+                'left', 'verso' => Side::Left,
+                default => null,
+            };
+            $fields[$edge] = end($sides) === null ? $fields[$edge] : 'page';
+        }
+        $fields['placement'] = Placement::of($fields['running'], $float, $clear, $isContext && in_array($fields['display'], ['block', 'list-item'], true), page: $fields['page'], sideBefore: $sides[0], sideAfter: $sides[1]);
 
         return array_diff_key($fields, self::PLACEMENT);
     }

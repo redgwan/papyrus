@@ -92,6 +92,7 @@ final class Properties
         'letter-spacing' => ['letterSpacing', true],
         'list-style-type' => ['listStyleType', true],
         'visibility' => ['visible', true],
+        'page' => ['page', false],
         'break-before' => ['breakBefore', false],
         'break-after' => ['breakAfter', false],
         'break-inside' => ['breakInside', false],
@@ -295,10 +296,12 @@ final class Properties
             'letter-spacing' => $keyword === 'normal' ? 0.0 : Values::length($part, $values, false)->px,
             'list-style-type' => $keyword !== null && self::isListStyle($keyword) ? $keyword : throw new InvalidValue(),
             'visibility' => self::visibility($keyword, $context),
+            'page' => $keyword === 'auto' ? null : ($keyword !== null ? $part[0]->value : throw new InvalidValue()),
             'break-before', 'break-after' => match ($keyword) {
                 'auto', 'column', 'avoid-column' => 'auto',
                 'avoid', 'avoid-page' => 'avoid',
-                'page', 'always', 'all', 'left', 'right', 'recto', 'verso' => 'page',
+                'page', 'always', 'all' => 'page',
+                'left', 'right', 'recto', 'verso' => $keyword,
                 default => throw new InvalidValue(),
             },
             'break-inside' => match ($keyword) {

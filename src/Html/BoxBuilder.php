@@ -113,6 +113,9 @@ final class BoxBuilder
     /** Whether anything floats or clears floats */
     private bool $floats = false;
 
+    /** Whether any element has the "page" property */
+    private bool $pageNames = false;
+
     /** @var \WeakMap<ComputedStyle, ComputedStyle> style of the element around a float => style of what stands for it in the text */
     private \WeakMap $holders;
 
@@ -171,7 +174,7 @@ final class BoxBuilder
         $this->anonymous = new \WeakMap();
         $this->unindented = new \WeakMap();
         $this->holders = new \WeakMap();
-        $this->floats = false;
+        $this->floats = $this->pageNames = false;
         $this->ids = [];
         $this->targets = null;
         $this->elements = $this->number = 0;
@@ -212,6 +215,9 @@ final class BoxBuilder
             $notes->needs = new PageNeeds($numbers, $this->marks > 0, $this->pageChanges > 0);
         }
 
+        if ($this->pageNames) {
+            $root = (new PageNames($this->restyle(...), $this->heights->replaced(...), $this->warnings))->apply($root);
+        }
         // Last, as it replaces boxes: the steps above look for some of them.
         $root = $this->heights->resolve($root);
         if ($this->floats) {
@@ -661,7 +667,10 @@ final class BoxBuilder
     private function note(ComputedStyle $style): void
     {
         $this->heights->note($style);
-        $this->floats = $this->floats || $style->placement?->float !== null || $style->placement?->clear !== null;
+        if ($style->placement !== null) {
+            $this->floats = $this->floats || $style->placement->float !== null || $style->placement->clear !== null;
+            $this->pageNames = $this->pageNames || $style->placement->page !== null;
+        }
     }
 
     private function summary(Element $details): ?Element

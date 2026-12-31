@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Paged;
 
+use Papyrus\Budget;
 use Papyrus\Css\Declaration;
 use Papyrus\Css\InvalidValue;
 use Papyrus\Css\PageRule;
@@ -14,11 +15,12 @@ use Papyrus\Css\Values;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Style\PageCounter;
+use Papyrus\Style\Side;
 
 /**
- * Cascades @page rules: :first beats :left and :right, which beat rules without a pseudo-class.
- * The first page is a right page. The content width is the same on every page, because lines
- * are broken once per width; margins that would change it are replaced.
+ * Cascades @page rules: a name beats :first, :blank and :nth(), which beat :left and :right, which
+ * beat rules without any (CSS Paged Media 3, "Cascading in the page context"). The first page is
+ * a right page unless its content asks for a left one.
  */
 final class PageStyles
 {
@@ -30,7 +32,8 @@ final class PageStyles
     /** The largest page a PDF can have, in CSS pixels */
     private const float MAX_SIZE = 19200.0;
 
-    private const array SPECIFICITY = ['' => 0, 'left' => 1, 'right' => 1, 'first' => 2];
+    /** Kinds of pages kept, beyond those without a name */
+    private const int MAX_KINDS = 200;
 
     private const array SIDES = ['top', 'right', 'bottom', 'left'];
 
@@ -39,87 +42,175 @@ final class PageStyles
     private const string CONTEXT_PROPERTIES = '/^(?:--|color$|font|line-height$|letter-spacing$|text-|white-space$|visibility$'
         .'|background(?:-(?:color|image|position|size|repeat|attachment|origin|clip))?$|overflow-wrap$|line-break$|word-|orphans$|widows$)/';
 
-    /** @var array{PageStyle, PageStyle, PageStyle} first, other left, other right */
-    private array $pages;
+    /** @var array{PageStyle, PageStyle, PageStyle} first, other left, other right: those without a name */
+    private array $plain;
+
+    /** @var array<string, PageStyle> by name and kind, the last one used at the end */
+    private array $kinds = [];
+
+    /** @var array<int, array{string, bool}> by page: its name, and whether it is blank */
+    private array $places = [];
+
+    private bool $startsLeft = false;
+
+    private readonly bool $hasSpecial;
+
+    private readonly bool $counts;
+
+    /** @var array<string, true> the names that some rule is about */
+    private readonly array $names;
+
+    /** @var list<float> Content widths so far, so that mirrored margins give exactly the same one */
+    private array $widths = [];
+
+    /** @var array{float, float} of a page to which only rules for all pages apply */
+    private array $size;
 
     /** Computes the page context and margin boxes, which inherit its custom properties */
     public readonly Styler $styler;
 
     public function __construct(private readonly PageSetup $setup, private readonly Warnings $warnings)
     {
-        [$width, $height] = $this->size();
-        $this->styler = $this->stylerFor($width, $height);
-        $base = $this->resolve([''], $width, $height);
-        $first = $this->resolve(['', 'right', 'first'], $width, $height);
-        $left = $this->resolve(['', 'left'], $width, $height);
-        $right = $this->resolve(['', 'right'], $width, $height);
+        $special = array_filter($setup->pageRules, static fn (PageRule $rule): bool => $rule->isSpecial());
+        $this->hasSpecial = $special !== [];
+        $this->counts = array_any($special, static fn (PageRule $rule): bool => $rule->counts());
+        $this->names = array_fill_keys(array_map(static fn (PageRule $rule): string => '='.$rule->name, $special), true);
+        $this->size = $this->size();
+        $this->styler = $this->stylerFor(...$this->size);
+        $this->resolvePlain();
+    }
 
-        // Left and right pages that agree with each other set the width; otherwise the common rules do.
-        $sum = self::same($left, $right) ? $left->marginLeft + $left->marginRight : $base->marginLeft + $base->marginRight;
-        $keeps = static fn (PageStyle $page): bool => abs($page->marginLeft + $page->marginRight - $sum) < 0.01;
-        $fix = function (PageStyle $page, PageStyle $side) use ($keeps, $base): PageStyle {
-            if ($keeps($page)) {
-                return $page;
-            }
-            $this->warnings->add('@page margins must give every page the same content width; left and right margins were kept');
-            $from = $keeps($side) ? $side : $base;
+    /** Begins a run over the pages. The first is a right page, unless its content must stand on a left one. */
+    public function begin(?Side $first): void
+    {
+        $this->places = [];
+        if ($this->startsLeft !== ($first === Side::Left)) {
+            $this->startsLeft = ! $this->startsLeft;
+            $this->kinds = [];
+            $this->resolvePlain();
+        }
+    }
 
-            return new PageStyle(
-                $page->width, $page->height, $page->marginTop, $from->marginRight, $page->marginBottom, $from->marginLeft,
-                $page->style, $page->marginBoxes, $page->counterSet, $page->counterStep,
-            );
-        };
-        $left = $fix($left, $base);
-        $right = $fix($right, $base);
-        $this->pages = [$fix($first, $right), $left, $right];
+    /** Says what page a number belongs to, before anyone asks for it. */
+    public function assign(int $number, string $name, bool $isBlank): void
+    {
+        if ($this->hasSpecial && ($isBlank || $name !== '')) {
+            $this->places[$number] = [$name, $isBlank];
+        }
+    }
+
+    public function side(int $number): Side
+    {
+        return ($number % 2 === 0) === $this->startsLeft ? Side::Right : Side::Left;
     }
 
     /** @param int $number Counting from 1 */
     public function page(int $number): PageStyle
     {
-        return $this->pages[$number === 1 ? 0 : ($number % 2 === 0 ? 1 : 2)];
+        if (! $this->counts && ! isset($this->places[$number])) {
+            return $this->plain[$number === 1 ? 0 : ($this->side($number) === Side::Left ? 1 : 2)];
+        }
+        [$name, $isBlank] = $this->places[$number] ?? ['', false];
+        $isLeft = $this->side($number) === Side::Left;
+        $key = ($number === 1 ? 'f' : '').($isBlank ? 'b' : '').($isLeft ? 'l' : 'r').(isset($this->names['='.$name]) ? '='.$name : '');
+        if ($this->counts) {
+            // Pages that the same of these rules are about are alike.
+            foreach ($this->setup->pageRules as $i => $rule) {
+                $key = ($rule->counts() && $rule->matches($name, $number, $isLeft, $isBlank) ? "$i," : '').$key;
+            }
+        }
+        $style = $this->kinds[$key] ?? null;
+        unset($this->kinds[$key]);
+        if ($style === null) {
+            Budget::check();
+            $style = $this->resolve($name, $number, $isLeft, $isBlank);
+            if (count($this->kinds) >= self::MAX_KINDS) {
+                array_shift($this->kinds);
+            }
+        }
+
+        return $this->kinds[$key] = $style;
+    }
+
+    /**
+     * The first page, a left and a right one, as they are without a name.
+     *
+     * @return array{PageStyle, PageStyle, PageStyle}
+     */
+    public function plain(): array
+    {
+        return $this->plain;
+    }
+
+    private function resolvePlain(): void
+    {
+        $this->plain = [
+            $this->resolve('', 1, $this->startsLeft, false),
+            $this->resolve('', $this->startsLeft ? 3 : 2, true, false),
+            $this->resolve('', $this->startsLeft ? 2 : 3, false, false),
+        ];
     }
 
     /** Whether any rule numbers pages otherwise than one by one. */
     public function numbersPages(): bool
     {
-        return array_any($this->pages, static fn (PageStyle $page): bool => $page->counterSet !== null || $page->counterStep !== 1);
+        return array_any($this->plain, static fn (PageStyle $page): bool => $page->counterSet !== null || $page->counterStep !== 1)
+            || array_any($this->setup->pageRules, static fn (PageRule $rule): bool => $rule->isSpecial() && array_any($rule->declarations, self::isCounter(...)));
     }
 
+    /** Whether a rule about special pages may show counter(pages). It is not looked into closely: a wrong yes costs time only. */
+    public function mayShowPageCount(): bool
+    {
+        foreach ($this->setup->pageRules as $rule) {
+            foreach ($rule->isSpecial() ? $rule->marginBoxes : [] as $declarations) {
+                foreach ($declarations as $declaration) {
+                    if ($declaration->name === 'content' && ($declaration->hasVar || array_any($declaration->value, static fn (Token $token): bool => $token->isIdent('pages')))) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /** The width of the content on the first page without a name, which vw refers to. */
     public function contentWidth(): float
     {
-        return $this->pages[0]->contentWidth();
-    }
-
-    private static function same(PageStyle $a, PageStyle $b): bool
-    {
-        return abs($a->marginLeft + $a->marginRight - $b->marginLeft - $b->marginRight) < 0.01;
+        return $this->plain[0]->contentWidth();
     }
 
     /** @return array{float, float} */
     private function size(): array
     {
-        $size = [$this->setup->width, $this->setup->height];
         $declarations = [];
         $context = [];
         foreach ($this->setup->pageRules as $rule) {
-            if ($rule->pseudo === '') {
+            if ($rule->pseudo === '' && $rule->name === '') {
                 array_push($context, ...$this->context($rule));
             }
             foreach ($rule->declarations as $declaration) {
                 if (in_array($declaration->name, ['marks', 'bleed'], true)) {
                     $this->warnings->add("Ignored unsupported @page property \"{$declaration->name}\"");
                 } elseif ($declaration->name === 'size') {
-                    if ($rule->pseudo === '') {
+                    if ($rule->pseudo === '' && $rule->name === '') {
                         $declarations[] = $declaration;
-                    } else {
-                        $this->warnings->add("Ignored \"size\" in @page :{$rule->pseudo}; all pages have one size");
                     }
                 }
             }
         }
-        $styler = $this->stylerFor($size[0], $size[1]);
-        $style = $styler->compute($context, $this->setup->rootStyle);
+        $styler = $this->stylerFor($this->setup->width, $this->setup->height);
+
+        return $this->sizeFrom($declarations, $styler, $styler->compute($context, $this->setup->rootStyle));
+    }
+
+    /**
+     * @param  list<Declaration>  $declarations  weakest first
+     * @return array{float, float}
+     */
+    private function sizeFrom(array $declarations, Styler $styler, ComputedStyle $style): array
+    {
+        $size = [$this->setup->width, $this->setup->height];
         // Important declarations last, so that they win.
         usort($declarations, static fn (Declaration $a, Declaration $b): int => $a->important <=> $b->important);
         foreach ($declarations as $declaration) {
@@ -173,12 +264,11 @@ final class PageStyles
         };
     }
 
-    /** @param list<string> $pseudos */
-    private function resolve(array $pseudos, float $width, float $height): PageStyle
+    private function resolve(string $name, int $number, bool $isLeft, bool $isBlank): PageStyle
     {
-        $rules = array_values(array_filter($this->setup->pageRules, static fn (PageRule $rule): bool => in_array($rule->pseudo, $pseudos, true)));
+        $rules = array_values(array_filter($this->setup->pageRules, static fn (PageRule $rule): bool => $rule->matches($name, $number, $isLeft, $isBlank)));
         // Stable, so that later rules win among equals.
-        usort($rules, static fn (PageRule $a, PageRule $b): int => self::SPECIFICITY[$a->pseudo] <=> self::SPECIFICITY[$b->pseudo]);
+        usort($rules, static fn (PageRule $a, PageRule $b): int => $a->specificity() <=> $b->specificity());
 
         $context = [];
         $boxes = [];
@@ -191,6 +281,13 @@ final class PageStyles
             }
         }
         $style = $this->styler->compute($context, $this->setup->rootStyle);
+
+        [$width, $height] = $this->size;
+        $isSize = static fn (Declaration $declaration): bool => $declaration->name === 'size';
+        if (array_any($rules, static fn (PageRule $rule): bool => ($rule->name !== '' || $rule->pseudo !== '') && array_any($rule->declarations, $isSize))) {
+            $sizes = array_merge(...array_map(static fn (PageRule $rule): array => array_values(array_filter($rule->declarations, $isSize)), $rules));
+            [$width, $height] = $this->sizeFrom($sizes, $this->styler, $style);
+        }
 
         $margins = [
             'top' => $this->setup->marginTop, 'right' => $this->setup->marginRight,
@@ -216,7 +313,48 @@ final class PageStyles
         // With the rest of the context, which may define the variables they use.
         [$set, $step] = $this->counters($counters === [] ? [] : [...$context, ...$counters]);
 
-        return new PageStyle($width, $height, $top, $right, $bottom, $left, $style, $boxes, $set, $step);
+        return new PageStyle($width, $height, $top, $right, $bottom, $left, $style, $boxes, $set, $step, $this->width($width - $left - $right), $this->rotation($rules, $style));
+    }
+
+    private function width(float $width): float
+    {
+        foreach ($this->widths as $known) {
+            if (abs($known - $width) < 0.01) {
+                return $known;
+            }
+        }
+        if (count($this->widths) < self::MAX_KINDS) {
+            $this->widths[] = $width;
+        }
+
+        return $width;
+    }
+
+    /**
+     * page-orientation: how far a finished page is turned.
+     *
+     * @param  list<PageRule>  $rules  weakest first
+     * @return int degrees to the right
+     */
+    private function rotation(array $rules, ComputedStyle $style): int
+    {
+        $result = [0, 0];
+        foreach ($rules as $rule) {
+            foreach ($rule->declarations as $declaration) {
+                if ($declaration->name !== 'page-orientation') {
+                    continue;
+                }
+                try {
+                    $result[(int) $declaration->important] = match (Values::keyword($this->value($declaration, $this->styler, $style))) {
+                        'upright' => 360, 'rotate-left' => 270, 'rotate-right' => 90, default => throw new InvalidValue(),
+                    };
+                } catch (InvalidValue) {
+                    $this->invalid($declaration);
+                }
+            }
+        }
+
+        return ($result[1] !== 0 ? $result[1] : $result[0]) % 360;
     }
 
     /**
@@ -249,7 +387,7 @@ final class PageStyles
         foreach ($rule->declarations as $declaration) {
             if (preg_match(self::CONTEXT_PROPERTIES, $declaration->name) === 1) {
                 $context[] = $declaration;
-            } elseif (! self::isMargin($declaration) && ! self::isCounter($declaration) && ! in_array($declaration->name, ['size', 'marks', 'bleed'], true)) {
+            } elseif (! self::isMargin($declaration) && ! self::isCounter($declaration) && ! in_array($declaration->name, ['size', 'marks', 'bleed', 'page-orientation'], true)) {
                 $this->warnings->add("Ignored unsupported @page property \"{$declaration->name}\"");
             }
         }

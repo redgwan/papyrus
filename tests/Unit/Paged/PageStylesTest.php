@@ -9,6 +9,7 @@ use Papyrus\Css\StyleSheet;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Paged\PageSetup;
 use Papyrus\Paged\PageStyles;
+use Papyrus\Style\Side;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -83,12 +84,52 @@ final class PageStylesTest extends TestCase
     }
 
     #[Test]
-    public function a_page_that_would_change_the_width_keeps_the_margins(): void
+    public function a_page_may_be_wider_or_narrower_than_the_others(): void
     {
         $styles = $this->styles('@page :first { margin-left: 100px; margin-top: 90px }');
 
-        self::assertEquals([40, 40, 90], [$styles->page(1)->marginLeft, $styles->page(1)->marginRight, $styles->page(1)->marginTop]);
-        self::assertCount(1, $this->warnings->all());
+        self::assertEquals([100, 40, 90], [$styles->page(1)->marginLeft, $styles->page(1)->marginRight, $styles->page(1)->marginTop]);
+        self::assertEqualsWithDelta($styles->page(2)->contentWidth() - 60, $styles->page(1)->contentWidth(), 0.01);
+        self::assertSame([], $this->warnings->all());
+    }
+
+    #[Test]
+    public function named_and_blank_pages_cascade_by_specificity(): void
+    {
+        $styles = $this->styles('@page a:left { margin: 1px } @page a { margin: 2px; margin-top: 3px !important } @page :first { margin: 4px }
+            @page :blank { margin: 5px } @page :blank:left { margin-bottom: 6px } @page { margin: 7px } @page A { margin: 8px } @page a:first { size: 300px 200px }');
+        $margins = static fn (int $number): array => [$styles->page($number)->marginTop, $styles->page($number)->marginBottom];
+
+        $styles->begin(null);
+        foreach ([1 => ['a', false], ['a', false], ['a', false], ['b', true], ['b', true], ['b', false], ['', false]] as $number => [$name, $blank]) {
+            $styles->assign($number, $name, $blank);
+        }
+        self::assertEquals([[3, 2], [3, 1], [3, 2], [5, 6], [5, 5], [7, 7], [7, 7]], array_map($margins, range(1, 7)));
+        self::assertEquals([300, 200], [$styles->page(1)->width, $styles->page(1)->height]);
+        self::assertNotEquals(300, $styles->page(3)->width);
+
+        // A new run forgets the names, and may begin on a left page.
+        $styles->begin(Side::Left);
+        $styles->assign(2, 'a', false);
+        self::assertEquals([[4, 4], [3, 2], [7, 7]], array_map($margins, range(1, 3)));
+        self::assertSame([], $this->warnings->all());
+    }
+
+    #[Test]
+    public function every_kind_of_page_has_its_own_size_and_turn(): void
+    {
+        $styles = $this->styles('@page { size: A5 } @page wide { size: A5 landscape; page-orientation: rotate-left } @page :nth(3n) { size: 5in 6in }
+            @page odd { size: nonsense; page-orientation: sideways }');
+        $styles->begin(null);
+        $styles->assign(2, 'wide', false);
+        $styles->assign(4, 'odd', false);
+
+        self::assertEqualsWithDelta([559.37, 793.7], [$styles->page(1)->width, $styles->page(1)->height], 0.01);
+        self::assertEqualsWithDelta([793.7, 559.37], [$styles->page(2)->width, $styles->page(2)->height], 0.01);
+        self::assertSame([0, 270, 0], [$styles->page(1)->rotation, $styles->page(2)->rotation, $styles->page(3)->rotation]);
+        self::assertEquals([480, 576], [$styles->page(3)->width, $styles->page(3)->height]);
+        self::assertEqualsWithDelta(559.37, $styles->page(4)->width, 0.01);
+        self::assertCount(2, $this->warnings->all());
     }
 
     #[Test]
@@ -97,9 +138,9 @@ final class PageStylesTest extends TestCase
         $styles = $this->styles('@page { marks: crop; bleed: 3mm; border: 1px solid } @page :left { size: A5 }
             @page { margin: 500px }');
 
-        self::assertEquals(400, $styles->page(2)->width);
+        self::assertEqualsWithDelta(559.37, $styles->page(2)->width, 0.01);
         self::assertEquals(40, $styles->page(2)->marginLeft);
-        self::assertCount(5, $this->warnings->all());
+        self::assertCount(4, $this->warnings->all());
     }
 
     #[Test]
