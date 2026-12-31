@@ -86,7 +86,7 @@ final class StyleBuilder
      * @param  array<string, Entry>  $winners
      * @param  array<string, Entry>  $userAgent  winners among user-agent declarations, for "revert"
      */
-    public function build(array $winners, array $userAgent, ?ComputedStyle $parent, bool $root): ComputedStyle
+    public function build(array $winners, array $userAgent, ?ComputedStyle $parent, bool $root, bool $isTable = false): ComputedStyle
     {
         // Several lists of the custom properties
         Budget::needItems(count($winners));
@@ -174,6 +174,10 @@ final class StyleBuilder
         $fields['breakWords'] = $wrapping || $fields['wordBreak'] === 'break-all' || $fields['wordBreak'] === 'break-word';
         if ($fields['textAlign'] === '-internal-center') {
             $fields['textAlign'] = $from['textAlign'] === 'start' ? 'center' : $from['textAlign'];
+        }
+        if ($isTable && str_starts_with($fields['textAlign'], '-webkit-')) {
+            // What <center> and the align attribute set places a table, and ends there.
+            $fields['textAlign'] = 'start';
         }
         foreach (['overflow-x' => 'overflowX', 'overflow-y' => 'overflowY'] as $name => $field) {
             // Most boxes have it to hold their floats. Something may stick out only of a box that has a size.

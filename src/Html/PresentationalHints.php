@@ -17,7 +17,7 @@ final class PresentationalHints
 {
     private const array FONT_SIZES = [1 => 10, 13, 16, 18, 24, 32, 48];
 
-    private const array ALIGNED = ['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th'];
+    private const array ALIGNED = ['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th'];
 
     private const array COLOURED = ['body', 'div', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th'];
 
@@ -79,8 +79,10 @@ final class PresentationalHints
             }
         }
         $align = strtolower($element->getAttribute('align') ?? '');
+        $align = $align === 'middle' ? 'center' : $align;
         if (in_array($align, ['left', 'right', 'center', 'justify'], true) && in_array($name, self::ALIGNED, true)) {
-            $css[] = 'text-align:'.($align === 'center' ? '-webkit-center' : $align);
+            // On all but headings it places blocks inside as well, as in browsers.
+            $css[] = 'text-align:'.($align === 'justify' || $name[0] === 'h' ? '' : '-webkit-').$align;
         }
         if (in_array($name, self::COLOURED, true) && ($color = self::color($element->getAttribute('bgcolor'))) !== null) {
             $css[] = "background-color:$color";

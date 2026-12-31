@@ -85,7 +85,9 @@ final class Cascade
         Budget::needValue(2);
         $attribute = $element->getAttribute('style') ?? '';
         $signature = $this->ruleSet->signature($element, '');
-        $key = ($root ? '^' : '').$signature.'|'.strlen($hints).':'.$hints.$attribute;
+        // "display: table" on another element is no such table.
+        $isTable = $element->localName === 'table';
+        $key = ($root ? '^' : '').($isTable ? 't' : '').$signature.'|'.strlen($hints).':'.$hints.$attribute;
         $siblings = null;
         if ($parent !== null) {
             $siblings = $this->cache[$parent] ??= new \ArrayObject();
@@ -104,7 +106,7 @@ final class Cascade
             // The body's goes to the page, and the body starts no context (CSS Overflow 3, 3.3).
             unset($winners['overflow-x'], $winners['overflow-y']);
         }
-        $style = $this->builder->build($winners, $userAgent, $parent, $root);
+        $style = $this->builder->build($winners, $userAgent, $parent, $root, $isTable);
         if ($siblings !== null) {
             $siblings[$key] = $style;
         }
