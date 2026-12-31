@@ -64,6 +64,60 @@ final class TableWidthTest extends TableTestCase
         self::assertEquals($expected, $this->widths($html, $width));
     }
 
+    /**
+     * What stands in a cell beside a cell with "bb cc", with 230 of room. The table in it needs 208.
+     * Chromium gives the same columns.
+     *
+     * @return iterable<string, array{string, list<float>, 2?: float, 3?: string}>
+     */
+    public static function nested(): iterable
+    {
+        $table = static fn (string $style, string $cells = '<td>a<td>b'): string => "<table style=\"$style\"><tr>$cells</table>";
+        yield 'a set width is the least' => [$table('width:208px'), [208, 22]];
+        yield 'with less room than that' => [$table('width:208px'), [208, 20], 150];
+        yield 'with enough room' => [$table('width:208px'), [208, 50], 400];
+        yield 'as an attribute' => ['<table width=208><tr><td>a</table>', [208, 22]];
+        yield 'fixed layout' => [$table('table-layout:fixed;width:208px'), [208, 22]];
+        yield 'fixed layout outside' => [$table('width:208px'), [115, 115], 230, 'table-layout:fixed;width:230px'];
+        yield 'padding, borders and margins' => [$table('box-sizing:content-box;width:180px;padding:5px;border:2px solid;margin:7px'), [208, 22]];
+        yield 'collapsed borders' => [$table('width:208px;border-collapse:collapse;border:4px solid'), [208, 22]];
+        yield 'from right to left' => [$table('width:208px'), [208, 22], 230, 'direction:rtl'];
+        yield 'a percentage' => [$table('width:100%'), [20, 50]];
+        yield 'max-width' => [$table('width:208px;max-width:150px'), [150, 50], 400];
+        yield 'max-width, fixed layout' => [$table('table-layout:fixed;width:208px;max-width:150px'), [150, 50], 400];
+        yield 'max-width below the content' => [$table('width:208px;max-width:15px'), [20, 50]];
+        yield 'max-width alone' => [$table('max-width:30px', '<td>a b c d e'), [30, 50]];
+        yield 'max-width in per cent' => [$table('width:208px;max-width:100%'), [208, 22]];
+        yield 'min-width' => [$table('min-width:208px'), [208, 22]];
+        yield 'min-width over width' => [$table('width:50px;min-width:208px'), [208, 22]];
+        yield 'min-width in per cent' => [$table('min-width:50%'), [20, 50]];
+        // The 2 left over go to the words that are broken.
+        yield 'long words in it' => [$table('width:208px;overflow-wrap:anywhere', '<td>'.str_repeat('a', 30)), [210, 20]];
+        yield 'float' => [$table('float:right;width:208px'), [208, 22]];
+        yield 'in a float' => ['<div style="float:left">'.$table('width:208px').'</div>', [208, 22]];
+        yield 'in another table' => [$table('', '<td>'.$table('width:208px')), [208, 22]];
+        yield 'in a block with less' => ['<div style="width:100px">'.$table('width:208px').'</div>', [100, 50]];
+    }
+
+    /** @param  list<float>  $expected */
+    #[Test]
+    #[DataProvider('nested')]
+    public function nested_tables_keep_their_width(string $content, array $expected, float $width = 230, string $style = ''): void
+    {
+        self::assertEquals($expected, $this->widths("<table style=\"$style\"><tr><td>$content<td>bb cc</table>", $width));
+    }
+
+    #[Test]
+    public function long_words_beside_a_nested_table_break_before_it_gets_narrower(): void
+    {
+        $html = '<table><tr><td><table style="width:208px"><tr><td>a</table><td style="overflow-wrap:break-word">bbbbbbbb</table>';
+
+        self::assertEquals([208, 22], $this->widths($html, 230));
+        self::assertSame([], $this->warnings->all());
+        $this->widths($html, 210);
+        self::assertStringContainsString('A table is wider', implode("\n", $this->warnings->all()));
+    }
+
     /** @return iterable<string, array{string, list<float>}> */
     public static function fixed(): iterable
     {

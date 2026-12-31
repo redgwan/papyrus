@@ -229,7 +229,7 @@ The differences looked at fall into these classes:
 
 - **The bottom margin of a float at the page end** (rule 7). Without such margins 98 and 97 of 100 were equal on pages of 80 and 60 px, instead of 77 on pages of 80.
 - **Bottom edges.** We keep room for the bottom border and padding of a box with its last line, and so for floats in it.
-- **Short table rows** move to the next page whole, as ADR 0012 says, and widths of nested tables differ. Also with no floats.
+- **Short table rows** move to the next page whole, as ADR 0012 says, and widths of nested tables with a percentage in fixed layout differ. Also with no floats.
 - **Set heights** whose content runs over them.
 - **`avoid`, `orphans` and `widows`:** which break is taken when several rules cannot all be kept.
 - **A box with its own context beside a float:** Chromium squeezes it into any room, even none, and looks only at the floats beside its real height. Its percentages refer to the container; ours to the room.

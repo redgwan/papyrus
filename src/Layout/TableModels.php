@@ -279,7 +279,7 @@ final class TableModels
         [, $right, , $left] = $this->tableEdges($table);
         $extra = $left + $right + $this->gaps($table);
         if ($style->tableFixed && self::isPixels($style->width)) {
-            $width = max($extra, $this->specified($table, $style->width, 0.0));
+            $width = max($extra, $this->withinPixels($table, $this->specified($table, $style->width, 0.0)));
 
             return [$width, $width];
         }
@@ -289,8 +289,12 @@ final class TableModels
         // An endless width asks for all there is.
         $max = min($max, 1e6);
         if (self::isPixels($style->width)) {
-            $max = $this->specified($table, $style->width, 0.0);
-            $min = max($min, $breakWords ? 0.0 : $max);
+            // Breaking words makes the content narrower, but never the table.
+            $max = $this->withinPixels($table, $this->specified($table, $style->width, 0.0));
+            $min = max($min, $max);
+        } elseif ($style->maxWidth !== null || $style->minWidth->px > 0) {
+            $min = max($min, $this->withinPixels($table, 0.0));
+            $max = $this->withinPixels($table, $max);
         }
 
         return [$min, max($min, $max)];
@@ -497,6 +501,17 @@ final class TableModels
         }
 
         return max($width, $this->specified($table, $style->minWidth, $container));
+    }
+
+    /** Like withinLimits(), while there is no container yet that a percentage could refer to. */
+    private function withinPixels(Box $table, float $width): float
+    {
+        $style = $table->style;
+        if (self::isPixels($style->maxWidth)) {
+            $width = min($width, $this->specified($table, $style->maxWidth, 0.0));
+        }
+
+        return $style->minWidth->percent === 0.0 ? max($width, $this->specified($table, $style->minWidth, 0.0)) : $width;
     }
 
     /**
