@@ -67,6 +67,13 @@ final class ArchiveSamples
         $documents['photos-2B'] = Papyrus::html('<img src="'.$photo.'"><img src="'.Photos::uri(Photos::jpeg(5)).'">'
             .'<img src="'.Photos::uri(Photos::png(3)).'"><img src="data:image/jpeg;base64,'.Photos::CMYK_ADOBE.'">'
             .'<div style="height:100px;background:url('.$photo.')"></div>')->pdfA(PdfA::A2b);
+        // Positioned boxes over and under translucent ones, fixed on both pages, and inline-blocks.
+        $documents['positioning-2B'] = Papyrus::html('<style>@page { size: A6 } .r { position: relative } .a { position: absolute }'
+            .' .i { display: inline-block; border: 1px solid; padding: 2px; opacity: .6 }</style>'
+            .'<div class="r" style="height:120px"><div class="a" style="inset:10px 30px;background:rgba(0,0,200,.4);z-index:-1"></div>'
+            .'<div class="a" style="right:0;bottom:0"><a href="#far">below</a></div>Text over it <span class="i">inline-block</span></div>'
+            .'<div style="position:fixed;bottom:0;left:0;mix-blend-mode:multiply">fixed</div>'
+            .'<div class="a" style="top:700px"><h2 id="far">Far</h2></div>')->pdfA(PdfA::A2b);
         $documents['right-to-left-2U'] = Papyrus::html('<div dir="rtl" style="text-align:justify"><p lang="ar">مرحبا بالعالم ١٢٣ لا إله، English</p>'
             .'<p lang="ur" style="font-family:\'Noto Nastaliq Urdu\'">تمام قارئین اور طلبہ کو اطلاع دی جاتی ہے ۴۶۷۔</p><p lang="he">שָׁלוֹם עולם</p></div>')
             ->pdfA(PdfA::A2u);
