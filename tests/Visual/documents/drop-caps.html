@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Drop caps</title>
+<style>
+    @page { size: A5; margin: 14mm }
+    body { font-family: "Noto Serif"; font-size: 13px; line-height: 20px }
+    h2 { font-size: 13px; margin: 14px 0 4px }
+    p { margin: 0 0 8px; text-align: justify; clear: both }
+    .cap::first-letter { float: left; font-size: 58px; line-height: 50px; margin-right: 5px; color: #8a1c1c }
+    [dir=rtl].cap::first-letter { float: right; font-size: 46px; line-height: 36px; margin: 0 0 0 6px }
+    .ur[dir=rtl].cap::first-letter { line-height: 50px }
+    .bn.cap::first-letter, .hi.cap::first-letter { font-size: 42px; line-height: 44px }
+    .boxed::first-letter { float: left; font: bold 34px/34px "Noto Sans"; color: #fff; background: #1c4a8a; padding: 3px 7px; margin: 2px 7px 0 0; border-radius: 4px }
+    .raised::first-letter { font-size: 34px; color: #1c7a3a }
+    .bn { font-family: "Noto Serif Bengali" }
+    .hi { font-family: "Noto Serif Devanagari" }
+    .ur { font-family: "Noto Nastaliq Urdu"; line-height: 30px }
+</style>
+</head>
+<body>
+<p class="cap">Morning came slowly to the harbour town, and the boats that had waited all night for the tide began to stir on their ropes. A baker opened her shutters; two gulls argued over something that neither of them wanted.</p>
+<p class="cap">“Are you sure?” he asked, although the answer was plain from the way she had already laced her boots and taken the lantern from its hook beside the door.</p>
+<p class="boxed">Every garden has one corner that nobody tends, and that corner is where the most surprising things come up in spring, with no help at all.</p>
+<p class="raised">Raised initials stand on the first line and reach upwards, with the rest of the line beside them on the same baseline.</p>
+<p class="cap bn" lang="bn">ছোট একটি নৌকা ভোরের কুয়াশায় ধীরে ধীরে ঘাট ছেড়ে চলে গেল। মাঝি গুনগুন করে গান গাইছিল আর তার ছেলে জাল গুছিয়ে রাখছিল।</p>
+<p class="cap hi" lang="hi">स्कूल की घंटी बजते ही बच्चे मैदान में दौड़ पड़े और देर तक खेलते रहे, जब तक आसमान में पहले तारे दिखाई नहीं देने लगे।</p>
+<p class="cap" dir="rtl" lang="ar">مع أول ضوء خرج الصياد إلى البحر، وكانت الأمواج هادئة والهواء باردا، فرفع شراعه الصغير ومضى نحو الجزيرة البعيدة وهو يغني.</p>
+<p class="cap" dir="rtl" lang="fa">بامداد که شد، پیرمرد در باغ را گشود و به درختان آب داد و کنار حوض نشست تا گنجشک‌ها برگردند و آواز بخوانند.</p>
+<p class="cap ur" dir="rtl" lang="ur">صبح سویرے گاؤں کے لوگ کھیتوں کی طرف چل پڑے اور شام تک کام کرتے رہے، پھر سب مل کر کھانا کھانے بیٹھے۔</p>
+</body>
+</html>
