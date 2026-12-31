@@ -106,9 +106,6 @@ final class Budget
     /** Fails unless a list of so many small objects or arrays fits. For loops that do nothing else. */
     public static function needItems(int $count): void
     {
-        $bytes = $count * self::ITEM_BYTES;
-        if (memory_get_usage(true) + $bytes > self::$memory) {
-            self::free($bytes);
-        }
+        self::need($count * self::ITEM_BYTES);
     }
 }
