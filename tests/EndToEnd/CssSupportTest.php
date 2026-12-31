@@ -283,7 +283,7 @@ final class CssSupportTest extends TestCase
         yield 'color-mix()' => ['.t { color: color-mix(in srgb, red, blue) }', 'unsupported colour function'];
         yield 'counter(page) in ::before' => ['.t::before { content: counter(page) }', 'counter(page) works in page margin boxes only'];
         yield 'string() in ::before' => ['.t::before { content: string(x) }', 'Ignored unsupported function string()'];
-        foreach (['first-line', 'first-letter', 'marker'] as $pseudo) {
+        foreach (['first-line', 'marker'] as $pseudo) {
             yield "::$pseudo" => [".t::$pseudo { color: red }", "Ignored unsupported pseudo-element \"::$pseudo\""];
         }
         foreach (['supports (display: block) {}', 'keyframes k {}', 'container (width > 1px) {}', 'import "x.css";'] as $rule) {

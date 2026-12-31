@@ -16,7 +16,7 @@ final class FirstLetterTest extends TestCase
 {
     private const string RED = '<style>p::first-letter { color: red }</style>';
 
-    /** @return iterable<string, array{string, int}> A word of a joined script */
+    /** @return iterable<string, array{string}> A word of a joined script */
     public static function cursive(): iterable
     {
         yield 'Arabic' => ['محمد'];
