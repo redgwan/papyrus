@@ -135,6 +135,10 @@ final class WordSplitter
                             }
                         }
                         $size = strcspn($marked, LineBreakOpportunities::MARK, $at, $length);
+                        if ($size > 10_000) {
+                            // The word is taken out, cleaned and measured.
+                            Budget::need(4 * $size);
+                        }
                         $this->attach($word, $pending);
                         if ($piece->kind === InlinePieceKind::Image) {
                             $word->add($piece);

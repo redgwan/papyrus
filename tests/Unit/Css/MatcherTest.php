@@ -130,4 +130,16 @@ final class MatcherTest extends TestCase
     {
         return HTMLDocument::createFromString("<body>$body", LIBXML_NOERROR);
     }
+
+    public function testAListOfSelectorsIsMatchedOnceAndInDocumentOrder(): void
+    {
+        $document = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><h2 id=a>x</h2><h1 id=b>x</h1><h2 id=c class=n>x</h2>');
+        $ids = [];
+        foreach (\Papyrus\Html\SelectorLookup::all(new Matcher($document), 'h1, h2, .n') as $element) {
+            $ids[] = $element->id;
+        }
+
+        self::assertSame(['a', 'b', 'c'], $ids);
+        self::assertSame('a', \Papyrus\Html\SelectorLookup::first(new Matcher($document), '.n, h2:has(~ .n)')?->id);
+    }
 }
