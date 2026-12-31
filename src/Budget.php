@@ -29,6 +29,9 @@ final class Budget
     /** Memory for a small object or array in a list, with the growth of the list */
     private const int ITEM_BYTES = 300;
 
+    /** Bytes that are not worth a test, as check() is called often enough for them */
+    private const int SMALL = 20_000;
+
     /**
      * Runs $work with at most $seconds for it; 0 adds no time limit. An outer limit still applies,
      * and so does max_execution_time, whose fatal error could not be caught.
@@ -66,16 +69,20 @@ final class Budget
             throw new PapyrusException("Rendering took longer than $seconds seconds (Limits::\$maxSeconds, or max_execution_time in PHP).");
         }
         if (memory_get_usage(true) > self::$memory) {
-            self::need(0);
+            self::free(0);
         }
     }
 
     /** Fails unless $bytes more fit under memory_limit. */
     public static function need(int $bytes): void
     {
-        if (memory_get_usage(true) + $bytes <= self::$memory) {
-            return;
+        if ($bytes > self::SMALL && memory_get_usage(true) + $bytes > self::$memory) {
+            self::free($bytes);
         }
+    }
+
+    private static function free(int $bytes): void
+    {
         // Freed memory may still be held. To look for more of it takes memory as well.
         gc_mem_caches();
         if (memory_get_usage(true) <= self::$memory + intdiv(self::$margin, 2)) {
@@ -102,6 +109,9 @@ final class Budget
     /** Fails unless a list of so many small objects or arrays fits. For loops that do nothing else. */
     public static function needItems(int $count): void
     {
-        self::need($count * self::ITEM_BYTES);
+        $bytes = $count * self::ITEM_BYTES;
+        if ($bytes > self::SMALL && memory_get_usage(true) + $bytes > self::$memory) {
+            self::free($bytes);
+        }
     }
 }

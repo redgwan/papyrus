@@ -53,7 +53,9 @@ final class Selector
      */
     public static function split(array $tokens): array
     {
-        Budget::needItems(count($tokens));
+        if (count($tokens) > 100) {
+            Budget::needItems(count($tokens));
+        }
         $parts = [[]];
         $depth = 0;
         foreach ($tokens as $token) {

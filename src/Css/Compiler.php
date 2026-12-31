@@ -34,7 +34,9 @@ final class Compiler
         $important = [];
         foreach ($declarations as $declaration) {
             Budget::check();
-            Budget::need(count($declaration->value) * self::TOKEN_BYTES);
+            if (count($declaration->value) > 30) {
+                Budget::need(count($declaration->value) * self::TOKEN_BYTES);
+            }
             foreach ($this->declaration($declaration) as $name => $entry) {
                 // Taken out first, so that the order is that of the declarations that count.
                 if ($declaration->important) {

@@ -108,8 +108,12 @@ final class Matcher
      */
     public function find(array $tokens, ?string $query = null): NodeList|array|null
     {
-        if ($this->isQuick($tokens)) {
-            Budget::need($this->count * self::RESULT_BYTES);
+        // Most are one type, class or id.
+        $isShort = ! isset($tokens[2]) && isset($tokens[0]) && $tokens[0]->type !== ':';
+        if ($isShort ? $this->quick > 0 : $this->isQuick($tokens)) {
+            if ($this->count > 100) {
+                Budget::need($this->count * self::RESULT_BYTES);
+            }
 
             return $this->document->querySelectorAll($query ?? DomSelector::from($tokens));
         }
@@ -142,9 +146,6 @@ final class Matcher
      */
     private function isQuick(array $tokens): bool
     {
-        if (count($tokens) <= 2 && ($tokens[0] ?? null)?->type !== ':') {
-            return $this->quick > 0; // One type, class or id, as most are
-        }
         $parts = 0;
         $combinators = ['ws' => 0, '>' => 0, '+' => 0, '~' => 0];
         $combinator = null;

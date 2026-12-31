@@ -177,7 +177,9 @@ final class Parser
      */
     private function rule(int $i, int $stop, int $end): array
     {
-        Budget::need(self::COPY_BYTES * ($stop - $i));
+        if ($stop - $i > 100) {
+            Budget::need(self::COPY_BYTES * ($stop - $i));
+        }
         $prelude = self::trim(array_slice($this->tokens, $i, $stop - $i));
         if ($stop >= $end || $this->tokens[$stop]->type !== '{') {
             return [[$prelude, null, 0], $stop + 1];
@@ -493,7 +495,9 @@ final class Parser
 
     private function declaration(int $start, int $end): ?Declaration
     {
-        Budget::need(self::COPY_BYTES * ($end - $start));
+        if ($end - $start > 100) {
+            Budget::need(self::COPY_BYTES * ($end - $start));
+        }
         $tokens = array_slice($this->tokens, $start, $end - $start);
         $name = $tokens[0];
         $colon = 1;
@@ -584,7 +588,9 @@ final class Parser
         if ($start === 0 && $end === count($tokens)) {
             return $tokens;
         }
-        Budget::need(16 * ($end - $start));
+        if ($end - $start > 1000) {
+            Budget::need(16 * ($end - $start));
+        }
 
         return array_slice($tokens, $start, $end - $start);
     }
