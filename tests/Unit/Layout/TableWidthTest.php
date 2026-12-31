@@ -85,6 +85,13 @@ final class TableWidthTest extends TableTestCase
         yield 'a percentage' => [$table('width:100%'), [20, 50]];
         yield 'max-width' => [$table('width:208px;max-width:150px'), [150, 50], 400];
         yield 'max-width, fixed layout' => [$table('table-layout:fixed;width:208px;max-width:150px'), [150, 50], 400];
+        yield 'fixed layout with wider cells' => [$table('table-layout:fixed;width:60px', '<td width=104>a<td width=104>b'), [208, 22]];
+        yield 'fixed layout with wider columns' => ['<table style="table-layout:fixed;width:60px"><col width=104><col width=104><tr><td>a<td>b</table>', [208, 22]];
+        yield 'fixed layout, wider than max-width' => [$table('table-layout:fixed;width:60px;max-width:50px', '<td width=208>a<td>b'), [208, 22]];
+        yield 'fixed layout, spacing and padding' => [$table('table-layout:fixed;width:60px;border-spacing:4px;padding:0', '<td style="width:90px;padding:0 3px">a<td style="width:100px">b'), [208, 22]];
+        yield 'fixed layout, a percentage beside pixels' => [$table('table-layout:fixed;width:60px', '<td width="50%">a<td width=100>b'), [100, 50]];
+        yield 'max-width of the content box' => [$table('box-sizing:content-box;width:208px;max-width:130px;padding:0 8px;border:solid;border-width:0 2px'), [150, 50], 400];
+        yield 'min-width of the content box' => [$table('box-sizing:content-box;min-width:188px;padding:0 8px;border:solid;border-width:0 2px'), [208, 22]];
         yield 'max-width below the content' => [$table('width:208px;max-width:15px'), [20, 50]];
         yield 'max-width alone' => [$table('max-width:30px', '<td>a b c d e'), [30, 50]];
         yield 'max-width in per cent' => [$table('width:208px;max-width:100%'), [208, 22]];
