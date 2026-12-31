@@ -472,7 +472,7 @@ final class BoxBuilder
         } elseif ($name === 'barcode' && $isHtml) {
             $this->barcode($element, $style, $parent ?? $style, $out);
         } else {
-            $this->container($element, $style, $depth, $out, $parent->direction ?? $style->direction);
+            $this->container($element, $style, $depth, $out, $parent ?? $style);
         }
     }
 
@@ -597,7 +597,7 @@ final class BoxBuilder
     }
 
     /** @param list<Box> $out */
-    private function container(Element $element, ComputedStyle $style, int $depth, array &$out, string $around): void
+    private function container(Element $element, ComputedStyle $style, int $depth, array &$out, ComputedStyle $around): void
     {
         $name = $element->localName;
         $isBlock = $style->display !== 'inline';
@@ -829,7 +829,7 @@ final class BoxBuilder
         if ($style->display === 'inline-table') {
             $box = $box->withStyle($this->restyle($style, ['display' => 'table', 'baselineShift' => 0.0, 'verticalAlign' => 'baseline']));
             $holder = new Box(BoxKind::Block, $this->restyle($this->anonymous($parent), ['display' => 'inline-block', 'baselineShift' => $style->baselineShift, 'verticalAlign' => $style->verticalAlign]));
-            $holder->children = [$this->tables->wrap($box, $parent->direction)];
+            $holder->children = [$this->tables->wrap($box, $parent)];
             $notes = $holder->notes = new BoxNotes;
             $notes->isInlineTable = true;
             $atomic = new Box(BoxKind::Atomic, $holder->style);
@@ -838,7 +838,7 @@ final class BoxBuilder
 
             return;
         }
-        $out[] = $style->display === 'table' ? $this->tables->wrap($box, $parent->direction) : $box;
+        $out[] = $style->display === 'table' ? $this->tables->wrap($box, $parent) : $box;
         if ($style->placement?->float !== null) {
             $this->float($out, count($out) - 1, $parent);
         }
@@ -1238,7 +1238,7 @@ final class BoxBuilder
             'direction' => $isOwn ? 'ltr' : $parent->direction,
             'textAlign' => match (true) {
                 $isOwn => 'left',
-                $style->marginLeft !== null && $style->marginRight !== null && $parent->textAlign === '-webkit-center' => 'center',
+                $style->marginLeft !== null && $style->marginRight !== null && str_starts_with($parent->textAlign, '-webkit-') => substr($parent->textAlign, 8),
                 $style->marginLeft !== null && $style->marginRight !== null => $parent->direction === 'rtl' ? 'right' : 'left',
                 $style->marginLeft !== null => 'left',
                 $style->marginRight === null => 'center',

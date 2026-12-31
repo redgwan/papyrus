@@ -293,9 +293,9 @@ final class Properties
             'line-height' => self::lineHeight($part, $keyword, $values),
             'vertical-align' => self::verticalAlign($part, $keyword, $context),
             'text-align' => match ($keyword) {
-                // -webkit-center also centres child blocks, as <center> and align=center do.
+                // The -webkit- ones also place child blocks, as <center> and the align attribute do.
                 // -internal-center is for th: centred unless a parent sets an alignment.
-                'left', 'right', 'start', 'end', 'center', 'justify', '-webkit-center', '-internal-center' => $keyword,
+                'left', 'right', 'start', 'end', 'center', 'justify', '-webkit-left', '-webkit-right', '-webkit-center', '-internal-center' => $keyword,
                 default => throw new InvalidValue(),
             },
             'text-indent' => Values::length($part, $values),

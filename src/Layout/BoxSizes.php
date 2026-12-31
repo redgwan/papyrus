@@ -67,14 +67,23 @@ final class BoxSizes
         return max(0.0, self::borderBoxWidth($style, $container) - self::horizontalEdges($style, $container));
     }
 
-    /** Where a block child sits across its container, whose direction says which margin gives way. */
-    public static function offsetX(ComputedStyle $style, float $container, float $width, bool $centre, bool $rtl): float
+    /**
+     * Where a block child sits across its container, whose direction says which margin gives way.
+     *
+     * @param  string  $align  The container's text-align, of which the -webkit- values place blocks
+     */
+    public static function offsetX(ComputedStyle $style, float $container, float $width, string $align, bool $rtl): float
     {
         $start = ($rtl ? $style->marginRight : $style->marginLeft)?->resolve($container);
         $end = ($rtl ? $style->marginLeft : $style->marginRight)?->resolve($container);
         $free = $container - $width - ($start ?? 0.0) - ($end ?? 0.0);
         if ($start !== null) {
-            $offset = $centre && $end !== null ? $start + max(0.0, $free / 2) : $start;
+            $offset = $start + ($end === null ? 0.0 : max(0.0, match ($align) {
+                '-webkit-center' => $free / 2,
+                '-webkit-left' => $rtl ? $free : 0.0,
+                '-webkit-right' => $rtl ? 0.0 : $free,
+                default => 0.0,
+            }));
         } else {
             $offset = max(0.0, $end === null ? $free / 2 : $free);
         }
