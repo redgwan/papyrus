@@ -91,7 +91,7 @@ Differences from Chromium: a table or `flow-root` box without a width goes below
 
 ## Right-to-left scripts
 
-Arabic, Urdu, Persian and Hebrew are shaped with the font's own rules. Noto Naskh Arabic and Noto Sans Hebrew are used where the chosen font has no glyph; Noto Nastaliq Urdu is bundled for `font-family: "Noto Nastaliq Urdu"`. `letter-spacing` does not apply to Arabic letters. Limits of this version: letters do not join across the edge of an element or where `overflow-wrap` cuts a word; a paragraph with right-to-left text holds at most 200,000 characters.
+Arabic, Urdu, Persian and Hebrew are shaped with the font's own rules. Noto Naskh Arabic and Noto Sans Hebrew are used where the chosen font has no glyph; Noto Nastaliq Urdu is bundled for `font-family: "Noto Nastaliq Urdu"`. `letter-spacing` does not apply to Arabic letters. Limits of this version: letters do not join across the edge of an element (except around a `::first-letter`) or where `overflow-wrap` cuts a word; a paragraph with right-to-left text holds at most 200,000 characters.
 
 ## Values
 
@@ -108,7 +108,7 @@ Arabic, Urdu, Persian and Hebrew are shaped with the font's own rules. Noto Nask
 | Simple | type, `*`, `.class`, `#id`, attribute selectors (`=`, `~=`, `^=`, `$=`, `*=`, `\|=`) |
 | Combinators | descendant, `>`, `+`, `~`, lists, CSS nesting with `&` |
 | Pseudo-classes | `:root`, `:empty`, `:link`, `:any-link`, `:first-child`, `:last-child`, `:only-child`, `:first-of-type`, `:last-of-type`, `:only-of-type`, `:nth-child()`, `:nth-last-child()`, `:nth-of-type()`, `:nth-last-of-type()`, `:not()`, `:is()`, `:where()`, `:has()` |
-| Pseudo-elements | `::before`, `::after` |
+| Pseudo-elements | `::before`, `::after`, `::first-letter` (see [First letters and drop caps](#first-letters-and-drop-caps)) |
 
 `:hover`, `:focus`, `::selection` and other screen-only selectors never match and are not reported.
 
@@ -233,6 +233,42 @@ These are signs rather than letters and follow CSS Counter Styles 3 also beyond 
 | `cjk-earthly-branch`, `cjk-heavenly-stem` | 子 丑 寅 …, 甲 乙 丙 … | 1 to 12 and 1 to 10, else `cjk-decimal` |
 | `japanese-informal`, `japanese-formal`, `korean-hangul-formal`, `korean-hanja-informal`, `korean-hanja-formal` | 十一, 壱拾壱, 일십일 … | -9999 to 9999, else `cjk-decimal` |
 
+## First letters and drop caps
+
+`::first-letter` (or `:first-letter`) styles the first letter of a paragraph, heading, list item, table cell or other block. A drop cap for a book is a floated first letter:
+
+```css
+p.chapter-start::first-letter {
+    float: left;
+    font-size: 4.8em;
+    line-height: 0.8;
+    padding-right: 0.08em;
+    color: #8a1c1c;
+}
+```
+
+With the default font and `line-height` this letter is three lines high. The right numbers depend on the font and on the line height of the text: change them until the letter fits the lines beside it. A quotation mark makes the drop cap taller than a letter alone. In right-to-left text use `float: right`. A floated cap and the lines beside it go to the next page together.
+
+What the first letter is:
+
+- A whole letter as a reader sees it, with its marks: `é`, `ছো`, `স্টি`, `स्त्री`, a flag or a family emoji. Arabic lam with alef counts as one, and so does `IJ` in Dutch.
+- Punctuation before and after it belongs to it, such as `“A` or `« O`. A dash or an opening bracket after the letter does not.
+- It may be a digit or a sign, and it may come from `::before`, or from an element inside the block. A list marker does not count.
+- There is none if a picture or a line break comes first. Inline elements have none.
+
+It takes `float`, `color`, `opacity`, the `font` and `letter-spacing`, `line-height`, `text-transform`, `text-decoration`, `vertical-align` (not on a floated letter), margins, padding, borders and backgrounds. Other properties are ignored with a warning. `initial-letter` is not supported.
+
+Copied text, bookmarks, `string-set` and `target-text()` keep the word whole. One exception: `content(first-letter)` and `target-text(…, first-letter)` give only the first character with the punctuation before it (`ছ` of `ছো`).
+
+### Arabic, Persian, Urdu and other joined scripts
+
+Drop caps are not usual in scripts whose letters join, such as Arabic, Persian, Urdu, Pashto, Sindhi, Kurdish and Uyghur, and we advise against them, most of all with Nastaliq. It works if you ask for it: the first letter and the rest of the word keep the forms they have in the word, although they stand apart. Enlarge or colour the whole first word instead, which keeps it joined:
+
+```html
+<p dir="rtl" lang="ar"><span class="opening">كان</span> الجو هادئا في ذلك الصباح.</p>
+<style>.opening { font-size: 1.8em; color: #8a1c1c }</style>
+```
+
 ## Counters and references
 
 - Counters follow CSS Lists 3. The `list-item` counter follows the list markers, with `start`, `reversed` and `value`; CSS cannot reset, increment or set it.
@@ -341,7 +377,8 @@ The usual patterns, for a cover, a title page, the contents and then three pages
 | `vertical-align: top`, `middle`, `bottom`, `text-top`, `text-bottom` on an inline element, such as `span` | warned, and treated as `baseline`. On a block (`p`, `div`) they are kept and do nothing, as in CSS, without a warning. In a table cell only `top`, `middle` and `bottom` take effect; `text-top`, `text-bottom`, `sub`, `super` and lengths act as `baseline` without a warning |
 | `revert-layer` | treated as `revert` |
 | `min()`, `max()`, `clamp()` mixing lengths and percentages; `color-mix()`; `counter(page)` outside margin boxes | the value is dropped |
-| `::first-line`, `::first-letter`, `::marker` | the rule is dropped |
+| `::first-line`, `::marker` | the rule is dropped |
+| `initial-letter` | the declaration is dropped |
 | `@supports`, `@container`, `@keyframes`, `@import`, `@page :blank` | the rule is dropped |
 | `marks`, `bleed`, `size` on `@page :first`, `:left`, `:right` | the declaration is dropped |
 | `svg`, `math`, `iframe`, `embed`, `input`, `select` | not shown |
