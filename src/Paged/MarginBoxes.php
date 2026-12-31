@@ -52,6 +52,9 @@ final class MarginBoxes
 
     private const array ALIGN = ['top' => 0.0, 'middle' => 0.5, 'bottom' => 1.0];
 
+    /** Layouts kept, of which a page needs at most two for each margin box */
+    private const int MAX_MEMO = 400;
+
     /** @var \WeakMap<PageStyle, array<string, Spec>> */
     private \WeakMap $specs;
 
@@ -553,6 +556,10 @@ final class MarginBoxes
     private function memo(string $key, array $from, \Closure $make): mixed
     {
         if (($this->memo[$key][0] ?? null) !== $from) {
+            if (count($this->memo) >= self::MAX_MEMO) {
+                // Only pages with very many names come here.
+                $this->memo = [];
+            }
             $this->memo[$key] = [$from, $make()];
         }
 

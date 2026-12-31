@@ -24,10 +24,10 @@ final class LineCache implements InlineLayout
     /** @var \WeakMap<Box, array{float, list<Line>}> */
     private \WeakMap $previous;
 
-    /** @var \WeakMap<Box, InlineText> The same for text that goes beside floats, before it is broken */
+    /** @var \WeakMap<Box, list<InlineText>> The same for text that goes beside floats, before it is broken: at the last two widths, as those of left and right pages may differ */
     private \WeakMap $texts;
 
-    /** @var \WeakMap<Box, InlineText> */
+    /** @var \WeakMap<Box, list<InlineText>> */
     private \WeakMap $previousTexts;
 
     public function __construct(private readonly InlineLayout $inline)
@@ -64,12 +64,15 @@ final class LineCache implements InlineLayout
 
     public function text(Box $block, float $width): InlineText
     {
-        $text = $this->texts[$block] ?? $this->previousTexts[$block] ?? null;
-        if ($text === null || $text->width !== $width) {
-            $text = $this->inline->text($block, $width);
+        $texts = $this->texts[$block] ?? $this->previousTexts[$block] ?? [];
+        $text = array_find($texts, static fn (InlineText $text): bool => $text->width === $width);
+        if ($text === null) {
+            $text = ($texts[0] ?? null)?->at($width) ?? $this->inline->text($block, $width);
+            $texts = [$text, ...array_slice($texts, 0, 1)];
         }
+        $this->texts[$block] = $texts;
 
-        return $this->texts[$block] = $text;
+        return $text;
     }
 
     public function steps(InlineText $text, ?InlinePosition $from = null): LineSteps

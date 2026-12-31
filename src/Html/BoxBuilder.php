@@ -987,7 +987,8 @@ final class BoxBuilder
     /** @param array<string, mixed> $changes */
     private function restyle(ComputedStyle $style, array $changes): ComputedStyle
     {
-        return new ComputedStyle(...[...get_object_vars($style), ...$changes]);
+        // PHP keeps the array it makes with the object, which is larger than the style. The copy takes it along.
+        return new ComputedStyle(...[...get_object_vars(clone $style), ...$changes]);
     }
 
     /** @param list<Box> $out */

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Papyrus\Layout;
 
+use Papyrus\Style\Length;
+
 /** A block's inline content, ready to be broken into lines at any width. Breaking does not change it. */
 final readonly class InlineText
 {
@@ -25,5 +27,20 @@ final readonly class InlineText
             }
         }
         $this->floats = $floats;
+    }
+
+    /** The same for another width of the block, which saves looking for line breaks again; null when something in it depends on the width. */
+    public function at(float $width): ?self
+    {
+        $isFluid = static fn (?Length $length): bool => $length !== null && $length->percent !== 0.0;
+        foreach ($this->pieces as $piece) {
+            $style = $piece->box->style;
+            if ($piece->kind === InlinePieceKind::Image || (($piece->kind === InlinePieceKind::Open || $piece->kind === InlinePieceKind::Close)
+                && ($isFluid($style->marginLeft) || $isFluid($style->marginRight) || $isFluid($style->paddingLeft) || $isFluid($style->paddingRight)))) {
+                return null;
+            }
+        }
+
+        return new self($this->block, $width, $this->pieces, $this->marked);
     }
 }
