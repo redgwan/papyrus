@@ -211,7 +211,7 @@ final class Content
         if ($tokens === null) {
             return $counter === 'page' ? '' : 'decimal';
         }
-        if (($tokens[0]->type ?? null) === 'function' && $tokens[0]->value === 'symbols') {
+        if ($tokens !== [] && $tokens[0]->type === 'function' && $tokens[0]->value === 'symbols') {
             return self::symbols(self::arguments($tokens, 1, 1)[0]);
         }
         $name = strtolower(self::identifier($tokens));

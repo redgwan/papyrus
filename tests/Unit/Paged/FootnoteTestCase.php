@@ -70,20 +70,22 @@ abstract class FootnoteTestCase extends HtmlTestCase
     {
         $lines = [];
         $end = $y = null;
+        $last = '';
         foreach ($this->backend->pages[$page]->commands as $command) {
             if (! $command instanceof DrawText || trim($command->text) === '') {
                 continue;
             }
             $top = round($command->y - 0.8 * $command->size, 2);
             if ($top === $y && $command->x >= $end - 0.01) {
-                $lines[count($lines) - 1] .= ($command->x > $end + 0.01 ? ' ' : '').rtrim($command->text);
+                $last .= ($command->x > $end + 0.01 ? ' ' : '').rtrim($command->text);
             } else {
-                $lines[] = $top.' '.trim($command->text);
+                $lines[] = $last;
+                $last = $top.' '.trim($command->text);
             }
             $y = $top;
             $end = $command->x + mb_strlen(rtrim($command->text)) * $command->size;
         }
 
-        return $lines;
+        return array_slice([...$lines, $last], 1);
     }
 }

@@ -115,8 +115,8 @@ final class FootnoteFuzzTest extends FootnoteTestCase
             foreach ($page->notes->children[0]->children ?? [] as $note) {
                 $text = implode('', self::lines($note));
                 if ($note->isFirst) {
-                    self::assertSame(1, preg_match('/^\((\d+)\)/', $text, $match), "$name: marker of \"$text\"");
-                    $index = (int) $match[1] - 1;
+                    self::assertMatchesRegularExpression('/^\(\d+\)/', $text, "$name: marker");
+                    $index = (int) substr($text, 1) - 1;
                     self::assertArrayNotHasKey($index, $begins, "$name: note $index begins twice");
                     $begins[$index] = $number;
                     $new[] = $index;
