@@ -1,0 +1,2 @@
+<?php require getenv('W').'/vendor/autoload.php';chdir(getenv('R').'/uses/x');$b=file_get_contents('13-rtl.src');$f='/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';$s='<style>@page{size:300px 330px;margin:10px}body{margin:0;font:12px DV}</style>';
+file_put_contents('y/13.html',"<!DOCTYPE html><meta charset=utf-8><style>@font-face{font-family:DV;src:url(file://$f)}</style>$s$b");file_put_contents('y/13.ours.pdf',Papyrus\Papyrus::html("<!DOCTYPE html>$s$b")->font('DV',$f)->render()->bytes());

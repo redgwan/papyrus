@@ -1,0 +1,3 @@
+<?php $c=[];foreach(['cap'=>'<caption>C1</caption>','nocap'=>''] as $k=>$q){$c["a-$k"]="<table width=300 align=left><tr><td>Z1</table><table>$q<tr><td align=center>A1 A2 A3 A4 A5<br><table width='100%'><tr><td>B1 B2 B3 B4 B5 B6 B7 B8</table>D1</table>";
+$c["b-$k"]="<div style='width:500px'><table width=400 align=left><tr><td>Z1</table><table>$q<tr><td>A1 A2 A3 A4 A5 A6 A7 A8 A9</table></div>";$c["c-$k"]="<table border=1><tr><td><div><table width='100%' align=right border=1>$q<tr><td>A1 A2 A3<td>B1 B2</table><table width='100%'><tr><td>D1 D2</table></div><p>E1</p></table>";
+$c["d-$k"]="<div style='width:200px'><table><tr><td>H1 H2 H3 H4 H5<td><table>$q<tr><td>A1 A2 A3 A4<tr><td><table width='100%'><tr><td>B1 B2 B3 B4 B5</table></table></table></div>";}return $c;

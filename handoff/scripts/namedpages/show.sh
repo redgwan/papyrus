@@ -1,0 +1,1 @@
+php $N/dump.php $1 $N/out.pdf && pdfinfo -l 99 $N/out.pdf | grep 'size:\|rot' | paste -sd' ' | cut -c1-900; for i in $(seq ${2:-12}); do echo "p$i: $(pdftotext -layout -f $i -l $i $N/out.pdf - 2>/dev/null| tr -s ' \n\f' ' ' | cut -c1-200)"; done

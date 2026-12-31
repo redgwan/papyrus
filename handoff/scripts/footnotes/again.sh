@@ -1,0 +1,1 @@
+for r in 1 2; do for x in /tmp/claude-0/s/258799677505/scratchpad/footnotes/base /home/user/papyrus/.claude/worktrees/agent-a68088351e985e5e3; do echo "$r $x $(cd $x; valgrind --tool=cachegrind --cache-sim=no --cachegrind-out-file=/dev/null php tests/Performance/table.php 1500 2>&1 | grep refs)"; done; done; echo END

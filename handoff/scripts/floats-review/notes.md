@@ -1,0 +1,27 @@
+# notes
+- uses 01-10 vs chromium: nearly identical. DIFF: li with floated img first: bullet drawn between image and text touching image; chromium keeps it outside. table align=left no float, no warning. img hspace ignored.
+- FINDING marker: li whose own float is first: number/bullet painted ON the float (LTR & RTL, also li>p). Chromium moves marker only for floats from outside the li. Fragment::intrusion / LinesBesideFloats.php place() / Painter marker.
+- header/footer floats good. unsupported list: warnings ok, text kept; table max-width% no warning (documented), table align=left none.
+- own fuzz fz.php (loose) / fs.php (strict, no overflow): no loss, order ok; 3/500 overlaps to analyse (37,331,417)
+- strict fuzz 4000 docs/77863 pages/742944 words: all words once, in order. 7 docs with geometry hits: 1258 1355 2052 2306 2639 5401 6758. unit suite green 3684
+- all 7 geometry hits analysed: content wider than its container (legal) or pdftotext artefact. 0 real defects
+- audit: instrumented copy (inst/): each page laid out 3x at other heights with shared caches, then real, again same object, again fresh caches: 1200 docs, 43370 pages: 0 differences, tokens unchanged, output bytes identical to normal run. 
+- width varying per page (inst2): plain text loses words already WITHOUT floats (line numbers in tokens, pre-existing); text beside floats survives (positions). right OpenFloat keeps old page's x (off the narrower page) -> named pages must recompute left/right.
+- perf (noisy, load 8): render paired +3.2% (mins +0.7), table paired +2.7% (mins +7, medians -8). mem same. table 5000: 94MB, 6000: 108MB same as base
+- hostile: 31+10 shapes at 128M: all end in PDF or exception, max 119MB, 13.9s (20000 float+clear pairs -> memory exc). Slow: 80 nested div around 1000/2000 pairs (empty right float + empty clear:left div): 9.5s/24s, hits time limit; see marginsAboveClear/moves passed list n^2*depth
+- 'cl' n=1000: base 0.1s vs 9.5s new.
+- compare-floats reproduced: tables+cells 180/200; tables without cells 192/200; negative etc 95/100; avoid h150 94/100
+- hand cases c1/c2 (40 common) vs chromium: all same except flow-root auto too narrow (documented) and float+flow-root in shrink-to-fit (documented; adds)
+- FINDING empty cleared box loses its bottom margin: <float h60><div style="clear:both;margin-bottom:20px"></div><p>: ours p at 60, spec (8.3.1,9.5.2)+chromium 80. BlockLayout.php placeChildren `$y = $childY - $through->sum()` should subtract the own TOP margin strut only. Not in ADR list.
+- fix verified in copy fix/: `$this->topMargins($child,$width)->sum()` -> 8 of 9 now equal Chromium (9th = two cleared empties, ours per spec), unit suite no related failure => no test covers it
+- identity: 1200 random float-free docs, base vs new: byte-identical
+- 3 changes: examples+visual docs all identical but floats.html. overflow margins correct, hr correct per HTML spec (UA overflow:hidden), hr{display:block} loses it. overflow warning: before "Ignored unsupported", so not more noise; visible no longer warns.
+- marker finding confirmed w/ text: "2." printed over "Long label" (mk.html). Chromium outside for floats of li itself incl. float block + p; follows only outer floats. no unit test on intrusion.
+- perf by instruction count (cachegrind): render 24p +0.43%, table 400 +1.17%. wall/cpu noisy (paired medians +4.0/+0.9 over 25)
+- mutation 45: see ma/mb.txt
+- 3 last geometry cases (417, 37, 331) and later 7: all content wider than container.
+- RECHECK 39b6373: c10 markers all like chromium (const 5px gap), table align/hspace/hr same, c4 all but cl-two; cl perf fixed 2.2s@4000
+- parts fuzz: p_ft 120+250, p_fs 150+350: no loss, no trial diff; numdiff 58/6368 being examined
+- RECHECK done; mutants survive 30,32,33,48,50,51,53; verdict merge
+- RECHECK3 lead/tables: old1.php 48 cases: old 15 same new all but caption-wider
+- mutants survive 0(equiv),5,8,10,11; hr width/align unsupported (pre-existing)

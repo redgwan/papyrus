@@ -1,0 +1,3 @@
+<?php require getenv('L').'/vendor/autoload.php';ini_set('memory_limit','512M');
+$n=fn($d,$k,$s)=>$d===0?'word another':'<table style="'.$s.'"><tr>'.str_repeat('<td>'.$GLOBALS['n']($d-1,$k,$s).'</td>',$k).'</tr></table>';
+foreach([[5,2,'width:208px'],[5,3,'width:208px'],[5,3,''],[5,4,'min-width:100px;max-width:300px'],[5,3,'width:100%'],[40,1,'width:208px'],[200,1,'width:208px;padding:1px']] as [$d,$k,$s]){$t=hrtime(true);try{$r=Papyrus\Papyrus::html($n($d,$k,$s))->render();$p=$r->pageCount().' '.implode('|',$r->warnings());}catch(Throwable $e){$p=$e->getMessage();}printf("%d levels x%d %s: %.2fs %s\n",$d,$k,$s,(hrtime(true)-$t)/1e9,$p);}

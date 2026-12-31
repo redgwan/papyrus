@@ -1,0 +1,1 @@
+<?php require getenv('W').'/vendor/autoload.php';foreach([[2000,1],[5000,1]] as [$n,$k]){$t=hrtime(true);$r=Papyrus\Papyrus::html('<ul>'.str_repeat('<li><i style="float:left">a</i>text of item</li>',$n).'</ul>')->render();printf("%d %.1fs %d pages\n",$n,(hrtime(true)-$t)/1e9,$r->pageCount());}

@@ -1,0 +1,1 @@
+<?php require $argv[1].'/vendor/autoload.php'; [$h]=(new Papyrus\Tests\Unit\Layout\FloatDocuments(5,size:60))->make();$x=Papyrus\Papyrus::html('<style>'.Papyrus\Tests\Unit\Layout\FloatDocuments::STYLE.'@page{size:300px 300px}</style>'.$h)->render();

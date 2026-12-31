@@ -1,0 +1,14 @@
+<?php $im="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+$o=fn($x)=>"<style>ol{margin:0;padding-left:60px}</style>$x";$f=fn($s,$t='A1xxx',$w=50,$h=25)=>"<div style='float:$s;width:{$w}px;height:{$h}px'>$t</div>";
+$l=fn($n,$p)=>implode('<br>',array_map(fn($i)=>$p.$i,range(10,9+$n)));$F=$f('left');
+return ['own'=>$o("<ol><li>{$F}B1</li><li>C1</li></ol>"),'own-inline'=>$o("<ol><li>B1</li><li><b style='font-weight:normal;float:left'>A1xxx </b>C1</li></ol>"),'own-p'=>$o("<ol><li>$F<p>B1</p></li><li>C1</li></ol>"),'outside'=>$o("$F<ol><li>B1</li></ol>"),
+'nested'=>$o("<ol><li>B1<ol><li>{$F}C1</li><li>D1</li></ol></li><li>E1</li></ol>"),'nested-first'=>$o("<ol><li>$F<ol><li>C1</li><li>D1</li></ol></li><li>E1</li></ol>"),'nested-outer'=>$o($f('left','A1',100,35)."<ol><li>B1<ol><li>C1</li><li>D1</li></ol></li><li>E1</li></ol>"),
+'rtl-own'=>$o("<div dir=rtl><ol style='padding:0 60px 0 0'><li>".$f('right')."B1</li><li>C1</li></ol></div>"),'rtl-outer'=>$o("<div dir=rtl>".$f('right','A1',90,30)."<ol style='padding:0 60px 0 0'><li>B1</li><li>C1</li></ol></div>"),'rtl-left'=>$o("<div dir=rtl>".$f('left')."<ol style='padding:0 60px 0 0'><li>B1</li></ol></div>"),
+'page-moved'=>$o("<p>".$l(9,'L')."</p><ol><li>".$f('left','A1',50,40).$l(4,'B')."</li><li>C1</li></ol>"),
+'page-split'=>$o("<p>".$l(7,'L')."</p><ol><li><div style='float:left;width:50px'>".$l(6,'F')."</div>".$l(6,'B')."</li><li>C1</li><li>D1</li></ol>"),
+'page-outer'=>$o("<p>".$l(7,'L')."</p><div style='float:left;width:90px'>".$l(8,'F')."</div><ol><li>".$l(5,'B')."</li><li>C1</li><li>D1</li></ol>"),
+'page-first-later'=>$o("<p>".$l(9,'L')."</p><ol><li><div style='float:left;width:400px;height:30px'>A1</div><p>B1</p></li><li>C1</li></ol>"),
+'talign'=>"<table align=left><tr><td>A1xx<td>A2xx</table>B1xx B2xx<p>C1</p>",'talignr'=>"<table align=right width=100><tr><td>A1xx</table>B1xx B2xx<p>C1</p>",'talign100'=>"<table align=left width=100%><tr><td>A1xx</table><p style='margin:10px 0'>B1</p><table align=left width=100%><tr><td>C1</table><table width=100%><tr><td>D1</table>",'taligncap'=>"<table align=left><caption>T1</caption><tr><td>A1xx<td>A2xx</table>B1xx B2xx",'talignc'=>"<table align=center width=100><tr><td>A1xx</table>B1",'talignrtl'=>"<div dir=rtl><table align=left><tr><td>A1xx</table>B1</div>",'talign-margin'=>"<table align=right style='margin-right:20px'><tr><td>A1xx</table>B1",
+'hspace'=>"<img align=left src='$im' width=50 height=30 hspace=10 vspace=5>B1xx<br>B2<br>B3<br>B4<br>B5",'hspace-inline'=>"B1<img src='$im' width=50 height=30 hspace=10 vspace=5>B2",'hspace-css'=>"<img align=left src='$im' width=50 height=30 hspace=10 style='margin:0'>B1xx",
+'hr'=>"$F<hr style='display:block;margin:3px 0'><p>B1</p>",'hr2'=>"$F<hr style='width:50%'><p>B1</p>",'hr3'=>"$F<hr style='overflow:visible;margin:3px 0'><p>B1</p>",
+];

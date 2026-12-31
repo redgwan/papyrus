@@ -1,0 +1,3 @@
+<?php return ['base-nested'=>"<div style='width:250px'><table><tr><td><table style='width:208px'><tr><td>A1</td><td>A2xx A3xx</td><td style='text-align:right'>A4</td></tr></table></td><td>C1xx C2xx</td></tr></table></div>",
+'base-nested2'=>"<div style='width:230px'><table><tr><td><table style='width:208px'><tr><td>A1</td><td style='text-align:right'>A4</td></tr></table></td><td>C1xx</td></tr></table></div>",
+'with-float'=>"<div style='width:230px'><table><tr><td>C1xx</td><td><table style='float:right;width:208px'><tr><td>A1</td><td style='text-align:right'>A4</td></tr></table></td></tr></table></div>"];
