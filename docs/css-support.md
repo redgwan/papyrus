@@ -130,6 +130,8 @@ Korean text breaks between any two syllables, also without styles; `word-break: 
 | Barcodes | `barcode` with `type` (`qr`, `code128`, `ean13`), `value`, `error` for QR (`L`, `M`, `Q`, `H`, default `M`), `text` to print the value under `code128` and `ean13`, and `alt` for a value that cannot be drawn; sized and coloured with CSS `width`, `height`, `color`; drawn as vectors, a QR code stays square; close it with `</barcode>`, as HTML ignores `/>` |
 | Other | `style`, `link rel="stylesheet"` (a `data:` URL or a file named `.css`), `style=""`, `hidden`, `align`, `bgcolor` |
 
+Long values: an attribute such as `id`, `name`, `lang`, `alt` or `width` holds at most 50,000 bytes, or the document ends in a `PapyrusException`; `style`, `class`, `title`, addresses and data may be longer. A `media` attribute holds at most 10,000 CSS tokens. A `font-family` longer than 10,000 bytes is ignored.
+
 ## Tables across pages
 
 - `thead` and `tfoot` repeat on every page if each is at most a quarter of the page high. `break-inside: auto` on them turns this off. The footer stands right under the last row of the page.

@@ -16,7 +16,7 @@ final class MemoryStepsTest extends TestCase
     /** @return iterable<string, array{string}> */
     public static function documents(): iterable
     {
-        foreach (['paragraphs drawn', 'cells', 'one wide running element', 'arabic', 'lines', 'tokens', 'tiles in a group', 'invalid bytes', 'large pictures'] as $name) {
+        foreach (['paragraphs drawn', 'cells', 'one wide running element', 'arabic', 'lines', 'tokens', 'header groups', 'words', 'tiles', 'tiles in a group', 'invalid bytes', 'large pictures'] as $name) {
             yield $name => [$name];
         }
     }
