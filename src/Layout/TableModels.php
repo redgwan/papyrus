@@ -279,7 +279,7 @@ final class TableModels
         [, $right, , $left] = $this->tableEdges($table);
         $extra = $left + $right + $this->gaps($table);
         if ($style->tableFixed && self::isPixels($style->width)) {
-            $width = max($extra, $this->specified($table, $style->width, 0.0));
+            $width = max($this->withinPixels($table, $this->specified($table, $style->width, 0.0)), $extra + self::pixels($this->firstRow($table)));
 
             return [$width, $width];
         }
@@ -289,8 +289,12 @@ final class TableModels
         // An endless width asks for all there is.
         $max = min($max, 1e6);
         if (self::isPixels($style->width)) {
-            $max = $this->specified($table, $style->width, 0.0);
-            $min = max($min, $breakWords ? 0.0 : $max);
+            // Breaking words makes the content narrower, but never the table.
+            $max = $this->withinPixels($table, $this->specified($table, $style->width, 0.0));
+            $min = max($min, $max);
+        } elseif ($style->maxWidth !== null || $style->minWidth->px > 0) {
+            $min = max($min, $this->withinPixels($table, 0.0));
+            $max = $this->withinPixels($table, $max);
         }
 
         return [$min, max($min, $max)];
@@ -368,9 +372,7 @@ final class TableModels
 
         if ($style->tableFixed && $wanted !== null) {
             $set = $this->firstRow($table);
-            // Columns with a percentage shrink, their edges included.
-            $pixels = array_sum(array_map(static fn (?array $value): float => $value === null || $value[1] !== 0.0 ? 0.0 : $value[0], $set));
-            $width = max($this->withinLimits($table, $wanted, $container), $extra + $pixels);
+            $width = max($this->withinLimits($table, $wanted, $container), $extra + self::pixels($set));
             $widths = TableColumns::fixed($set, $width - $extra);
         } else {
             $columns = $this->columns($table, false);
@@ -444,6 +446,16 @@ final class TableModels
         return array_values($set);
     }
 
+    /**
+     * What the columns need at least in fixed layout. Those with a percentage shrink, their edges included.
+     *
+     * @param  list<array{float, float}|null>  $set
+     */
+    private static function pixels(array $set): float
+    {
+        return (float) array_sum(array_map(static fn (?array $value): float => $value === null || $value[1] !== 0.0 ? 0.0 : $value[0], $set));
+    }
+
     /** All horizontal space between and beside the columns. */
     private function gaps(Box $table): float
     {
@@ -497,6 +509,17 @@ final class TableModels
         }
 
         return max($width, $this->specified($table, $style->minWidth, $container));
+    }
+
+    /** Like withinLimits(), while there is no container yet that a percentage could refer to. */
+    private function withinPixels(Box $table, float $width): float
+    {
+        $style = $table->style;
+        if (self::isPixels($style->maxWidth)) {
+            $width = min($width, $this->specified($table, $style->maxWidth, 0.0));
+        }
+
+        return $style->minWidth->percent === 0.0 ? max($width, $this->specified($table, $style->minWidth, 0.0)) : $width;
     }
 
     /**

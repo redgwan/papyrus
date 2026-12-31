@@ -346,7 +346,9 @@ final class CountersTest extends TestCase
     {
         $css = '.r { position: running(h); height: 40px } @page { margin: 80px; @top-left { content: element(h) } }';
         $image = static fn (string $height): string => '<img style="display:block;height:'.$height.'" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=">';
-        $bytes = static fn (string $height): string => self::render($css, '<div class="r">'.$image($height).'</div><p>x</p>')->bytes();
+        // With a date of their own, two files are never alike.
+        $created = new \DateTimeImmutable('2026-01-01T00:00:00Z');
+        $bytes = static fn (string $height): string => self::document($css, '<div class="r">'.$image($height).'</div><p>x</p>')->created($created)->render()->bytes();
 
         self::assertSame($bytes('20px'), $bytes('50%'));
         self::assertNotSame($bytes('20px'), $bytes('auto'));
