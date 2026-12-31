@@ -73,7 +73,7 @@ final class InlineCollector
         foreach ($pieces as $piece) {
             Budget::check();
             if ($piece->kind !== InlinePieceKind::Text) {
-                $isPlainEdge = in_array($piece->kind, [InlinePieceKind::Open, InlinePieceKind::Close], true) && $piece->width === 0.0;
+                $isPlainEdge = in_array($piece->kind, [InlinePieceKind::Open, InlinePieceKind::Close, InlinePieceKind::Float], true) && $piece->width === 0.0;
                 $previous = $isPlainEdge ? $previous : null;
 
                 continue;
@@ -111,6 +111,7 @@ final class InlineCollector
             BoxKind::Text => $this->text($box),
             BoxKind::LineBreak => $this->forceBreak($box),
             BoxKind::Image => $this->image($box),
+            BoxKind::Float => $this->pieces[] = new InlinePiece(InlinePieceKind::Float, $box),
             default => $this->inline($box),
         };
     }

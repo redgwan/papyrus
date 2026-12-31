@@ -73,6 +73,8 @@ final class PdfImage
          * @var array<string, int>|null
          */
         public readonly ?array $decodeParms = null,
+        /** Whether the samples are stored inverted, which `/Decode` turns back. */
+        public readonly bool $inverted = false,
     ) {}
 
     /** The `/ColorSpace` operand: a name, or an `/Indexed` array for a palette. */
@@ -142,14 +144,17 @@ final class PdfImage
             $parms = ' /DecodeParms <<'.$parms.' >>';
         }
 
+        $decode = $this->inverted ? ' /Decode [1 0 1 0 1 0 1 0]' : '';
+
         $dict = sprintf(
             '<< /Type /XObject /Subtype /Image /Width %d /Height %d '
-            .'/ColorSpace %s /BitsPerComponent %d /Filter %s%s%s /Length %d >>',
+            .'/ColorSpace %s /BitsPerComponent %d /Filter %s%s%s%s /Length %d >>',
             $this->widthPx,
             $this->heightPx,
             $this->colorSpaceOperand(),
             $this->bitsPerComponent,
             $this->filter,
+            $decode,
             $parms,
             $smask,
             strlen($this->imageData),
@@ -224,6 +229,10 @@ final class PdfImage
                     colorSpace: $colorSpace,
                     bitsPerComponent: $precision,
                     imageData: $bytes,
+                    // Photoshop wrote CMYK with 0 for full ink, and browsers read every four-channel
+                    // JPEG so, with or without the Adobe marker. The DCT filter itself converts
+                    // YCCK where the marker says so.
+                    inverted: $components === 4,
                 );
             }
 

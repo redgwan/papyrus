@@ -27,6 +27,9 @@ final class InlineWord
 
     public float $hyphenWidth = 0.0;
 
+    /** Where the word starts, if that was asked for */
+    public ?InlinePosition $start = null;
+
     /** At a forced break and at the end, a soft hyphen has nothing to do. */
     public function dropHyphen(): void
     {
@@ -48,7 +51,7 @@ final class InlineWord
         $this->hasContent = $this->hasContent || match ($piece->kind) {
             InlinePieceKind::Text, InlinePieceKind::Space, InlinePieceKind::Image => true,
             InlinePieceKind::Open, InlinePieceKind::Close => $piece->width !== 0.0,
-            InlinePieceKind::Break => false,
+            InlinePieceKind::Break, InlinePieceKind::Float => false,
         };
     }
 

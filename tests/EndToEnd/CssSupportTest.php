@@ -98,6 +98,12 @@ final class CssSupportTest extends TestCase
         foreach (['overflow-wrap: break-word', 'overflow-wrap: anywhere', 'word-wrap: break-word', 'word-break: break-all'] as $declaration) {
             yield $declaration => ['', ".t { $declaration }", '<p class="t">'.str_repeat('abcdefgh', 12).'</p>'];
         }
+        foreach (['float: left', 'float: right', 'float: inline-end'] as $declaration) {
+            yield $declaration => ['', ".t { $declaration }", '<p class="t">a</p><p>b</p>'];
+        }
+        yield 'clear: both' => ['p { float: left }', '.t { clear: both }', '<p>a</p><div class="t">b</div>'];
+        yield 'clear: left' => ['p { float: left }', '.t { clear: left }', '<p>a</p><div class="t">b</div>'];
+        yield 'display: flow-root' => ['p { float: left; margin: 0 }', '.t { display: flow-root }', '<div class="t"><p>a</p></div><p>b</p>'];
         // Tables
         $table = '<table class="t"><caption>c</caption><tr><td>a</td><td>b<br>b<br>b</td><td></td></tr><tr><td colspan="2">cc cc cc</td><td>d</td></tr></table>';
         $lines = 'td { border: 1px solid }';
@@ -254,14 +260,14 @@ final class CssSupportTest extends TestCase
     /** @return iterable<string, array{0: string, 1: string, 2?: string}> CSS, part of the warning, body */
     public static function reported(): iterable
     {
-        foreach (['float: left', 'clear: both', 'position: absolute', 'top: 0', 'z-index: 1', 'overflow: hidden',
+        foreach (['position: absolute', 'top: 0', 'z-index: 1',
             'text-shadow: none', 'word-spacing: 2px', 'font-variant: small-caps', 'hyphens: auto', 'tab-size: 4',
             'column-count: 2', 'flex-direction: column', 'gap: 4px', 'quotes: none',
             'text-overflow: ellipsis'] as $declaration) {
             $name = strstr($declaration, ':', true);
             yield $declaration => [".t { $declaration }", "Ignored unsupported CSS property \"$name\""];
         }
-        foreach (['inline-block', 'inline-flex', 'inline-grid', 'contents', 'flex', 'grid', 'flow-root'] as $value) {
+        foreach (['inline-block', 'inline-flex', 'inline-grid', 'contents', 'flex', 'grid'] as $value) {
             yield "display: $value" => [".t { display: $value }", "Unsupported display value \"$value\""];
         }
         yield 'display: inline-table' => ['.t { display: inline-table }', 'Unsupported display value "inline-table"'];
@@ -270,6 +276,7 @@ final class CssSupportTest extends TestCase
         foreach (['top', 'middle', 'bottom', 'text-top', 'text-bottom'] as $value) {
             yield "vertical-align: $value" => ["span { vertical-align: $value }", 'for "vertical-align"'];
         }
+        yield 'overflow: hidden' => ['.t { overflow: hidden; height: 5px }', '"overflow" cuts nothing off'];
         yield 'revert-layer' => ['.t { color: revert-layer }', 'unsupported value "revert-layer"'];
         yield 'size on one side' => ['@page :left { size: A4 }', 'Ignored "size" in @page :left'];
         yield 'mixed min()' => ['.t { width: min(50%, 100px) }', 'mixing lengths and percentages'];

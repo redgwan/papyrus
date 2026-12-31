@@ -6,7 +6,10 @@ namespace Papyrus\Paged;
 
 use Papyrus\Layout\Box;
 use Papyrus\Layout\InlineLayout;
+use Papyrus\Layout\InlinePosition;
+use Papyrus\Layout\InlineText;
 use Papyrus\Layout\Line;
+use Papyrus\Layout\LineSteps;
 use Papyrus\Style\ComputedStyle;
 
 /**
@@ -21,16 +24,26 @@ final class LineCache implements InlineLayout
     /** @var \WeakMap<Box, array{float, list<Line>}> */
     private \WeakMap $previous;
 
+    /** @var \WeakMap<Box, InlineText> The same for text that goes beside floats, before it is broken */
+    private \WeakMap $texts;
+
+    /** @var \WeakMap<Box, InlineText> */
+    private \WeakMap $previousTexts;
+
     public function __construct(private readonly InlineLayout $inline)
     {
         $this->current = new \WeakMap;
         $this->previous = new \WeakMap;
+        $this->texts = new \WeakMap;
+        $this->previousTexts = new \WeakMap;
     }
 
     public function nextPage(): void
     {
         $this->previous = $this->current;
         $this->current = new \WeakMap;
+        $this->previousTexts = $this->texts;
+        $this->texts = new \WeakMap;
     }
 
     public function strutHeight(ComputedStyle $style): float
@@ -47,6 +60,21 @@ final class LineCache implements InlineLayout
         $this->current[$block] = $cached;
 
         return $cached[1];
+    }
+
+    public function text(Box $block, float $width): InlineText
+    {
+        $text = $this->texts[$block] ?? $this->previousTexts[$block] ?? null;
+        if ($text === null || $text->width !== $width) {
+            $text = $this->inline->text($block, $width);
+        }
+
+        return $this->texts[$block] = $text;
+    }
+
+    public function steps(InlineText $text, ?InlinePosition $from = null): LineSteps
+    {
+        return $this->inline->steps($text, $from);
     }
 
     public function widths(Box $block, bool $breakWords): array

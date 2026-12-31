@@ -31,7 +31,8 @@ final class LostAnchors
         }
         [$all, $trailing] = $this->anchors[$fragment->box] ??= $this->find($fragment->box);
         if ($fragment->lines === []) {
-            return $all;
+            // With only floats of the block on this page, its lines are still to come.
+            return $fragment->isLast || $fragment->floats === [] ? $all : [];
         }
         // A split block's other areas are on later pages, so only the static answer will do.
         if (! $fragment->isLast || $all === []) {
@@ -69,7 +70,8 @@ final class LostAnchors
                     $trailing[] = $box;
                 }
             }
-            for ($i = count($box->children) - 1; $i >= 0; $i--) {
+            // A float has a fragment of its own.
+            for ($i = $box->kind === BoxKind::Float ? -1 : count($box->children) - 1; $i >= 0; $i--) {
                 $stack[] = $box->children[$i];
             }
         }

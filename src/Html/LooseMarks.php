@@ -8,6 +8,7 @@ use Papyrus\Budget;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\BoxNotes;
+use Papyrus\Layout\Floats;
 
 /**
  * Takes out the blocks that are only there for marks. Beside a forced break such a block would
@@ -42,8 +43,12 @@ final class LooseMarks
 
     private function walk(Box $box): void
     {
-        // Inline content holds no blocks.
         if ($box->children === [] || $box->children[0]->kind !== BoxKind::Block) {
+            // The only blocks in inline content are floats.
+            foreach (Floats::in($box) as $float) {
+                $this->walk($float);
+            }
+
             return;
         }
         $kept = [];

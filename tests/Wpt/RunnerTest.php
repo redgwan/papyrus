@@ -50,9 +50,9 @@ final class RunnerTest extends TestCase
         yield 'mismatch of different pages' => [Outcome::Pass, $mismatch.self::BOX, $moved];
         yield 'mismatch of equal pages' => [Outcome::Fail, $mismatch.self::BOX, self::BOX];
         yield 'both blank' => [Outcome::Blank, $match.'<div></div>', '<p></p>'];
-        // Both sides lose the float and look alike.
-        yield 'both ignore a property' => [Outcome::Unsupported, $match.'<div style="float:right">a</div>', '<div style="float:right">a</div>'];
-        yield 'the reference ignores a property' => [Outcome::Unsupported, $match.'a', '<div style="float:right">a</div>'];
+        // Both sides lose the space and look alike.
+        yield 'both ignore a property' => [Outcome::Unsupported, $match.'<div style="word-spacing:9px">a</div>', '<div style="word-spacing:9px">a</div>'];
+        yield 'the reference ignores a property' => [Outcome::Unsupported, $match.'a', '<div style="word-spacing:9px">a</div>'];
         yield 'needs a script' => [Outcome::Unsupported, $match.self::BOX.'<script>x()</script>', self::BOX];
         yield 'no reference' => [Outcome::Unsupported, self::BOX, self::BOX];
         yield 'a missing reference' => [Outcome::Error, '<link rel="match" href="none.html">'.self::BOX, self::BOX];
@@ -97,7 +97,7 @@ final class RunnerTest extends TestCase
         yield 'what cannot be checked' => [Outcome::Unsupported, "<div class=c $box data-expected-margin-left=20></div>"];
         yield 'no box of its own' => [Outcome::Unsupported, '<div class=c><span data-expected-width=1>a</span></div>'];
         yield 'nothing stated' => [Outcome::Unsupported, '<div class=c></div>'];
-        yield 'a warning' => [Outcome::Unsupported, '<div class=c style="float:left" data-expected-width=1></div>'];
+        yield 'a warning' => [Outcome::Unsupported, '<div class=c style="word-spacing:9px" data-expected-width=1></div>'];
     }
 
     #[DataProvider('sizes')]

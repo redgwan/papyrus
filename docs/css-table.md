@@ -6,7 +6,7 @@ What Papyrus supports, described by hand: [css-support.md](css-support.md). The 
 Only the values listed here were tried, on a small test element. A value is **accepted** when Papyrus reads it and uses it. That does not mean every detail matches a browser. A value is **ignored** when Papyrus leaves it out, nearly always with a warning; "partly" means that it still changes something, because a part of it is used or another value takes its place. All values and their limits are in [css-support.md](css-support.md).
 
 - Some accepted values act like another one: `blink` in `text-decoration` like `none`; `oblique` like `italic`; `hidden` borders like `none` outside collapsed tables; `anywhere` like `break-word` in `overflow-wrap`; all page breaks, `left`, `right` and `always` too, like `page`; `avoid-page` like `avoid`; `column` breaks like `auto`. The bundled fonts have two weights, so `font-weight` gives normal or bold.
-- † The accepted values make no difference on the test element. For `background-attachment` that is right: `scroll` is what always happens. Counters, running elements, breaks, `orphans`, `widows` and `line-break` were not compared, because one element cannot show them.
+- † The accepted values make no difference on the test element. For `background-attachment` that is right: `scroll` is what always happens. Counters, running elements, breaks, `orphans`, `widows`, `clear` and `line-break` were not compared, because one element cannot show them.
 - Every supported property also accepts `inherit`, `initial`, `unset` and `revert`, and `!important`; they are not listed. So does `all`.
 - Browser tests: "passed / judged" counts the chosen web-platform-tests that use the property in their source or in their reference, of those that passed or failed. A passed test may be about something else. Unsupported and blank tests are not counted. "-" means none was judged.
 - Not in this table: `content`, which is set on pseudo-elements, and screen-only properties such as `cursor`, which are dropped without a warning.
@@ -18,16 +18,16 @@ The table is in alphabetical order.
 | `align-items` | - | `center`, `stretch` | - |
 | `align-self` | - | `center`, `end` | - |
 | `aspect-ratio` | - | `16 / 9`, `auto` | - |
-| `background` | `red`, `none`, `url(image) no-repeat center`, `linear-gradient(red, blue)`, `center / cover url(image)` | - | 94 / 105 |
+| `background` | `red`, `none`, `url(image) no-repeat center`, `linear-gradient(red, blue)`, `center / cover url(image)` | - | 104 / 118 |
 | `background-attachment` † | `scroll` | `fixed`, `local` | - |
 | `background-clip` | `border-box`, `padding-box`, `content-box` | `text` | 1 / 1 |
-| `background-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `hsl(0 100% 50%)`, `oklch(60% 0.2 30)`, `currentcolor`, `transparent` | - | 119 / 128 |
+| `background-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `hsl(0 100% 50%)`, `oklch(60% 0.2 30)`, `currentcolor`, `transparent` | - | 134 / 144 |
 | `background-image` | `none`, `url(image)`, `linear-gradient(red, blue)`, `radial-gradient(red, blue)`, `repeating-linear-gradient(red 0 10px, blue 10px 20px)` | `conic-gradient(red, blue)` (partly) | 23 / 24 |
 | `background-origin` | `border-box`, `padding-box`, `content-box` | `text` | - |
 | `background-position` | `center`, `left top`, `10px 20%`, `calc(10px + 2%) center`, `50% 50%` | - | 16 / 17 |
 | `background-repeat` | `repeat`, `no-repeat`, `repeat-x`, `repeat-y`, `repeat no-repeat` | `space`, `round` | 17 / 18 |
 | `background-size` | `auto`, `cover`, `contain`, `10px 20px`, `50%`, `calc(10px + 2%) auto` | - | 2 / 2 |
-| `border` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)`, `medium` | - | 35 / 43 |
+| `border` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)`, `medium` | - | 35 / 44 |
 | `border-block` | `1px solid red`, `none`, `thin dashed #f00` | - | - |
 | `border-block-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `currentcolor`, `transparent` | - | - |
 | `border-block-end` | `1px solid red`, `none`, `thin dashed #f00` | - | 0 / 1 |
@@ -60,16 +60,16 @@ The table is in alphabetical order.
 | `border-inline-start-width` | `thin`, `medium`, `thick`, `2px`, `calc(1px + 1px)` | `-1px` | - |
 | `border-inline-style` | `none`, `solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`, `hidden` | - | - |
 | `border-inline-width` | `thin`, `medium`, `thick`, `2px`, `calc(1px + 1px)` | `-1px` | - |
-| `border-left` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)` | - | 22 / 22 |
+| `border-left` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)` | - | 23 / 23 |
 | `border-left-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `currentcolor`, `transparent` | - | 6 / 6 |
 | `border-left-style` | `none`, `solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`, `hidden` | - | 14 / 16 |
 | `border-left-width` | `thin`, `medium`, `thick`, `2px`, `calc(1px + 1px)` | `-1px` | 7 / 7 |
 | `border-radius` | `4px`, `10% 5px`, `4px 8px / 2px`, `calc(1px + 2%)` | - | - |
-| `border-right` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)` | - | 17 / 17 |
+| `border-right` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)` | - | 23 / 23 |
 | `border-right-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `currentcolor`, `transparent` | - | 7 / 7 |
 | `border-right-style` | `none`, `solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`, `hidden` | - | 16 / 18 |
 | `border-right-width` | `thin`, `medium`, `thick`, `2px`, `calc(1px + 1px)` | `-1px` | 9 / 9 |
-| `border-spacing` | `2px`, `2px 4px`, `calc(1px + 1px)` | `10%` | 9 / 11 |
+| `border-spacing` | `2px`, `2px 4px`, `calc(1px + 1px)` | `10%` | 10 / 13 |
 | `border-style` | `solid`, `dashed dotted`, `none`, `double solid none` | - | 5 / 6 |
 | `border-top` | `1px solid red`, `thin dashed #f00`, `none`, `2px double rgb(0 0 0)` | - | 28 / 29 |
 | `border-top-color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `currentcolor`, `transparent` | - | 4 / 4 |
@@ -79,15 +79,15 @@ The table is in alphabetical order.
 | `border-top-width` | `thin`, `medium`, `thick`, `2px`, `calc(1px + 1px)` | `-1px` | 8 / 8 |
 | `border-width` | `thin`, `1px`, `1px 2px`, `1px 2px 3px 4px`, `thick` | - | 4 / 4 |
 | `bottom` | - | `10px`, `auto`, `10%` | - |
-| `box-shadow` | `none`, `2px 2px red`, `0 0 4px rgb(0 0 0 / 50%)`, `1px 1px 2px 1px #000 inset`, `0 0 0 1em red, 1px 1px blue` | - | 3 / 3 |
+| `box-shadow` | `none`, `2px 2px red`, `0 0 4px rgb(0 0 0 / 50%)`, `1px 1px 2px 1px #000 inset`, `0 0 0 1em red, 1px 1px blue` | - | 4 / 4 |
 | `box-sizing` | `content-box`, `border-box` | `padding-box` | - |
 | `break-after` | `auto`, `avoid`, `avoid-page`, `page`, `always`, `left`, `right`, `column` | - | - |
 | `break-before` | `auto`, `avoid`, `avoid-page`, `page`, `always`, `left`, `right`, `column` | - | 1 / 1 |
-| `break-inside` | `auto`, `avoid`, `avoid-page` | `always` | - |
+| `break-inside` | `auto`, `avoid`, `avoid-page` | `always` | 1 / 1 |
 | `caption-side` | `top`, `bottom` | `left`, `block-start` | 2 / 2 |
-| `clear` | - | `left`, `right`, `both`, `none` | - |
+| `clear` | `left`, `right`, `both`, `none`, `inline-start`, `inline-end` | - | 5 / 5 |
 | `clip-path` | - | `circle(50%)`, `none` | - |
-| `color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `hsl(0 100% 50%)`, `oklch(60% 0.2 30)`, `currentcolor` | - | 49 / 53 |
+| `color` | `red`, `#f00`, `rgb(255 0 0 / 50%)`, `hsl(0 100% 50%)`, `oklch(60% 0.2 30)`, `currentcolor` | - | 51 / 55 |
 | `column-count` | - | `2`, `auto` | - |
 | `column-fill` | - | `auto`, `balance` | - |
 | `column-gap` | - | `10px`, `normal` | - |
@@ -97,8 +97,8 @@ The table is in alphabetical order.
 | `counter-increment` | `none`, `item`, `item 2` | - | 15 / 15 |
 | `counter-reset` | `none`, `item`, `item 2`, `item -1` | - | 12 / 12 |
 | `counter-set` | `none`, `item`, `item 2` | - | - |
-| `direction` | `ltr`, `rtl` | `all`, `ltr rtl` | 8 / 10 |
-| `display` | `block`, `inline`, `list-item`, `none`, `table`, `table-row`, `table-cell`, `table-caption` | `inline-block` (partly), `flex`, `grid`, `flow-root`, `contents` (partly), `inline-table` (partly) | 100 / 104 |
+| `direction` | `ltr`, `rtl` | `all`, `ltr rtl` | 9 / 11 |
+| `display` | `block`, `inline`, `list-item`, `none`, `table`, `table-row`, `table-cell`, `table-caption`, `flow-root` | `inline-block` (partly), `flex`, `grid`, `contents` (partly), `inline-table` (partly) | 108 / 113 |
 | `empty-cells` | `show`, `hide` | - | 6 / 6 |
 | `filter` | - | `blur(2px)`, `none` | - |
 | `flex` | - | `1`, `none`, `1 1 auto` | - |
@@ -107,51 +107,52 @@ The table is in alphabetical order.
 | `flex-grow` | - | `1`, `0` | - |
 | `flex-shrink` | - | `0`, `1` | - |
 | `flex-wrap` | - | `wrap`, `nowrap` | - |
-| `float` | - | `left`, `right`, `none`, `inline-start` | - |
-| `font` | `12px serif`, `italic bold 12px/1.5 serif`, `bold 1em sans-serif` | `small-caps 12px serif` (partly), `condensed 12px serif` (partly) | 53 / 59 |
-| `font-family` | `serif`, `sans-serif`, `monospace`, `"Noto Nastaliq Urdu"`, `Arial, serif` | `no-such-font` | 8 / 9 |
+| `float` | `left`, `right`, `none`, `inline-start`, `inline-end` | `footnote` | 24 / 26 |
+| `font` | `12px serif`, `italic bold 12px/1.5 serif`, `bold 1em sans-serif` | `small-caps 12px serif` (partly), `condensed 12px serif` (partly) | 54 / 61 |
+| `font-family` | `serif`, `sans-serif`, `monospace`, `"Noto Nastaliq Urdu"`, `Arial, serif` | `no-such-font` | 10 / 11 |
 | `font-feature-settings` | - | `"liga" 0`, `normal` | - |
-| `font-size` | `medium`, `xx-small`, `xxx-large`, `smaller`, `larger`, `12px`, `12pt`, `1.5em`, `10%`, `calc(1em + 2px)` | - | 28 / 30 |
+| `font-size` | `medium`, `xx-small`, `xxx-large`, `smaller`, `larger`, `12px`, `12pt`, `1.5em`, `10%`, `calc(1em + 2px)` | - | 29 / 31 |
 | `font-style` | `normal`, `italic`, `oblique` | `oblique 10deg` | - |
 | `font-variant` | - | `small-caps`, `normal` | - |
 | `font-weight` | `normal`, `bold`, `bolder`, `lighter`, `100`, `600`, `1000` | - | - |
 | `gap` | - | `10px`, `10px 20px` | - |
 | `grid-template-columns` | - | `1fr 2fr`, `repeat(2, 1fr)`, `none` | - |
-| `height` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 228 / 245 |
+| `height` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 249 / 269 |
 | `hyphens` | - | `auto`, `none`, `manual` | - |
+| `image-orientation` | - | `from-image`, `none` | - |
 | `inset` | - | `0`, `10px auto` | - |
 | `justify-content` | - | `center`, `space-between` | - |
 | `left` | - | `10px`, `auto`, `10%` | - |
 | `letter-spacing` | `normal`, `1px`, `0.1em`, `-1px`, `calc(1px + 1px)` | `2%` | 6 / 6 |
 | `line-break` | `auto`, `loose`, `normal`, `strict`, `anywhere` | - | - |
-| `line-height` | `normal`, `1.5`, `20px`, `150%`, `calc(1em + 2px)` | - | 2 / 2 |
-| `list-style` | `square`, `decimal outside` | `none inside` (partly), `upper-roman url("a.png")` (partly) | 6 / 6 |
-| `list-style-type` | `none`, `disc`, `circle`, `square`, `decimal`, `decimal-leading-zero`, `lower-alpha`, `upper-alpha`, `lower-latin`, `upper-latin`, `lower-roman`, `upper-roman`, `lower-greek`, `bengali`, `arabic-indic`, `persian`, `hebrew`, `devanagari` | `armenian`, `georgian`, `cjk-ideographic` | 2 / 2 |
-| `margin` | `0`, `auto`, `4px 8px`, `10% auto`, `1px 2px 3px 4px`, `calc(4px + 2%)` | - | 50 / 60 |
+| `line-height` | `normal`, `1.5`, `20px`, `150%`, `calc(1em + 2px)` | - | 4 / 4 |
+| `list-style` | `square`, `decimal outside` | `none inside` (partly), `upper-roman url("a.png")` (partly) | 8 / 8 |
+| `list-style-type` | `none`, `disc`, `circle`, `square`, `decimal`, `decimal-leading-zero`, `lower-alpha`, `upper-alpha`, `lower-latin`, `upper-latin`, `lower-roman`, `upper-roman`, `lower-greek`, `bengali`, `arabic-indic`, `persian`, `hebrew`, `devanagari` | `armenian`, `georgian`, `cjk-ideographic` | 3 / 3 |
+| `margin` | `0`, `auto`, `4px 8px`, `10% auto`, `1px 2px 3px 4px`, `calc(4px + 2%)` | - | 57 / 67 |
 | `margin-block` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | - |
 | `margin-block-end` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | - |
 | `margin-block-start` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | - |
-| `margin-bottom` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 24 / 26 |
+| `margin-bottom` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 27 / 29 |
 | `margin-inline` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | - |
 | `margin-inline-end` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 1 / 1 |
 | `margin-inline-start` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 1 / 1 |
-| `margin-left` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 49 / 53 |
-| `margin-right` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 10 / 12 |
+| `margin-left` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 52 / 56 |
+| `margin-right` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 14 / 16 |
 | `margin-top` | `0`, `auto`, `10px`, `-5px`, `10%`, `calc(4px + 2%)`, `1em` | - | 29 / 36 |
-| `max-height` | `10px`, `10%`, `calc(10px + 2%)`, `none` | `auto`, `min-content`, `max-content`, `fit-content` | 3 / 3 |
-| `max-width` | `10px`, `10%`, `calc(10px + 2%)`, `none` | `auto`, `min-content`, `max-content`, `fit-content` | 2 / 2 |
-| `min-height` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 2 / 3 |
-| `min-width` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 4 / 5 |
+| `max-height` | `10px`, `10%`, `calc(10px + 2%)`, `none` | `auto`, `min-content`, `max-content`, `fit-content` | 3 / 4 |
+| `max-width` | `10px`, `10%`, `calc(10px + 2%)`, `none` | `auto`, `min-content`, `max-content`, `fit-content` | 2 / 3 |
+| `min-height` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 2 / 5 |
+| `min-width` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 6 / 8 |
 | `mix-blend-mode` | `normal`, `multiply`, `screen`, `overlay`, `darken`, `lighten`, `color-dodge`, `color-burn`, `hard-light`, `soft-light`, `difference`, `exclusion`, `hue`, `saturation`, `color`, `luminosity` | `plus-lighter` | - |
 | `object-fit` | `fill`, `contain`, `cover`, `none`, `scale-down` | `auto` | - |
 | `object-position` | `center`, `left top`, `10px 20%`, `calc(10px + 2%) center`, `50% 50%` | - | - |
 | `opacity` | `0`, `0.5`, `50%`, `1`, `1.5` | `auto` | - |
 | `orphans` | `1`, `2` | `0`, `-1`, `2.5` | - |
-| `overflow` | - | `hidden`, `visible`, `scroll`, `auto`, `clip` | - |
+| `overflow` † | `visible` | `hidden`, `scroll`, `auto`, `clip` | 3 / 4 |
 | `overflow-wrap` | `normal`, `break-word`, `anywhere` | - | - |
-| `overflow-x` | - | `hidden`, `auto` | - |
-| `overflow-y` | - | `hidden`, `auto` | - |
-| `padding` | `0`, `4px 8px`, `1px 2px 3px 4px`, `calc(4px + 2%)` | `10% auto`, `-5px` | 35 / 44 |
+| `overflow-x` † | `visible` | `hidden`, `scroll`, `auto`, `clip` | - |
+| `overflow-y` † | `visible` | `hidden`, `scroll`, `auto`, `clip` | - |
+| `padding` | `0`, `4px 8px`, `1px 2px 3px 4px`, `calc(4px + 2%)` | `10% auto`, `-5px` | 36 / 46 |
 | `padding-block` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | - |
 | `padding-block-end` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | - |
 | `padding-block-start` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | - |
@@ -160,11 +161,11 @@ The table is in alphabetical order.
 | `padding-inline-end` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 1 / 1 |
 | `padding-inline-start` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 1 / 1 |
 | `padding-left` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 21 / 23 |
-| `padding-right` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 8 / 10 |
+| `padding-right` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 10 / 12 |
 | `padding-top` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 20 / 20 |
-| `page-break-after` | `always`, `avoid`, `left`, `auto` | `column` | 18 / 19 |
-| `page-break-before` | `always`, `avoid`, `left`, `auto` | `column` | 10 / 10 |
-| `page-break-inside` | `avoid`, `auto` | `always` | 27 / 29 |
+| `page-break-after` | `always`, `avoid`, `left`, `auto` | `column` | 23 / 24 |
+| `page-break-before` | `always`, `avoid`, `left`, `auto` | `column` | 11 / 11 |
+| `page-break-inside` | `avoid`, `auto` | `always` | 33 / 35 |
 | `position` | `static`, `running(header)` | `relative`, `absolute`, `fixed`, `sticky` | 1 / 2 |
 | `quotes` | - | `none`, `"«" "»"` | - |
 | `right` | - | `10px`, `auto`, `10%` | - |
@@ -175,7 +176,7 @@ The table is in alphabetical order.
 | `text-align` | `left`, `right`, `center`, `justify`, `start`, `end` | `match-parent` | 6 / 6 |
 | `text-decoration` | `underline`, `line-through solid`, `none` | `underline red` (partly), `overline dotted red` (partly) | 2 / 2 |
 | `text-decoration-line` | `none`, `underline`, `overline`, `line-through`, `underline overline`, `blink` | - | - |
-| `text-indent` | `10px`, `10%`, `calc(1em + 2px)`, `-5px`, `2em` | - | 9 / 9 |
+| `text-indent` | `10px`, `10%`, `calc(1em + 2px)`, `-5px`, `2em` | - | 10 / 10 |
 | `text-overflow` | - | `ellipsis`, `clip` | - |
 | `text-shadow` | - | `1px 1px red`, `none` | - |
 | `text-transform` | `none`, `uppercase`, `lowercase`, `capitalize` | `full-width` | - |
@@ -188,7 +189,7 @@ The table is in alphabetical order.
 | `visibility` | `visible`, `hidden` | `collapse` (partly) | - |
 | `white-space` | `normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line` | `break-spaces` | 7 / 7 |
 | `widows` | `1`, `2` | `0`, `-1`, `2.5` | - |
-| `width` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 194 / 211 |
+| `width` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 216 / 236 |
 | `word-break` | `normal`, `break-all`, `keep-all`, `break-word` | - | - |
 | `word-spacing` | - | `2px`, `normal`, `10%` | - |
 | `word-wrap` | `break-word`, `anywhere`, `normal` | - | - |

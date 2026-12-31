@@ -12,4 +12,6 @@ enum InlinePieceKind
     case Close;
     case Image;
     case Break;
+    /** Where a float stands in the text; its box is the one that holds the float */
+    case Float;
 }

@@ -1010,6 +1010,16 @@ final class Page
     }
 
     /**
+     * Draws an image under the matrix [a b c d e f], which maps its unit square. Added by Papyrus.
+     */
+    public function drawImageMatrix(PdfImage $image, float $a, float $b, float $c, float $d, float $e, float $f): self
+    {
+        $this->stream->drawImageMatrix($this->registerImage($image), $a, $b, $c, $d, $e, $f);
+
+        return $this;
+    }
+
+    /**
      * drawImage with rotation around image center (counter-clockwise radians).
      */
     public function drawImageRotated(

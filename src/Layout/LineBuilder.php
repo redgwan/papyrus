@@ -45,7 +45,7 @@ final class LineBuilder implements InlineLayout
             foreach ($word->pieces as $piece) {
                 $needed -= $piece->flexible ? $piece->width : 0.0;
             }
-            if ($breakWords && $needed > $narrowest && $this->mayBreak($word)) {
+            if ($breakWords && $needed > $narrowest && self::mayBreak($word)) {
                 $needed = 0.0;
                 foreach ($splitter->breakWord($word, 0.0, 0.0) as $part) {
                     $needed = max($needed, $part->fit());
@@ -88,6 +88,18 @@ final class LineBuilder implements InlineLayout
         }
     }
 
+    public function text(Box $block, float $width): InlineText
+    {
+        $pieces = BidiParagraphs::apply(InlineCollector::collect($block, $width), $block);
+
+        return new InlineText($block, $width, $pieces, WordSplitter::marked($pieces));
+    }
+
+    public function steps(InlineText $text, ?InlinePosition $from = null): LineSteps
+    {
+        return new LineSteps($text, new TextMeasurer($this->fonts), $from);
+    }
+
     /** @return list<Line> */
     private function build(Box $block, float $width): array
     {
@@ -125,11 +137,13 @@ final class LineBuilder implements InlineLayout
                 $kerning = 0.0;
             }
             $used += $kerning;
-            if (! $hasContent && $used + $fit > $width + self::EPSILON && $this->mayBreak($word)) {
-                foreach ($splitter->breakWord($word, $width - $used, $width) as $i => $part) {
-                    if ($i > 0) {
+            if (! $hasContent && $used + $fit > $width + self::EPSILON && self::mayBreak($word)) {
+                $isFirst = true;
+                foreach ($splitter->breakWord($word, $width - $used, $width) as $part) {
+                    if (! $isFirst) {
                         $finish(true, true);
                     }
+                    $isFirst = false;
                     $add($part);
                 }
             } else {
@@ -150,7 +164,7 @@ final class LineBuilder implements InlineLayout
      * What a font adds or takes away between two words that are drawn as one run, which is
      * measured here as it will be drawn: with the space between them.
      */
-    private static function kerning(TextMeasurer $measurer, InlineWord $before, InlineWord $after): float
+    public static function kerning(TextMeasurer $measurer, InlineWord $before, InlineWord $after): float
     {
         // Asked of the new word alone first.
         $next = $after->pieces[0] ?? null;
@@ -184,7 +198,7 @@ final class LineBuilder implements InlineLayout
             - $measurer->width($text, $next->font, $style) - $spaceWidth - $next->width;
     }
 
-    private function mayBreak(InlineWord $word): bool
+    public static function mayBreak(InlineWord $word): bool
     {
         return array_any(
             $word->pieces,

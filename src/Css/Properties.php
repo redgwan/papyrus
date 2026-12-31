@@ -9,7 +9,10 @@ use Papyrus\Style\Color;
 use Papyrus\Style\CounterLetters;
 use Papyrus\Style\Length;
 
-/** The supported longhands: the ComputedStyle field each one sets, and how its value is computed. */
+/**
+ * The supported longhands: the ComputedStyle field each one sets, and how its value is computed.
+ * StyleBuilder joins the fields of "position", "float", "clear" and "overflow" into one.
+ */
 final class Properties
 {
     /** @var array<string, array{string, bool}> longhand => [field, inherited] */
@@ -20,6 +23,10 @@ final class Properties
         'counter-set' => ['counterSet', false],
         'string-set' => ['stringSet', false],
         'position' => ['running', false],
+        'float' => ['float', false],
+        'clear' => ['clear', false],
+        'overflow-x' => ['overflowX', false],
+        'overflow-y' => ['overflowY', false],
         'margin-top' => ['marginTop', false],
         'margin-right' => ['marginRight', false],
         'margin-bottom' => ['marginBottom', false],
@@ -248,6 +255,10 @@ final class Properties
             '-x-lang' => self::language($part[0]),
             'unicode-bidi' => self::oneOf($keyword, ['normal', 'embed', 'isolate', 'bidi-override', 'isolate-override', 'plaintext']),
             'display' => self::display($keyword, $context),
+            'float' => self::oneOf($keyword, ['none', 'left', 'right', 'inline-start', 'inline-end']),
+            'clear' => self::oneOf($keyword, ['none', 'left', 'right', 'both', 'inline-start', 'inline-end']),
+            // "overlay" is an old name of "auto".
+            'overflow-x', 'overflow-y' => $keyword === 'overlay' ? 'auto' : self::oneOf($keyword, ['visible', 'hidden', 'scroll', 'auto', 'clip']),
             'mix-blend-mode' => self::oneOf($keyword, self::BLEND_MODES),
             'opacity' => max(0.0, min(1.0, $part[0]->type === 'percentage' && count($part) === 1
                 ? Calc::finite($part[0]->number) / 100
@@ -439,13 +450,13 @@ final class Properties
 
     private static function display(?string $keyword, PropertyContext $context): string
     {
-        if (in_array($keyword, ['block', 'inline', 'list-item', 'none', ...self::TABLE_PARTS], true)) {
+        if (in_array($keyword, ['block', 'inline', 'list-item', 'flow-root', 'none', ...self::TABLE_PARTS], true)) {
             return $keyword;
         }
         $used = match (true) {
             $keyword === 'inline-table' => 'table',
             in_array($keyword, ['inline-block', 'inline-flex', 'inline-grid', 'contents'], true) => 'inline',
-            in_array($keyword, ['flow-root', 'flex', 'grid'], true) => 'block',
+            in_array($keyword, ['flex', 'grid'], true) => 'block',
             default => throw new InvalidValue(),
         };
         $context->warnings->add("Unsupported display value \"$keyword\"; treated as $used");

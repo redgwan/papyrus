@@ -9,7 +9,7 @@ The values that Papyrus accepts and ignores for each property, generated from te
 
 | Property | Values |
 |---|---|
-| `display` | `block`, `inline`, `list-item`, `none`, `table`, `table-row`, `table-cell`, `table-caption` and the other `table-*` values; missing table boxes are added |
+| `display` | `block`, `inline`, `list-item`, `none`, `table`, `table-row`, `table-cell`, `table-caption` and the other `table-*` values, `flow-root`; missing table boxes are added |
 | `margin`, `padding` and their sides | lengths, percentages; `auto` margins centre a box with a width; a top margin on `html` moves the content of the first page down |
 | `border` and its sides, `border-width`, `border-style`, `border-color` | widths (`thin`, `medium`, `thick`); `none`, `solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset` (shaded in two tones; in a collapsed table `inset` looks like `ridge` and `outset` like `groove`); `hidden` draws no border and, in a collapsed table, wins over the borders next to it; colours |
 | `border-radius` and the four `border-*-radius` | circular and elliptical, lengths and percentages; rounds borders, backgrounds and images. Cut edges of split boxes are square; collapsed table borders ignore it |
@@ -20,6 +20,7 @@ The values that Papyrus accepts and ignores for each property, generated from te
 | `width`, `height`, `min-*`, `max-*` | lengths, percentages; a percentage height counts only inside a block with a set height, not against the page (`html, body { height: 100% }`) or a table cell, nor with `border-box` and percentage padding. Unlike in CSS, a percentage height of 100 % or more counts as `auto` if content follows the box in the same block; for images, barcodes and boxes with `break-inside: avoid` also if content stands before it. A forced break or a negative margin between the two lifts this. It holds in blocks of any height: in a card 200px high, a body of `height: 100%` above a footer is as high as its content. Heights below 100 % are kept, so a box of 95 % between a header and a footer may still run onto a further page. For a box that fills the page between the two, write `height: calc(100% - 100px)`, with their height in place of 100px |
 | `box-sizing` | `content-box`, `border-box` |
 | `color`, `background-color` | colours |
+| `image-orientation` | not supported. Pictures are always turned as their EXIF data says, which is the initial value `from-image`; `none` is ignored with a warning |
 | `background-image` | `none`, `url()` to PNG or JPEG, `linear-gradient()`, `radial-gradient()` and their repeating forms (as vectors, up to 100 colour stops); up to 8 layers. On `body`, `html` and `@page` it covers the whole page, margins included, on every page |
 | `background-size`, `background-position`, `background-repeat` | all values except `space` and `round` |
 | `background-origin`, `background-clip` | `border-box`, `padding-box`, `content-box` |
@@ -55,6 +56,9 @@ The values that Papyrus accepts and ignores for each property, generated from te
 | `content` | strings, `attr()`, quote keywords, `counter()`, `counters()`, `target-counter()`, `target-counters()`, `target-text()`; see [Counters and references](#counters-and-references) |
 | `counter-reset`, `counter-increment`, `counter-set` | names with whole numbers; `page` counts pages, see [Page numbers](#page-numbers) |
 | `string-set` | strings, `attr()`, `counter()`, `counters()`, `content(text\|before\|after\|first-letter)` |
+| `float` | `left`, `right`, `none`, `inline-start`, `inline-end`; see [Floats](#floats) |
+| `clear` | `left`, `right`, `both`, `none`, `inline-start`, `inline-end`; on blocks, tables, floats and `br` |
+| `overflow` | `visible`; `hidden`, `auto`, `scroll` contain floats and keep the box beside those before it, but cut nothing off; that is warned about when the box also has a `width`, `height` or `max-height` |
 | `position` | `static`, `running(name)` |
 | `break-before`, `break-after` | `auto`, `avoid`, `page`, `always`; `left`, `right`, `recto`, `verso` and `all` break like `page`; `avoid-page` acts as `avoid`; `column` and `avoid-column` act as `auto`, without a warning, as there are no columns. `page-break-before` and `page-break-after` take only `auto`, `always`, `avoid`, `left` and `right`; other values are ignored with a warning |
 | `break-inside` | `auto`, `avoid`; `avoid-page` acts as `avoid` and `avoid-column` as `auto`. `page-break-inside` takes only `auto` and `avoid` |
@@ -62,6 +66,28 @@ The values that Papyrus accepts and ignores for each property, generated from te
 | `all`, custom properties | `var()` with fallbacks |
 
 All properties accept `inherit`, `initial`, `unset` and `revert`, and `!important`.
+
+## Floats
+
+Any element but the root may float: text, images, tables, and floats in floats, lists, table cells, running elements, headers and footers. `<img align="left">` with `hspace` and `vspace`, `<table align="right">` and `<br clear="all">` work too. Text, tables, rules (`hr`) and boxes with `display: flow-root` stand beside floats or go below them, in both directions of text. Negative margins work, so columns can be made with them.
+
+Across pages:
+
+- A float that does not fit is split between its lines or rows, and what is left stands at the top of the next page. An image, or a float with `break-inside: avoid`, moves there whole; text goes on in the room it leaves, and later floats wait for it.
+- A box with `clear` goes below the end of the float, on whichever page that is.
+
+The marker of a list item stays where it is beside a float in that item, and moves over for a float that began before the item.
+
+When you update from a version without floats, three things change in documents that ignored them before:
+
+- `float`, `clear`, `<img align>` and `<table align="left">` or `"right"` now take effect. `float: none` turns one off.
+- Margins no longer collapse through a box with `overflow: hidden`, `auto` or `scroll`: the top margin of its first child and the bottom margin of its last stay inside it, as in browsers. So it can be higher than before. `overflow: visible` brings back the old height.
+- A rule (`hr`) is shorter beside a float.
+- An image higher than a page starts at the top of one and runs off its end.
+- The page end may cut the bottom margin of a float.
+- `break-before` and `break-after` on a float are ignored (warned). Forced breaks inside a float act on the float alone.
+
+Differences from Chromium: a table or `flow-root` box without a width goes below a float if its narrowest content does not fit beside it. Beside a float its percentages, such as `max-width: 50%`, refer to the room there and not to the container. `shape-outside` and `float: footnote` are not supported.
 
 ## Right-to-left scripts
 
@@ -124,13 +150,23 @@ Korean text breaks between any two syllables, also without styles; `word-break: 
 | Lists | `ul`, `ol` (`start`, `reversed`, `type`), `li` (`value`) |
 | Text | `a` (web, `mailto`, `tel`, `#id` links), `b`, `strong`, `i`, `em`, `cite`, `var`, `dfn`, `u`, `ins`, `s`, `del`, `strike`, `small`, `big`, `sub`, `sup`, `mark`, `code`, `kbd`, `samp`, `br`, `wbr`, `font` |
 | Tables | `table` (`border`, `cellpadding`, `cellspacing`, `width`, `height`, `align`, `bgcolor`), `caption`, `colgroup`, `col` (`span`, `width`), `thead`, `tbody`, `tfoot`, `tr`, `td`, `th` (`colspan`, `rowspan`, `width`, `height`, `align`, `valign`, `bgcolor`, `nowrap`) |
-| Images | `img` with PNG or JPEG from a `data:` URL or a file under the base directory; `width`, `height`, `object-fit`, `object-position` |
+| Images | `img` with PNG or JPEG from a `data:` URL or a file under the base directory; `width`, `height`, `object-fit`, `object-position`. See [Photos](#photos) |
 | Direction | `dir` (`ltr`, `rtl`, `auto`), `bdi`, `bdo` |
 | Language | `lang`, inherited: a font's forms for that language are used in Bangla, Arabic-script, Hebrew and right-to-left text; other Latin, Greek and Cyrillic text is not affected |
 | Barcodes | `barcode` with `type` (`qr`, `code128`, `ean13`), `value`, `error` for QR (`L`, `M`, `Q`, `H`, default `M`), `text` to print the value under `code128` and `ean13`, and `alt` for a value that cannot be drawn; sized and coloured with CSS `width`, `height`, `color`; drawn as vectors, a QR code stays square; close it with `</barcode>`, as HTML ignores `/>` |
 | Other | `style`, `link rel="stylesheet"` (a `data:` URL or a file named `.css`), `style=""`, `hidden`, `align`, `bgcolor` |
 
 Long values: an attribute such as `id`, `name`, `lang`, `alt` or `width` holds at most 50,000 bytes, or the document ends in a `PapyrusException`; `style`, `class`, `title`, addresses and data may be longer. A `media` attribute holds at most 10,000 CSS tokens. A `font-family` longer than 10,000 bytes is ignored.
+
+## Photos
+
+This holds for `img`, background images and watermarks.
+
+- A JPEG is turned or mirrored by its EXIF orientation, as in browsers. Its width and height are those of the upright picture, also in layout. A PNG is turned by an `eXIf` chunk that stands before its pixels, as in Chromium. Turning does not decode or recompress the picture (a PNG with transparency or interlacing is decoded anyway). EXIF data that cannot be read counts as none.
+- The resolution in EXIF data is ignored: one picture pixel is one CSS pixel. Chromium shows a picture whose EXIF data gives, say, 144 dpi and half its pixel size at half the size.
+- A CMYK or YCCK JPEG is read as browsers read it, with or without the Adobe marker: the numbers in the file count as Photoshop writes them, 0 for full ink. A CMYK JPEG written with 0 for no ink therefore comes out as a negative, as in a browser. The picture stays CMYK in the PDF, so each viewer and printer turns it into its own colours. These can differ clearly from a browser's, which converts CMYK in a simple way: a pure cyan, for example, is noticeably darker in Poppler than in Chromium.
+- A colour profile inside a picture is ignored.
+- PDF/A output is RGB, so a CMYK picture is left out, with a warning.
 
 ## Tables across pages
 
@@ -300,8 +336,8 @@ The usual patterns, for a cover, a title page, the contents and then three pages
 
 | Input | What happens |
 |---|---|
-| `float`, `clear`, `position` other than `static` and `running()`, `top`, `z-index`, `overflow`, `text-shadow`, `word-spacing`, `font-variant`, `hyphens`, `tab-size`, `column-count`, `flex-direction`, `gap`, `quotes`, `text-overflow` | the declaration is dropped |
-| `display: flex`, `grid`, `flow-root` | laid out as a block |
+| `position` other than `static` and `running()`, `top`, `z-index`, `text-shadow`, `word-spacing`, `font-variant`, `hyphens`, `tab-size`, `column-count`, `flex-direction`, `gap`, `quotes`, `text-overflow` | the declaration is dropped |
+| `display: flex`, `grid` | laid out as a block |
 | `display: inline-block`, `inline-flex`, `inline-grid`, `contents` | laid out inline |
 | `display: inline-table` | laid out as a table on a line of its own |
 | Tables wider than the page | laid out as narrow as possible; the rest is cut off |

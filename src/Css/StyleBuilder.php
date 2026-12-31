@@ -11,6 +11,8 @@ use Papyrus\Style\Color;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Style\Decoration;
 use Papyrus\Style\Length;
+use Papyrus\Style\Placement;
+use Papyrus\Style\Side;
 
 /**
  * Computes a ComputedStyle from the winning longhand entries of one element.
@@ -20,6 +22,9 @@ use Papyrus\Style\Length;
 final class StyleBuilder
 {
     private const array SIDES = ['Top', 'Right', 'Bottom', 'Left'];
+
+    /** Fields that ComputedStyle::$placement stands for, with their initial values */
+    private const array PLACEMENT = ['running' => null, 'float' => 'none', 'clear' => 'none', 'overflowX' => 'visible', 'overflowY' => 'visible'];
 
     /** @var array<string, mixed> */
     private readonly array $initial;
@@ -60,7 +65,7 @@ final class StyleBuilder
         private readonly float $viewportHeight,
         private readonly VariableBudget $budget,
     ) {
-        $initial = get_object_vars(new ComputedStyle());
+        $initial = get_object_vars(new ComputedStyle()) + self::PLACEMENT;
         foreach (self::SIDES as $side) {
             $initial["border{$side}Width"] = 3.0;
         }
@@ -102,7 +107,7 @@ final class StyleBuilder
             }
         }
 
-        $from = $parent === null ? $this->initial : get_object_vars($parent);
+        $from = $parent === null ? $this->initial : get_object_vars($parent) + self::placementFields($parent->placement);
         $fields = $this->initial;
         foreach (array_keys($this->inheritedInitial) as $field) {
             $fields[$field] = $from[$field];
@@ -170,6 +175,14 @@ final class StyleBuilder
         if ($fields['textAlign'] === '-internal-center') {
             $fields['textAlign'] = $from['textAlign'] === 'start' ? 'center' : $from['textAlign'];
         }
+        foreach (['overflow-x' => 'overflowX', 'overflow-y' => 'overflowY'] as $name => $field) {
+            // Most boxes have it to hold their floats. Something may stick out only of a box that has a size.
+            if ($fields[$field] !== 'visible' && ($winners[$name] ?? null) !== ($userAgent[$name] ?? null)
+                && ($fields['width'] !== null || $fields['height'] !== null || $fields['maxHeight'] !== null)) {
+                $this->warnings->add('"overflow" cuts nothing off: content that does not fit stays visible');
+            }
+        }
+        $fields = self::place($fields, $from['direction'] === 'rtl', $root, count($from['textDecoration']));
         if ($fields['verticalAlign'] !== 'baseline' && $fields['display'] === 'inline') {
             $this->warnings->add("Ignored unsupported value \"{$fields['verticalAlign']}\" for \"vertical-align\"");
             $fields['verticalAlign'] = 'baseline';
@@ -191,6 +204,62 @@ final class StyleBuilder
         $this->wrapping[$style] = $wrapping;
 
         return $style;
+    }
+
+    /** @return array<string, mixed> The fields that a placement stands for, for a child that inherits them */
+    private static function placementFields(?Placement $placement): array
+    {
+        if ($placement === null) {
+            return self::PLACEMENT;
+        }
+        $overflow = $placement->isContext ? 'hidden' : 'visible';
+
+        return [
+            'running' => $placement->running,
+            'float' => strtolower($placement->float->name ?? 'none'),
+            'clear' => strtolower($placement->clear->name ?? 'none'),
+            'overflowX' => $overflow,
+            'overflowY' => $overflow,
+        ];
+    }
+
+    /**
+     * Joins the fields that few elements use into a placement, and makes a float a block
+     * (CSS 2.2, 9.7).
+     *
+     * @param  array<string, mixed>  $fields
+     * @param  bool  $rtl  The direction of the parent, which says where a line starts
+     * @param  int  $decorations  How many are the parent's
+     * @return array<string, mixed>
+     */
+    private static function place(array $fields, bool $rtl, bool $root, int $decorations): array
+    {
+        $side = static fn (string $value): ?Side => match ($value) {
+            'left' => Side::Left,
+            'right' => Side::Right,
+            'both' => Side::Both,
+            'inline-start' => $rtl ? Side::Right : Side::Left,
+            'inline-end' => $rtl ? Side::Left : Side::Right,
+            default => null,
+        };
+        // The root is out of any flow, and so is a running element.
+        $float = $root || $fields['running'] !== null ? null : $side($fields['float']);
+        $clear = $side($fields['clear']);
+        $display = $fields['display'];
+        if ($float !== null && ($display === 'inline' || str_starts_with($display, 'table-'))) {
+            $display = 'block';
+        }
+        // "clip" alone starts no context (CSS Overflow 3, 3.1), and beside another value it is one too.
+        $isContext = $display === 'flow-root'
+            || array_any([$fields['overflowX'], $fields['overflowY']], static fn (string $value): bool => $value !== 'visible' && $value !== 'clip');
+        if ($float !== null) {
+            // Lines drawn on the text around a float are not drawn on its own (CSS Text Decoration 3, 2).
+            $fields['textDecoration'] = array_slice($fields['textDecoration'], $decorations);
+        }
+        $fields['display'] = $display === 'flow-root' ? 'block' : $display;
+        $fields['placement'] = Placement::of($fields['running'], $float, $clear, $isContext && in_array($fields['display'], ['block', 'list-item'], true));
+
+        return array_diff_key($fields, self::PLACEMENT);
     }
 
     /**

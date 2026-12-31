@@ -20,12 +20,15 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | Layout bugs found by the browser tests | merged | Done |
 | 2.7 | merged | Done |
 | 5.9 | merged | Done |
-| 5.27 | `task/photos`, not pushed yet | Being built |
+| 5.27 | merged | Done |
 | 5.12, 5.13 | merged | Done. Only the Bangla letters and words are checked by a reader |
 | 5.6 | merged | Done, with a setting for front pages and chapters |
 | 2.10 | merged | Done, with the layout bugs above |
 | 5.2 | design merged | ADR 0025, reviewed on 30 December. To be built after floats |
-| 2.3 Floats | `task/floats`, not pushed yet | Being built after ADR 0019, reviewed on 30 December |
+| 2.3 Floats | merged | Done, ADR 0019 |
+| 2.4 Positioning | `task/positioning`, not pushed yet | Being built |
+| 5.8 Drop caps | `task/drop-caps`, not pushed yet | Being built |
+| Nested tables with a set width | `task/nested-table-width`, not pushed yet | Built, review next |
 
 ## How each task runs
 

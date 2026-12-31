@@ -133,8 +133,8 @@ final readonly class ComputedStyle
         public array $counterSet = [],
         /** @var list<array{string, list<mixed>}> Name and content parts of each "string-set" */
         public array $stringSet = [],
-        /** The name under which position: running() takes the element out of the flow */
-        public ?string $running = null,
+        /** What few elements have: how they leave the flow or stand beside what has left it */
+        public ?Placement $placement = null,
     ) {
     }
 

@@ -7,6 +7,7 @@ namespace Papyrus\Paged;
 use Papyrus\Layout\BlockLayout;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
+use Papyrus\Layout\BoxNotes;
 use Papyrus\Layout\Constraints;
 use Papyrus\Layout\Fragment;
 use Papyrus\Layout\InlineLayout;
@@ -30,6 +31,8 @@ final class Stamp
         $style = new ComputedStyle(display: 'block');
         $wrapper = new Box(BoxKind::Block, $style);
         $wrapper->children = [self::unbroken($box)];
+        // The floats in the box stand in the context that the wrapper starts.
+        $wrapper->notes = BoxNotes::around($box);
 
         return (new BlockLayout($this->inline))->layoutRoot($wrapper, new Constraints($width, 1e9, true));
     }

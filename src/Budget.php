@@ -29,9 +29,6 @@ final class Budget
     /** Memory for a small object or array in a list, with the growth of the list */
     private const int ITEM_BYTES = 300;
 
-    /** Bytes that are not worth a test, as check() is called often enough for them */
-    private const int SMALL = 20_000;
-
     /**
      * Runs $work with at most $seconds for it; 0 adds no time limit. An outer limit still applies,
      * and so does max_execution_time, whose fatal error could not be caught.
@@ -76,7 +73,7 @@ final class Budget
     /** Fails unless $bytes more fit under memory_limit. */
     public static function need(int $bytes): void
     {
-        if ($bytes > self::SMALL && memory_get_usage(true) + $bytes > self::$memory) {
+        if (memory_get_usage(true) + $bytes > self::$memory) {
             self::free($bytes);
         }
     }
@@ -110,7 +107,7 @@ final class Budget
     public static function needItems(int $count): void
     {
         $bytes = $count * self::ITEM_BYTES;
-        if ($bytes > self::SMALL && memory_get_usage(true) + $bytes > self::$memory) {
+        if (memory_get_usage(true) + $bytes > self::$memory) {
             self::free($bytes);
         }
     }

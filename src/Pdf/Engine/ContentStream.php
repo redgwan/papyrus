@@ -650,6 +650,14 @@ final class ContentStream
         return $this;
     }
 
+    /** Draws an image under the matrix [a b c d e f]. Added by Papyrus. */
+    public function drawImageMatrix(string $name, float $a, float $b, float $c, float $d, float $e, float $f): self
+    {
+        $this->body .= "q\n".implode(' ', array_map($this->formatNumber(...), [$a, $b, $c, $d, $e, $f]))." cm\n/$name Do\nQ\n";
+
+        return $this;
+    }
+
     /**
      * Paint a Form XObject via scale+translate CTM + `/Name Do`.
      */

@@ -100,6 +100,10 @@ final class Cascade
             $attribute === '' ? null : $this->declarations($attribute),
             $hints === '' ? null : $this->declarations($hints),
         );
+        if ($element->localName === 'body' && $element->parentElement === $this->document->documentElement && ! $parent?->placement?->isContext) {
+            // The body's goes to the page, and the body starts no context (CSS Overflow 3, 3.3).
+            unset($winners['overflow-x'], $winners['overflow-y']);
+        }
         $style = $this->builder->build($winners, $userAgent, $parent, $root);
         if ($siblings !== null) {
             $siblings[$key] = $style;
