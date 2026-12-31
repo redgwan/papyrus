@@ -233,6 +233,29 @@ final class DropCapsTest extends TestCase
         self::assertContains('ש"', array_column(PdfInspector::pages($result->bytes())[0]['words'], 'text'));
     }
 
+    /** @return iterable<string, array{string, string, string}> a heading, its language and its first letter */
+    public static function headings(): iterable
+    {
+        yield 'initials' => ['A.B. Smith', 'en', 'A'];
+        yield 'a comma' => ['A, b', 'en', 'A'];
+        yield 'punctuation before stays' => ['“Why”', 'en', '“W'];
+        yield 'a whole syllable' => ['ছোট নদী', 'bn', 'ছো'];
+        yield 'Dutch' => ['IJsland', 'nl', 'IJ'];
+        yield 'punctuation only' => ['...', 'en', ''];
+    }
+
+    #[Test]
+    #[DataProvider('headings')]
+    public function strings_and_target_text_take_the_whole_first_letter(string $heading, string $language, string $letter): void
+    {
+        $result = self::render("<style>h2 { string-set: a content(first-letter) }
+            @page { @top-left { content: '[' string(a) ']' } } a::after { content: '[' target-text(attr(href url), first-letter) ']' }</style>
+            <h2 id=\"t\" lang=\"$language\">$heading</h2><a href=\"#t\"></a>");
+
+        // The heading, the target's letter after the link, and the string in the margin box.
+        self::assertSame(["$heading [$letter] [$letter]"], self::text($result));
+    }
+
     #[Test]
     public function bookmarks_strings_and_contents_keep_the_word(): void
     {

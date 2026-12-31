@@ -258,7 +258,7 @@ What the first letter is:
 
 It takes `float`, `color`, `opacity`, the `font` and `letter-spacing`, `line-height`, `text-transform`, `text-decoration`, `vertical-align` (not on a floated letter), margins, padding, borders and backgrounds. Other properties are ignored with a warning. `initial-letter` is not supported.
 
-Copied text, bookmarks, `string-set` and `target-text()` keep the word whole. One exception: `content(first-letter)` and `target-text(…, first-letter)` give only the first character with the punctuation before it (`ছ` of `ছো`).
+Copied text, bookmarks, `string-set` and `target-text()` keep the word whole. `content(first-letter)` and `target-text(…, first-letter)` give the same whole letter with the punctuation before it, but without the punctuation after it: `A` of `A.B. Smith`.
 
 ### Arabic, Persian, Urdu and other joined scripts
 
