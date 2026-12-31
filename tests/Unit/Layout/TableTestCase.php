@@ -25,7 +25,7 @@ abstract class TableTestCase extends HtmlTestCase
     /** @return list<Fragment> */
     protected function pages(string $html, float $width = 400, float $height = 1000, ?InlineLayout $text = null): array
     {
-        $root = $this->build(self::STYLE.$html);
+        $root = $this->build(static::STYLE.$html);
         $cache = new LineCache(new LineBuilder(new FakeFonts));
         $lines = $text ?? $cache;
         $models = new TableModels($lines, new Limits, $this->warnings);
@@ -82,7 +82,7 @@ abstract class TableTestCase extends HtmlTestCase
     /** @return list<float> widths of the columns of the first table */
     protected function widths(string $html, float $width = 400): array
     {
-        $table = self::find($this->build(self::STYLE.$html), 'table');
+        $table = self::find($this->build(static::STYLE.$html), 'table');
         self::assertNotNull($table);
         $models = new TableModels(new LineBuilder(new FakeFonts), new Limits, $this->warnings);
 

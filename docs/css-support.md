@@ -38,7 +38,7 @@ The values that Papyrus accepts and ignores for each property, generated from te
 | `border-spacing` | one or two lengths |
 | `caption-side` | `top`, `bottom` |
 | `empty-cells` | `show`, `hide` |
-| `text-align` | `left`, `right`, `start` (initial), `end`, `center`, `justify` |
+| `text-align` | `left`, `right`, `start` (initial), `end`, `center`, `justify`; `-webkit-left`, `-webkit-right` and `-webkit-center`, which place blocks too, as `align` does (see [HTML](#html)) |
 | `direction` | `ltr`, `rtl`. Text of either direction is reordered line by line; a list's padding and markers, the edges of inline boxes and narrow blocks move to the side the direction gives. `all` leaves it alone |
 | `unicode-bidi` | `normal`, `embed`, `isolate`, `bidi-override`, `isolate-override`, `plaintext` |
 | `margin-block`, `padding-block`, `border-block` and their `-start`, `-end`, `-width`, `-style`, `-color` forms | as their physical properties; block start is the top |
@@ -152,6 +152,8 @@ Korean text breaks between any two syllables, also without styles; `word-break: 
 | Language | `lang`, inherited: a font's forms for that language are used in Bangla, Arabic-script, Hebrew and right-to-left text; other Latin, Greek and Cyrillic text is not affected |
 | Barcodes | `barcode` with `type` (`qr`, `code128`, `ean13`), `value`, `error` for QR (`L`, `M`, `Q`, `H`, default `M`), `text` to print the value under `code128` and `ean13`, and `alt` for a value that cannot be drawn; sized and coloured with CSS `width`, `height`, `color`; drawn as vectors, a QR code stays square; close it with `</barcode>`, as HTML ignores `/>` |
 | Other | `style`, `link rel="stylesheet"` (a `data:` URL or a file named `.css`), `style=""`, `hidden`, `align`, `bgcolor` |
+
+The `align` attribute works as in Chromium. On `div`, `p` and the parts of a table, `left`, `right` and `center` (also written `middle`) align text and place the blocks, images and tables inside; `<center>` does the same. On `h1` to `h6` they align text only. This ends at a `table` inside, whose cells begin at the start again, while the CSS property `text-align` goes on into tables. On a `caption` only `top` and `bottom` count.
 
 ## Tables across pages
 
