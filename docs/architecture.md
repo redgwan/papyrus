@@ -42,6 +42,10 @@ Rules every layout mode must keep:
 - **Tokens.** `BreakToken::$resume` holds a position in the text, the floats that go on, or the width a box had beside a float. If a float from the page before leaves no room, a box returns `moveToNextPage` though it had begun, and its parents hand its token back unchanged.
 - **Dropped fragments.** Taking a fragment back always ends the page for its context, so only the list of open floats is cut back, never the area. Whoever lays out a box on trial must do it in a context of its own.
 
+### Positioning and inline-block
+
+[0027](adr/0027-positioning-and-inline-block.md) has the reasons. A `BoxKind::Positioned` in inline content holds an absolute or fixed box, and a `BoxKind::Atomic` an inline-block. `Atomics` lays out inline-blocks while lines are built. `Positioner` walks the finished fragments of each page, shifts relative boxes and lays out the positioned ones; what it adds is in `Fragment::$floats`, so the same walk meets it. `BoxNotes::$positions` marks what it has to look at; a document without the mark skips the pass.
+
 ## Visual effects
 
 The display list has pairs of commands that nest: `BeginClip`, `BeginTransform` and `BeginGroup` with their ends ([0022](adr/0022-scopes-in-the-display-list.md)). Commands inside keep the coordinates the box has without the effect, so layout never sees a transform.
