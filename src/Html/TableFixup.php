@@ -85,9 +85,9 @@ final class TableFixup
     /**
      * A finished table, inside a block with its captions if it has any.
      *
-     * @param  string  $direction  Of the containing block, which says where the table stands in it
+     * @param  ComputedStyle  $parent  Of the containing block, which says where the table stands in it
      */
-    public function wrap(Box $table, string $direction): Box
+    public function wrap(Box $table, ComputedStyle $parent): Box
     {
         $parts = ['columns' => [], 'head' => [], 'body' => [], 'foot' => [], 'top' => [], 'bottom' => []];
         foreach ($table->children as $child) {
@@ -123,7 +123,7 @@ final class TableFixup
             'breakBefore' => $style->breakBefore, 'breakAfter' => $style->breakAfter,
             // Effects take the captions along.
             'blendMode' => $style->blendMode, 'opacity' => $style->opacity, 'transform' => $style->transform, 'transformOrigin' => $style->transformOrigin,
-            'direction' => $direction,
+            'direction' => $parent->direction, 'textAlign' => $parent->textAlign,
             'placement' => $style->placement,
         ]));
         $wrapper->id = $table->id;
@@ -190,7 +190,7 @@ final class TableFixup
             if ($run !== []) {
                 $table = new Box(BoxKind::Block, $this->anonymous($style, 'table'));
                 $table->children = $this->children($table->style, $run);
-                $result[] = $this->wrap($table, $style->direction);
+                $result[] = $this->wrap($table, $style);
             }
             array_push($result, ...$blank);
             $run = $blank = [];
