@@ -4,7 +4,7 @@ This branch keeps what the next lead of the project needs. It is not meant to be
 
 ## State of the work
 
-Working branch: `27b3569`. All tests passed locally on the code of its last merge (4,184 passed, 1 skipped; the browser tests give 362 pass, 27 fail, 566 unsupported; phpstan shows 13 known errors). Only `docs/tasks.md` changed after that. Look at GitHub's own tests for `27b3569` before you go on.
+Working branch: `27b3569`. All tests passed locally on the code of its last merge (4,184 passed, 1 skipped; the browser tests give 362 pass, 27 fail, 566 unsupported; phpstan shows 13 known errors). Only `docs/tasks.md` changed after that. GitHub's own tests passed for `27b3569`.
 
 No agent is running. Each branch below stopped in the middle of its work and starts from the working branch.
 
@@ -86,6 +86,6 @@ Approve `main`, publish on GitHub and Packagist, give an account for a speed tes
 
 ## Environment
 
-PHP 8.4 or later with `gd`, `mbstring`, `dom` and `intl` as in CI (`.github/workflows`), Composer, Node with Playwright and Chromium for comparisons, poppler for reading PDFs, veraPDF for PDF/A (`PAPYRUS_VERAPDF` names its program; without it those tests are skipped).
+PHP 8.4 or later with `dom`, `mbstring`, `zlib` and `gd`, as in CI (`.github/workflows`), Composer, Node with Playwright and Chromium for comparisons, poppler for reading PDFs, veraPDF for PDF/A (`PAPYRUS_VERAPDF` names its program; without it those tests are skipped).
 
 `handoff/scripts/full.sh <folder>` runs all tests in four parallel parts; `S` names the folder for its logs. `ident.php <folder>` prints a fingerprint of each sample document, for the check that nothing changed. The other folders hold the comparison and random-test scripts of each task. They contain absolute paths of the old machine, so change these first. The scripts for hostile input are not here: ask the owner, or build them again from `tools/fuzz.php` on the hardening branch.
