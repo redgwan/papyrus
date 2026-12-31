@@ -77,6 +77,11 @@ final class ArchiveSamples
         $documents['numbered-headings-2B'] = Papyrus::html('<section><h1>ভূমিকা</h1><p>লেখা</p></section><div class="a"><h1>তথ্য</h1></div>')
             ->numberHeadings('section > h1', BookWord::Chapter)->numberHeadings('.a > h1', BookWord::Appendix, inline: true)
             ->tableOfContents(1)->language('bn')->pdfA(PdfA::A2b);
+        // Calls and notes with links both ways, a note over two pages and numbers per page.
+        $documents['footnotes-2U'] = Papyrus::html('<style>@page { counter-reset: footnote } .f { float: footnote }'
+            .' ::footnote-call { content: counter(footnote, bengali) } ::footnote-marker { content: counter(footnote, bengali) "। " }</style>'
+            .str_repeat('<p>নদীর ধারে বাগান<span class="f">ছোট টীকা</span> আর একটি পথ<span class="f">'.str_repeat('পথের পাশে গাছ ', 60).'</span></p>', 6))
+            ->language('bn')->pdfA(PdfA::A2u);
         $documents['invoice'] = self::invoice();
         // Page labels of every kind: roman, restarted, and a number that only text can give.
         $documents['page-numbers-2B'] = Papyrus::html('<style>@page { @bottom-center { content: counter(page, lower-roman) } }'
