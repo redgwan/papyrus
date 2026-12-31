@@ -436,8 +436,10 @@ final class PhpPdfBackend implements PdfBackend
             case $command instanceof DrawImage:
                 $image = $this->images[$command->image] ??= $this->decode($command->image);
                 if ($image !== false) {
-                    $pdf->drawImage(
+                    self::place(
+                        $pdf,
                         $image,
+                        $command->image->orientation,
                         $x($command->x),
                         $y($command->y + $command->height),
                         $x($command->width),
@@ -458,8 +460,10 @@ final class PhpPdfBackend implements PdfBackend
                             for ($row = 0; $row < $command->rows; $row++) {
                                 $bottom = $y($command->y + ($row + 1) * $command->height);
                                 for ($column = 0; $column < $command->columns; $column++) {
-                                    $pdf->drawImage(
+                                    self::place(
+                                        $pdf,
                                         $image,
+                                        $command->image->orientation,
                                         $x($command->x + $column * $command->width),
                                         $bottom,
                                         $x($command->width),
@@ -671,6 +675,16 @@ final class PhpPdfBackend implements PdfBackend
             $pdf->addExternalLink($x, $bottom, $width, $height, (string) $uri);
         } elseif ($bare !== '') {
             $this->warnings->add('A link was dropped, only http, https, mailto, tel and #name are allowed: '.$target);
+        }
+    }
+
+    /** Draws a picture upright in a rectangle given in points. */
+    private static function place(PdfPage $pdf, PdfImage $image, int $orientation, float $x, float $y, float $width, float $height): void
+    {
+        if ($orientation === 1) {
+            $pdf->drawImage($image, $x, $y, $width, $height);
+        } else {
+            $pdf->drawImageMatrix($image, ...ImageMatrix::of($orientation, $x, $y, $width, $height));
         }
     }
 

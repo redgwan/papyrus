@@ -20,6 +20,7 @@ The values that Papyrus accepts and ignores for each property, generated from te
 | `width`, `height`, `min-*`, `max-*` | lengths, percentages; a percentage height counts only inside a block with a set height, not against the page (`html, body { height: 100% }`) or a table cell, nor with `border-box` and percentage padding. Unlike in CSS, a percentage height of 100 % or more counts as `auto` if content follows the box in the same block; for images, barcodes and boxes with `break-inside: avoid` also if content stands before it. A forced break or a negative margin between the two lifts this. It holds in blocks of any height: in a card 200px high, a body of `height: 100%` above a footer is as high as its content. Heights below 100 % are kept, so a box of 95 % between a header and a footer may still run onto a further page. For a box that fills the page between the two, write `height: calc(100% - 100px)`, with their height in place of 100px |
 | `box-sizing` | `content-box`, `border-box` |
 | `color`, `background-color` | colours |
+| `image-orientation` | not supported. Pictures are always turned as their EXIF data says, which is the initial value `from-image`; `none` is ignored with a warning |
 | `background-image` | `none`, `url()` to PNG or JPEG, `linear-gradient()`, `radial-gradient()` and their repeating forms (as vectors, up to 100 colour stops); up to 8 layers. On `body`, `html` and `@page` it covers the whole page, margins included, on every page |
 | `background-size`, `background-position`, `background-repeat` | all values except `space` and `round` |
 | `background-origin`, `background-clip` | `border-box`, `padding-box`, `content-box` |
@@ -147,11 +148,21 @@ Korean text breaks between any two syllables, also without styles; `word-break: 
 | Lists | `ul`, `ol` (`start`, `reversed`, `type`), `li` (`value`) |
 | Text | `a` (web, `mailto`, `tel`, `#id` links), `b`, `strong`, `i`, `em`, `cite`, `var`, `dfn`, `u`, `ins`, `s`, `del`, `strike`, `small`, `big`, `sub`, `sup`, `mark`, `code`, `kbd`, `samp`, `br`, `wbr`, `font` |
 | Tables | `table` (`border`, `cellpadding`, `cellspacing`, `width`, `height`, `align`, `bgcolor`), `caption`, `colgroup`, `col` (`span`, `width`), `thead`, `tbody`, `tfoot`, `tr`, `td`, `th` (`colspan`, `rowspan`, `width`, `height`, `align`, `valign`, `bgcolor`, `nowrap`) |
-| Images | `img` with PNG or JPEG from a `data:` URL or a file under the base directory; `width`, `height`, `object-fit`, `object-position` |
+| Images | `img` with PNG or JPEG from a `data:` URL or a file under the base directory; `width`, `height`, `object-fit`, `object-position`. See [Photos](#photos) |
 | Direction | `dir` (`ltr`, `rtl`, `auto`), `bdi`, `bdo` |
 | Language | `lang`, inherited: a font's forms for that language are used in Bangla, Arabic-script, Hebrew and right-to-left text; other Latin, Greek and Cyrillic text is not affected |
 | Barcodes | `barcode` with `type` (`qr`, `code128`, `ean13`), `value`, `error` for QR (`L`, `M`, `Q`, `H`, default `M`), `text` to print the value under `code128` and `ean13`, and `alt` for a value that cannot be drawn; sized and coloured with CSS `width`, `height`, `color`; drawn as vectors, a QR code stays square; close it with `</barcode>`, as HTML ignores `/>` |
 | Other | `style`, `link rel="stylesheet"` (a `data:` URL or a file named `.css`), `style=""`, `hidden`, `align`, `bgcolor` |
+
+## Photos
+
+This holds for `img`, background images and watermarks.
+
+- A JPEG is turned or mirrored by its EXIF orientation, as in browsers. Its width and height are those of the upright picture, also in layout. A PNG is turned by an `eXIf` chunk that stands before its pixels, as in Chromium. Turning does not decode or recompress the picture (a PNG with transparency or interlacing is decoded anyway). EXIF data that cannot be read counts as none.
+- The resolution in EXIF data is ignored: one picture pixel is one CSS pixel. Chromium shows a picture whose EXIF data gives, say, 144 dpi and half its pixel size at half the size.
+- A CMYK or YCCK JPEG is read as browsers read it, with or without the Adobe marker: the numbers in the file count as Photoshop writes them, 0 for full ink. A CMYK JPEG written with 0 for no ink therefore comes out as a negative, as in a browser. The picture stays CMYK in the PDF, so each viewer and printer turns it into its own colours. These can differ clearly from a browser's, which converts CMYK in a simple way: a pure cyan, for example, is noticeably darker in Poppler than in Chromium.
+- A colour profile inside a picture is ignored.
+- PDF/A output is RGB, so a CMYK picture is left out, with a warning.
 
 ## Tables across pages
 

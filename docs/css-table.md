@@ -119,6 +119,7 @@ The table is in alphabetical order.
 | `grid-template-columns` | - | `1fr 2fr`, `repeat(2, 1fr)`, `none` | - |
 | `height` | `auto`, `10px`, `10%`, `calc(10px + 2%)` | `min-content`, `max-content`, `fit-content`, `none` | 249 / 269 |
 | `hyphens` | - | `auto`, `none`, `manual` | - |
+| `image-orientation` | - | `from-image`, `none` | - |
 | `inset` | - | `0`, `10px auto` | - |
 | `justify-content` | - | `center`, `space-between` | - |
 | `left` | - | `10px`, `auto`, `10%` | - |
