@@ -15,6 +15,7 @@ final readonly class PageStyle
      * @param  array<string, list<Declaration>>  $marginBoxes  Weakest first, per margin box
      * @param  int|null  $counterSet  The number such a page shows, when the rules say
      * @param  int  $counterStep  Otherwise what it adds to the number of the page before
+     * @param  int|null  $footnotesFrom  The value from which footnotes count on such a page, when the rules reset them
      */
     public function __construct(
         public float $width,
@@ -27,6 +28,7 @@ final readonly class PageStyle
         public array $marginBoxes = [],
         public ?int $counterSet = null,
         public int $counterStep = 1,
+        public ?int $footnotesFrom = null,
     ) {
     }
 

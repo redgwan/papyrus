@@ -116,7 +116,7 @@ final class WordSplitter
                             $at++;
                             // Spaces decide for themselves whether the line may wrap after them.
                             $allowed = $isFirst && ! $space ? InlinePiece::allowsWrap($boxes[$common]) : $wraps;
-                            if ($allowed && $word->pieces !== []) {
+                            if ($allowed && $word->pieces !== [] && ($pending === [] || ! self::holdsCall($pending))) {
                                 yield $word;
                                 $word = new InlineWord;
                                 if ($from !== null) {
@@ -302,6 +302,17 @@ final class WordSplitter
         }
 
         return $end > strlen($previous);
+    }
+
+    /**
+     * Whether the number of a footnote comes next, which stays with the word before it.
+     *
+     * @param  non-empty-list<InlinePiece>  $pending
+     */
+    private static function holdsCall(array $pending): bool
+    {
+        return array_any($pending, static fn (InlinePiece $piece): bool => $piece->kind === InlinePieceKind::Open
+            && $piece->box->children !== [] && Footnote::calledBy($piece->box) !== null);
     }
 
     /** @param list<InlinePiece> $pending */

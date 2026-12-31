@@ -11,7 +11,7 @@ use Papyrus\Style\Length;
 
 /**
  * The supported longhands: the ComputedStyle field each one sets, and how its value is computed.
- * StyleBuilder joins the fields of "position", "float", "clear" and "overflow" into one.
+ * StyleBuilder joins the fields of "position", "float", "clear", "overflow" and "footnote-policy" into one.
  */
 final class Properties
 {
@@ -25,6 +25,7 @@ final class Properties
         'position' => ['running', false],
         'float' => ['float', false],
         'clear' => ['clear', false],
+        'footnote-policy' => ['footnotePolicy', false],
         'overflow-x' => ['overflowX', false],
         'overflow-y' => ['overflowY', false],
         'margin-top' => ['marginTop', false],
@@ -252,7 +253,8 @@ final class Properties
             '-x-lang' => self::language($part[0]),
             'unicode-bidi' => self::oneOf($keyword, ['normal', 'embed', 'isolate', 'bidi-override', 'isolate-override', 'plaintext']),
             'display' => self::display($keyword, $context),
-            'float' => self::oneOf($keyword, ['none', 'left', 'right', 'inline-start', 'inline-end']),
+            'float' => self::oneOf($keyword, ['none', 'left', 'right', 'inline-start', 'inline-end', 'footnote']),
+            'footnote-policy' => self::oneOf($keyword, ['auto', 'line', 'block']),
             'clear' => self::oneOf($keyword, ['none', 'left', 'right', 'both', 'inline-start', 'inline-end']),
             // "overlay" is an old name of "auto".
             'overflow-x', 'overflow-y' => $keyword === 'overlay' ? 'auto' : self::oneOf($keyword, ['visible', 'hidden', 'scroll', 'auto', 'clip']),

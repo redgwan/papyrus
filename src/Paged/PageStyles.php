@@ -66,7 +66,7 @@ final class PageStyles
 
             return new PageStyle(
                 $page->width, $page->height, $page->marginTop, $from->marginRight, $page->marginBottom, $from->marginLeft,
-                $page->style, $page->marginBoxes, $page->counterSet, $page->counterStep,
+                $page->style, $page->marginBoxes, $page->counterSet, $page->counterStep, $page->footnotesFrom,
             );
         };
         $left = $fix($left, $base);
@@ -84,6 +84,12 @@ final class PageStyles
     public function numbersPages(): bool
     {
         return array_any($this->pages, static fn (PageStyle $page): bool => $page->counterSet !== null || $page->counterStep !== 1);
+    }
+
+    /** Whether footnotes are numbered anew on some pages. */
+    public function numbersFootnotes(): bool
+    {
+        return array_any($this->pages, static fn (PageStyle $page): bool => $page->footnotesFrom !== null);
     }
 
     public function contentWidth(): float
@@ -214,32 +220,38 @@ final class PageStyles
         [$top, $bottom] = $this->fitting($margins['top'], $margins['bottom'], $this->setup->marginTop, $this->setup->marginBottom, $height);
 
         // With the rest of the context, which may define the variables they use.
-        [$set, $step] = $this->counters($counters === [] ? [] : [...$context, ...$counters]);
+        [$set, $step, $footnotes] = $this->counters($counters === [] ? [] : [...$context, ...$counters]);
 
-        return new PageStyle($width, $height, $top, $right, $bottom, $left, $style, $boxes, $set, $step);
+        return new PageStyle($width, $height, $top, $right, $bottom, $left, $style, $boxes, $set, $step, $footnotes);
     }
 
     /**
      * counter-reset, -increment and -set of the page context.
      *
      * @param  list<Declaration>  $declarations  weakest first
-     * @return array{int|null, int} the number the page shows, or else what it adds to the one before
+     * @return array{int|null, int, int|null} the number the page shows, or else what it adds to the one
+     *                                        before; and from where its footnotes count, if that starts again
      */
     private function counters(array $declarations): array
     {
         if ($declarations === []) {
-            return [null, 1];
+            return [null, 1, null];
         }
         $style = $this->styler->compute($declarations, $this->setup->rootStyle);
-        foreach ([...$style->counterReset, ...$style->counterIncrement, ...$style->counterSet] as [$name]) {
-            if ($name !== 'page') {
-                $this->warnings->add("@page knows the counter \"page\" only, not \"$name\"");
+        $footnotes = null;
+        foreach ([$style->counterReset, $style->counterIncrement, $style->counterSet] as $which => $changes) {
+            foreach ($changes as [$name, $value]) {
+                if ($name === 'footnote' && $which !== 1) {
+                    $footnotes = $value;
+                } elseif ($name !== 'page') {
+                    $this->warnings->add("@page knows the counter \"page\", and \"footnote\" in \"counter-reset\", but not \"$name\"");
+                }
             }
         }
         [$reset, $increment, $set] = PageCounter::change($style) ?? [null, null, null];
         $set ??= $reset === null ? null : PageCounter::add($reset, $increment ?? 0);
 
-        return [$set, $increment ?? 1];
+        return [$set, $increment ?? 1, $footnotes];
     }
 
     /** @return list<Declaration> those of a rule that style the page context */

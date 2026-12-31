@@ -51,3 +51,5 @@ bdo[dir=ltr i], bdo[dir=rtl i], bdo[dir=auto i] { unicode-bidi: isolate-override
 pre[dir=auto i], textarea[dir=auto i] { unicode-bidi: plaintext }
 textarea { white-space: pre-wrap }
 a[href] { color: #0000ee; text-decoration: underline }
+::footnote-call { content: counter(footnote); vertical-align: super; font-size: smaller; line-height: 0; white-space: nowrap }
+::footnote-marker { content: counter(footnote) ". " }

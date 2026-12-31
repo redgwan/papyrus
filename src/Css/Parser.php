@@ -16,6 +16,8 @@ final class Parser
         'right-top', 'right-middle', 'right-bottom',
         'bottom-right-corner', 'bottom-right', 'bottom-center', 'bottom-left', 'bottom-left-corner',
         'left-bottom', 'left-middle', 'left-top',
+        // Not a margin box, but written like one: the area at the bottom of the page that holds the notes
+        'footnote',
     ];
 
     private const int MAX_SELECTOR_BYTES = 16_384;

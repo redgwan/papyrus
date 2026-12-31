@@ -17,6 +17,9 @@ final class Counters
 {
     private const string LIST_ITEM = 'list-item';
 
+    /** Counts the notes at the bottom of pages */
+    public const string FOOTNOTE = 'footnote';
+
     /** Bytes of one counters() text */
     private const int MAX_TEXT = 4096;
 
@@ -71,6 +74,14 @@ final class Counters
                     ? new CounterNode($value, $depth, null)
                     : new CounterNode($value, $head->level, $head->outer), $head === null ? $depth : null);
             }
+        }
+    }
+
+    /** Makes a counter count through the whole document, unless it is in scope already. */
+    public function root(string $name): void
+    {
+        if (! isset($this->heads[$name])) {
+            $this->change($name, new CounterNode(0, 0, null), 0);
         }
     }
 

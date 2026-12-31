@@ -16,27 +16,29 @@ final readonly class Placement
      * @param  Side|null  $float  Left or Right
      * @param  bool  $isContext  Starts a block formatting context of its own (flow-root, overflow): it
      *                           holds its floats, and keeps beside those of others
+     * @param  string|null  $footnote  The footnote-policy (auto, line or block) of a note at the bottom of the page
      */
     public function __construct(
         public ?string $running = null,
         public ?Side $float = null,
         public ?Side $clear = null,
         public bool $isContext = false,
+        public ?string $footnote = null,
     ) {
     }
 
     /** One object for all elements alike, or null for the usual case. */
-    public static function of(?string $running, ?Side $float, ?Side $clear, bool $isContext): ?self
+    public static function of(?string $running, ?Side $float, ?Side $clear, bool $isContext, ?string $footnote = null): ?self
     {
         /** @var array<string, self> $known */
         static $known = [];
         if ($running !== null) {
             return new self($running, $float, $clear, $isContext);
         }
-        if ($float === null && $clear === null && ! $isContext) {
+        if ($float === null && $clear === null && ! $isContext && $footnote === null) {
             return null;
         }
 
-        return $known[($float->name ?? '').' '.($clear->name ?? '').' '.(int) $isContext] ??= new self(null, $float, $clear, $isContext);
+        return $known[($float->name ?? '').' '.($clear->name ?? '').' '.(int) $isContext.$footnote] ??= new self(null, $float, $clear, $isContext, $footnote);
     }
 }

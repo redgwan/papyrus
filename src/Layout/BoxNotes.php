@@ -39,6 +39,9 @@ final class BoxNotes
     /** Whether this box or one in it may move below a float around it, those in a context inside it aside */
     public bool $clears = false;
 
+    /** On the box that stands for a footnote in the text: the note */
+    public ?Footnote $footnote = null;
+
     /** On a floated image, a block around the image itself: percentages are of the block outside */
     public bool $isReplaced = false;
 

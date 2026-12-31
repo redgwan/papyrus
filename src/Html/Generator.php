@@ -7,6 +7,7 @@ namespace Papyrus\Html;
 use Dom\Element;
 use Papyrus\Css\GeneratedContext;
 use Papyrus\Diagnostics\Warnings;
+use Papyrus\Layout\FootnoteNumber;
 use Papyrus\Style\ComputedStyle;
 
 /** Counters and target references for the content of ::before and ::after. */
@@ -14,6 +15,9 @@ final class Generator implements GeneratedContext
 {
     /** Depth of the pseudo-element being generated */
     public int $depth = 1;
+
+    /** Whether the number of a footnote is left for the layout into pages */
+    public bool $isNumberedByPage = false;
 
     public function __construct(public readonly Counters $counters, private readonly Warnings $warnings)
     {
@@ -27,6 +31,10 @@ final class Generator implements GeneratedContext
     public function generate(array $part, Element $element): string|object
     {
         if ($part[0] === 'counter') {
+            if ($this->isNumberedByPage && $part[1] === Counters::FOOTNOTE) {
+                return new FootnoteNumber($part[2]);
+            }
+
             return $this->counter($part[1], $part[2], $part[3]);
         }
         if ($part[0] === 'target-counter' || $part[0] === 'target-text') {

@@ -67,10 +67,14 @@ final class BlockLayout
         return new FloatPlacement($this, $this->models);
     }
 
-    /** Lays out the root box, whose margins do not collapse with its children's. Its y is its top margin. */
-    public function layoutRoot(Box $root, Constraints $constraints, ?BreakToken $token = null): Fragment
+    /**
+     * Lays out the root box, whose margins do not collapse with its children's. Its y is its top margin.
+     *
+     * @param  float|null  $pageHeight  Height of the page's content area, when footnotes take some of it
+     */
+    public function layoutRoot(Box $root, Constraints $constraints, ?BreakToken $token = null, ?float $pageHeight = null): Fragment
     {
-        $this->page = [$constraints->width, $constraints->available];
+        $this->page = [$constraints->width, $pageHeight ?? $constraints->available];
         $margin = $token === null ? $root->style->marginTop?->resolve($constraints->width) ?? 0.0 : 0.0;
         if ($margin > 0 && $margin + $this->leastHeight($root, $constraints->width) >= $constraints->available) {
             // A margin must not push the first content off the page.
@@ -80,6 +84,18 @@ final class BlockLayout
         $fragment->y = $margin;
 
         return $fragment;
+    }
+
+    /**
+     * The next part of a footnote. Its margins and place are up to the caller.
+     *
+     * @param  float  $pageHeight  Height of the page's content area
+     */
+    public function layoutFootnote(Box $note, Constraints $constraints, ?BreakToken $token, float $pageHeight): Fragment
+    {
+        $this->page = [$constraints->width, $pageHeight];
+
+        return $this->layout($note, $constraints, $token, true);
     }
 
     /**

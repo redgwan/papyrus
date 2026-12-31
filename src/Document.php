@@ -18,6 +18,7 @@ use Papyrus\EInvoice\FacturXProfile;
 use Papyrus\Html\BoxBuilder;
 use Papyrus\Html\Contents;
 use Papyrus\Html\FontFaces;
+use Papyrus\Html\FootnoteMode;
 use Papyrus\Html\HeadingLabels;
 use Papyrus\Html\HeadingSetting;
 use Papyrus\Html\HtmlLoader;
@@ -617,13 +618,14 @@ final class Document
         $first = $styles->page(1);
         $width = $styles->contentWidth();
         $height = $first->height - $first->marginTop - $first->marginBottom;
-        $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height, $contents, $parts, $labels);
+        $footnotes = $styles->numbersFootnotes() ? FootnoteMode::ByPage : FootnoteMode::Counted;
+        $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height, $contents, $parts, $labels, $footnotes);
 
         // Root style: @page margins may use var() and em, so the page is set up again from it.
         $checked = (new PageStyles($this->setup($doc->styles->pages, $box->style), new Warnings()))->contentWidth();
         if (abs($checked - $width) > 0.01) {
             $width = $checked;
-            $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height, $contents, $parts, $labels);
+            $box = $this->box($doc, $documentUa, $assets, $warnings, $width, $height, $contents, $parts, $labels, $footnotes);
         }
 
         $header = $this->band($this->header, $ua, $assets, $warnings, $width, $height);
@@ -744,11 +746,11 @@ final class Document
     }
 
     /** @param \SplObjectStorage<Element, array{int|null, string}>|null $parts */
-    private function box(LoadedDocument $loaded, StyleSheet $ua, AssetLoader $assets, Warnings $warnings, float $width, float $height, ?Contents $contents = null, ?\SplObjectStorage $parts = null, ?HeadingLabels $labels = null): Box
+    private function box(LoadedDocument $loaded, StyleSheet $ua, AssetLoader $assets, Warnings $warnings, float $width, float $height, ?Contents $contents = null, ?\SplObjectStorage $parts = null, ?HeadingLabels $labels = null, FootnoteMode $footnotes = FootnoteMode::None): Box
     {
         $cascade = new Cascade($loaded->document, $ua, $loaded->styles, $warnings, $width, $height, $this->limits);
 
-        return (new BoxBuilder($assets, $warnings, $this->limits, $this->baseUrl))->build($loaded->document, $cascade, $contents, $parts, $labels);
+        return (new BoxBuilder($assets, $warnings, $this->limits, $this->baseUrl))->build($loaded->document, $cascade, $contents, $parts, $labels, $footnotes);
     }
 
     private function band(?string $html, StyleSheet $ua, AssetLoader $assets, Warnings $warnings, float $width, float $height): ?Box

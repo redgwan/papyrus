@@ -99,6 +99,12 @@ final class PageRenderer
 
             return [$top, $style->height - $top - max($style->marginBottom, $footerHeight)];
         };
+        $footnotes = $needs->footnotes ?? [];
+        if ($footnotes !== []) {
+            // Computed anew in each pass, but warned about once.
+            FootnoteArea::all($styles, $this->warnings);
+        }
+        $noteNumbers = $footnotes !== [] && $styles->numbersFootnotes() ? new FootnoteNumbers($footnotes, $styles) : null;
         $numbers = $needs === null || $needs->numbers === [] ? null : new PageNumbers($needs->numbers);
         // Lines and table columns depend on the numbers, so a new pass with numbers measures anew.
         $fresh = function () use (&$lines, &$tables, $setup): void {
@@ -110,8 +116,8 @@ final class PageRenderer
             || ($renumbers && (self::shows($header, '{page}') || self::shows($footer, '{page}')))
             || array_any([1, 2, 3], static fn (int $number): bool => $margins->usesPageCount($styles->page($number)));
         $found = null;
-        $counted = function () use ($root, $styles, $area, &$lines, &$tables, $setup, $numbers, $fresh, &$found, $renumbers, $shows): int {
-            if ($numbers !== null) {
+        $counted = function () use ($root, $styles, $area, &$lines, &$tables, $setup, $numbers, $noteNumbers, $fresh, &$found, $renumbers, $shows): int {
+            if ($numbers !== null || $noteNumbers !== null) {
                 $fresh();
             }
             // Headers and footers are measured with the numbers the pages show.
@@ -119,9 +125,10 @@ final class PageRenderer
                 $found = new PageMarks($styles, $setup->pageFormat);
             }
             $total = 0;
-            foreach ($this->pages($root, $styles, $area, $lines, $tables, $setup) as $number => $fragment) {
+            foreach ($this->pages($root, $styles, $area, $lines, $tables, $setup) as $number => $content) {
                 $total = $number;
-                $found?->read($fragment, $number);
+                $found?->read($content->flow, $number, $content->notes);
+                $noteNumbers?->read($content, $number);
             }
 
             return $total;
@@ -134,9 +141,9 @@ final class PageRenderer
 
             return $measure(strlen((string) $widest) > strlen((string) $total) ? $widest : $total, $found?->widestTexts() ?? []);
         };
-        for ($pass = 1; $shows || $numbers !== null; $pass++) {
+        for ($pass = 1; $shows || $numbers !== null || $noteNumbers !== null; $pass++) {
             $total = $counted();
-            if ($pass === 2 && $numbers === null) {
+            if ($pass === 2 && $numbers === null && $noteNumbers === null) {
                 if ($renumbers) {
                     // Moved blocks may have brought out a wider number. No further pass, so the room only grows.
                     $heights = $measured();
@@ -155,28 +162,33 @@ final class PageRenderer
             if ($numbers !== null && $numbers->update($found ?? new PageMarks)) {
                 $changed = true;
             }
-            if (! $changed) {
+            $areNotesNew = $noteNumbers !== null && $noteNumbers->update();
+            if (! $changed && ! $areNotesNew) {
                 break;
             }
             if ($pass === self::MAX_PASSES) {
-                $this->warnings->add('Page numbers from target-counter() did not settle after '.self::MAX_PASSES.' layout passes; some may be wrong');
+                $this->warnings->add($areNotesNew ? 'Footnote numbers that start again on each page did not settle after '.self::MAX_PASSES.' layout passes; some may be wrong' : 'Page numbers from target-counter() did not settle after '.self::MAX_PASSES.' layout passes; some may be wrong');
                 break;
             }
         }
-        if ($numbers !== null) {
+        if ($numbers !== null || $noteNumbers !== null) {
             $fresh();
         }
         $marks = ($needs->marks ?? false) || $renumbers ? new PageMarks($styles, $setup->pageFormat) : null;
 
         $count = 0;
         $last = [0, 'decimal'];
-        foreach ($this->pages($root, $styles, $area, $lines, $tables, $setup) as $number => $fragment) {
+        foreach ($this->pages($root, $styles, $area, $lines, $tables, $setup) as $number => $content) {
+            $fragment = $content->flow;
             $style = $styles->page($number);
             $page = new Page($style->width, $style->height);
             $backgrounds->canvas($page, $style->style);
             $offset = $root->style->marginLeft?->resolve($width) ?? 0.0;
             $painter->paint($fragment, $page, $style->marginLeft + $offset, $area($style)[0] + $fragment->y, $width);
-            $marks?->read($fragment, $number);
+            if ($content->notes !== null) {
+                $painter->paint($content->notes, $page, $style->marginLeft, $area($style)[0], $width);
+            }
+            $marks?->read($fragment, $number, $content->notes);
             // What counter(page) shows; $number stays the place of the page.
             $shown = $marks?->number() ?? $number;
             $format = $margins->paint($style, $shown, $total, $page, $marks);
@@ -206,7 +218,7 @@ final class PageRenderer
 
     /**
      * @param  \Closure(PageStyle): array{float, float}  $area  top and height of the content area
-     * @return \Generator<int, Fragment> by page number
+     * @return \Generator<int, PageContent> by page number
      */
     private function pages(Box $root, PageStyles $styles, \Closure $area, LineCache $lines, TableModels $tables, PageSetup $setup): \Generator
     {
@@ -217,6 +229,8 @@ final class PageRenderer
         $solid = new \WeakMap;
         // Building the boxes left cycles behind, which layout would otherwise hold on to.
         gc_collect_cycles();
+        $footnotes = ($root->notes->needs->footnotes ?? []) === [] ? null
+            : new FootnotePages($root, $styles->contentWidth(), $styles, $lines, $solid, $tables, $this->warnings);
         do {
             $number++;
             if ($number > $limits->maxPages) {
@@ -224,23 +238,34 @@ final class PageRenderer
             }
             Budget::check();
             $lines->nextPage();
+            if ($footnotes !== null) {
+                $style = $styles->page($number);
+                $height = $area($style)[1];
+
+                yield $number => self::withoutCollector(static fn (): PageContent => $footnotes->next($style, $height));
+
+                continue;
+            }
             $constraints = new Constraints($styles->contentWidth(), $area($styles->page($number))[1], true);
             // A new layout for each page, so that only the line cache outlives it.
             $layout = new BlockLayout($lines, $solid, $tables);
             $fragment = self::withoutCollector(static fn (): Fragment => $layout->layoutRoot($root, $constraints, $token));
             $token = $fragment->breakToken;
 
-            yield $number => $fragment;
-        } while ($token !== null);
+            yield $number => new PageContent($fragment);
+        } while ($footnotes === null ? $token !== null : ! $footnotes->isDone());
     }
 
     /**
      * Layout creates no reference cycles, but it touches so many objects that PHP would search the
      * whole box tree for them several times per page.
      *
-     * @param  \Closure(): Fragment  $layout
+     * @template T
+     *
+     * @param  \Closure(): T  $layout
+     * @return T
      */
-    private static function withoutCollector(\Closure $layout): Fragment
+    private static function withoutCollector(\Closure $layout): mixed
     {
         $collects = gc_enabled();
         gc_disable();

@@ -125,7 +125,7 @@ final class Cascade
     }
 
     /**
-     * @param  string  $which  before or after
+     * @param  string  $which  before, after, footnote-call or footnote-marker
      * @param  GeneratedContext|null  $generated  Without one, functions other than attr() give no text
      * @return array{style: ComputedStyle, content: string|list<string|object>}|null null when no box is
      *                                generated; the content is a list when parts of it are not known yet
@@ -140,7 +140,9 @@ final class Cascade
         if (! isset($winners['content'])) {
             return null;
         }
-        $style = $this->builder->build($winners, $userAgent, $parent, false);
+        // Thousands of notes share a style or two.
+        $siblings = $this->cache[$parent] ??= new \ArrayObject();
+        $style = $siblings["::$which$signature"] ??= $this->builder->build($winners, $userAgent, $parent, false);
         $context = new PropertyContext(new ValueContext(), $this->warnings);
         [$keyword, $parts] = $this->builder->resolve('content', $winners, $userAgent, $this->builder->variables($style), $context);
         if ($keyword !== 'value' || $parts === null || $style->display === 'none') {

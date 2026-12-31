@@ -72,6 +72,16 @@ final class Compiler
         if (preg_match(self::SILENT, $name) === 1) {
             return [];
         }
+        if ($name === 'footnote-display') {
+            // Notes are blocks whatever it says, so there is nothing to keep.
+            match ($declaration->hasVar || self::isKeyword(Values::keyword($value)) ? 'block' : Values::keyword($value)) {
+                'block', 'compact' => null,
+                'inline' => $this->warnings->add('"footnote-display: inline" is not supported: each footnote stands on a line of its own'),
+                default => $this->invalid($name, $value),
+            };
+
+            return [];
+        }
         $longhands = Shorthands::longhands($name);
         // Of "position", only running() and "static" are supported.
         $positioned = $name === 'position' && ! $declaration->hasVar && Values::keyword($value) !== 'static'

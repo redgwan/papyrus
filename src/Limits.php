@@ -111,6 +111,8 @@ final readonly class Limits
         public int $maxRunningBoxes = 1000,
         /** Headings in the table of contents */
         public int $maxTocEntries = 3000,
+        /** Footnotes in one document */
+        public int $maxFootnotes = 10_000,
     ) {
     }
 }

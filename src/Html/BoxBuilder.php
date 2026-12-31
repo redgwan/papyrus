@@ -19,6 +19,8 @@ use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\BoxNotes;
 use Papyrus\Layout\Floats;
+use Papyrus\Layout\Footnote;
+use Papyrus\Layout\FootnoteNumber;
 use Papyrus\Layout\PageNeeds;
 use Papyrus\Limits;
 use Papyrus\Paint\Image;
@@ -104,6 +106,17 @@ final class BoxBuilder
     /** Whether the boxes being built are those of a running element */
     private bool $running = false;
 
+    /** @var list<Footnote> */
+    private array $footnotes = [];
+
+    /** Whether the boxes being built are those of a footnote */
+    private bool $inFootnote = false;
+
+    private FootnoteMode $footnoteMode = FootnoteMode::Counted;
+
+    /** What the ids of calls and notes begin with, once there are any */
+    private ?string $footnotePrefix = null;
+
     /** @var array<string, int> ids already given to a box, with the state of the counters there */
     private array $ids = [];
 
@@ -159,9 +172,13 @@ final class BoxBuilder
      *
      * @param  \SplObjectStorage<Element, array{int|null, string}>|null  $parts  number and format by element
      */
-    public function build(HTMLDocument $document, Cascade $cascade, ?Contents $contents = null, ?\SplObjectStorage $parts = null, ?HeadingLabels $labels = null): Box
+    public function build(HTMLDocument $document, Cascade $cascade, ?Contents $contents = null, ?\SplObjectStorage $parts = null, ?HeadingLabels $labels = null, FootnoteMode $footnotes = FootnoteMode::Counted): Box
     {
         $this->parts = $parts;
+        $this->footnoteMode = $footnotes;
+        $this->footnotes = [];
+        $this->footnotePrefix = null;
+        $this->inFootnote = false;
         $this->started = [];
         $this->toc = $contents;
         $this->labels = $labels;
@@ -207,9 +224,9 @@ final class BoxBuilder
         }
         $numbers = (new References($this->generator->counters, $this->warnings, $this->limits))
             ->resolve($root, $this->deferred, $this->ids, $this->target(...), $left, $this->aside);
-        if ($numbers !== [] || $this->marks > 0) {
+        if ($numbers !== [] || $this->marks > 0 || $this->footnotes !== []) {
             $notes = $root->notes ??= new BoxNotes;
-            $notes->needs = new PageNeeds($numbers, $this->marks > 0, $this->pageChanges > 0);
+            $notes->needs = new PageNeeds($numbers, $this->marks > 0, $this->pageChanges > 0, $this->footnotes);
         }
 
         // Last, as it replaces boxes: the steps above look for some of them.
@@ -243,10 +260,25 @@ final class BoxBuilder
         // The counter of numberHeadings() that this element counts. Given apart from the style, as a
         // style of its own for every heading would cost much memory.
         $counter = $this->labels !== null && $this->labels->elements->offsetExists($element) ? $this->labels->elements[$element] : null;
-        if (($style->placement->running ?? null) !== null && ! $this->running && $parent !== null && $name !== 'body') {
+        if (($style->placement->running ?? null) !== null && ! $this->running && ! $this->inFootnote && $parent !== null && $name !== 'body') {
             $this->running($element, $style, $parent, $depth, $out, $counter);
 
             return;
+        }
+        if (($style->placement->footnote ?? null) !== null) {
+            if ($parent !== null && $name !== 'body' && $this->canHoldFootnotes()) {
+                $this->footnote($element, $style, $parent, $depth, $out, $counter);
+
+                return;
+            }
+            $style = $this->withoutFootnote($style, $name === 'body');
+            if ($style->display === 'inline') {
+                // The note is not part of the word before it.
+                $out[] = $this->text(' ', $style);
+            }
+        }
+        if ($this->inFootnote) {
+            $style = $this->inFootnote($style);
         }
         $this->generator->counters->apply($style, $depth, $counter);
         // A column outside a table is left out of the pages, so it cannot start a part.
@@ -453,6 +485,183 @@ final class BoxBuilder
             $notes->loose = true;
             $out[] = $anchor;
         }
+    }
+
+    private function canHoldFootnotes(): bool
+    {
+        return ! $this->running && ! $this->inFootnote && $this->footnoteMode !== FootnoteMode::None;
+    }
+
+    /** The style of an element that cannot be a note, whose text then stays where it is. */
+    private function withoutFootnote(ComputedStyle $style, bool $isBody): ComputedStyle
+    {
+        $this->warnings->add(match (true) {
+            $isBody => 'Ignored "float: footnote" on the body',
+            $this->inFootnote => 'A footnote inside a footnote is printed in the text of the outer one',
+            default => 'Footnotes work in the text of the document only: in a header, a footer, a running element or a ::before or ::after, their text is printed in place',
+        });
+
+        return $this->restyle($style, ['placement' => null] + ($isBody || $style->display === 'none' ? [] : ['display' => 'inline']));
+    }
+
+    /** What an element cannot do in a footnote is taken out of its style. */
+    private function inFootnote(ComputedStyle $style): ComputedStyle
+    {
+        $changes = [];
+        if ($style->breakBefore === 'page' || $style->breakAfter === 'page') {
+            $this->warnings->add('Ignored a page break in a footnote');
+            $changes = ['breakBefore' => 'auto', 'breakAfter' => 'auto'];
+        }
+        if ($style->stringSet !== [] || ($style->placement->running ?? null) !== null) {
+            $this->warnings->add('Ignored "string-set" and "position: running()" in a footnote');
+            $changes['stringSet'] = [];
+            if (($style->placement->running ?? null) !== null) {
+                $changes['placement'] = null;
+            }
+        }
+
+        return $changes === [] ? $style : $this->restyle($style, $changes);
+    }
+
+    /**
+     * float: footnote leaves a call in the text. It carries the box of the note, which the layout
+     * places at the bottom of the page that the call comes to stand on.
+     *
+     * @param  list<Box>  $out
+     */
+    private function footnote(Element $element, ComputedStyle $style, ComputedStyle $parent, int $depth, array &$out, ?string $counter): void
+    {
+        if (count($this->footnotes) >= $this->limits->maxFootnotes) {
+            throw new PapyrusException("The document has more than {$this->limits->maxFootnotes} footnotes (Limits::\$maxFootnotes).");
+        }
+        $counters = $this->generator->counters;
+        $counters->root(Counters::FOOTNOTE);
+        $counters->apply($style, $depth, Counters::FOOTNOTE);
+        if ($counter !== null) {
+            $counters->apply(new ComputedStyle, $depth, $counter);
+        }
+        $page = $this->pageMark($style, $element);
+
+        $numbers = [];
+        // The call belongs to the text around it, the marker to the note.
+        $call = $this->footnotePseudo($element, 'footnote-call', $parent, $depth + 1, $numbers) ?? $this->emptyAnchor(null, $parent);
+        $marker = $this->footnotePseudo($element, 'footnote-marker', $style, $depth + 1, $numbers);
+
+        $this->inFootnote = true;
+        $boxes = [];
+        $isReplaced = $element->namespaceURI === self::HTML && in_array($element->localName, ['img', 'barcode'], true);
+        // A picture stands on a line, after the marker.
+        $this->generate($element, $this->inFootnote($isReplaced ? $this->restyle($style, ['display' => 'inline', 'placement' => null]) : $style), $parent, $depth, $boxes);
+        $this->inFootnote = false;
+        $counters->leave($depth);
+        if (count($boxes) === 1 && $boxes[0]->kind === BoxKind::Block && ! str_starts_with($boxes[0]->style->display, 'table') && ! self::holdsTable($boxes[0])) {
+            $box = $boxes[0];
+        } else {
+            $box = new Box(BoxKind::Block, $this->anonymous($parent));
+            $box->children = $this->normalize($parent, $boxes);
+        }
+        if ($marker !== null) {
+            $this->putMarker($box, $marker);
+        }
+        $box = $this->heights->apart($box);
+        if ($this->floats) {
+            FloatNotes::mark($box);
+        }
+
+        if ($this->footnotePrefix === null) {
+            $this->footnotePrefix = 'footnote-';
+            while (array_any(array_keys($this->targets()), fn (int|string $id): bool => str_starts_with((string) $id, (string) $this->footnotePrefix))) {
+                $this->footnotePrefix .= '-';
+            }
+        }
+        $index = count($this->footnotes);
+        $box->id ??= $this->footnotePrefix.($index + 1);
+        $call->id = $this->footnotePrefix.'call-'.($index + 1);
+        $call->link = '#'.$box->id;
+        if ($marker !== null) {
+            $marker->link = '#'.$call->id;
+        }
+        // target-text() may ask for what is in the note.
+        $stack = [$box];
+        while (($inside = array_pop($stack)) !== null) {
+            if ($inside->id !== null) {
+                $this->aside[$inside->id] = $inside;
+            }
+            array_push($stack, ...$inside->children);
+        }
+
+        $note = new Footnote($box, $index, $style->placement->footnote ?? 'auto');
+        $note->numbers = $numbers;
+        $this->footnotes[] = $note;
+        $notes = $call->notes = new BoxNotes;
+        $notes->footnote = $note;
+        if ($page !== null) {
+            $this->mark($call, $page);
+        }
+        $out[] = $call;
+    }
+
+    /**
+     * @param  list<array{Box, list<string|FootnoteNumber>}>  $numbers  Receives the text that waits for the page
+     */
+    private function footnotePseudo(Element $element, string $which, ComputedStyle $parent, int $depth, array &$numbers): ?Box
+    {
+        $this->generator->depth = $depth;
+        $this->generator->isNumberedByPage = $this->footnoteMode === FootnoteMode::ByPage;
+        $pseudo = $this->cascade->pseudo($element, $which, $parent, $this->generator);
+        $this->generator->isNumberedByPage = false;
+        if ($pseudo === null) {
+            return null;
+        }
+        ['style' => $style, 'content' => $content] = $pseudo;
+        if ($style->display !== 'inline' || $style->placement !== null) {
+            $this->warnings->add("\"::$which\" stands in the text: its \"display\", \"float\" and \"position\" are ignored");
+            $style = $this->restyle($style, ['display' => 'inline', 'placement' => null]);
+        }
+        $box = new Box(BoxKind::Inline, $style);
+        $text = $this->text(is_string($content) ? $content : '0', $style);
+        $box->children = $content === '' ? [] : [$text];
+        if ($which === 'footnote-marker') {
+            $notes = $box->notes = new BoxNotes;
+            $notes->pseudo = $which;
+        }
+        if (is_array($content)) {
+            $known = array_values(array_filter($content, static fn (string|object $part): bool => is_string($part) || $part instanceof FootnoteNumber));
+            if (array_any($known, is_object(...))) {
+                if (count($known) < count($content)) {
+                    $this->warnings->add("Ignored target-counter() and target-text() in \"::$which\": footnotes are numbered by page");
+                }
+                $numbers[] = [$text, $known];
+            } else {
+                $this->deferred[] = [$text, $content];
+            }
+        }
+
+        return $box;
+    }
+
+    /** At the start of the first paragraph, so that it does not get a line of its own. */
+    private function putMarker(Box $note, Box $marker): void
+    {
+        $box = $note;
+        while ($box->children !== [] && ! $box->hasInlineChildren()) {
+            $box = $box->children[0];
+            if ($box->marker !== null || str_starts_with($box->style->display, 'table') || self::holdsTable($box)
+                || ($box->style->fontSize <= 0.0 && ($box->children[0]->kind ?? null) === BoxKind::Image)) {
+                $line = new Box(BoxKind::Block, $this->anonymous($note->style));
+                $line->children = [$marker];
+                array_unshift($note->children, $line);
+
+                return;
+            }
+        }
+        array_unshift($box->children, $marker);
+    }
+
+    /** Whether a box begins with a table or its caption, beside which nothing can be put. */
+    private static function holdsTable(Box $box): bool
+    {
+        return $box->children !== [] && str_starts_with($box->children[0]->style->display, 'table');
     }
 
     /**
@@ -717,6 +926,12 @@ final class BoxBuilder
             return;
         }
         ['style' => $style, 'content' => $content] = $pseudo;
+        if (($style->placement->footnote ?? null) !== null) {
+            $style = $this->withoutFootnote($style, false);
+        }
+        if ($this->inFootnote) {
+            $style = $this->inFootnote($style);
+        }
         $this->note($style);
         $box = new Box($style->display === 'inline' ? BoxKind::Inline : BoxKind::Block, $style);
         $notes = $box->notes = new BoxNotes;
@@ -1207,20 +1422,28 @@ final class BoxBuilder
     /** An id may be written as it is or percent-encoded; as it is wins. */
     private function fragment(string $fragment): string
     {
+        $targets = $this->targets();
+        if (! isset($targets[$fragment])) {
+            $fragment = mb_scrub(rawurldecode($fragment), 'UTF-8');
+            if (strcasecmp($fragment, 'top') === 0 && ! isset($targets[$fragment])) {
+                return '#';
+            }
+        }
+
+        return "#$fragment";
+    }
+
+    /** @return array<string, true> every id and anchor name in the document */
+    private function targets(): array
+    {
         if ($this->targets === null) {
             $this->targets = [];
             foreach ($this->document->querySelectorAll('[id], a[name]') as $element) {
                 $this->targets[(string) ($element->getAttribute('id') ?: $element->getAttribute('name'))] = true;
             }
         }
-        if (! isset($this->targets[$fragment])) {
-            $fragment = mb_scrub(rawurldecode($fragment), 'UTF-8');
-            if (strcasecmp($fragment, 'top') === 0 && ! isset($this->targets[$fragment])) {
-                return '#';
-            }
-        }
 
-        return "#$fragment";
+        return $this->targets;
     }
 
     /** Resolves a relative reference (RFC 3986 section 5.2). */
@@ -1286,6 +1509,9 @@ final class BoxBuilder
             $left = $max - strlen($text);
             if ($left <= 0) {
                 break;
+            }
+            if (Footnote::calledBy($box) !== null) {
+                continue;
             }
             $text .= match ($box->kind) {
                 BoxKind::Text => mb_strcut($box->text, 0, $left, 'UTF-8'),

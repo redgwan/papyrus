@@ -23,7 +23,7 @@ final class StyleBuilder
     private const array SIDES = ['Top', 'Right', 'Bottom', 'Left'];
 
     /** Fields that ComputedStyle::$placement stands for, with their initial values */
-    private const array PLACEMENT = ['running' => null, 'float' => 'none', 'clear' => 'none', 'overflowX' => 'visible', 'overflowY' => 'visible'];
+    private const array PLACEMENT = ['running' => null, 'float' => 'none', 'clear' => 'none', 'overflowX' => 'visible', 'overflowY' => 'visible', 'footnotePolicy' => 'auto'];
 
     /** @var array<string, mixed> */
     private readonly array $initial;
@@ -179,7 +179,7 @@ final class StyleBuilder
                 $this->warnings->add('"overflow" cuts nothing off: content that does not fit stays visible');
             }
         }
-        $fields = self::place($fields, $from['direction'] === 'rtl', $root, count($from['textDecoration']));
+        $fields = $this->place($fields, $from['direction'] === 'rtl', $root, count($from['textDecoration']));
         if ($fields['verticalAlign'] !== 'baseline' && $fields['display'] === 'inline') {
             $this->warnings->add("Ignored unsupported value \"{$fields['verticalAlign']}\" for \"vertical-align\"");
             $fields['verticalAlign'] = 'baseline';
@@ -213,10 +213,11 @@ final class StyleBuilder
 
         return [
             'running' => $placement->running,
-            'float' => strtolower($placement->float->name ?? 'none'),
+            'float' => $placement->footnote !== null ? 'footnote' : strtolower($placement->float->name ?? 'none'),
             'clear' => strtolower($placement->clear->name ?? 'none'),
             'overflowX' => $overflow,
             'overflowY' => $overflow,
+            'footnotePolicy' => $placement->footnote ?? 'auto',
         ];
     }
 
@@ -229,7 +230,7 @@ final class StyleBuilder
      * @param  int  $decorations  How many are the parent's
      * @return array<string, mixed>
      */
-    private static function place(array $fields, bool $rtl, bool $root, int $decorations): array
+    private function place(array $fields, bool $rtl, bool $root, int $decorations): array
     {
         $side = static fn (string $value): ?Side => match ($value) {
             'left' => Side::Left,
@@ -243,18 +244,26 @@ final class StyleBuilder
         $float = $root || $fields['running'] !== null ? null : $side($fields['float']);
         $clear = $side($fields['clear']);
         $display = $fields['display'];
-        if ($float !== null && ($display === 'inline' || str_starts_with($display, 'table-'))) {
+        $footnote = null;
+        if ($fields['float'] === 'footnote' && $fields['running'] === null) {
+            if ($root || str_starts_with($display, 'table-')) {
+                $this->warnings->add('Ignored "float: footnote" on the root element or a part of a table');
+            } else {
+                $footnote = $fields['footnotePolicy'];
+            }
+        }
+        if (($float !== null || $footnote !== null) && ($display === 'inline' || str_starts_with($display, 'table-'))) {
             $display = 'block';
         }
         // "clip" alone starts no context (CSS Overflow 3, 3.1), and beside another value it is one too.
         $isContext = $display === 'flow-root'
             || array_any([$fields['overflowX'], $fields['overflowY']], static fn (string $value): bool => $value !== 'visible' && $value !== 'clip');
-        if ($float !== null) {
+        if ($float !== null || $footnote !== null) {
             // Lines drawn on the text around a float are not drawn on its own (CSS Text Decoration 3, 2).
             $fields['textDecoration'] = array_slice($fields['textDecoration'], $decorations);
         }
         $fields['display'] = $display === 'flow-root' ? 'block' : $display;
-        $fields['placement'] = Placement::of($fields['running'], $float, $clear, $isContext && in_array($fields['display'], ['block', 'list-item'], true));
+        $fields['placement'] = Placement::of($fields['running'], $float, $clear, $isContext && in_array($fields['display'], ['block', 'list-item'], true), $footnote);
 
         return array_diff_key($fields, self::PLACEMENT);
     }

@@ -57,8 +57,11 @@ final class PageMarks
         $this->anchors = new LostAnchors;
     }
 
-    /** @param Fragment $root The next page */
-    public function read(Fragment $root, int $number): void
+    /**
+     * @param  Fragment  $root  The text of the next page
+     * @param  Fragment|null  $notes  Its footnotes, which targets may be in
+     */
+    public function read(Fragment $root, int $number, ?Fragment $notes = null): void
     {
         foreach ($this->page as $kind => $names) {
             foreach ($names as $name => [, , $last]) {
@@ -69,7 +72,7 @@ final class PageMarks
         $this->hasContent = false;
         $this->number = $number;
 
-        $stack = [$root];
+        $stack = $notes === null ? [$root] : [$notes, $root];
         while (($fragment = array_pop($stack)) !== null) {
             Budget::check();
             if ($fragment->repeated) {

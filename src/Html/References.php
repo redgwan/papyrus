@@ -8,6 +8,7 @@ use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
+use Papyrus\Layout\Footnote;
 use Papyrus\Layout\PageNumberRef;
 use Papyrus\Limits;
 
@@ -145,6 +146,9 @@ final class References
         $read = 0;
         while (($box = array_pop($stack)) !== null && strlen($text) <= $max && $read++ < 4 * $max) {
             Budget::check();
+            if ($box->notes !== null && (Footnote::calledBy($box) !== null || $box->notes->pseudo === 'footnote-marker')) {
+                continue;
+            }
             if ($box->kind === BoxKind::Text) {
                 $text .= mb_strcut($box->text, 0, $max + 4, 'UTF-8');
             } elseif ($box->kind !== BoxKind::Inline) {
