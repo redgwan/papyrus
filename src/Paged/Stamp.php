@@ -36,11 +36,6 @@ final class Stamp
         $wrapper->children = [self::unbroken($box)];
         // The floats in the box stand in the context that the wrapper starts.
         $wrapper->notes = BoxNotes::around($box);
-        if ($box->notes->positions ?? false) {
-            $notes = $wrapper->notes ??= new BoxNotes;
-            $notes->positions = true;
-            $notes->fixed = $box->notes->fixed ?? [];
-        }
 
         $layout = new BlockLayout($this->inline);
         $fragment = $layout->layoutRoot($wrapper, new Constraints($width, 1e9, true));
