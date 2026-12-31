@@ -24,11 +24,12 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 5.12, 5.13 | merged | Done. Only the Bangla letters and words are checked by a reader |
 | 5.6 | merged | Done, with a setting for front pages and chapters |
 | 2.10 | merged | Done, with the layout bugs above |
-| 5.2 | design merged | ADR 0025, reviewed on 30 December. To be built after floats |
+| 5.2 Footnotes | `task/footnotes`, not pushed yet | Being built after ADR 0025 |
+| 5.7 Named pages | `task/named-pages`, not pushed yet | Being built |
 | 2.3 Floats | merged | Done, ADR 0019 |
 | 2.4 Positioning | `task/positioning`, not pushed yet | Being built |
-| 5.8 Drop caps | `task/drop-caps`, not pushed yet | Being built |
-| Nested tables with a set width | `task/nested-table-width`, not pushed yet | Built, review next |
+| 5.8 Drop caps, with `initial-letter` | `task/drop-caps`, not pushed yet | Reviewed, being corrected |
+| Nested tables with a set width, `align` and `<center>` | merged | Done |
 
 ## How each task runs
 
@@ -104,7 +105,7 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 5.5 | Merge, letterhead, watermark (**sec**, reads outside PDFs) | 1.11 | S | Uses the import tested in Phase 0 | Hostile PDFs fail cleanly |
 | 5.6 | Page numbers that start again: `counter-reset`, `counter-set` and `counter-increment` of `page` | 5.1 | S | One value carried through the page loop | Front pages and chapters count on their own; contents, links and margin boxes show the same numbers; other uses give a warning |
 | 5.7 | Named pages: the `page` property, `@page name`, `@page :blank`, and breaks to a left or right page | 2.3, 5.6 | O | Changes the width and margins between pages; needs an ADR | A picture page to the paper's edge, a title page without header and a chapter that starts on a right-hand page work in one document |
-| 5.8 | Drop caps: `::first-letter`, with `float` | 2.3 | S | Contained once floats exist | Right letter in Latin, Bangla and Arabic, joined letters kept whole |
+| 5.8 | Drop caps: `::first-letter`, with `float` or `initial-letter` | 2.3 | S | Contained once floats exist | Right letter in Latin, Bangla and Arabic, joined letters kept whole |
 | 5.9 | `object-fit` and `object-position` for images | 1.9 | H | One calculation | Matches Chromium for all values |
 | 5.10 | Pages for the press: `bleed` and `marks` in `@page`, with the PDF's trim and bleed boxes | 5.7 | S | The page grows around an unchanged layout | Backgrounds reach the bleed edge, crop marks stand outside it, the boxes are right, the text does not move |
 | 5.11 | Imposition (**sec**, reads outside PDFs): stapled booklets, and perfect-bound sections with 2, 4, 8 or 16 pages a side; creep, binding gutter, marks, right-bound books | 5.5, 5.10 | O | Page order, rotation and creep are easy to get wrong; needs an ADR | A test that folds the sheets reads pages 1, 2, 3 and so on for every scheme; hostile PDFs fail cleanly |
