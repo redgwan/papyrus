@@ -260,11 +260,17 @@ final class AssetLoader implements ImageSource
 
             return null;
         }
+        // Read before a PNG is redrawn, which drops it.
+        $orientation = $type === IMAGETYPE_PNG ? Exif::ofPng($bytes) : Exif::ofJpeg($bytes);
         if ($type === IMAGETYPE_PNG) {
             $bytes = $this->checkPng($bytes, $width, $height, $url);
         }
+        // Orientations 5 to 8 lay the picture on its side.
+        if ($orientation >= 5) {
+            [$width, $height] = [$height, $width];
+        }
 
-        return $bytes === null ? null : new Image($bytes, $width, $height);
+        return $bytes === null ? null : new Image($bytes, $width, $height, $orientation);
     }
 
     /** The PNG to hand to the PDF backend, or null plus a warning if it is unsafe or too costly. */

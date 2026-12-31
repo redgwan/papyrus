@@ -59,7 +59,7 @@ What makes it suitable for both:
 | <img src="docs/images/icons/palette.svg" alt="" width="20" height="20"> | Modern CSS | Variables, `calc()`, nesting, `@layer`, `:is()`, `:has()`, `oklch()` |
 | <img src="docs/images/icons/languages.svg" alt="" width="20" height="20"> | Scripts | Latin, Greek, Cyrillic, Arabic, Hebrew, Urdu, Persian, Bangla, Hindi, Marathi, Nepali, Gujarati, Gurmukhi, Kannada, Malayalam, Odia, Tamil and Telugu; Chinese, Japanese and Korean with a font you add |
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Fonts | Noto Sans, Serif and Mono included; add your own with `font()` or `@font-face` |
-| <img src="docs/images/icons/image.svg" alt="" width="20" height="20"> | Images | PNG and JPEG, fitted to their frame (`object-fit`), also as backgrounds that fill the page |
+| <img src="docs/images/icons/image.svg" alt="" width="20" height="20"> | Images | PNG and JPEG, with text beside them (`float`), fitted to their frame (`object-fit`), or as backgrounds that fill the page. Phone photos stand upright |
 | <img src="docs/images/icons/palette.svg" alt="" width="20" height="20"> | Effects | Rounded corners, gradients, shadows, transforms, opacity and blend modes |
 | <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Barcodes | QR, Code 128 and EAN-13, as vectors |
 | <img src="docs/images/icons/file-stack.svg" alt="" width="20" height="20"> | Existing PDFs | Letterhead, watermarks, and adding pages before or after |
@@ -242,7 +242,8 @@ There are more tools, such as [WeasyPrint](https://weasyprint.org) in Python and
 | :---: | --- | --- |
 | <img src="docs/images/icons/file-text.svg" alt="" width="20" height="20"> | Basic documents | Almost done |
 | <img src="docs/images/icons/list-checks.svg" alt="" width="20" height="20"> | Tables | Done |
-| <img src="docs/images/icons/layout-grid.svg" alt="" width="20" height="20"> | Floats and positioning (first release) | In progress |
+| <img src="docs/images/icons/layout-grid.svg" alt="" width="20" height="20"> | Floats: text beside pictures and boxes | Done |
+| <img src="docs/images/icons/layout-grid.svg" alt="" width="20" height="20"> | Positioning (first release) | In progress |
 | <img src="docs/images/icons/layout-grid.svg" alt="" width="20" height="20"> | Flexbox and grid | Planned |
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Hindi and other Indic scripts | Done |
 | <img src="docs/images/icons/type.svg" alt="" width="20" height="20"> | Arabic, Hebrew and Urdu | Done |

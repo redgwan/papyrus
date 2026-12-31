@@ -217,5 +217,6 @@ return [
     'font-feature-settings' => ['"liga" 0', 'normal'],
     'clip-path' => ['circle(50%)', 'none'],
     'filter' => ['blur(2px)', 'none'],
+    'image-orientation' => ['from-image', 'none'],
     'text-wrap' => ['balance', 'pretty'],
 ];
