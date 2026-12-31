@@ -23,6 +23,7 @@ use Papyrus\Html\HeadingSetting;
 use Papyrus\Html\HtmlLoader;
 use Papyrus\Html\LoadedDocument;
 use Papyrus\Html\PartStarts;
+use Papyrus\Html\QuirksMode;
 use Papyrus\Html\TableOfContents;
 use Papyrus\Import\Composer;
 use Papyrus\Import\PageRanges;
@@ -578,19 +579,20 @@ final class Document
         }
         $assets = new AssetLoader($this->baseDir, $this->limits, $warnings);
         $media = $this->media();
-        $ua = new StyleSheet();
-        (new Parser($warnings, $this->limits, $media))->parse((string) file_get_contents(dirname(__DIR__).'/resources/ua.css'), $ua);
-
         $doc = (new HtmlLoader($assets, $warnings, $this->limits, $media))->load($this->html, $this->css);
+        // Headers and footers are in the mode of the document, as they have no doctype.
+        $defaults = (string) file_get_contents(dirname(__DIR__).'/resources/ua.css').(QuirksMode::of($doc->document) ? QuirksMode::CSS : '');
+        $ua = new StyleSheet();
+        (new Parser($warnings, $this->limits, $media))->parse($defaults, $ua);
+
         $documentUa = $ua;
         $contents = null;
         if ($this->tocDepth !== null) {
             // Its own stylesheet, so that headers and footers keep the plain one.
             $documentUa = new StyleSheet();
             $parser = new Parser($warnings, $this->limits, $media);
-            foreach (['ua', 'toc'] as $name) {
-                $parser->parse((string) file_get_contents(dirname(__DIR__)."/resources/$name.css"), $documentUa);
-            }
+            $parser->parse($defaults, $documentUa);
+            $parser->parse((string) file_get_contents(dirname(__DIR__).'/resources/toc.css'), $documentUa);
             $contents = TableOfContents::insert($doc->document, $this->tocDepth, $warnings, $this->limits);
         }
         // After the contents are added, so that a selector sees what the stylesheet sees.
@@ -599,7 +601,7 @@ final class Document
         if ($labels !== null) {
             if ($documentUa === $ua) {
                 $documentUa = new StyleSheet();
-                (new Parser($warnings, $this->limits, $media))->parse((string) file_get_contents(dirname(__DIR__).'/resources/ua.css'), $documentUa);
+                (new Parser($warnings, $this->limits, $media))->parse($defaults, $documentUa);
             }
             (new Parser($warnings, $this->limits, $media))->parse($labels->css(), $documentUa);
         }

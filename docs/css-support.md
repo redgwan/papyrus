@@ -155,6 +155,8 @@ Korean text breaks between any two syllables, also without styles; `word-break: 
 
 The `align` attribute works as in Chromium. On `div`, `p` and the parts of a table, `left`, `right` and `center` (also written `middle`) align text and place the blocks, images and tables inside; `<center>` does the same. On `h1` to `h6` they align text only. This ends at a `table` inside, whose cells begin at the start again, while the CSS property `text-align` goes on into tables. On a `caption` only `top` and `bottom` count.
 
+HTML without a doctype, or with one from before HTML 4.01, is in quirks mode, as in browsers. Papyrus follows one of its rules: a `table` does not take over the `text-align` of what is around it. Start the HTML with `<!DOCTYPE html>`, or write `table { text-align: inherit }`, if text in tables should follow it. Headers and footers are in the mode of the document.
+
 ## Tables across pages
 
 - `thead` and `tfoot` repeat on every page if each is at most a quarter of the page high. `break-inside: auto` on them turns this off. The footer stands right under the last row of the page.
