@@ -918,7 +918,7 @@ final class PdfFont
     {
         foreach ([0x200B, 0x200D, 0x20] as $cp) {
             $gid = $this->ttf->glyphIdForChar($cp);
-            if ($gid !== 0 && ($cp === 0x20 || $this->ttf->advanceWidth($gid) === 0)) {
+            if ($gid !== 0 && ($cp === 0x20 || ($this->ttf->advanceWidth($gid) === 0 && ! $this->hasInk($gid)))) {
                 $this->useGlyph($gid, mb_chr($cp, 'UTF-8'));
 
                 return $gid;
@@ -926,6 +926,22 @@ final class PdfFont
         }
 
         return null;
+    }
+
+    /** Some fonts draw a mark in their zero-width joiner, which is meant to be seen when editing. */
+    private function hasInk(int $gid): bool
+    {
+        $head = $this->ttf->tableInfo('head');
+        $loca = $this->ttf->tableInfo('loca');
+        if ($head === null || $loca === null) {
+            return false;
+        }
+        $bytes = $this->ttf->bytes();
+        $long = substr($bytes, $head['offset'] + 50, 2) === "\x00\x01";
+        $size = $long ? 4 : 2;
+        $pair = substr($bytes, $loca['offset'] + $gid * $size, 2 * $size);
+
+        return strlen($pair) === 2 * $size && substr($pair, 0, $size) !== substr($pair, $size);
     }
 
     /** The character code of a glyph in a text string, as four hex digits. */

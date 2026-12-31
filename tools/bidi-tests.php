@@ -15,6 +15,7 @@ use Papyrus\Tests\Unit\Text\Bidi\Conformance;
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
+$argv = $_SERVER['argv'] ?? [];
 if (count($argv) < 2) {
     exit("Usage: php tools/bidi-tests.php DIR [--full]\n");
 }

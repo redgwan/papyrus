@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Arabic, Urdu and Hebrew</title>
+<style>
+    @page { size: A4; margin: 18mm }
+    body { font-family: "Noto Sans"; font-size: 11pt; line-height: 1.6 }
+    h1 { font-size: 18pt; margin: 0 0 8pt }
+    h2 { font-size: 13pt; margin: 14pt 0 4pt }
+    p { margin: 0 0 6pt }
+    table { border-collapse: collapse; width: 100% }
+    th, td { border: 1px solid #888; padding: 4pt 8pt; text-align: start }
+    th { background: #eee }
+    .serif { font-family: "Noto Serif" }
+    .nastaliq { font-family: "Noto Nastaliq Urdu"; line-height: 2.4; font-size: 13pt }
+    .mark { border: 1px solid #c00; background: #fee; padding: 0 3pt }
+    .justified { text-align: justify }
+</style>
+</head>
+<body>
+<h1>Right-to-left text</h1>
+
+<section dir="rtl" lang="ar">
+<h2>العربية</h2>
+<p class="justified">يولد جميع الناس أحرارًا متساوين في الكرامة والحقوق. وقد وهبوا عقلًا وضميرًا وعليهم أن يعامل بعضهم بعضًا بروح الإخاء. لكل إنسان حق التمتع بكافة الحقوق والحريات الواردة في هذا الإعلان، دون أي تمييز.</p>
+<p class="serif">فاتورة رقم <span class="mark">INV-2026-0042</span> بتاريخ ٢٩/١٢/٢٠٢٦ (المبلغ: ١٬٢٥٠٫٥٠ ر.س).</p>
+<table>
+<tr><th>الصنف</th><th>الكمية</th><th>السعر</th></tr>
+<tr><td>دفتر</td><td>٣</td><td>12.50</td></tr>
+<tr><td>قلم</td><td>١٠</td><td>2.00</td></tr>
+</table>
+<ol>
+<li>بِسْمِ ٱللَّٰهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</li>
+<li>مـــرحـــبًـــا، لا إله إلا الله</li>
+<li>ال<span style="color:#c00">عر</span>بية: حرف ملوَّن داخل الكلمة</li>
+</ol>
+</section>
+
+<section dir="rtl" lang="ur">
+<h2>اردو</h2>
+<p class="nastaliq">تمام انسان آزاد اور حقوق و عزت کے اعتبار سے برابر پیدا ہوئے ہیں۔ انہیں ضمیر اور عقل ودیعت ہوئی ہے۔</p>
+<p style="font-family: 'Noto Naskh Arabic'">تمام انسان آزاد اور حقوق و عزت کے اعتبار سے برابر پیدا ہوئے ہیں۔ (۲۰٪)</p>
+</section>
+
+<section dir="rtl" lang="he">
+<h2>עברית</h2>
+<p class="justified">כל בני האדם נולדו בני חורין ושווים בערכם ובזכויותיהם. כולם חוננו בתבונה ובמצפון, לפיכך חובה עליהם לנהוג איש ברעהו ברוח של אחווה. זכאי כל אדם לזכויות ולחרויות שנקבעו בהכרזה זו.</p>
+<p class="serif">בְּרֵאשִׁית בָּרָא אֱלֹהִים אֵת הַשָּׁמַיִם וְאֵת הָאָרֶץ׃</p>
+<ul>
+<li>המחיר: 1,250 ₪ (כולל <span class="mark">VAT 18%</span>)</li>
+<li>שלום עולם!</li>
+</ul>
+</section>
+
+<h2>Mixed direction</h2>
+<p>The Arabic word <bdi>مرحبا</bdi> and the Hebrew word <bdi>שלום</bdi> both mean “hello” (more or less).</p>
+<p>A user name in a list: <bdi>إيان</bdi>: 3 posts. Forced order: <bdo dir="rtl">abc (123)</bdo>.</p>
+<p dir="auto">זוהי פסקה עם dir="auto" ועם המילים Hello World באמצע.</p>
+</body>
+</html>

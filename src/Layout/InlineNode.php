@@ -27,6 +27,7 @@ final class InlineNode
     /** @var array{float, float} Width and margin of the edge where the box starts, and where it ends */
     public array $start = [0.0, 0.0];
 
+    /** @var array{float, float} */
     public array $end = [0.0, 0.0];
 
     public function __construct(public readonly Box $box, public readonly float $shift, public readonly ?self $parent)

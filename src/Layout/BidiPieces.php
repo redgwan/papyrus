@@ -147,7 +147,7 @@ final class BidiPieces
 
                 continue;
             }
-            $previous = ord($levels[$from + $length - 1] ?? chr($base));
+            $previous = ord($levels[$from + $length - 1] ?? chr($base & 0xFF));
             $own = substr($levels, $from, $length);
             // The controls have done their work, and fonts need not have glyphs for them.
             if (preg_match('/[\x{61C}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', $piece->text) === 1) {

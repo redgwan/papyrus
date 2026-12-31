@@ -12,6 +12,7 @@ declare(strict_types=1);
  * DerivedBidiClass.txt, as in https://github.com/unicode-org/unicodetools (unicodetools/data/ucd/18.0.0).
  */
 
+$argv = $_SERVER['argv'] ?? [];
 if (count($argv) < 2) {
     exit("Usage: php tools/rtl-tables.php DIR\n");
 }
@@ -75,7 +76,7 @@ $rtl = [];
 for ($c = 0; $c < 0x110000; $c++) {
     if (str_contains('RAn347'.'8', $classes[$c])) {
         $last = count($rtl) - 1;
-        if ($last >= 0 && $rtl[$last][1] === $c - 1) {
+        if ($last >= 0 && ($rtl[$last][1] ?? -2) === $c - 1) {
             $rtl[$last][1] = $c;
         } else {
             $rtl[] = [$c, $c];
@@ -103,7 +104,7 @@ foreach ($read('BidiBrackets.txt') as [$code, $other, $type]) {
 
 $list = static function (array $values, callable $entry, int $perLine = 10): string {
     $out = '';
-    foreach (array_chunk($values, $perLine, true) as $chunk) {
+    foreach (array_chunk($values, max(1, $perLine), true) as $chunk) {
         $parts = [];
         foreach ($chunk as $key => $value) {
             $parts[] = $entry($key, $value);

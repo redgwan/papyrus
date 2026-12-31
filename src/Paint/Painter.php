@@ -99,7 +99,7 @@ final class Painter
     /** @param list<array{Fragment, float, float, float|null, bool}> $content */
     private function content(array $content, Page $page): void
     {
-        /** @var list<array{Fragment, float, float}> $markers List items still waiting for a line */
+        /** @var list<array{Fragment, float, float, float}> $markers List items still waiting for a line */
         $markers = [];
         foreach ($content as [$fragment, $left, $top, $width, $repeated]) {
             $page->isRepeat = $repeated;

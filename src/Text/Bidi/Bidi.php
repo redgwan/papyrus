@@ -163,11 +163,11 @@ final class Bidi
         }
         Budget::check();
         $types = $classes;
-        $levels = str_repeat(chr($base), $length);
+        $levels = str_repeat(chr(($base) & 0xFF), $length);
         $matches = self::explicit($classes, $base, $types, $levels);
         self::sequences($classes, $types, $levels, $base, $brackets, $matches);
         // Removed characters go with what precedes them.
-        $level = chr($base);
+        $level = chr(($base) & 0xFF);
         for ($i = 0; $i < $length; $i++) {
             $i2 = $i + strcspn($classes, self::REMOVED, $i);
             if ($i2 > $i) {
@@ -216,7 +216,7 @@ final class Bidi
                 Budget::check();
             }
             $class = $classes[$i];
-            $levels[$i] = chr($level);
+            $levels[$i] = chr(($level) & 0xFF);
             switch ($class) {
                 case '1':
                 case '2':
@@ -253,12 +253,12 @@ final class Bidi
                         $overflowIsolates--;
                     } elseif ($isolates > 0) {
                         $overflowEmbeddings = 0;
-                        while (! array_pop($stack)[2]) {
+                        while ((array_pop($stack)[2] ?? true) === false) {
                         }
                         $isolates--;
                     }
                     [$level, $override] = $stack[count($stack) - 1];
-                    $levels[$i] = chr($level);
+                    $levels[$i] = chr(($level) & 0xFF);
                     if ($override !== '') {
                         $types[$i] = $override;
                     }
@@ -279,7 +279,7 @@ final class Bidi
                     $level = $base;
                     $override = '';
                     $overflowIsolates = $overflowEmbeddings = $isolates = 0;
-                    $levels[$i] = chr($base);
+                    $levels[$i] = chr(($base) & 0xFF);
                     break;
                 case 'N':
                     break;
@@ -397,7 +397,7 @@ final class Bidi
         foreach ($parts as [$start, $end]) {
             for ($i = $start; $i <= $end; $i++) {
                 if (! str_contains(self::REMOVED, $classes[$i])) {
-                    $levels[$i] = chr($up[$s[$at++]] ?? $level);
+                    $levels[$i] = chr(($up[$s[$at++]] ?? $level) & 0xFF);
                 }
             }
         }
@@ -604,9 +604,9 @@ final class Bidi
             $class = $classes[$i];
             if ($class === 'B' || $class === 'S') {
                 $reset = true;
-                $levels[$i] = chr($base);
+                $levels[$i] = chr(($base) & 0xFF);
             } elseif ($reset && str_contains('W6789'.self::REMOVED, $class)) {
-                $levels[$i] = chr($base);
+                $levels[$i] = chr(($base) & 0xFF);
             } else {
                 $reset = false;
             }
@@ -649,6 +649,6 @@ final class Bidi
             }
         }
 
-        return $order;
+        return array_values($order);
     }
 }

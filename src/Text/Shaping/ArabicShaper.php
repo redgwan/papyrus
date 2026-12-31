@@ -108,8 +108,8 @@ final class ArabicShaper
     /**
      * Sorts one run of marks by combining class, then moves modifier marks to the front.
      *
-     * @param list<Glyph> $glyphs
-     * @param list<int>   $classes
+     * @param array<int, Glyph> $glyphs
+     * @param array<int, int>   $classes
      */
     private static function reorder(array &$glyphs, array &$classes, int $start, int $end): void
     {
@@ -143,8 +143,8 @@ final class ArabicShaper
     }
 
     /**
-     * @param list<Glyph> $glyphs
-     * @param list<int>   $classes
+     * @param array<int, Glyph> $glyphs
+     * @param array<int, int>   $classes
      *
      * @return list<Glyph>
      */
@@ -170,7 +170,7 @@ final class ArabicShaper
             }
         }
 
-        return $out;
+        return array_values($out);
     }
 
     /** Asks for the isolated, initial, medial or final form of each letter. */

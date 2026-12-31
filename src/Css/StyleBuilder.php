@@ -204,7 +204,7 @@ final class StyleBuilder
             if (!isset($userAgent[$left]) || isset($userAgent[$right])) {
                 continue;
             }
-            $authored = static fn (string $name): bool => isset($winners[$name]) && $winners[$name] !== ($userAgent[$name][0] ?? null) && $winners[$name] !== ($userAgent[$name] ?? null);
+            $authored = static fn (string $name): bool => isset($winners[$name]) && $winners[$name] !== ($userAgent[$name] ?? null);
             if (!$authored($right)) {
                 [$state, $value] = $this->resolve($left, $userAgent, [], $variables, $context);
                 if ($state === 'value') {

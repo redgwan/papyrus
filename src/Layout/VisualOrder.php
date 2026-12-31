@@ -67,7 +67,6 @@ final class VisualOrder
             while ($deepest !== $node) {
                 Budget::check();
                 if ($node === null || ($deepest !== null && $deepest->depth >= $node->depth)) {
-                    assert($deepest !== null);
                     $close($deepest, $i - 1);
                     $deepest = $deepest->parent;
                 } else {

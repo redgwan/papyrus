@@ -146,13 +146,14 @@ final class PhpPdfFont implements Font
 
     /**
      * The glyphs of text in a script that needs shaping, or that is shown from right to left;
-     * null for text php-pdf can lay out.
+     * null for text php-pdf can lay out. Without $rtl the script of the text says which way it
+     * runs, which is what measuring needs.
      *
      * @internal
      */
-    public function glyphs(string $text, bool $rtl = false): ?GlyphRun
+    public function glyphs(string $text, ?bool $rtl = null): ?GlyphRun
     {
-        if (!$rtl && !Shaper::handles($text)) {
+        if ($rtl !== true && !Shaper::handles($text)) {
             return null;
         }
         $text = implode('', $this->segments($text));
@@ -181,7 +182,7 @@ final class PhpPdfFont implements Font
         if (!$leading && !$trailing) {
             return new GlyphRun($text, $glyphs);
         }
-        $last = $trailing ? max(array_map(static fn (ShapedGlyph $glyph): int => $glyph->cluster, $glyphs)) : -1;
+        $last = $trailing ? max([0, ...array_map(static fn (ShapedGlyph $glyph): int => $glyph->cluster, $glyphs)]) : -1;
         $kept = [];
         $dropped = false;
         foreach ($glyphs as $glyph) {

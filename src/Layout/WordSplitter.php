@@ -229,10 +229,11 @@ final class WordSplitter
     /** @return \Generator<int, InlinePiece> One piece per cluster */
     private function split(InlinePiece $piece): \Generator
     {
-        assert($piece->font !== null);
+        $font = $piece->font;
+        assert($font !== null);
         foreach (Clusters::each($piece->text) as $cluster) {
-            $width = $this->measurer->width($cluster, $piece->font, $piece->box->style);
-            $part = new InlinePiece(InlinePieceKind::Text, $piece->box, $cluster, $width, $piece->font);
+            $width = $this->measurer->width($cluster, $font, $piece->box->style);
+            $part = new InlinePiece(InlinePieceKind::Text, $piece->box, $cluster, $width, $font);
             $part->inheritDirection($piece);
             yield $part;
         }
@@ -270,15 +271,15 @@ final class WordSplitter
         if ($body !== '') {
             $last = null;
             $runs = $this->measurer->runs($body, $style);
-            // A joiner at the edge of an element's text gives its letter the form it has in the word.
-            if ($isStart && $source->joinsBefore && $runs !== []) {
-                $runs[0]['text'] = "\u{200D}".$runs[0]['text'];
-            }
-            if ($isEnd && $source->joinsAfter && $runs !== []) {
-                $runs[count($runs) - 1]['text'] .= "\u{200D}";
-            }
-            foreach ($runs as $run) {
+            foreach ($runs as $i => $run) {
                 $visible = str_replace(["\u{00AD}", "\u{200B}"], '', $run['text']);
+                // A joiner at the edge of an element's text gives its letter the form it has in the word.
+                if ($i === 0 && $isStart && $source->joinsBefore) {
+                    $visible = "\u{200D}".$visible;
+                }
+                if ($i === count($runs) - 1 && $isEnd && $source->joinsAfter) {
+                    $visible .= "\u{200D}";
+                }
                 // Whether a font draws a variation selector is not known here, and each one
                 // drawn would be letter-spaced, so spaced text goes without them.
                 if ($style->letterSpacing !== 0.0) {
