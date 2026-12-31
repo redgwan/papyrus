@@ -43,9 +43,9 @@ final class LooseMarks
     private function walk(Box $box): void
     {
         if ($box->children === [] || $box->children[0]->kind !== BoxKind::Block) {
-            // The only blocks in inline content are floats.
-            foreach (Floats::in($box) as $float) {
-                $this->walk($float);
+            // Floats, inline-blocks and positioned boxes
+            foreach (Floats::blocksIn($box) as $block) {
+                $this->walk($block);
             }
 
             return;

@@ -23,7 +23,8 @@ final class StyleBuilder
     private const array SIDES = ['Top', 'Right', 'Bottom', 'Left'];
 
     /** Fields that ComputedStyle::$placement stands for, with their initial values */
-    private const array PLACEMENT = ['running' => null, 'float' => 'none', 'clear' => 'none', 'overflowX' => 'visible', 'overflowY' => 'visible'];
+    private const array PLACEMENT = ['position' => null, 'top' => null, 'right' => null, 'bottom' => null, 'left' => null, 'zIndex' => null,
+        'float' => 'none', 'clear' => 'none', 'overflowX' => 'visible', 'overflowY' => 'visible'];
 
     /** @var array<string, mixed> */
     private readonly array $initial;
@@ -211,8 +212,15 @@ final class StyleBuilder
         }
         $overflow = $placement->isContext ? 'hidden' : 'visible';
 
+        [$top, $right, $bottom, $left] = $placement->offsets;
+
         return [
-            'running' => $placement->running,
+            'position' => $placement->running ?? ($placement->position === null ? null : [$placement->position]),
+            'top' => $top,
+            'right' => $right,
+            'bottom' => $bottom,
+            'left' => $left,
+            'zIndex' => $placement->zIndex,
             'float' => strtolower($placement->float->name ?? 'none'),
             'clear' => strtolower($placement->clear->name ?? 'none'),
             'overflowX' => $overflow,
@@ -239,22 +247,38 @@ final class StyleBuilder
             'inline-end' => $rtl ? Side::Left : Side::Right,
             default => null,
         };
+        // The name of running(), or the keyword in a list
+        $running = is_string($fields['position']) ? $fields['position'] : null;
+        $position = is_array($fields['position']) && ! $root ? $fields['position'][0] : null;
+        $offsets = [null, null, null, null];
+        if ($position === 'sticky') {
+            $position = 'relative';
+        } elseif ($position !== null) {
+            $offsets = [$fields['top'], $fields['right'], $fields['bottom'], $fields['left']];
+        }
+        $isAbsolute = $position === 'absolute' || $position === 'fixed';
         // The root is out of any flow, and so is a running element.
-        $float = $root || $fields['running'] !== null ? null : $side($fields['float']);
+        $float = $root || $running !== null || $isAbsolute ? null : $side($fields['float']);
         $clear = $side($fields['clear']);
         $display = $fields['display'];
-        if ($float !== null && ($display === 'inline' || str_starts_with($display, 'table-'))) {
+        $inline = $isAbsolute && ($display === 'inline' || $display === 'inline-block' || $display === 'inline-table');
+        if (($float !== null || $isAbsolute) && ($display === 'inline' || $display === 'inline-block' || str_starts_with($display, 'table-'))) {
+            $display = 'block';
+        } elseif (($float !== null || $isAbsolute) && $display === 'inline-table') {
+            $display = 'table';
+        }
+        if ($root && ($display === 'inline-block' || $display === 'inline-table')) {
             $display = 'block';
         }
         // "clip" alone starts no context (CSS Overflow 3, 3.1), and beside another value it is one too.
         $isContext = $display === 'flow-root'
             || array_any([$fields['overflowX'], $fields['overflowY']], static fn (string $value): bool => $value !== 'visible' && $value !== 'clip');
-        if ($float !== null) {
-            // Lines drawn on the text around a float are not drawn on its own (CSS Text Decoration 3, 2).
+        if ($float !== null || $isAbsolute || $fields['display'] === 'inline-block' || $fields['display'] === 'inline-table') {
+            // Lines drawn on the text around a float or inline-block are not drawn on its own (CSS Text Decoration 3, 2).
             $fields['textDecoration'] = array_slice($fields['textDecoration'], $decorations);
         }
         $fields['display'] = $display === 'flow-root' ? 'block' : $display;
-        $fields['placement'] = Placement::of($fields['running'], $float, $clear, $isContext && in_array($fields['display'], ['block', 'list-item'], true));
+        $fields['placement'] = Placement::of($running, $float, $clear, $isContext && in_array($fields['display'], ['block', 'list-item', 'inline-block'], true), $position, $offsets, $position === null ? null : $fields['zIndex'], $inline);
 
         return array_diff_key($fields, self::PLACEMENT);
     }

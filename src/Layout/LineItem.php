@@ -7,7 +7,7 @@ namespace Papyrus\Layout;
 use Papyrus\Text\Font;
 
 /** A run of text in one font, or an image. */
-final readonly class LineItem
+readonly class LineItem
 {
     /**
      * @param  float  $baselineShift  How far the item sits above (+) the line's baseline

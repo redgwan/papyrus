@@ -22,7 +22,12 @@ final class Properties
         'counter-increment' => ['counterIncrement', false],
         'counter-set' => ['counterSet', false],
         'string-set' => ['stringSet', false],
-        'position' => ['running', false],
+        'position' => ['position', false],
+        'top' => ['top', false],
+        'right' => ['right', false],
+        'bottom' => ['bottom', false],
+        'left' => ['left', false],
+        'z-index' => ['zIndex', false],
         'float' => ['float', false],
         'clear' => ['clear', false],
         'overflow-x' => ['overflowX', false],
@@ -120,6 +125,10 @@ final class Properties
         'border-inline-end-width' => ['border-right-width', 'border-left-width'],
         'border-inline-end-style' => ['border-right-style', 'border-left-style'],
         'border-inline-end-color' => ['border-right-color', 'border-left-color'],
+        'inset-inline-start' => ['left', 'right'],
+        'inset-inline-end' => ['right', 'left'],
+        'inset-block-start' => ['top', 'top'],
+        'inset-block-end' => ['bottom', 'bottom'],
     ];
 
     /**
@@ -131,6 +140,7 @@ final class Properties
         'margin-left' => true, 'margin-right' => true, 'padding-left' => true, 'padding-right' => true,
         'border-left-width' => true, 'border-right-width' => true, 'border-left-style' => true,
         'border-right-style' => true, 'border-left-color' => true, 'border-right-color' => true,
+        'left' => true, 'right' => true, 'top' => true, 'bottom' => true,
     ];
 
     private const array FONT_SIZES = [
@@ -228,7 +238,7 @@ final class Properties
             return self::strings($value, $context);
         }
         if ($name === 'position') {
-            return self::position($value);
+            return self::position($value, $context);
         }
         $parts = Values::components($value);
         if (str_ends_with($name, '-radius')) {
@@ -269,6 +279,8 @@ final class Properties
             'border-top-style', 'border-right-style', 'border-bottom-style', 'border-left-style' => BorderStyle::tryFrom($keyword ?? '') ?? throw new InvalidValue(),
             'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color',
             'color', 'background-color' => Values::color($part, $context->currentColor),
+            'top', 'right', 'bottom', 'left' => $keyword === 'auto' ? null : Values::length($part, $values),
+            'z-index' => self::zIndex($part, $keyword),
             'width', 'height' => $keyword === 'auto' ? null : Values::length($part, $values, true, false),
             'min-width', 'min-height' => $keyword === 'auto' ? new Length(0) : Values::length($part, $values, true, false),
             'max-width', 'max-height' => $keyword === 'none' ? null : Values::length($part, $values, true, false),
@@ -414,20 +426,44 @@ final class Properties
     }
 
     /**
-     * "static", or "running(name)", which takes the element out of the flow for element().
+     * A keyword in a list, or "running(name)", which takes the element out of the flow for element().
      *
      * @param  list<Token>  $value
+     * @return array{string}|string|null null is static, a string is the name of running()
      */
-    private static function position(array $value): ?string
+    private static function position(array $value, PropertyContext $context): array|string|null
     {
-        if (Values::keyword($value) === 'static') {
+        $keyword = Values::keyword($value);
+        if ($keyword === 'static') {
             return null;
+        }
+        if ($keyword === 'sticky' || $keyword === '-webkit-sticky') {
+            $context->warnings->add('"position: sticky" is shown as "relative" without offsets');
+
+            return ['sticky'];
+        }
+        if ($keyword === 'relative' || $keyword === 'absolute' || $keyword === 'fixed') {
+            return [$keyword];
         }
         $words = array_values(array_filter($value, static fn (Token $token): bool => $token->type !== 'ws'));
         $running = count($words) === 3 && $words[0]->type === 'function' && $words[0]->value === 'running'
             && $words[1]->type === 'ident' && $words[2]->type === ')';
 
         return $running ? $words[1]->value : throw new InvalidValue();
+    }
+
+    /** @param non-empty-list<Token> $part */
+    private static function zIndex(array $part, ?string $keyword): ?int
+    {
+        if ($keyword === 'auto') {
+            return null;
+        }
+        $token = $part[0];
+        if (count($part) !== 1 || $token->type !== 'number' || floor($token->number) !== (float) $token->number) {
+            throw new InvalidValue();
+        }
+
+        return (int) max(-2147483647.0, min(2147483647.0, (float) $token->number));
     }
 
     /** A string holding a language tag, or nothing where the language is not known. */
@@ -447,12 +483,11 @@ final class Properties
 
     private static function display(?string $keyword, PropertyContext $context): string
     {
-        if (in_array($keyword, ['block', 'inline', 'list-item', 'flow-root', 'none', ...self::TABLE_PARTS], true)) {
+        if (in_array($keyword, ['block', 'inline', 'inline-block', 'inline-table', 'list-item', 'flow-root', 'none', ...self::TABLE_PARTS], true)) {
             return $keyword;
         }
         $used = match (true) {
-            $keyword === 'inline-table' => 'table',
-            in_array($keyword, ['inline-block', 'inline-flex', 'inline-grid', 'contents'], true) => 'inline',
+            in_array($keyword, ['inline-flex', 'inline-grid', 'contents'], true) => 'inline',
             in_array($keyword, ['flex', 'grid'], true) => 'block',
             default => throw new InvalidValue(),
         };

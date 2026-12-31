@@ -36,6 +36,10 @@ final class FloatNotes
         if ($box->kind === BoxKind::Float) {
             return [true, false];
         }
+        // What floats in them stays in them.
+        if ($box->kind === BoxKind::Atomic || $box->kind === BoxKind::Positioned) {
+            return [false, false];
+        }
         if ($box->kind !== BoxKind::Block) {
             return [$floats, $clears];
         }

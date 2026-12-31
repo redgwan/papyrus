@@ -113,6 +113,12 @@ final class BoxBuilder
     /** Whether anything floats or clears floats */
     private bool $floats = false;
 
+    /** Whether anything is positioned or transformed */
+    private bool $positions = false;
+
+    /** @var \WeakMap<ComputedStyle, ComputedStyle> Like $holders, for what would have been a block */
+    private \WeakMap $blockHolders;
+
     /** @var \WeakMap<ComputedStyle, ComputedStyle> style of the element around a float => style of what stands for it in the text */
     private \WeakMap $holders;
 
@@ -171,7 +177,8 @@ final class BoxBuilder
         $this->anonymous = new \WeakMap();
         $this->unindented = new \WeakMap();
         $this->holders = new \WeakMap();
-        $this->floats = false;
+        $this->blockHolders = new \WeakMap();
+        $this->floats = $this->positions = false;
         $this->ids = [];
         $this->targets = null;
         $this->elements = $this->number = 0;
@@ -214,6 +221,9 @@ final class BoxBuilder
 
         // Last, as it replaces boxes: the steps above look for some of them.
         $root = $this->heights->resolve($root);
+        if ($this->positions) {
+            PositionNotes::mark($root, $this->warnings, $this->limits);
+        }
         if ($this->floats) {
             FloatNotes::mark($root);
         }
@@ -254,7 +264,11 @@ final class BoxBuilder
             && ! in_array($parent?->display, ['table', 'table-column-group'], true);
         $page = $this->pageMark($style, $stray ? null : $element);
         $start = count($out);
-        $this->generate($element, $style, $parent, $depth, $out);
+        if ($style->display === 'inline-table') {
+            $this->inlineTable($element, $style, $parent, $depth, $out);
+        } else {
+            $this->generate($element, $style, $parent, $depth, $out);
+        }
         if ($page !== null) {
             $box = $out[$start] ?? null;
             // Text and line breaks are not looked for on the pages.
@@ -267,6 +281,7 @@ final class BoxBuilder
         if ($style->placement?->float !== null) {
             $this->float($out, $start, $parent ?? $style);
         }
+        $this->place($out, $start, $style, $parent ?? $style);
         // Elements without content still set their strings.
         if ($style->stringSet !== [] && $isHtml && in_array($name, ['img', 'br', 'wbr', 'barcode'], true)) {
             $anchor = $this->emptyAnchor(null, $style);
@@ -275,6 +290,70 @@ final class BoxBuilder
             array_splice($out, $start, 0, [$anchor]);
         }
         $this->generator->counters->leave($depth);
+    }
+
+    /**
+     * Puts a holder around a box that is positioned or an inline-block, so that it stands in the
+     * text around it.
+     *
+     * @param  list<Box>  $out
+     * @param  int  $from  The first box of the element
+     */
+    private function place(array &$out, int $from, ComputedStyle $style, ComputedStyle $parent): void
+    {
+        $placement = $style->placement;
+        $isAbsolute = $placement?->isAbsolute() ?? false;
+        $this->positions = $this->positions || ($placement !== null && $placement->position !== null) || $style->transform !== [];
+        if (! $isAbsolute && $style->display !== 'inline-block') {
+            return;
+        }
+        $count = count($out);
+        for ($i = $from; $i < $count; $i++) {
+            $box = $out[$i];
+            if ($box->kind !== BoxKind::Block) {
+                continue;
+            }
+            if ($isAbsolute && ($box->style->breakBefore === 'page' || $box->style->breakAfter === 'page')) {
+                $this->warnings->add('Ignored a page break before or after a positioned box');
+            }
+            $holder = new Box(
+                $isAbsolute ? BoxKind::Positioned : BoxKind::Atomic,
+                $isAbsolute ? $this->holder($parent, $placement->inline ?? false) : $box->style,
+            );
+            $holder->children = [$box];
+            $out[$i] = $holder;
+        }
+    }
+
+    /** The style of what stands for a positioned box in the text, which says how it would have stood. */
+    private function holder(ComputedStyle $parent, bool $inline): ComputedStyle
+    {
+        $known = $this->holders[$parent] ??= $this->emptyAnchor(null, $parent)->style;
+
+        return $inline ? $known : ($this->blockHolders[$parent] ??= $this->restyle($known, ['display' => 'block']));
+    }
+
+    /**
+     * An inline-table is an inline-block around a table.
+     *
+     * @param  list<Box>  $out
+     */
+    private function inlineTable(Element $element, ComputedStyle $style, ?ComputedStyle $parent, int $depth, array &$out): void
+    {
+        $from = count($out);
+        $this->generate($element, $this->restyle($style, ['display' => 'table', 'baselineShift' => 0.0, 'verticalAlign' => 'baseline']), $parent, $depth, $out);
+        $inside = array_splice($out, $from);
+        $zero = new Length(0);
+        $box = new Box(BoxKind::Block, $this->restyle($this->anonymous($parent ?? $style), [
+            'display' => 'inline-block', 'baselineShift' => $style->baselineShift, 'verticalAlign' => $style->verticalAlign,
+            'textIndent' => $zero,
+        ]));
+        $box->children = $inside;
+        $notes = $box->notes = new BoxNotes;
+        $notes->isInlineTable = true;
+        $holder = new Box(BoxKind::Atomic, $box->style);
+        $holder->children = [$box];
+        $out[] = $holder;
     }
 
     /**
@@ -414,6 +493,9 @@ final class BoxBuilder
             $holder->children = $this->normalize($parent, $boxes);
         }
         $holder = $this->heights->apart($holder);
+        if ($this->positions) {
+            PositionNotes::mark($holder, $this->warnings, $this->limits);
+        }
         if ($this->floats) {
             FloatNotes::mark($holder);
         }
@@ -610,9 +692,9 @@ final class BoxBuilder
                 }
             }
         }
-        if ($link !== null && $this->floats) {
+        if ($link !== null && ($this->floats || $this->positions)) {
             foreach ($boxes as $box) {
-                foreach ($box->kind === BoxKind::Inline ? Floats::in($box) : [] as $float) {
+                foreach ($box->kind === BoxKind::Inline ? Floats::blocksIn($box) : [] as $float) {
                     $float->link ??= $link;
                 }
             }
@@ -720,6 +802,8 @@ final class BoxBuilder
         $this->note($style);
         $box = new Box($style->display === 'inline' ? BoxKind::Inline : BoxKind::Block, $style);
         $notes = $box->notes = new BoxNotes;
+        // Recorded before the content, which may be empty.
+        $this->positions = $this->positions || $style->transform !== [];
         $notes->pseudo = $which;
         $page = $this->pageMark($style);
         if ($page !== null) {
@@ -736,10 +820,23 @@ final class BoxBuilder
         if ($this->tables->holdsParts($style)) {
             $box->children = $this->tables->children($style, $box->children);
         }
+        if ($style->display === 'inline-table') {
+            $box = $box->withStyle($this->restyle($style, ['display' => 'table', 'baselineShift' => 0.0, 'verticalAlign' => 'baseline']));
+            $holder = new Box(BoxKind::Block, $this->restyle($this->anonymous($parent), ['display' => 'inline-block', 'baselineShift' => $style->baselineShift, 'verticalAlign' => $style->verticalAlign]));
+            $holder->children = [$this->tables->wrap($box, $parent->direction)];
+            $notes = $holder->notes = new BoxNotes;
+            $notes->isInlineTable = true;
+            $atomic = new Box(BoxKind::Atomic, $holder->style);
+            $atomic->children = [$holder];
+            $out[] = $atomic;
+
+            return;
+        }
         $out[] = $style->display === 'table' ? $this->tables->wrap($box, $parent->direction) : $box;
         if ($style->placement?->float !== null) {
             $this->float($out, count($out) - 1, $parent);
         }
+        $this->place($out, count($out) - 1, $style, $parent);
     }
 
     /**
@@ -988,7 +1085,7 @@ final class BoxBuilder
         $image = trim($src) === '' ? null : $this->assets->image($src);
         $id = $this->id($element);
         // An image cannot be a part of a table, only stand in a cell.
-        $isBlock = $style->display !== 'inline' && ! str_starts_with($style->display, 'table-');
+        $isBlock = $style->display !== 'inline' && $style->display !== 'inline-block' && ! str_starts_with($style->display, 'table-');
         if ($image === null) {
             $this->alternative($element, $style, $id, $out);
 
@@ -1098,7 +1195,7 @@ final class BoxBuilder
      */
     private function replaced(ComputedStyle $style, ComputedStyle $parent, ?string $id, array &$out, ?Image $image, ?Symbol $symbol, bool $text = false): void
     {
-        $isBlock = $style->display !== 'inline';
+        $isBlock = $style->display !== 'inline' && $style->display !== 'inline-block';
         if (! $isBlock) {
             $box = new Box(BoxKind::Image, $style);
             $box->image = $image;
@@ -1111,11 +1208,13 @@ final class BoxBuilder
         }
 
         $isFloat = $style->placement?->float !== null;
+        // Out of the flow, the picture says how wide its block is.
+        $isOwn = $isFloat || ($style->placement?->isAbsolute() ?? false);
         // A block image is a block, which has the margins, around the image, which has the rest.
         $zero = new Length(0);
         $inner = new Box(BoxKind::Image, $this->restyle($style, [
             'display' => 'inline', 'marginTop' => $zero, 'marginRight' => $zero,
-            'marginBottom' => $zero, 'marginLeft' => $zero, 'baselineShift' => 0.0, 'placement' => null,
+            'marginBottom' => $zero, 'marginLeft' => $zero, 'baselineShift' => 0.0, 'verticalAlign' => 'baseline', 'placement' => null,
         ]));
         $inner->image = $image;
         $inner->barcode = $symbol;
@@ -1130,9 +1229,9 @@ final class BoxBuilder
             'breakInside' => $style->breakInside,
             'visible' => $style->visible,
             'placement' => $style->placement,
-            'direction' => $isFloat ? 'ltr' : $parent->direction,
+            'direction' => $isOwn ? 'ltr' : $parent->direction,
             'textAlign' => match (true) {
-                $isFloat => 'left',
+                $isOwn => 'left',
                 $style->marginLeft !== null && $style->marginRight !== null && $parent->textAlign === '-webkit-center' => 'center',
                 $style->marginLeft !== null && $style->marginRight !== null => $parent->direction === 'rtl' ? 'right' : 'left',
                 $style->marginLeft !== null => 'left',
@@ -1146,7 +1245,7 @@ final class BoxBuilder
         ]));
         $wrapper->id = $id;
         $wrapper->children = [$inner];
-        if ($isFloat) {
+        if ($isOwn) {
             $notes = $wrapper->notes = new BoxNotes;
             $notes->isReplaced = true;
         }

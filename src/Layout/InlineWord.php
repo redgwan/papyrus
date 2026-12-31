@@ -51,7 +51,7 @@ final class InlineWord
         $this->hasContent = $this->hasContent || match ($piece->kind) {
             InlinePieceKind::Text, InlinePieceKind::Space, InlinePieceKind::Image => true,
             InlinePieceKind::Open, InlinePieceKind::Close => $piece->width !== 0.0,
-            InlinePieceKind::Break, InlinePieceKind::Float => false,
+            InlinePieceKind::Break, InlinePieceKind::Float, InlinePieceKind::Place => false,
         };
     }
 

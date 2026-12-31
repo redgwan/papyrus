@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Papyrus\Paged;
 
 use Papyrus\Budget;
+use Papyrus\Layout\AtomicItem;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\Fragment;
@@ -81,6 +82,7 @@ final class PageMarks
             foreach ($this->anchors->of($fragment) as $box) {
                 $this->box($box);
             }
+            $inside = [];
             foreach ($fragment->lines as $line) {
                 foreach ($line->boxes as $area) {
                     if ($area->isFirst) {
@@ -90,11 +92,13 @@ final class PageMarks
                 foreach ($line->items as $item) {
                     if ($item->box->kind === BoxKind::Image) {
                         $this->box($item->box);
+                    } elseif ($item instanceof AtomicItem) {
+                        $inside[] = $item->fragment;
                     }
                 }
                 $this->hasContent = $this->hasContent || $line->items !== [];
             }
-            foreach ([$fragment->children, $fragment->floats] as $fragments) {
+            foreach ([$fragment->children, $fragment->floats, $inside] as $fragments) {
                 for ($i = count($fragments) - 1; $i >= 0; $i--) {
                     $stack[] = $fragments[$i];
                 }

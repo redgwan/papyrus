@@ -28,6 +28,9 @@ final class LineComposer
 
     private float $lineWidth = 0.0;
 
+    /** @var list<array{int, float, float, string}> Items to align with the top or bottom of the line: key, height with margins, bottom margin, which */
+    private array $aligned = [];
+
     public function __construct(
         private readonly TextMeasurer $measurer,
         private readonly ComputedStyle $style,
@@ -68,6 +71,7 @@ final class LineComposer
         $justify = $justify && $this->style->textAlign === 'justify';
 
         $this->above = $this->below = -INF;
+        $this->aligned = [];
         $this->extend($this->style, 0.0);
         $first = $pieces[0] ?? null;
         if ($first !== null && $first->level !== null) {
@@ -161,19 +165,24 @@ final class LineComposer
                     break;
                 case InlinePieceKind::Image:
                     $flush();
-                    $shift += $piece->box->style->baselineShift;
-                    $this->above = max($this->above, $shift + $piece->marginBottom + $piece->height + $piece->marginTop);
-                    $this->below = max($this->below, -$shift);
                     $items[] = ['box' => $piece->box, 'x' => $x + $piece->before, 'width' => $piece->width - $piece->before - $piece->after,
-                        'shift' => $shift + $piece->marginBottom, 'text' => '', 'font' => null, 'height' => $piece->height,
-                        'spaces' => $spaces, 'own' => 0];
+                        'shift' => $this->replaced($piece, $shift, count($items)), 'text' => '', 'font' => null, 'height' => $piece->height,
+                        'spaces' => $spaces, 'own' => 0, 'fragment' => $piece instanceof AtomicPiece ? $piece->fragment : null];
                     $x += $piece->width;
+                    break;
+                case InlinePieceKind::Place:
+                    $flush();
+                    $items[] = ['box' => $piece->box, 'x' => $x, 'width' => 0.0, 'shift' => $shift, 'text' => '', 'font' => null,
+                        'height' => 0.0, 'spaces' => $spaces, 'own' => 0];
                     break;
                 case InlinePieceKind::Break:
                     break;
             }
         }
         $flush();
+        foreach ($this->align() as $i => $shift) {
+            $items[$i]['shift'] = $shift;
+        }
 
         $free = $this->lineWidth - $indent - $x;
         $stretch = $this->stretch($justify, $free, $spaces);
@@ -181,15 +190,17 @@ final class LineComposer
         $baseline = $this->above;
 
         return new Line(
-            array_map(static fn (array $item): LineItem => new LineItem(
-                $item['box'],
-                $offset + $item['x'] + $stretch * $item['spaces'],
-                $item['width'] + $stretch * $item['own'],
-                $item['shift'],
-                $item['text'],
-                $item['font'],
-                $item['height'],
-            ), $items),
+            array_map(static fn (array $item): LineItem => isset($item['fragment'])
+                ? new AtomicItem($item['box'], $offset + $item['x'] + $stretch * $item['spaces'], $item['width'], $item['shift'], $item['height'], $item['fragment'])
+                : new LineItem(
+                    $item['box'],
+                    $offset + $item['x'] + $stretch * $item['spaces'],
+                    $item['width'] + $stretch * $item['own'],
+                    $item['shift'],
+                    $item['text'],
+                    $item['font'],
+                    $item['height'],
+                ), $items),
             array_map(function (int $index, array $area) use ($ends, $x, $spaces, $offset, $stretch, $baseline): InlineBoxArea {
                 Budget::check();
                 [$endX, $endSpaces] = $ends[$index] ?? [$x, $spaces];
@@ -206,6 +217,71 @@ final class LineComposer
             $this->above + $this->below,
             $baseline,
         );
+    }
+
+    /**
+     * Makes room for a picture or inline-block and says how far its bottom border edge is above
+     * the baseline. One aligned with the top or bottom of the line is placed by align().
+     *
+     * @param  float  $shift  Of the box it stands in
+     * @param  int  $key  Under which align() answers
+     */
+    private function replaced(InlinePiece $piece, float $shift, int $key): float
+    {
+        $style = $piece->box->style;
+        $drop = $piece instanceof AtomicPiece && $piece->drop !== null ? $piece->drop : -$piece->marginBottom;
+        if ($style->verticalAlign === 'baseline') {
+            $shift += $style->baselineShift;
+            $this->above = max($this->above, $shift - $drop + $piece->height + $piece->marginTop);
+            $this->below = max($this->below, $drop + $piece->marginBottom - $shift);
+
+            return $shift - $drop;
+        }
+        $height = $piece->marginTop + $piece->height + $piece->marginBottom;
+        if ($style->verticalAlign === 'top' || $style->verticalAlign === 'bottom') {
+            $this->aligned[$key] = [$key, $height, $piece->marginBottom, $style->verticalAlign];
+
+            return $shift + $piece->marginBottom;
+        }
+        $around = $this->open === [] ? $this->style : $this->open[count($this->open) - 1]['box']->style;
+        [$ascent, $descent] = $this->measurer->metrics($around);
+        // Where the bottom margin edge stands above the baseline
+        $bottom = match ($style->verticalAlign) {
+            // Half the x-height, taken as a quarter of the font size, above the baseline
+            'middle' => $shift + $around->fontSize / 4 - $height / 2,
+            'text-top' => $shift + $ascent - $height,
+            default => $shift - $descent,
+        };
+        $this->above = max($this->above, $bottom + $height);
+        $this->below = max($this->below, -$bottom);
+
+        return $bottom + $piece->marginBottom;
+    }
+
+    /**
+     * Places what is aligned with the top or bottom of the line, which is as high as the rest
+     * needs, or as the highest of these (CSS 2.2, 10.8).
+     *
+     * @return array<int, float> By key: how far the bottom border edge is above the baseline
+     */
+    private function align(): array
+    {
+        foreach ($this->aligned as [, $height, , $side]) {
+            $more = $height - $this->above - $this->below;
+            if ($more > 0) {
+                if ($side === 'top') {
+                    $this->below += $more;
+                } else {
+                    $this->above += $more;
+                }
+            }
+        }
+        $shifts = [];
+        foreach ($this->aligned as [$key, $height, $margin, $side]) {
+            $shifts[$key] = ($side === 'top' ? $this->above - $height : -$this->below) + $margin;
+        }
+
+        return $shifts;
     }
 
     /** @param list<InlinePiece> $pieces */
@@ -309,6 +385,7 @@ final class LineComposer
         foreach ($elements as $element) {
             $x += ($element->start->width ?? 0.0) + ($element->end->width ?? 0.0);
         }
+        $shifts = $this->align();
         $free = $this->lineWidth - $indent - $x;
         $stretch = $this->stretch($justify, $free, $spaces);
         $x = $this->offset($stretch !== 0.0 ? 0.0 : $free, $indent, ($base & 1) === 1);
@@ -346,7 +423,12 @@ final class LineComposer
             $width = $run->width + $stretch * $run->spaces;
             $image = $run->image;
             if ($image !== null) {
-                $items[] = new LineItem($run->box, $x + $image->before, $width - $image->before - $image->after, $run->shift, '', null, $image->height);
+                $shift = $run->aligned === null ? $run->shift : $shifts[$run->aligned] ?? $run->shift;
+                $items[] = $image instanceof AtomicPiece && $image->fragment !== null
+                    ? new AtomicItem($run->box, $x + $image->before, $width - $image->before - $image->after, $shift, $image->height, $image->fragment)
+                    : new LineItem($run->box, $x + $image->before, $width - $image->before - $image->after, $shift, '', null, $image->height);
+            } elseif ($run->box->kind === BoxKind::Positioned) {
+                $items[] = new LineItem($run->box, $x, 0.0, $run->shift);
             } elseif ($run->font !== null) {
                 $items[] = new LineItem($run->box, $x, $width, $run->shift, $run->text, $run->font, 0.0, ($run->level & 1) === 1);
             }
@@ -451,12 +533,15 @@ final class LineComposer
                     break;
                 case InlinePieceKind::Image:
                     $flush();
-                    $shift += $piece->box->style->baselineShift;
-                    $this->above = max($this->above, $shift + $piece->marginBottom + $piece->height + $piece->marginTop);
-                    $this->below = max($this->below, -$shift);
-                    $image = new VisualRun($piece->box, $chain, $level, $shift + $piece->marginBottom, image: $piece);
+                    $at = count($this->aligned);
+                    $image = new VisualRun($piece->box, $chain, $level, $this->replaced($piece, $shift, $at), image: $piece);
                     $image->width = $piece->width;
+                    $image->aligned = count($this->aligned) > $at ? $at : null;
                     $add($image);
+                    break;
+                case InlinePieceKind::Place:
+                    $flush();
+                    $add(new VisualRun($piece->box, $chain, $level, $shift));
                     break;
                 case InlinePieceKind::Break:
                     break;

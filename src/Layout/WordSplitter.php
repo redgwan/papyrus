@@ -87,6 +87,7 @@ final class WordSplitter
                     }
                     break;
                 case InlinePieceKind::Float:
+                case InlinePieceKind::Place:
                     if ($pending === []) {
                         $word->add($piece);
                     } else {
@@ -242,7 +243,7 @@ final class WordSplitter
                 $pending[] = $piece;
                 continue;
             }
-            if ($piece->kind === InlinePieceKind::Close || $piece->kind === InlinePieceKind::Float) {
+            if ($piece->kind === InlinePieceKind::Close || $piece->kind === InlinePieceKind::Float || $piece->kind === InlinePieceKind::Place) {
                 if ($pending === []) {
                     $atom[] = $piece;
                 } else {

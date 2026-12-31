@@ -35,6 +35,9 @@ final class Shorthands
     {
         return match ($name) {
             'margin', 'padding' => self::sides("$name-", ''),
+            'inset' => ['top', 'right', 'bottom', 'left'],
+            'inset-block' => ['inset-block-start', 'inset-block-end'],
+            'inset-inline' => ['inset-inline-start', 'inset-inline-end'],
             'border-width', 'border-style', 'border-color' => self::sides('border-', substr($name, 6)),
             'border-radius' => ['border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius'],
             'border-top', 'border-right', 'border-bottom', 'border-left' => ["$name-width", "$name-style", "$name-color"],
@@ -127,7 +130,8 @@ final class Shorthands
         }
 
         return match ($name) {
-            'margin', 'padding', 'border-width', 'border-style', 'border-color' => self::box($longhands, $parts),
+            'margin', 'padding', 'inset', 'border-width', 'border-style', 'border-color' => self::box($longhands, $parts),
+            'inset-block', 'inset-inline' => self::logicalValues($name, $longhands, $parts),
             'border', 'border-top', 'border-right', 'border-bottom', 'border-left' => self::border($longhands, $parts),
             'border-radius' => self::radius($longhands, $parts),
             'background' => self::background($value),

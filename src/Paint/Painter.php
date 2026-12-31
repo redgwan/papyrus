@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Papyrus\Paint;
 
 use Papyrus\Budget;
+use Papyrus\Layout\AtomicItem;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\Fragment;
 use Papyrus\Style\Color;
+use Papyrus\Style\ComputedStyle;
 use Papyrus\Text\FontProvider;
 
 /** Turns one page's fragments into drawing commands. */
@@ -26,12 +28,25 @@ final class Painter
 
     private Layers $layers;
 
+    /** Whether the page positions something, so that boxes are painted by their stacking context */
+    private bool $positions = false;
+
+    /** @var list<array{int, list<Command>}|null> Positioned boxes and layers of the stacking context being painted */
+    private array $found = [];
+
+    /** How many commands the page had after the background of the box last painted as a whole */
+    private int $behind = 0;
+
+    /** @var array{Box|null, bool} The box whose background covers the page, and whether this is a repeat */
+    private array $painting = [null, false];
+
     public function __construct(private readonly FontProvider $fonts, ?BackgroundPainter $backgrounds = null, ?Layers $layers = null)
     {
         $this->backgrounds = $backgrounds ?? new BackgroundPainter;
         $this->layers = $layers ?? new Layers;
         $this->lines = new LinePainter($fonts, $this->backgrounds, $this->layers);
         $this->anchors = new LostAnchors;
+        $this->lines->atomic = $this->atomic(...);
     }
 
     /**
@@ -45,9 +60,12 @@ final class Painter
             $this->backgrounds->canvas($page, $canvas->style);
         }
 
+        $this->positions = $root->box->notes->positions ?? false;
+        $this->found = [];
+        $this->painting = [$canvas, false];
         $blocks = new AnchorList;
         $lines = new AnchorList;
-        $this->stacked($root, $page, $x, $y, $containerWidth, $canvas, false, $blocks, $lines);
+        $this->stacked($root, $page, $x, $y, $containerWidth, $canvas, false, $blocks, $lines, true);
         $page->anchors = null;
         // Those of the block boxes first, then those on the lines, each in tree order.
         $blocks->appendTo($page->commands);
@@ -58,15 +76,22 @@ final class Painter
      * Paints a box that is composited as one, and then those of its own inside it, which
      * come over the rest of its content (CSS 2.2 appendix E).
      */
-    private function stacked(Fragment $root, Page $page, float $x, float $y, float $containerWidth, ?Box $canvas, bool $repeated, AnchorList $blockAnchors, AnchorList $lineAnchors): void
+    private function stacked(Fragment $root, Page $page, float $x, float $y, float $containerWidth, ?Box $canvas, bool $repeated, AnchorList $blockAnchors, AnchorList $lineAnchors, bool $isContext = false): void
     {
         $page->isRepeat = $repeated;
+        $isContext = $this->positions && ($isContext || $this->isContext($root->box->style));
+        $outer = [];
+        if ($isContext) {
+            $outer = $this->found;
+            $this->found = [];
+        }
         $close = $this->layers->open($page, $root->box->style, $x, $y, $root->width, $root->height);
         if ($close !== null) {
             // Every block's background and borders come first, then the content.
             $inside = $floats = [];
             $page->anchors = $blockAnchors;
             $content = $this->blocks($root, $page, $x, $y, $containerWidth, $canvas, $repeated, $inside, $floats);
+            $behind = $this->behind;
             foreach ($floats as [$fragment, $left, $top, $container, $again, $blocks, $lines]) {
                 $this->stacked($fragment, $page, $left, $top, $container, $canvas, $again, $blocks, $lines);
             }
@@ -74,11 +99,104 @@ final class Painter
             $page->anchors = $lineAnchors;
             $this->content($content, $page);
             foreach ($inside as [$fragment, $left, $top, $container, $again, $blocks, $lines]) {
+                if (! $this->positions) {
+                    $this->stacked($fragment, $page, $left, $top, $container, $canvas, $again, $blocks, $lines);
+
+                    continue;
+                }
+                // Painted aside, and put in its place in the context later. What it finds follows it.
+                $slot = count($this->found);
+                $this->found[] = null;
+                $kept = $page->commands;
+                $page->commands = [];
+                $anchors = $page->anchors;
                 $this->stacked($fragment, $page, $left, $top, $container, $canvas, $again, $blocks, $lines);
+                $page->anchors = $anchors;
+                $this->found[$slot] = [$fragment->box->style->placement->zIndex ?? 0, $page->commands];
+                $page->commands = $kept;
+            }
+            if ($isContext) {
+                $this->assemble($page, $behind);
             }
             $this->layers->close($page, $close);
         }
+        if ($isContext) {
+            $this->found = $outer;
+        }
         $page->isRepeat = false;
+    }
+
+    /** A positioned box with a z-index, a fixed box, and every layer, keep what is inside to themselves. */
+    private function isContext(ComputedStyle $style): bool
+    {
+        $placement = $style->placement;
+
+        return ($placement?->position !== null && ($placement->zIndex !== null || $placement->position === 'fixed'))
+            || $style->opacity < 1 || $style->blendMode !== 'normal' || $style->transform !== [];
+    }
+
+    /**
+     * Those with a negative z-index go under everything but the context's own background, the
+     * others on top: by z-index, and in the order of the document among equals (CSS 2.2, E).
+     *
+     * @param  int  $behind  Where the negative ones go
+     */
+    private function assemble(Page $page, int $behind): void
+    {
+        $units = array_values(array_filter($this->found));
+        if ($units === []) {
+            return;
+        }
+        usort($units, static fn (array $a, array $b): int => $a[0] <=> $b[0]);
+        $negative = [];
+        $others = [];
+        foreach ($units as [$z, $commands]) {
+            Budget::check();
+            foreach ($commands as $command) {
+                if ($z < 0) {
+                    $negative[] = $command;
+                } else {
+                    $others[] = $command;
+                }
+            }
+        }
+        if ($negative !== []) {
+            array_splice($page->commands, $behind, 0, $negative);
+        }
+        foreach ($others as $command) {
+            $page->commands[] = $command;
+        }
+    }
+
+    /** An inline-block is painted as a whole where its line has it. */
+    private function atomic(AtomicItem $item, Page $page, float $x, float $y, float $container): void
+    {
+        $fragment = $item->fragment;
+        // Where a relative one was shifted to
+        $x += $fragment->x;
+        $y += $fragment->y;
+        $anchors = $page->anchors;
+        $blocks = new AnchorList;
+        $lines = new AnchorList;
+        if ($anchors !== null) {
+            array_push($anchors->items, $blocks, $lines);
+        }
+        $repeated = $page->isRepeat;
+        [$canvas] = $this->painting;
+        if ($this->positions && ($fragment->box->style->placement?->position !== null)) {
+            // Positioned, so it comes over the rest, at its z-index.
+            $slot = count($this->found);
+            $this->found[] = null;
+            $kept = $page->commands;
+            $page->commands = [];
+            $this->stacked($fragment, $page, $x, $y, $container, $canvas, $repeated, $blocks, $lines);
+            $this->found[$slot] = [$fragment->box->style->placement->zIndex ?? 0, $page->commands];
+            $page->commands = $kept;
+        } else {
+            $this->stacked($fragment, $page, $x, $y, $container, $canvas, $repeated, $blocks, $lines);
+        }
+        $page->anchors = $anchors;
+        $page->isRepeat = $repeated;
     }
 
     /**
@@ -110,7 +228,7 @@ final class Painter
             }
             $box = $fragment->box;
             $style = $box->style;
-            if ($fragment !== $root && $this->layers->isLayer($style)) {
+            if ($fragment !== $root && ($this->layers->isLayer($style) || ($this->positions && $style->placement?->position !== null))) {
                 $blocks = new AnchorList;
                 $lines = new AnchorList;
                 if ($page->anchors !== null) {
@@ -122,6 +240,9 @@ final class Painter
                 continue;
             }
             $this->box($fragment, $page, $left, $top, $container, $box === $canvas);
+            if ($fragment === $root) {
+                $this->behind = count($page->commands);
+            }
             [$contentLeft, $contentTop, $contentWidth] = self::contentBox($fragment, $left, $top, $container);
 
             $isItem = $box->marker !== null && ($fragment->hasMarker ?? $fragment->isFirst);
@@ -150,7 +271,7 @@ final class Painter
                     array_push($page->anchors->items, $blocks, $lines);
                 }
                 $entry = [$float, $left + $float->x, $top + $float->y, $contentWidth, $repeated || $float->repeated, $blocks, $lines];
-                if ($this->layers->isLayer($float->box->style)) {
+                if ($this->layers->isLayer($float->box->style) || ($this->positions && $float->box->style->placement?->position !== null)) {
                     $layered[] = $entry;
                 } else {
                     $floats[] = $entry;

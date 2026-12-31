@@ -6,12 +6,14 @@ namespace Papyrus\Paged;
 
 use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
+use Papyrus\Layout\Atomics;
 use Papyrus\Layout\BlockLayout;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\Constraints;
 use Papyrus\Layout\Fragment;
 use Papyrus\Layout\LineBuilder;
+use Papyrus\Layout\Positioner;
 use Papyrus\Layout\TableModels;
 use Papyrus\Paint\BackgroundPainter;
 use Papyrus\Paint\ImageSource;
@@ -56,11 +58,10 @@ final class PageRenderer
     {
         $styles = new PageStyles($setup, $this->warnings);
         $width = $styles->contentWidth();
-        $lines = new LineCache(new LineBuilder($this->fonts));
-        $tables = new TableModels($lines, $setup->limits, $this->warnings);
+        [$lines, $tables, $atomics] = $this->caches($setup);
         $backgrounds = new BackgroundPainter($this->images, $this->warnings, $setup->limits);
         $painter = new Painter($this->fonts, $backgrounds, new Layers($this->warnings, $setup->limits));
-        $stamp = new Stamp($lines, $painter);
+        $stamp = new Stamp($lines, $painter, $this->warnings);
         $margins = new MarginBoxes($styles->styler, $lines, $stamp, $this->warnings, $setup->limits);
 
         $header = $setup->header;
@@ -101,16 +102,15 @@ final class PageRenderer
         };
         $numbers = $needs === null || $needs->numbers === [] ? null : new PageNumbers($needs->numbers);
         // Lines and table columns depend on the numbers, so a new pass with numbers measures anew.
-        $fresh = function () use (&$lines, &$tables, $setup): void {
-            $lines = new LineCache(new LineBuilder($this->fonts));
-            $tables = new TableModels($lines, $setup->limits, $this->warnings);
+        $fresh = function () use (&$lines, &$tables, &$atomics, $setup): void {
+            [$lines, $tables, $atomics] = $this->caches($setup);
         };
         // A number that starts again may be wider than any page count, so it is counted before it is measured.
         $shows = self::shows($header, '{pages}') || self::shows($footer, '{pages}')
             || ($renumbers && (self::shows($header, '{page}') || self::shows($footer, '{page}')))
             || array_any([1, 2, 3], static fn (int $number): bool => $margins->usesPageCount($styles->page($number)));
         $found = null;
-        $counted = function () use ($root, $styles, $area, &$lines, &$tables, $setup, $numbers, $fresh, &$found, $renumbers, $shows): int {
+        $counted = function () use ($root, $styles, $area, &$lines, &$tables, &$atomics, $setup, $numbers, $fresh, &$found, $renumbers, $shows): int {
             if ($numbers !== null) {
                 $fresh();
             }
@@ -119,7 +119,7 @@ final class PageRenderer
                 $found = new PageMarks($styles, $setup->pageFormat);
             }
             $total = 0;
-            foreach ($this->pages($root, $styles, $area, $lines, $tables, $setup) as $number => $fragment) {
+            foreach ($this->pages($root, $styles, $area, $lines, $tables, $atomics, $setup) as $number => $fragment) {
                 $total = $number;
                 $found?->read($fragment, $number);
             }
@@ -170,7 +170,7 @@ final class PageRenderer
 
         $count = 0;
         $last = [0, 'decimal'];
-        foreach ($this->pages($root, $styles, $area, $lines, $tables, $setup) as $number => $fragment) {
+        foreach ($this->pages($root, $styles, $area, $lines, $tables, $atomics, $setup) as $number => $fragment) {
             $style = $styles->page($number);
             $page = new Page($style->width, $style->height);
             $backgrounds->canvas($page, $style->style);
@@ -204,17 +204,30 @@ final class PageRenderer
         return $count;
     }
 
+    /** @return array{LineCache, TableModels, Atomics} What a run over the pages measures with */
+    private function caches(PageSetup $setup): array
+    {
+        $builder = new LineBuilder($this->fonts);
+        $lines = new LineCache($builder);
+        $tables = new TableModels($lines, $setup->limits, $this->warnings);
+        $atomics = new Atomics($lines, $tables);
+        $builder->atomicsWith($atomics);
+
+        return [$lines, $tables, $atomics];
+    }
+
     /**
      * @param  \Closure(PageStyle): array{float, float}  $area  top and height of the content area
      * @return \Generator<int, Fragment> by page number
      */
-    private function pages(Box $root, PageStyles $styles, \Closure $area, LineCache $lines, TableModels $tables, PageSetup $setup): \Generator
+    private function pages(Box $root, PageStyles $styles, \Closure $area, LineCache $lines, TableModels $tables, Atomics $atomics, PageSetup $setup): \Generator
     {
         $limits = $setup->limits;
         $token = null;
         $number = 0;
         /** @var \WeakMap<Box, array{float, int}> $solid */
         $solid = new \WeakMap;
+        $positioner = ($root->notes->positions ?? false) ? new Positioner($tables, $this->warnings, $root) : null;
         // Building the boxes left cycles behind, which layout would otherwise hold on to.
         gc_collect_cycles();
         do {
@@ -224,14 +237,29 @@ final class PageRenderer
             }
             Budget::check();
             $lines->nextPage();
-            $constraints = new Constraints($styles->contentWidth(), $area($styles->page($number))[1], true);
+            $atomics->nextPage();
+            $width = $styles->contentWidth();
+            $height = $area($styles->page($number))[1];
+            $constraints = new Constraints($width, $height, true);
             // A new layout for each page, so that only the line cache outlives it.
             $layout = new BlockLayout($lines, $solid, $tables);
-            $fragment = self::withoutCollector(static fn (): Fragment => $layout->layoutRoot($root, $constraints, $token));
+            $isOver = $number > 1 && $token === null;
+            $fragment = self::withoutCollector(static function () use ($layout, $root, $constraints, $token, $positioner, $isOver, $width, $height): Fragment {
+                // A page below the end of the flow has only positioned boxes.
+                $fragment = $isOver ? new Fragment($root, width: $width, isFirst: false, isLast: false) : $layout->layoutRoot($root, $constraints, $token);
+                if ($positioner === null) {
+                    return $fragment;
+                }
+                $token = $fragment->breakToken;
+                $fragment = $positioner->page($fragment, $layout, $width, $height);
+                $fragment->breakToken = $token;
+
+                return $fragment;
+            });
             $token = $fragment->breakToken;
 
             yield $number => $fragment;
-        } while ($token !== null);
+        } while ($token !== null || $positioner?->isWaiting());
     }
 
     /**

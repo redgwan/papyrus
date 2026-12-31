@@ -40,14 +40,14 @@ final class InlineCollector
     private string $previous = '';
 
     /** @param bool $measuring  The block's width is not known yet: percentages count as auto */
-    private function __construct(private readonly float $width, private readonly bool $measuring = false)
+    private function __construct(private readonly float $width, private readonly bool $measuring = false, private readonly ?Atomics $atomics = null)
     {
     }
 
     /** @return list<InlinePiece> */
-    public static function collect(Box $block, ?float $width): array
+    public static function collect(Box $block, ?float $width, ?Atomics $atomics = null): array
     {
-        $collector = new self($width ?? 0.0, $width === null);
+        $collector = new self($width ?? 0.0, $width === null, $atomics);
         foreach ($block->children as $child) {
             $collector->add($child);
         }
@@ -68,7 +68,7 @@ final class InlineCollector
         foreach ($pieces as $piece) {
             Budget::check();
             if ($piece->kind !== InlinePieceKind::Text) {
-                $isPlainEdge = in_array($piece->kind, [InlinePieceKind::Open, InlinePieceKind::Close, InlinePieceKind::Float], true) && $piece->width === 0.0;
+                $isPlainEdge = in_array($piece->kind, [InlinePieceKind::Open, InlinePieceKind::Close, InlinePieceKind::Float, InlinePieceKind::Place], true) && $piece->width === 0.0;
                 $previous = $isPlainEdge ? $previous : null;
 
                 continue;
@@ -105,6 +105,8 @@ final class InlineCollector
             BoxKind::LineBreak => $this->forceBreak($box),
             BoxKind::Image => $this->image($box),
             BoxKind::Float => $this->pieces[] = new InlinePiece(InlinePieceKind::Float, $box),
+            BoxKind::Positioned => $this->pieces[] = new InlinePiece(InlinePieceKind::Place, $box),
+            BoxKind::Atomic => $this->atomic($box),
             default => $this->inline($box),
         };
     }
@@ -227,6 +229,41 @@ final class InlineCollector
             marginBottom: $style->marginBottom?->resolve($base) ?? 0.0,
         );
         $piece->flexible = $this->measuring && (($style->width->percent ?? 0.0) !== 0.0 || ($style->maxWidth->percent ?? 0.0) !== 0.0);
+        $this->pieces[] = $piece;
+        $this->collapsed = false;
+        $this->previous = '';
+    }
+
+    private function atomic(Box $box): void
+    {
+        $inner = $box->children[0] ?? null;
+        if ($inner === null || $this->atomics === null) {
+            return;
+        }
+        $style = $inner->style;
+        $base = $this->width;
+        $left = $style->marginLeft?->resolve($base) ?? 0.0;
+        $right = $style->marginRight?->resolve($base) ?? 0.0;
+        if ($this->measuring) {
+            // Percentages count as auto, so the width is not the one it will have.
+            [$least, $most] = $this->atomics->widths($inner);
+            $piece = new AtomicPiece(InlinePieceKind::Image, $box, width: $most);
+            $piece->least = $least;
+        } else {
+            [$fragment, $baseline] = $this->atomics->layout($inner, $base);
+            $piece = new AtomicPiece(
+                InlinePieceKind::Image,
+                $box,
+                width: $left + $fragment->width + $right,
+                before: $left,
+                after: $right,
+                height: $fragment->height,
+                marginTop: $style->marginTop?->resolve($base) ?? 0.0,
+                marginBottom: $style->marginBottom?->resolve($base) ?? 0.0,
+            );
+            $piece->fragment = $fragment;
+            $piece->drop = $baseline === null ? null : $fragment->height - $baseline;
+        }
         $this->pieces[] = $piece;
         $this->collapsed = false;
         $this->previous = '';

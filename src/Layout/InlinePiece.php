@@ -7,7 +7,7 @@ namespace Papyrus\Layout;
 use Papyrus\Text\Font;
 
 /** One step of a block's inline content, in logical order. */
-final class InlinePiece
+class InlinePiece
 {
     /** Embedding level of the bidirectional algorithm; null where all runs left to right */
     public ?int $level = null;

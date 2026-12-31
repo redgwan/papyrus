@@ -111,6 +111,10 @@ final readonly class Limits
         public int $maxRunningBoxes = 1000,
         /** Headings in the table of contents */
         public int $maxTocEntries = 3000,
+        /** Absolute and fixed boxes of one document; later ones are left out */
+        public int $maxPositioned = 10_000,
+        /** Fixed boxes of one document, which are laid out again on every page */
+        public int $maxFixed = 100,
     ) {
     }
 }

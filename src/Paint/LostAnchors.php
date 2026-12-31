@@ -60,7 +60,7 @@ final class LostAnchors
             if ($box->kind === BoxKind::LineBreak) {
                 $broken = true;
                 $trailing = [];
-            } elseif ($box->kind === BoxKind::Image || ($box->kind === BoxKind::Text && trim($box->text) !== '')) {
+            } elseif ($box->kind === BoxKind::Image || $box->kind === BoxKind::Atomic || ($box->kind === BoxKind::Text && trim($box->text) !== '')) {
                 $broken = false;
                 $trailing = [];
             }
@@ -71,7 +71,7 @@ final class LostAnchors
                 }
             }
             // A float has a fragment of its own.
-            for ($i = $box->kind === BoxKind::Float ? -1 : count($box->children) - 1; $i >= 0; $i--) {
+            for ($i = in_array($box->kind, [BoxKind::Float, BoxKind::Atomic, BoxKind::Positioned], true) ? -1 : count($box->children) - 1; $i >= 0; $i--) {
                 $stack[] = $box->children[$i];
             }
         }

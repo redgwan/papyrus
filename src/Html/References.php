@@ -139,7 +139,7 @@ final class References
         // A stack, not recursion, and a bound on the boxes read, so that many empty ones cost little.
         $stack = array_reverse(array_values(array_filter(
             $children,
-            static fn (Box $child): bool => ($child->kind === BoxKind::Float ? $child->children[0] : $child)->notes?->pseudo === $pseudo,
+            static fn (Box $child): bool => (in_array($child->kind, [BoxKind::Float, BoxKind::Atomic, BoxKind::Positioned], true) && $child->children !== [] ? $child->children[0] : $child)->notes?->pseudo === $pseudo,
         )));
         $text = '';
         $read = 0;

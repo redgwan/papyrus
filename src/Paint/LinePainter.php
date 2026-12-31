@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Papyrus\Paint;
 
 use Papyrus\Budget;
+use Papyrus\Layout\AtomicItem;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\InlineBoxArea;
@@ -32,6 +33,9 @@ final class LinePainter
 
     private readonly Layers $layers;
 
+    /** @var (\Closure(AtomicItem, Page, float, float, float): void)|null Paints an inline-block: item, page, left, top, container width */
+    public ?\Closure $atomic = null;
+
     public function __construct(private readonly FontProvider $fonts, ?BackgroundPainter $backgrounds = null, ?Layers $layers = null)
     {
         $this->layers = $layers ?? new Layers;
@@ -57,7 +61,11 @@ final class LinePainter
         $stretches = $this->stretches($line);
         $this->decorations($line, $stretches, $page, $x, $y, through: false);
         foreach ($line->items as $item) {
-            if ($item->box->kind === BoxKind::Image) {
+            if ($item instanceof AtomicItem) {
+                if ($this->atomic !== null) {
+                    ($this->atomic)($item, $page, $x + $item->x, $y + $line->baseline - $item->baselineShift - $item->height, $width);
+                }
+            } elseif ($item->box->kind === BoxKind::Image) {
                 $this->image($line, $item, $page, $x, $y, $width);
             } else {
                 $this->text($line, $item, $page, $x, $y);
@@ -160,7 +168,7 @@ final class LinePainter
             /** @var \WeakMap<Box, list<InlineBoxArea|LineItem>> $index */
             $index = new \WeakMap;
             foreach ([...$line->boxes, ...$line->items] as $part) {
-                if ($part instanceof InlineBoxArea || $part->box->kind === BoxKind::Image) {
+                if ($part instanceof InlineBoxArea || $part->box->kind === BoxKind::Image || $part instanceof AtomicItem) {
                     $index[$part->box] = [...$index[$part->box] ?? [], $part];
                 }
             }
@@ -288,7 +296,7 @@ final class LinePainter
                 $stretch->from = min($stretch->from, $item->x);
                 $stretch->to = max($stretch->to, $item->x + $item->width);
                 $stretch->visible = $stretch->visible || $style->visible;
-                if ($item->box->kind !== BoxKind::Image
+                if ($item->box->kind !== BoxKind::Image && ! $item instanceof AtomicItem
                     && ($stretch->shift === null || abs($item->baselineShift) < abs($stretch->shift))) {
                     $stretch->shift = $item->baselineShift;
                     $stretch->font = $item->font;

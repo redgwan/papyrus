@@ -75,7 +75,8 @@ final class Box
         $display = $this->style->display;
 
         // The block around a table and its captions
-        return $display === 'table' || $display === 'table-caption' || $this->style->placement?->isContext
+        return $display === 'table' || $display === 'table-caption' || $display === 'inline-block'
+            || ($this->style->placement !== null && ($this->style->placement->isContext || $this->style->placement->isAbsolute()))
             || ($this->children !== [] && ($this->children[0]->style->display === 'table-caption'
                 || $this->children[count($this->children) - 1]->style->display === 'table-caption'));
     }

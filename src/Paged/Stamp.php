@@ -10,7 +10,10 @@ use Papyrus\Layout\BoxKind;
 use Papyrus\Layout\BoxNotes;
 use Papyrus\Layout\Constraints;
 use Papyrus\Layout\Fragment;
+use Papyrus\Diagnostics\Warnings;
 use Papyrus\Layout\InlineLayout;
+use Papyrus\Layout\Positioner;
+use Papyrus\Layout\TableModels;
 use Papyrus\Paint\Bookmark;
 use Papyrus\Paint\Destination;
 use Papyrus\Paint\Page;
@@ -21,7 +24,7 @@ use Papyrus\Style\ComputedStyle;
 /** Lays out and paints a box outside the page flow: headers, footers and margin boxes. */
 final class Stamp
 {
-    public function __construct(private readonly InlineLayout $inline, private readonly Painter $painter)
+    public function __construct(private readonly InlineLayout $inline, private readonly Painter $painter, private readonly Warnings $warnings = new Warnings)
     {
     }
 
@@ -33,8 +36,21 @@ final class Stamp
         $wrapper->children = [self::unbroken($box)];
         // The floats in the box stand in the context that the wrapper starts.
         $wrapper->notes = BoxNotes::around($box);
+        if ($box->notes->positions ?? false) {
+            $notes = $wrapper->notes ??= new BoxNotes;
+            $notes->positions = true;
+            $notes->fixed = $box->notes->fixed ?? [];
+        }
 
-        return (new BlockLayout($this->inline))->layoutRoot($wrapper, new Constraints($width, 1e9, true));
+        $layout = new BlockLayout($this->inline);
+        $fragment = $layout->layoutRoot($wrapper, new Constraints($width, 1e9, true));
+        if (! ($wrapper->notes->positions ?? false)) {
+            return $fragment;
+        }
+        // The box is as high as its content, and that is the area that positioned boxes refer to.
+        $positioner = new Positioner(new TableModels($this->inline), $this->warnings, $wrapper, true);
+
+        return $positioner->page($fragment, $layout, $width, $fragment->y + $fragment->height);
     }
 
     /** Anchors and bookmarks are left out, as the box may repeat on every page. */

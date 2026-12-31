@@ -42,6 +42,21 @@ final class BoxNotes
     /** On a floated image, a block around the image itself: percentages are of the block outside */
     public bool $isReplaced = false;
 
+    /** On the block around an inline table, whose baseline is that of its first row */
+    public bool $isInlineTable = false;
+
+    /**
+     * On a block with inline content: positioned boxes, shifted inline boxes or inline-blocks
+     * with such inside stand in it. On the root box: the document positions something.
+     */
+    public bool $positions = false;
+
+    /** @var list<Box> On the root box: the holders of fixed boxes, in the order of the document */
+    public array $fixed = [];
+
+    /** @var list<\Papyrus\Style\Placement> On a table cell: the row and row group that are shifted */
+    public array $shifts = [];
+
     /** For a box made around another one, whose floats then stand in it as well */
     public static function around(Box $box): ?self
     {

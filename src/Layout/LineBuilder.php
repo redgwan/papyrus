@@ -22,8 +22,21 @@ final class LineBuilder implements InlineLayout
 
     private int $uses = 0;
 
+    private ?Atomics $atomics = null;
+
     public function __construct(private readonly FontProvider $fonts)
     {
+    }
+
+    /** Lays out inline-blocks with the caches of the render. Without it they have their own. */
+    public function atomicsWith(Atomics $atomics): void
+    {
+        $this->atomics = $atomics;
+    }
+
+    private function atomics(): Atomics
+    {
+        return $this->atomics ??= new Atomics($this, new TableModels($this));
     }
 
     public function widths(Box $block, bool $breakWords): array
@@ -39,11 +52,12 @@ final class LineBuilder implements InlineLayout
         $before = null;
         // Directions first, as for the lines themselves: they cut the text, and a line must not
         // come out wider when it is built than it was measured here.
-        foreach ($splitter->words(BidiParagraphs::apply(InlineCollector::collect($block, null), $block), $block) as $word) {
+        foreach ($splitter->words(BidiParagraphs::apply(InlineCollector::collect($block, null, $this->atomics()), $block), $block) as $word) {
             Budget::check();
             $needed = $word->fit();
             foreach ($word->pieces as $piece) {
                 $needed -= $piece->flexible ? $piece->width : 0.0;
+                $needed -= $piece instanceof AtomicPiece ? $piece->width - $piece->least : 0.0;
             }
             if ($breakWords && $needed > $narrowest && self::mayBreak($word)) {
                 $needed = 0.0;
@@ -90,7 +104,7 @@ final class LineBuilder implements InlineLayout
 
     public function text(Box $block, float $width): InlineText
     {
-        $pieces = BidiParagraphs::apply(InlineCollector::collect($block, $width), $block);
+        $pieces = BidiParagraphs::apply(InlineCollector::collect($block, $width, $this->atomics()), $block);
 
         return new InlineText($block, $width, $pieces, WordSplitter::marked($pieces));
     }
@@ -125,7 +139,7 @@ final class LineBuilder implements InlineLayout
             $hasContent = $hasContent || $word->hasContent;
         };
 
-        foreach ($splitter->words(BidiParagraphs::apply(InlineCollector::collect($block, $width), $block), $block) as $word) {
+        foreach ($splitter->words(BidiParagraphs::apply(InlineCollector::collect($block, $width, $this->atomics()), $block), $block) as $word) {
             Budget::check();
             $fit = $word->fit();
             // Only the fonts of right-to-left scripts do this, and their text is never at level 0.

@@ -12,6 +12,9 @@ use Papyrus\Text\Font;
  */
 final class VisualRun
 {
+    /** For an item aligned with the top or bottom of the line, its key */
+    public ?int $aligned = null;
+
     public string $text = '';
 
     /** Bytes of white space, which justification widens */
