@@ -31,5 +31,6 @@ Copy [template.md](template.md) to the next number. A **major** change gets an i
 | [0022 Scopes in the display list](0022-scopes-in-the-display-list.md) | **Proposed**, waiting for review |
 | [0024 CFF subsetting, font collections and CJK line breaking](0024-cjk-fonts-and-line-breaking.md) | **Proposed**, waiting for review |
 | [0025 Footnotes](0025-footnotes.md) | **Proposed**, not yet reviewed externally |
+| [0028 Named pages and pages of different width](0028-named-pages.md) | **Proposed**, waiting for review |
 
 ADRs 0001 to 0010 were written on 28 December 2026 for decisions already made in Phases 0 and 1.
