@@ -206,6 +206,10 @@ final class BlockLayout
             && BoxSizes::borderBoxHeight($style, $constraints->width, 0.0) - ($token->consumed ?? 0.0) <= $constraints->available - $constraints->reserve + self::EPSILON;
         $reserve = $endsHere ? 0.0 : $bottom + $constraints->reserve;
         $resume = $token?->resume;
+        if ($resume !== null && $resume->isFrom($contentWidth)) {
+            $token = $this->refit($box, $token, $resume, $contentWidth, $constraints->width);
+            $resume = $token->resume;
+        }
         $space = $constraints->floats;
         $context = null;
         // Without a context around it, which whoever calls has to see to, a box is one: no float gets lost.
@@ -235,8 +239,10 @@ final class BlockLayout
         $open = $context === null ? 0 : count($context->open);
         if ($resume !== null && $resume->isDone) {
             $end = $top;
-        } elseif ($space !== null && $box->hasInlineChildren()
-            && (($box->notes->floats ?? false) || $resume?->position !== null || $space->context->reaches($space->y + $top))) {
+        } elseif ($box->hasInlineChildren()
+            && ($resume?->position !== null || ($space !== null && (($box->notes->floats ?? false) || $space->context->reaches($space->y + $top))))) {
+            // Without floats only a page of another width leads here.
+            $space ??= new FloatSpace(new FloatContext($constraints->available, $reserve, $constraints->atPageTop), 0.0, 0.0);
             $end = (new LinesBesideFloats($this->inline, $this->floats(), $fragment, $inner, $space, $left, $token))->place($top);
         } elseif ($box->hasInlineChildren()) {
             $end = LinePlacement::place($fragment, $this->linesOf($box, $contentWidth), $inner, $top, $token);
@@ -263,7 +269,7 @@ final class BlockLayout
             $next = $fragment->breakToken;
             if ($context->open !== [] || $next?->resume?->floats) {
                 $next ??= new BreakToken(0, resume: new Resume(isDone: true));
-                $fragment->breakToken = new BreakToken($next->child, $next->inner, 0.0, $next->forced, null, $next->marker, ($next->resume ?? new Resume)->withFloats($context->open));
+                $fragment->breakToken = new BreakToken($next->child, $next->inner, 0.0, $next->forced, null, $next->marker, ($next->resume ?? new Resume)->withFloats($context->open, $contentWidth));
             }
         }
         if ($fragment->breakToken !== null) {
@@ -274,6 +280,33 @@ final class BlockLayout
         }
 
         return $this->finish($fragment, $constraints, $end, $end + $bottom, $token->consumed ?? 0.0, $isCell);
+    }
+
+    /**
+     * The token of a box that is wider or narrower on this page than on the one before.
+     *
+     * @param  float  $container  Width of the box around it
+     */
+    private function refit(Box $box, BreakToken $token, Resume $resume, float $width, float $container): BreakToken
+    {
+        $child = $token->child;
+        $position = $resume->position;
+        if ($position === null && $box->hasInlineChildren() && ! $resume->isDone && $child > 0) {
+            // Lines were counted. Where the next one begins in the text holds at any width.
+            $steps = $this->inline->steps($this->inline->text($box, (float) $resume->inside));
+            $steps->lines($child);
+            $position = $steps->position() ?? $steps->end();
+            $child = 0;
+        }
+        $style = $box->style;
+        $floats = $resume->floats === [] ? [] : $this->models->paths->refit(
+            $box,
+            $resume->floats,
+            $style->borderLeftWidth + $style->paddingLeft->resolve($container),
+            $width,
+        );
+
+        return new BreakToken($child, $token->inner, $token->consumed, $token->forced, $token->remaining, $token->marker, new Resume($position, $resume->width === null ? null : 0.0, $floats, $resume->isDone, $width));
     }
 
     /** Content continues on the next page: the fragment fills the rest of this one. */
@@ -409,6 +442,7 @@ final class BlockLayout
                 }
                 if ($childY < INF && $child->startsContext()) {
                     $known = $inner === null ? null : $token?->resume->width ?? $width;
+                    $known = $known === 0.0 ? null : $known;
                     $spot = $context->isEmpty() ? [$space->y + $childY, $space->x + $left, $width, $known ?? $width]
                         : $this->floats()->beside($context, $child, $space->y + $childY, $space->x + $left, $width, $known);
                     [$childY, $origin, $container, $used] = $spot ?? [INF, 0.0, $width, $width];
@@ -457,7 +491,7 @@ final class BlockLayout
                 $placed->breakToken = null;
             }
             if ($placed->breakToken !== null) {
-                $fragment->breakToken = new BreakToken($i, $placed->breakToken, 0.0, $placed->breakToken->forced, resume: $used === $outer[1] || $caption !== null ? null : new Resume(width: $used));
+                $fragment->breakToken = new BreakToken($i, $placed->breakToken, 0.0, $placed->breakToken->forced, resume: $used === $outer[1] || $caption !== null ? null : new Resume(width: $used, inside: $outer[1]));
 
                 return $childY + $placed->height;
             }

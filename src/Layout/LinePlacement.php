@@ -66,7 +66,7 @@ final class LinePlacement
             $y += $line->height;
         }
         if ($end < $total) {
-            $fragment->breakToken = new BreakToken($end);
+            $fragment->breakToken = new BreakToken($end, resume: new Resume(inside: $constraints->width));
         }
 
         return $y;

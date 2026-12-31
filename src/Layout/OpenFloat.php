@@ -11,7 +11,7 @@ use Papyrus\Style\Side;
 final readonly class OpenFloat
 {
     /**
-     * @param  float  $left  Edges of its container, in the context's coordinates; pages are equally wide
+     * @param  float  $left  Edges of its container, in the context's coordinates. FloatPaths finds them anew for a page of another width
      * @param  BreakToken|null  $token  Null when it has not begun
      * @param  list<ComputedStyle>  $effects  Styles of ancestors that are drawn as one with it, outermost first
      */
@@ -32,6 +32,11 @@ final readonly class OpenFloat
     public function goingOn(BreakToken $token): self
     {
         return new self($this->box, $this->left, $this->right, $token, $this->effects);
+    }
+
+    public function between(float $left, float $right): self
+    {
+        return new self($this->box, $left, $right, $this->token, $this->effects);
     }
 
     public function in(ComputedStyle $style): self

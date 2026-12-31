@@ -270,7 +270,8 @@ final class TableLayout
             $placed = [];
             foreach ($ending as $id => $cell) {
                 $offset = $y - $cell->top;
-                $tall = $cell->isFresh() ? $this->models->tall[$cell->box] ?? null : null;
+                [$at, $tall] = $cell->isFresh() ? $this->models->tall[$cell->box] ?? [0.0, null] : [0.0, null];
+                $tall = $tall !== null && $at === $shape->cellWidth($cell->cell) ? $tall : null;
                 if ($tall !== null && $tall - $offset > $room + self::EPSILON) {
                     $isWhole = false;
                     $natural = max($natural, $tall - $offset);
@@ -285,7 +286,7 @@ final class TableLayout
                 $isWhole = $isWhole && $isComplete;
                 $natural = max($natural, $need - $offset);
                 if ($cell->isFresh() && $need - $offset > $room + self::EPSILON && $room < self::ENDLESS / 2) {
-                    $this->models->tall[$cell->box] = $need;
+                    $this->models->tall[$cell->box] = [$shape->cellWidth($cell->cell), $need];
                 }
             }
             [$shifts, $aligned] = $isWhole ? $this->baselines($placed, $ending) : [[], 0.0];

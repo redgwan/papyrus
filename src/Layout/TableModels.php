@@ -42,7 +42,7 @@ final class TableModels
     /** @var \WeakMap<ComputedStyle, Box> */
     private \WeakMap $layers;
 
-    /** @var \WeakMap<Box, float> Heights of cells that did not fit where they were first tried */
+    /** @var \WeakMap<Box, array{float, float}> Heights of cells that did not fit where they were first tried, after their widths */
     public \WeakMap $tall;
 
     /** @var \WeakMap<Box, array{TableShape, int, float}> By table: the least height of the row last asked for */
@@ -60,6 +60,8 @@ final class TableModels
     /** @var \WeakMap<Box, array{float, float}> By float: the width of its container and its own */
     private \WeakMap $fitted;
 
+    public readonly FloatPaths $paths;
+
     public function __construct(
         private readonly InlineLayout $inline,
         private readonly Limits $limits = new Limits,
@@ -72,6 +74,7 @@ final class TableModels
         $this->bordered = new \WeakMap;
         $this->layers = new \WeakMap;
         $this->tall = new \WeakMap;
+        $this->paths = new FloatPaths;
         $this->least = new \WeakMap;
         $this->unrepeatable = new \WeakMap;
         $this->captions = new \WeakMap;
