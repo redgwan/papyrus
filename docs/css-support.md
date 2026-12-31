@@ -39,7 +39,7 @@ The values that Papyrus accepts and ignores for each property, generated from te
 | `border-spacing` | one or two lengths |
 | `caption-side` | `top`, `bottom` |
 | `empty-cells` | `show`, `hide` |
-| `text-align` | `left`, `right`, `start` (initial), `end`, `center`, `justify` |
+| `text-align` | `left`, `right`, `start` (initial), `end`, `center`, `justify`; `-webkit-left`, `-webkit-right` and `-webkit-center`, which place blocks too, as `align` does (see [HTML](#html)) |
 | `direction` | `ltr`, `rtl`. Text of either direction is reordered line by line; a list's padding and markers, the edges of inline boxes and narrow blocks move to the side the direction gives. `all` leaves it alone |
 | `unicode-bidi` | `normal`, `embed`, `isolate`, `bidi-override`, `isolate-override`, `plaintext` |
 | `margin-block`, `padding-block`, `border-block` and their `-start`, `-end`, `-width`, `-style`, `-color` forms | as their physical properties; block start is the top |
@@ -187,6 +187,10 @@ Korean text breaks between any two syllables, also without styles; `word-break: 
 | Barcodes | `barcode` with `type` (`qr`, `code128`, `ean13`), `value`, `error` for QR (`L`, `M`, `Q`, `H`, default `M`), `text` to print the value under `code128` and `ean13`, and `alt` for a value that cannot be drawn; sized and coloured with CSS `width`, `height`, `color`; drawn as vectors, a QR code stays square; close it with `</barcode>`, as HTML ignores `/>` |
 | Other | `style`, `link rel="stylesheet"` (a `data:` URL or a file named `.css`), `style=""`, `hidden`, `align`, `bgcolor` |
 
+The `align` attribute works as in Chromium. On `div`, `p` and the parts of a table, `left`, `right` and `center` (also written `middle`) align text and place the blocks, images and tables inside; `<center>` does the same. On `h1` to `h6` they align text only. This ends at a `table` inside, whose cells begin at the start again, while the CSS property `text-align` goes on into tables. On a `caption` only `top` and `bottom` count.
+
+HTML is always read in standards mode, also without a doctype. Browsers use an older mode there, in which a `table` does not take over the `text-align` of what is around it. Write `table { text-align: start }` to get that.
+
 ## Photos
 
 This holds for `img`, background images and watermarks.
@@ -204,7 +208,7 @@ This holds for `img`, background images and watermarks.
 - `break-before`, `break-after` and `break-inside` work on rows and row groups.
 - Links and bookmarks lead to the first copy of a repeated header.
 
-Differences from browsers: a table's `height` is shared equally, not in proportion, among the rows between header and footer that have cells and no set height. The `height` of a row group counts only if the whole group is on one page, and not for a group without rows. Top padding higher than the page ends with the page. Percentage heights of rows and cells count as `auto`. The background image of a row is placed in each cell separately if the cells are not adjacent or one spans several rows. If a table is too wide, words are broken only as far as `overflow-wrap` allows, and then only as much as needed. The attributes `rules` and `frame` have no effect. The tables of a document may have a million rows times columns together (`Limits::$maxTableSlots`).
+Differences from browsers: a table's `height` is shared equally, not in proportion, among the rows between header and footer that have cells and no set height. The `height` of a row group counts only if the whole group is on one page, and not for a group without rows. Top padding higher than the page ends with the page. Percentage heights of rows and cells count as `auto`. The background image of a row is placed in each cell separately if the cells are not adjacent or one spans several rows. If a table is too wide, words are broken only as far as `overflow-wrap` allows, and then only as much as needed. A table in a cell never gets narrower than its `width` in pixels, within its `min-width` and `max-width`, as in browsers. The attributes `rules` and `frame` have no effect. The tables of a document may have a million rows times columns together (`Limits::$maxTableSlots`).
 
 `direction: rtl` on a table (or `dir="rtl"` on it or around it) puts its first column on the right; widths, spans, borders, repeated headers and captions follow, and of two equal collapsed borders the one further to the start wins. On a row, row group or cell it changes only the text inside. A table stands where the direction of the block around it puts it.
 

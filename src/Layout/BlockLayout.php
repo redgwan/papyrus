@@ -453,7 +453,7 @@ final class BlockLayout
                     return $this->breakBefore($fragment, $i, $start, $constraints, $y, $token, $open);
                 }
                 $childSpace = $child->startsContext() ? null : $space->at(
-                    $left + BoxSizes::offsetX($child->style, $width, BoxSizes::borderBoxWidth($child->style, $width), $box->style->textAlign === '-webkit-center', $box->style->direction === 'rtl'),
+                    $left + BoxSizes::offsetX($child->style, $width, BoxSizes::borderBoxWidth($child->style, $width), $box->style->textAlign, $box->style->direction === 'rtl'),
                     $childY,
                 );
             }
@@ -482,8 +482,7 @@ final class BlockLayout
                 $pending = $through;
             }
 
-            $centre = $box->style->textAlign === '-webkit-center';
-            $placed->x = $origin + BoxSizes::offsetX($child->style, $container, $placed->width, $centre, $box->style->direction === 'rtl');
+            $placed->x = $origin + BoxSizes::offsetX($child->style, $container, $placed->width, $box->style->textAlign, $box->style->direction === 'rtl');
             $placed->y = $childY;
             $fragment->children[] = $placed;
             if ($endsHere && $i >= $last && $placed->breakToken !== null && self::isEmptyRest($child, $placed->breakToken)) {
@@ -728,7 +727,7 @@ final class BlockLayout
             return $strut;
         }
         $inner = BoxSizes::contentWidthFor($style, $width);
-        $space = $space->at(BoxSizes::offsetX($style, $width, BoxSizes::borderBoxWidth($style, $width), false, false) + $style->paddingLeft->resolve($width), 0.0);
+        $space = $space->at(BoxSizes::offsetX($style, $width, BoxSizes::borderBoxWidth($style, $width), 'start', false) + $style->paddingLeft->resolve($width), 0.0);
         foreach ($box->children as $child) {
             $through = $this->throughMargins($child, $inner);
             if ($child->style->placement?->clear !== null || $child->startsContext()) {
@@ -897,7 +896,7 @@ final class BlockLayout
         $tableWidth = $table === null ? $width : $this->models->shape($table, $width)->width;
         $least = $this->models->captionWidth($wrapper, $width);
         $rtl = $wrapper->style->direction === 'rtl';
-        $left = $table === null ? 0.0 : BoxSizes::offsetX($table->style, $width, $tableWidth, $wrapper->style->textAlign === '-webkit-center', $rtl);
+        $left = $table === null ? 0.0 : BoxSizes::offsetX($table->style, $width, $tableWidth, $wrapper->style->textAlign, $rtl);
         $captionWidth = max($tableWidth, min($width, $least));
 
         // Captions wider than their table stick out at its end.

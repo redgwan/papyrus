@@ -5,7 +5,7 @@ main, menu, nav, ol, p, pre, search, section, summary, ul { display: block }
 head, link, meta, script, style, template, title, noscript, datalist, param, source, track { display: none }
 [hidden] { display: none }
 table { display: table; box-sizing: border-box; border-collapse: separate; border-spacing: 2px; text-indent: 0 }
-caption { display: table-caption; text-align: center }
+caption { display: table-caption; text-align: -webkit-center }
 colgroup { display: table-column-group }
 col { display: table-column }
 thead { display: table-header-group; vertical-align: middle; break-inside: avoid }

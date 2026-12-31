@@ -252,7 +252,8 @@ final class LineComposer
         $align = $this->style->textAlign;
         $side = match ($align) {
             'center', '-webkit-center' => 'center',
-            'left', 'right' => $align,
+            'left', '-webkit-left' => 'left',
+            'right', '-webkit-right' => 'right',
             'end' => $rtl ? 'left' : 'right',
             default => $rtl ? 'right' : 'left',
         };
