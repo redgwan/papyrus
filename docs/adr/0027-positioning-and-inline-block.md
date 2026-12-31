@@ -36,7 +36,7 @@ The containing block is seen as one tall box: its height so far plus the part on
 3. A box with `top` and `bottom` (or `height: 100%`) in a block that goes on fills each page and ends where the block ends.
 4. A box that reaches past the bottom of its page is split like any block: whole lines and rows move on.
 5. A box below the end of the document adds pages. One more than 50 pages further down is left out with a warning.
-6. A fixed box is laid out again on every page and is never split. What it shows counts once. One with neither `top` nor `bottom` stands, on pages before its own, at the top of the page area.
+6. A fixed box is laid out again on every page and is never split. What it shows counts once, and so does a change of the `page` counter in it. One with neither `top` nor `bottom` stands, on pages before its own, at the top of the page area.
 
 Browsers lay out all pages first, so they can place a `bottom` box on an earlier page of a split block. We cannot.
 
@@ -52,7 +52,7 @@ Relative inline elements move but keep their place in the painting order of thei
 
 The box is an atomic item on a line, like a picture (`BoxKind::Atomic`). Its width is shrink-to-fit and it is laid out without page breaks when the lines are built. Its baseline is that of its last line, or its bottom margin edge without lines or with `overflow` other than `visible`. `inline-table` is such a box around a table, with the baseline of its first row. `vertical-align` also takes `top`, `middle`, `bottom`, `text-top` and `text-bottom` on it.
 
-A line never splits, so an inline-block never does. One higher than the page area of the page where its block begins is laid out as an ordinary block between the lines around it, with a warning.
+A line never splits, so an inline-block never does. One higher than the page area of the page where its block begins is laid out as an ordinary block between the lines around it, with a warning. This is done for those that are children of the block; one inside an inline element runs off the page, with a warning.
 
 ### Limits
 
@@ -63,8 +63,20 @@ Positioned boxes are counted against `Limits::$maxPositioned`; those above it ar
 - `sticky` offsets.
 - Positioned table rows, row groups and columns as containing blocks; `absolute` cells.
 - Stacking relative inline elements by `z-index`.
-- A new `page` counter value set inside a fixed box.
 - `vertical-align: top`, `middle` and `bottom` on text and pictures (as before).
+
+`Document::watermark()` and letterheads are stamped on the PDF page and have nothing to do with `position: fixed`.
+
+## Measured against Chromium
+
+`tools/compare-positioning.php` prints 178 small cases with both and compares the place of every word, within a pixel. 172 are equal. The six others:
+
+- A relative box shifted out to the side of the page is not found in Chromium's PDF.
+- The static position of a box beside a float, in a block with nothing else, ignores the float.
+- Rows of an absolute table stand two pixels lower on a further page: we keep the `border-spacing` above them.
+- An absolute box whose first line moves to the next page keeps its first margin there.
+- A relative block shifted past the bottom of the page: Chromium moves it on, we draw it off the page.
+- An absolute box at the bottom of a cell that is split: the two split the row differently.
 
 ## Consequences
 

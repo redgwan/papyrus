@@ -157,6 +157,25 @@ final class PositioningTest extends TestCase
     }
 
     #[Test]
+    public function one_inside_an_inline_element_is_reported(): void
+    {
+        $result = self::render('<p><b><span style="display:inline-block">'.str_repeat('b<br>', 15).'</span></b></p>');
+
+        self::assertSame(['An inline-block that is higher than a page, inside an inline element, runs off the page'], $result->warnings());
+    }
+
+    #[Test]
+    public function a_page_counter_change_in_a_fixed_box_counts_once(): void
+    {
+        $result = self::render('<style>@page { @bottom-center { content: counter(page) } }</style><p>a</p>'
+            .'<div style="position:fixed;top:0;right:0;counter-reset:page 10">F</div><p style="break-before:page">b</p>');
+        $words = array_map(static fn (array $page): array => array_column($page['words'], 'text'), PdfInspector::pages($result->bytes()));
+
+        self::assertContains('10', $words[0]);
+        self::assertContains('11', $words[1]);
+    }
+
+    #[Test]
     public function sticky_stays_where_it_is_with_a_warning(): void
     {
         $result = self::render('<p style="position:sticky;top:50px">A</p>');

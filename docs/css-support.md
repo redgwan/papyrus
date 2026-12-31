@@ -59,7 +59,10 @@ The values that Papyrus accepts and ignores for each property, generated from te
 | `float` | `left`, `right`, `none`, `inline-start`, `inline-end`; see [Floats](#floats) |
 | `clear` | `left`, `right`, `both`, `none`, `inline-start`, `inline-end`; on blocks, tables, floats and `br` |
 | `overflow` | `visible`; `hidden`, `auto`, `scroll` contain floats and keep the box beside those before it, but cut nothing off; that is warned about when the box also has a `width`, `height` or `max-height` |
-| `position` | `static`, `running(name)` |
+| `position` | `static`, `relative`, `absolute`, `fixed`, `running(name)`; `sticky` is warned about and stays in place; see [Positioned boxes](#positioned-boxes) |
+| `top`, `right`, `bottom`, `left`, `inset`, `inset-block`, `inset-inline` and their `-start` and `-end` forms | lengths, percentages, `calc()`, `auto`; for positioned boxes |
+| `z-index` | whole numbers and `auto`; for positioned boxes |
+| `display: inline-block`, `inline-table` | see [Inline-blocks](#inline-blocks) |
 | `break-before`, `break-after` | `auto`, `avoid`, `page`, `always`; `left`, `right`, `recto`, `verso` and `all` break like `page`; `avoid-page` acts as `avoid`; `column` and `avoid-column` act as `auto`, without a warning, as there are no columns. `page-break-before` and `page-break-after` take only `auto`, `always`, `avoid`, `left` and `right`; other values are ignored with a warning |
 | `break-inside` | `auto`, `avoid`; `avoid-page` acts as `avoid` and `avoid-column` as `auto`. `page-break-inside` takes only `auto` and `avoid` |
 | `orphans`, `widows` | positive integers |
@@ -88,6 +91,37 @@ When you update from a version without floats, three things change in documents 
 - `break-before` and `break-after` on a float are ignored (warned). Forced breaks inside a float act on the float alone.
 
 Differences from Chromium: a table or `flow-root` box without a width goes below a float if its narrowest content does not fit beside it. Beside a float its percentages, such as `max-width: 50%`, refer to the room there and not to the container. `shape-outside` and `float: footnote` are not supported.
+
+## Positioned boxes
+
+`position: relative` shifts blocks, inline elements, pictures, floats, table cells, rows and row groups. An `absolute` box stands in the nearest ancestor that is positioned or has a `transform`, or else in the page area of the page where it stands in the source. A `fixed` box is shown on every page. All work in table cells, floats, headers, footers, margin boxes and running elements. `Document::watermark()` and letterheads are separate from `position: fixed`: they are stamped on the page under or over all its content.
+
+Across pages:
+
+- A box whose top is known, from `top` or from where it stands in the text, goes on the page where that top lies. It is split between lines or table rows if it reaches past the bottom of a page.
+- A box placed from the bottom of its containing block, or with a percentage of its height, goes on the last page of that block. If its top would be on an earlier page, it starts at the top of the last page.
+- A box with both `top` and `bottom` in a block over several pages fills each page and ends where the block ends.
+- A box below the end of the document adds pages. One more than 50 pages further down is left out, with a warning.
+- A fixed box is never split.
+
+A document may have 10,000 positioned boxes (`Limits::$maxPositioned`), and 100 of them may be fixed (`Limits::$maxFixed`). Boxes above these limits are left out, with a warning.
+
+Differences from Chromium:
+
+- Without a positioned ancestor, Chromium uses the area of the first page, not of the page where the box stands.
+- A relative box shifted past the bottom of its page is drawn there, off the page. Chromium moves it to the next page.
+- A box split right after its top margin keeps that margin on the next page.
+- A box placed by where it stands, beside floats and nothing else, does not move out of their way.
+- The containing block of an inline element that holds blocks does not shift those blocks.
+- `position: sticky` offsets, `absolute` table cells, and table rows as containing blocks are not supported.
+
+## Inline-blocks
+
+An `inline-block` or `inline-table` stands on a line like a picture. Its width is that of its content, as far as there is room, unless you set one. `vertical-align` takes `baseline`, `sub`, `super`, lengths, `top`, `middle`, `bottom`, `text-top` and `text-bottom`.
+
+An inline-block is not split between pages. One higher than a page is laid out as an ordinary block between the lines around it, with a warning. That works when it stands directly in a block. Inside a `span` or other inline element it runs off the page, which is warned about too.
+
+When you update from a version without these, two things change: `position` and its offsets now take effect, and `inline-block` boxes have their own width, height, margins and padding.
 
 ## Right-to-left scripts
 
@@ -332,10 +366,10 @@ The usual patterns, for a cover, a title page, the contents and then three pages
 
 | Input | What happens |
 |---|---|
-| `position` other than `static` and `running()`, `top`, `z-index`, `text-shadow`, `word-spacing`, `font-variant`, `hyphens`, `tab-size`, `column-count`, `flex-direction`, `gap`, `quotes`, `text-overflow` | the declaration is dropped |
+| `text-shadow`, `word-spacing`, `font-variant`, `hyphens`, `tab-size`, `column-count`, `flex-direction`, `gap`, `quotes`, `text-overflow` | the declaration is dropped |
 | `display: flex`, `grid` | laid out as a block |
-| `display: inline-block`, `inline-flex`, `inline-grid`, `contents` | laid out inline |
-| `display: inline-table` | laid out as a table on a line of its own |
+| `display: inline-flex`, `inline-grid`, `contents` | laid out inline |
+| `position: sticky` | treated as `relative` without offsets |
 | Tables wider than the page | laid out as narrow as possible; the rest is cut off |
 | `visibility: collapse` | treated as `hidden` |
 | `vertical-align: top`, `middle`, `bottom`, `text-top`, `text-bottom` on an inline element, such as `span` | warned, and treated as `baseline`. On a block (`p`, `div`) they are kept and do nothing, as in CSS, without a warning. In a table cell only `top`, `middle` and `bottom` take effect; `text-top`, `text-bottom`, `sub`, `super` and lengths act as `baseline` without a warning |

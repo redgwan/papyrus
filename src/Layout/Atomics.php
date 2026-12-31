@@ -56,13 +56,14 @@ final class Atomics
         foreach ($block->children as $child) {
             $inner = $child->kind === BoxKind::Atomic ? $child->children[0] ?? null : null;
             if ($inner === null || $inner->notes?->around === null) {
+                if ($child->kind === BoxKind::Inline) {
+                    $this->nested($child, $width, $page);
+                }
                 $run[] = $child;
 
                 continue;
             }
-            $style = $inner->style;
-            $margins = ($style->marginTop?->resolve($width) ?? 0.0) + ($style->marginBottom?->resolve($width) ?? 0.0);
-            if ($this->layout($inner, $width)[0]->height + $margins <= $page + 0.01) {
+            if ($this->fits($inner, $width, $page)) {
                 $run[] = $child;
 
                 continue;
@@ -86,6 +87,28 @@ final class Atomics
         $copy->children = $children;
 
         return $copy;
+    }
+
+    private function fits(Box $inner, float $width, float $page): bool
+    {
+        $style = $inner->style;
+        $margins = ($style->marginTop?->resolve($width) ?? 0.0) + ($style->marginBottom?->resolve($width) ?? 0.0);
+
+        return $this->layout($inner, $width)[0]->height + $margins <= $page + 0.01;
+    }
+
+    /** An inline element cannot be taken apart, so what is too high in one is only reported. */
+    private function nested(Box $element, float $width, float $page): void
+    {
+        foreach ($element->children as $child) {
+            Budget::check();
+            $inner = $child->kind === BoxKind::Atomic ? $child->children[0] ?? null : null;
+            if ($inner !== null && ! $this->fits($inner, $width, $page)) {
+                $this->warnings->add('An inline-block that is higher than a page, inside an inline element, runs off the page');
+            } elseif ($child->kind === BoxKind::Inline) {
+                $this->nested($child, $width, $page);
+            }
+        }
     }
 
     /**
