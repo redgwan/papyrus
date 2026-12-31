@@ -627,7 +627,7 @@ final class BoxBuilder
         }
         if (is_array($content)) {
             $known = array_values(array_filter($content, static fn (string|object $part): bool => is_string($part) || $part instanceof FootnoteNumber));
-            if (array_any($known, is_object(...))) {
+            if (array_any($known, static fn (string|object $part): bool => is_object($part))) {
                 if (count($known) < count($content)) {
                     $this->warnings->add("Ignored target-counter() and target-text() in \"::$which\": footnotes are numbered by page");
                 }

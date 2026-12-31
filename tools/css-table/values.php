@@ -32,6 +32,7 @@ return [
     'string-set' => ['none', 'chapter "Intro"', 'chapter attr(title)', 'chapter counter(item)', 'chapter counter(page)'],
     'float' => ['left', 'right', 'none', 'inline-start', 'inline-end', 'footnote'],
     'clear' => ['left', 'right', 'both', 'none', 'inline-start', 'inline-end'],
+    'footnote-policy' => ['auto', 'line', 'block'],
     'overflow' => ['hidden', 'visible', 'scroll', 'auto', 'clip'],
     'overflow-x' => ['hidden', 'visible', 'scroll', 'auto', 'clip'],
     'overflow-y' => ['hidden', 'visible', 'scroll', 'auto', 'clip'],

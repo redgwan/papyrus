@@ -417,11 +417,35 @@ final class FootnotePages
             && (($token === null && $style->breakInside === 'avoid') || ! self::showsText($fragment))) {
             return null;
         }
+        if ($fragment->breakToken !== null) {
+            self::trim($fragment, $width);
+        }
         $height = $above + $fragment->height;
         // The page may cut off the margin below.
         $height += $fragment->breakToken !== null ? 0.0 : min($below, max(0.0, $room - $height));
 
         return [$fragment, $height, $above];
+    }
+
+    /** A part that goes on is as high as the room it had. Without the rest of it, its last line is at the bottom of the page. */
+    private static function trim(Fragment $fragment, float $container): void
+    {
+        $style = $fragment->box->style;
+        if ($fragment->isLast || $style->display === 'table') {
+            return;
+        }
+        $end = $fragment->isFirst ? $style->borderTopWidth + $style->paddingTop->resolve($container) : 0.0;
+        $line = $fragment->lines[count($fragment->lines) - 1] ?? null;
+        $end += $line === null ? 0.0 : $line->y + $line->height;
+        $inner = max(0.0, $fragment->width - BoxSizes::horizontalEdges($style, $container));
+        foreach ($fragment->children as $child) {
+            self::trim($child, $inner);
+            $end = max($end, $child->y + $child->height);
+        }
+        foreach ($fragment->floats as $float) {
+            $end = max($end, $float->y + $float->height);
+        }
+        $fragment->height = min($fragment->height, $end);
     }
 
     private static function showsText(Fragment $fragment): bool

@@ -35,6 +35,25 @@ final class CounterFormat
         'lower-roman', 'upper-roman', 'lower-greek', 'hebrew',
     ];
 
+    /** How symbols() makes numbers out of its strings */
+    public const array SYMBOL_SYSTEMS = ['symbolic', 'cyclic', 'numeric', 'alphabetic', 'fixed'];
+
+    /** A symbol repeated more often than this for one number is hard to count, so decimals are used. */
+    private const int MAX_SYMBOLS = 60;
+
+    private const string SYMBOLS = 'symbols(';
+
+    /**
+     * The style that symbols() stands for.
+     *
+     * @param  value-of<self::SYMBOL_SYSTEMS>  $system
+     * @param  non-empty-list<string>  $symbols
+     */
+    public static function symbols(string $system, array $symbols): string
+    {
+        return self::SYMBOLS.implode("\0", [$system, ...$symbols]);
+    }
+
     /** @throws PapyrusException for a name that no number can be written in */
     public static function check(string $style): void
     {
@@ -64,9 +83,45 @@ final class CounterFormat
 
     private static function scripted(int $value, string $style): string
     {
+        if (str_starts_with($style, self::SYMBOLS)) {
+            $symbols = explode("\0", substr($style, strlen(self::SYMBOLS)));
+            $system = array_shift($symbols);
+
+            return $symbols === [] ? (string) $value : self::symbolic($value, $system, $symbols);
+        }
         $letters = CounterLetters::alphabet($style);
 
         return $letters === null ? CounterLetters::format($value, $style) ?? (string) $value : self::alphabetic($value, $letters);
+    }
+
+    /** @param non-empty-list<string> $symbols */
+    private static function symbolic(int $value, string $system, array $symbols): string
+    {
+        $count = count($symbols);
+        if ($system === 'numeric' && $count > 1) {
+            $result = '';
+            $left = abs($value);
+            do {
+                $result = $symbols[$left % $count].$result;
+                $left = intdiv($left, $count);
+            } while ($left > 0);
+
+            return ($value < 0 ? '-' : '').$result;
+        }
+        if ($system === 'cyclic') {
+            return $symbols[(($value - 1) % $count + $count) % $count];
+        }
+        if ($value < 1) {
+            return (string) $value;
+        }
+        $times = intdiv($value - 1, $count) + 1;
+
+        return match (true) {
+            $system === 'alphabetic' && $count > 1 => self::alphabetic($value, $symbols),
+            $system === 'fixed' => $symbols[$value - 1] ?? (string) $value,
+            $times > self::MAX_SYMBOLS => (string) $value,
+            default => str_repeat($symbols[($value - 1) % $count], $times),
+        };
     }
 
     private static function hebrew(int $value): string

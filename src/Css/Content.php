@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Papyrus\Css;
 
 use Papyrus\Diagnostics\Warnings;
+use Papyrus\Style\CounterFormat;
 
 /**
  * The "content" property of ::before and ::after, of page margin boxes and, in part, of "string-set".
@@ -19,6 +20,9 @@ final class Content
 {
     /** A longer counters() separator is cut: it repeats once for each level. */
     private const int MAX_SEPARATOR = 100;
+
+    /** Bytes of one string in symbols(), which a number may repeat many times */
+    private const int MAX_SYMBOL = 100;
 
     private const array TEXT_PARTS = ['content', 'before', 'after', 'first-letter'];
 
@@ -207,12 +211,40 @@ final class Content
         if ($tokens === null) {
             return $counter === 'page' ? '' : 'decimal';
         }
+        if (($tokens[0]->type ?? null) === 'function' && $tokens[0]->value === 'symbols') {
+            return self::symbols(self::arguments($tokens, 1, 1)[0]);
+        }
         $name = strtolower(self::identifier($tokens));
         if (! Properties::isListStyle($name)) {
             $warnings->add('Unknown counter style "'.mb_strimwidth($name, 0, 40, '...', 'UTF-8').'": numbers are written as decimals');
         }
 
         return $name;
+    }
+
+    /**
+     * symbols(): the kind of numbering, if any, then the strings to number with.
+     *
+     * @param  list<Token>  $tokens  without its name and brackets
+     */
+    private static function symbols(array $tokens): string
+    {
+        $system = 'symbolic';
+        $symbols = [];
+        foreach ($tokens as $i => $token) {
+            if ($token->type === 'string') {
+                $symbols[] = mb_strcut($token->value, 0, self::MAX_SYMBOL, 'UTF-8');
+            } elseif ($i === 0 && $token->type === 'ident' && in_array(strtolower($token->value), CounterFormat::SYMBOL_SYSTEMS, true)) {
+                $system = strtolower($token->value);
+            } elseif ($token->type !== 'ws') {
+                throw new InvalidValue();
+            }
+        }
+        if ($symbols === [] || (count($symbols) < 2 && in_array($system, ['numeric', 'alphabetic'], true))) {
+            throw new InvalidValue();
+        }
+
+        return CounterFormat::symbols($system, $symbols);
     }
 
     /** @param list<Token> $tokens */

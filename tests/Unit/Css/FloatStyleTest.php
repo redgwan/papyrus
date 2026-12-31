@@ -72,11 +72,11 @@ final class FloatStyleTest extends CascadeTestCase
     #[Test]
     public function other_values_are_ignored_with_a_warning(): void
     {
-        $this->load('<div id="a"></div>', '#a { float: footnote; clear: page; overflow: x }');
+        $this->load('<div id="a"></div>', '#a { float: page; clear: page; overflow: x }');
         $this->style('#a');
 
         self::assertSame([
-            'Ignored invalid value for "float": footnote',
+            'Ignored invalid value for "float": page',
             'Ignored invalid value for "clear": page',
             'Ignored invalid value for "overflow": x',
         ], $this->warnings->all());

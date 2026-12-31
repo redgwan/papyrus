@@ -81,7 +81,7 @@ final class FootnoteCalls
                     }
                 }
             }
-            foreach ($this->anchors->of($fragment) as $box) {
+            foreach ($this->anchors->of($fragment, true) as $box) {
                 $add($box, max($least, $top + $fragment->height) + $footers, $top, $paragraph);
             }
             foreach ($fragment->floats as $float) {

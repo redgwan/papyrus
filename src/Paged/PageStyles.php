@@ -244,7 +244,7 @@ final class PageStyles
                 if ($name === 'footnote' && $which !== 1) {
                     $footnotes = $value;
                 } elseif ($name !== 'page') {
-                    $this->warnings->add("@page knows the counter \"page\", and \"footnote\" in \"counter-reset\", but not \"$name\"");
+                    $this->warnings->add("@page knows the counter \"page\" only, not \"$name\"");
                 }
             }
         }
