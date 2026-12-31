@@ -153,7 +153,7 @@ final class DropCapsTest extends TestCase
     {
         // Every number of lines before the paragraph, so that the page ends at every place in it.
         for ($lines = 0; $lines <= 12; $lines++) {
-            $result = self::render('<p>'.str_repeat('x<br>', $lines).'</p><p class="cap">'.self::TEXT.'</p>');
+            $result = self::render('<style>p { orphans: 1; widows: 1 }</style><p>'.str_repeat('x<br>', $lines).'</p><p class="cap">'.self::TEXT.'</p>');
             foreach (PdfInspector::contents($result->bytes()) as $number => $page) {
                 $hasCap = str_contains($page['content'], ' 36 Tf');
                 $words = array_column(PdfInspector::pages($result->bytes())[$number]['words'], 'text');
