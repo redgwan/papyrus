@@ -25,7 +25,7 @@ version of Papyrus with another, not Papyrus with a browser.
 | `css/CSS2/lists` | 50 | 36 | 36 | 0 | 14 | 0 | 100 % | 72 % |
 | `css/CSS2/margin-padding-clear` | 50 | 48 | 47 | 1 | 2 | 0 | 98 % | 94 % |
 | `css/CSS2/normal-flow` | 53 | 37 | 34 | 3 | 16 | 0 | 92 % | 64 % |
-| `css/CSS2/pagination` | 43 | 37 | 35 | 2 | 6 | 0 | 95 % | 81 % |
+| `css/CSS2/pagination` | 43 | 35 | 33 | 2 | 8 | 0 | 94 % | 77 % |
 | `css/CSS2/tables` | 50 | 44 | 40 | 4 | 6 | 0 | 91 % | 80 % |
 | `css/CSS2/text` | 50 | 32 | 29 | 3 | 18 | 0 | 91 % | 58 % |
 | `css/CSS2/values` | 25 | 18 | 13 | 5 | 7 | 0 | - | - |
@@ -35,12 +35,12 @@ version of Papyrus with another, not Papyrus with a browser.
 | `css/css-break` | 52 | 0 | 0 | 0 | 52 | 0 | - | - |
 | `css/css-sizing` | 100 | 5 | 4 | 1 | 95 | 0 | - | - |
 | `css/css-tables` | 90 | 46 | 35 | 11 | 44 | 0 | 76 % | 39 % |
-| `css/printing` | 30 | 4 | 3 | 1 | 26 | 0 | - | - |
-| **All** | 955 | 540 | 494 | 46 | 415 | 0 | 91 % | 52 % |
+| `css/printing` | 30 | 2 | 2 | 0 | 28 | 0 | - | - |
+| **All** | 955 | 536 | 491 | 45 | 419 | 0 | 92 % | 51 % |
 
 ## Weak spots
 
-- 45 of the 494 passes also hold with the test's own CSS taken away, so they show little.
+- 44 of the 491 passes also hold with the test's own CSS taken away, so they show little.
 - A difference thinner than a CSS pixel is not seen.
 - CSS that Papyrus drops without a warning, such as `outline`, cannot make a test unsupported.
 

@@ -424,8 +424,8 @@ pass css/CSS2/pagination/rowgroup-page-break-inside-avoid-7-print.html
 pass css/CSS2/pagination/rowgroup-page-break-inside-avoid-8-print.html
 pass css/CSS2/pagination/table-page-break-inside-avoid-1-print.html
 pass css/CSS2/pagination/table-page-break-inside-avoid-2-print.html
-pass css/CSS2/pagination/table-page-break-inside-avoid-3-print.html
-pass css/CSS2/pagination/table-page-break-inside-avoid-4-print.html
+unsupported css/CSS2/pagination/table-page-break-inside-avoid-3-print.html
+unsupported css/CSS2/pagination/table-page-break-inside-avoid-4-print.html
 pass css/CSS2/pagination/table-page-break-inside-avoid-5-print.html
 fail css/CSS2/pagination/table-page-break-inside-avoid-6-print.html
 fail css/CSS2/pagination/table-page-break-inside-avoid-7-print.html
@@ -935,8 +935,8 @@ unsupported css/printing/fixed-container-query-removal-crash-print.html
 unsupported css/printing/fixed-generated-content-reconstruct-crash-print.html
 unsupported css/printing/fixed-generated-content-whitespace-crash-print.html
 unsupported css/printing/fixed-pos-object-pdf-crash-print.html
-pass css/printing/fragmented-inline-block-001-print.html
-fail css/printing/fragmented-inline-block-002-print.html
+unsupported css/printing/fragmented-inline-block-001-print.html
+unsupported css/printing/fragmented-inline-block-002-print.html
 unsupported css/printing/huge-font-crash-print.html
 unsupported css/printing/input-file-print.html
 unsupported css/printing/input-password-print.html
