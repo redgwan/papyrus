@@ -235,7 +235,10 @@ final class BoxBuilder
             return;
         }
         $this->generator->counters->apply($style, $depth, $counter);
-        $page = $this->pageMark($style, $element);
+        // A column outside a table is left out of the pages, so it cannot start a part.
+        $stray = in_array($style->display, ['table-column', 'table-column-group'], true)
+            && ! in_array($parent?->display, ['table', 'table-column-group'], true);
+        $page = $this->pageMark($style, $stray ? null : $element);
         $start = count($out);
         $this->generate($element, $style, $parent, $depth, $out);
         if ($page !== null) {
@@ -287,7 +290,8 @@ final class BoxBuilder
 
             return null;
         }
-        if (++$this->marks > $this->limits->maxStringSets) {
+        // The parts, at most 100, do not fail because the document used the limit up.
+        if (++$this->marks > $this->limits->maxStringSets && $part === null) {
             $this->warnings->add('Ignored "page" counter changes: too many (Limits::$maxStringSets)');
 
             return null;

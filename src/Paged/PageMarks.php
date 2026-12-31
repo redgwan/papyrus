@@ -19,6 +19,9 @@ use Papyrus\Style\PageCounter;
  */
 final class PageMarks
 {
+    /** Different texts of one format that are each measured */
+    private const int MAX_MEASURED = 1000;
+
     /** @var array<string, int> */
     private array $ids = [];
 
@@ -131,21 +134,40 @@ final class PageMarks
     }
 
     /**
-     * The longest number written in each format on the pages read, to measure headers with.
+     * Texts to measure headers with: what the pages read show, in the format of each. Which of
+     * two is wider depends on the font, so each is measured. Where a format has too many, each
+     * of its characters is repeated to the longest length instead, which no number is wider than.
      *
      * @return list<string>
      */
     public function widestTexts(): array
     {
-        $widest = [];
+        $texts = $characters = $longest = [];
         foreach ($this->formats as $page => $format) {
             $text = CounterFormat::format($this->shown[$page], $format);
-            if (mb_strlen($text, 'UTF-8') >= mb_strlen($widest[$format] ?? '', 'UTF-8')) {
-                $widest[$format] = $text;
+            if (count($texts[$format] ??= []) <= self::MAX_MEASURED) {
+                $texts[$format][$text] = true;
+            }
+            foreach (mb_str_split($text, 1, 'UTF-8') as $character) {
+                $characters[$format][$character] = true;
+            }
+            $longest[$format] = max($longest[$format] ?? 0, mb_strlen($text, 'UTF-8'));
+        }
+        $result = [];
+        foreach ($texts as $format => $seen) {
+            if (count($seen) > self::MAX_MEASURED) {
+                $seen = [];
+                foreach (array_keys($characters[$format]) as $character) {
+                    $seen[str_repeat((string) $character, $longest[$format])] = true;
+                }
+            }
+            foreach (array_keys($seen) as $text) {
+                // A key of digits comes back as a number.
+                $result[] = (string) $text;
             }
         }
 
-        return array_values($widest);
+        return $result;
     }
 
     /** The number of the page before, and then what the @page rules and the elements of this page do. */
