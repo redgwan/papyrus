@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Papyrus\Html;
 
+use Papyrus\Budget;
 use Papyrus\Layout\Box;
 use Papyrus\Layout\BoxKind;
 use Papyrus\Style\ComputedStyle;
@@ -89,6 +90,7 @@ final class TableFixup
      */
     public function wrap(Box $table, string $direction): Box
     {
+        Budget::needItems(count($table->children));
         $parts = ['columns' => [], 'head' => [], 'body' => [], 'foot' => [], 'top' => [], 'bottom' => []];
         foreach ($table->children as $child) {
             $display = $child->style->display;
@@ -147,9 +149,11 @@ final class TableFixup
      */
     private function gather(ComputedStyle $style, array $children, array $allowed, string $wrapper): array
     {
+        Budget::needItems(count($children));
         $result = [];
         $run = [];
         $finish = function () use (&$result, &$run, $style, $wrapper): void {
+            Budget::check();
             if (($this->matters)($run)) {
                 $box = new Box(BoxKind::Block, $this->anonymous($style, $wrapper));
                 $box->children = $wrapper === 'table-cell'

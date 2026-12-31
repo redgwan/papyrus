@@ -924,6 +924,8 @@ final class BoxBuilder
     /** @param array<string, mixed> $changes */
     private function restyle(ComputedStyle $style, array $changes): ComputedStyle
     {
+        Budget::check();
+
         return new ComputedStyle(...[...get_object_vars($style), ...$changes]);
     }
 

@@ -117,10 +117,16 @@ final class MarkupGuard
     /** The same for an attribute or comment */
     private const int HALF_BYTES = 350;
 
+    /** The same for a text */
+    private const int NODE_BYTES = 850;
+
     private int $elements = 0;
 
     /** Attributes and comments */
     private int $halves = 0;
+
+    /** Comments and stray end tags, which may each leave a text of its own behind them */
+    private int $nodes = 0;
 
     private int $longest = 0;
 
@@ -179,6 +185,7 @@ final class MarkupGuard
             if (! isset($match[5])) {
                 $this->odd(1);
                 $this->halves++;
+                $this->nodes++;
                 if (! $this->ended) {
                     $this->together = 0;
                 }
@@ -207,6 +214,7 @@ final class MarkupGuard
                 if (($this->open[$name] ?? 0) === 0) {
                     // Takes memory for the error.
                     $this->halves++;
+                    $this->nodes++;
                 }
                 $this->close($name, $limits);
                 if (! in_array($name, self::FORMATTING, true)) {
@@ -276,7 +284,7 @@ final class MarkupGuard
         $this->longest = max($this->longest, strlen($html) - $offset);
         $markup = $this->copied === 0 ? $html : $this->output.substr($html, $this->copied);
         // The parser cannot be stopped once it runs.
-        Budget::need($this->elements * self::ELEMENT_BYTES + $this->halves * self::HALF_BYTES + $this->joined + 2 * strlen($markup));
+        Budget::need($this->elements * self::ELEMENT_BYTES + $this->halves * self::HALF_BYTES + $this->nodes * self::NODE_BYTES + $this->joined + 2 * strlen($markup));
         // The parser puts three bytes in place of an invalid one.
         Budget::expectValue(mb_check_encoding($markup, 'UTF-8') ? $this->longest : 3 * $this->longest);
 

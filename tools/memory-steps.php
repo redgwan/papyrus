@@ -147,6 +147,8 @@ function documents(): array
         'list items' => '"<ul>".str_repeat("<li>x", 90_000)',
         'deep' => 'str_repeat(str_repeat("<div>", 150)."x".str_repeat("</div>", 150), 600)',
         'cells' => '"<table><tr>".str_repeat("<td>", 90_000)',
+        'header groups' => '"<style>td{display:table-header-group}</style><table><thead>".str_repeat("<td>", 50_000)',
+        'inline boxes between rows' => '"<style>b{display:block}</style><div style=\"display:table\">".str_repeat("<b></b>x<i style=\"display:table-row\"></i>", 30_000)',
         'cells drawn' => '"<table><tr>".str_repeat("<td>", 30_000)',
         'cells with collapsed borders' => '"<table style=\"border-collapse:collapse\"><tr>".str_repeat("<td style=\"border:1px solid\">", 30_000)',
         'rows' => '"<table>".str_repeat("<tr><td>x", 45_000)',
