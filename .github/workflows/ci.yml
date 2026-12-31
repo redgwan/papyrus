@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # Task branches get checks without a pull request; the working branch is covered by its draft PR.
+    branches: [main, 'claude/task-*']
   pull_request:
 
 permissions:

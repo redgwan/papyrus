@@ -4,18 +4,18 @@ Models: **H** = Haiku, **S** = Sonnet, **O** = Opus 5.6. Fable is not used.
 
 ## In progress
 
-One lead session hands out the tasks and merges, by the user's decision of 29 December 2026: the one that wrote this line. Any other lead session starts nothing new and leaves this branch alone.
+A new lead session took over on 31 December 2026 from the handover on `claude/handoff`. The lead session hands out the tasks and merges; builders and reviewers are separate agents, each in its own worktree. Task agents run on OpenCode's free models; O, S and H below describe the weight of a task.
 
-| Task | Branch | State on 2026-12-30 |
+| Task | Branch | State on 2026-12-31 |
 |---|---|---|
 | 4.3, 4.4 | merged | Done |
 | 2.8, 2.9 | merged | Done |
 | 5.1, 5.3 | merged | Done |
-| Hardening against hostile HTML | `task/hardening`, not pushed yet | In review |
+| Hardening against hostile HTML | `claude/task-hardening` | Nearly done; finish open points, merge working branch in, all tests, security review, merge. Release 0.1 waits for it |
 | 4.1, 4.6 | merged | Done |
 | 7.1, 7.2 | merged | Done |
-| 8.1 | merged | Done |
-| 8.2 | `task/svg`, not pushed yet | In review |
+| 8.1 Gradients and effects | merged | Done |
+| 8.2 Basic SVG | `claude/task-svg` | Built; security review passed at `d9c3ac3`, small fixes after it. Waits for hardening |
 | 2.5, 2.6 | merged | Done |
 | Layout bugs found by the browser tests | merged | Done |
 | 2.7 | merged | Done |
@@ -24,11 +24,12 @@ One lead session hands out the tasks and merges, by the user's decision of 29 De
 | 5.12, 5.13 | merged | Done. Only the Bangla letters and words are checked by a reader |
 | 5.6 | merged | Done, with a setting for front pages and chapters |
 | 2.10 | merged | Done, with the layout bugs above |
-| 5.2 Footnotes | `task/footnotes`, not pushed yet | Being built after ADR 0025 |
-| 5.7 Named pages | `task/named-pages`, not pushed yet | Being built |
+| 5.2 Footnotes | `claude/task-footnotes` | Mostly built; finish measuring speed, all tests, review |
+| 5.7 Named pages | `claude/task-named-pages` | Mostly built; finish the browser test list, all tests, review |
 | 2.3 Floats | merged | Done, ADR 0019 |
-| 2.4 Positioning | `task/positioning`, not pushed yet | Being built |
-| 5.8 Drop caps, with `initial-letter` | `task/drop-caps`, not pushed yet | Reviewed, being corrected |
+| 2.4 Positioning and `inline-block` | `claude/task-positioning` | Built, with docs and visual tests; merge working branch, all tests, comparison, review. Release 0.1 waits for it |
+| 5.8 Drop caps, with `initial-letter` | `claude/task-drop-caps` | Reviewed at `ef4b511`; fixes and `initial-letter` committed after that. Needs docs, all tests, second review |
+| Small fixes (`<hr>`, faster floats, missing tests) | `claude/task-small-fixes` | Last commit unfinished; all tests, comparison without `<hr>`, short review, merge |
 | Nested tables with a set width, `align` and `<center>` | merged | Done |
 
 ## How each task runs
