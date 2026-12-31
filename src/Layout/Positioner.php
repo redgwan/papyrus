@@ -339,8 +339,11 @@ final class Positioner
                     $rectangle = [$left + $area->x, $lineTop + $area->y, $left + $area->x + $area->width, $lineTop + $area->y + $area->height];
                     $known = $around[$area->box] ?? null;
                     // From where its first part starts to where its last part ends
-                    $around[$area->box] = $known === null ? $rectangle
-                        : [min($known[0], $rectangle[0]), $known[1], max($known[2], $rectangle[2]), $rectangle[3]];
+                    $around[$area->box] = match (true) {
+                        $known === null => $rectangle,
+                        $area->box->style->direction === 'rtl' => [$rectangle[0], $known[1], $known[2], $rectangle[3]],
+                        default => [$known[0], $known[1], $rectangle[2], $rectangle[3]],
+                    };
                 }
             }
             if ($changed) {
