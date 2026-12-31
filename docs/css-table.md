@@ -81,8 +81,8 @@ The table is in alphabetical order.
 | `bottom` | - | `10px`, `auto`, `10%` | - |
 | `box-shadow` | `none`, `2px 2px red`, `0 0 4px rgb(0 0 0 / 50%)`, `1px 1px 2px 1px #000 inset`, `0 0 0 1em red, 1px 1px blue` | - | 4 / 4 |
 | `box-sizing` | `content-box`, `border-box` | `padding-box` | - |
-| `break-after` | `auto`, `avoid`, `avoid-page`, `page`, `always`, `left`, `right`, `column` | - | - |
-| `break-before` | `auto`, `avoid`, `avoid-page`, `page`, `always`, `left`, `right`, `column` | - | 1 / 1 |
+| `break-after` | `auto`, `avoid`, `avoid-page`, `page`, `always`, `left`, `right`, `recto`, `verso`, `column` | - | - |
+| `break-before` | `auto`, `avoid`, `avoid-page`, `page`, `always`, `left`, `right`, `recto`, `verso`, `column` | - | 1 / 1 |
 | `break-inside` | `auto`, `avoid`, `avoid-page` | `always` | 1 / 1 |
 | `caption-side` | `top`, `bottom` | `left`, `block-start` | 2 / 2 |
 | `clear` | `left`, `right`, `both`, `none`, `inline-start`, `inline-end` | - | 5 / 5 |
@@ -163,6 +163,7 @@ The table is in alphabetical order.
 | `padding-left` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 21 / 23 |
 | `padding-right` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 10 / 12 |
 | `padding-top` | `0`, `10px`, `10%`, `calc(4px + 2%)`, `1em` | `-5px` | 20 / 20 |
+| `page` | `auto`, `chapter` | `a b`, `1` | - |
 | `page-break-after` | `always`, `avoid`, `left`, `auto` | `column` | 23 / 24 |
 | `page-break-before` | `always`, `avoid`, `left`, `auto` | `column` | 11 / 11 |
 | `page-break-inside` | `avoid`, `auto` | `always` | 33 / 35 |

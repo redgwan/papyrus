@@ -278,7 +278,7 @@ final class CssSupportTest extends TestCase
         }
         yield 'overflow: hidden' => ['.t { overflow: hidden; height: 5px }', '"overflow" cuts nothing off'];
         yield 'revert-layer' => ['.t { color: revert-layer }', 'unsupported value "revert-layer"'];
-        yield 'size on one side' => ['@page :left { size: A4 }', 'Ignored "size" in @page :left'];
+        yield 'page in a cell' => ['td { page: wide }', 'Ignored "page" in a table cell', '<table><tr><td>a</table>'];
         yield 'mixed min()' => ['.t { width: min(50%, 100px) }', 'mixing lengths and percentages'];
         yield 'color-mix()' => ['.t { color: color-mix(in srgb, red, blue) }', 'unsupported colour function'];
         yield 'counter(page) in ::before' => ['.t::before { content: counter(page) }', 'counter(page) works in page margin boxes only'];
@@ -290,7 +290,7 @@ final class CssSupportTest extends TestCase
             $name = strtok($rule, ' ');
             yield "@$name" => ["@$rule", "Ignored unsupported at-rule @$name"];
         }
-        yield '@page :blank' => ['@page :blank { margin: 0 }', 'Ignored unsupported page selector'];
+        yield '@page :last' => ['@page :last { margin: 0 }', 'Ignored unsupported page selector'];
         yield '@page marks' => ['@page { marks: crop }', 'Ignored unsupported @page property "marks"'];
         yield '@page bleed' => ['@page { bleed: 3mm }', 'Ignored unsupported @page property "bleed"'];
         foreach (['iframe', 'video', 'audio', 'canvas', 'object', 'textarea', 'button', 'progress', 'meter', 'select', 'svg', 'math'] as $name) {

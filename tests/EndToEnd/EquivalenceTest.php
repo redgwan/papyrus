@@ -76,7 +76,7 @@ final class EquivalenceTest extends TestCase
         yield 'auto margins' => $same('div { width: 100px; margin: 0 auto; background: red }', 'div { width: 100px; margin-left: 200px; background: red }');
         yield 'collapsing margins' => $same('div { margin: 30px 0 20px }', 'div { margin: 0 0 30px } div:first-child { margin-top: 30px } div:last-child { margin-bottom: 20px }');
         yield 'legacy page break' => $same('div + div { page-break-before: always }', 'div + div { break-before: page }');
-        yield 'left and right pages break as any page does' => $same('div + div { break-before: right }', 'div + div { break-before: page }');
+        yield 'a left page after the first' => $same('div + div { break-before: left }', 'div + div { break-before: page }');
         yield 'break after and before' => $same('div:first-child { break-after: page }', 'div + div { break-before: page }');
         yield '@page margin longhands' => $same('@page { margin: 10px 20px 30px 40px }', '@page { margin-top: 10px; margin-right: 20px; margin-bottom: 30px; margin-left: 40px }');
         yield '@page size' => $same('@page { size: 300px 400px }', '@page { size: 225pt 300pt }', $text);

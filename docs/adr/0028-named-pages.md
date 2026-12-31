@@ -14,7 +14,7 @@ Until now every page had the same content width; `PageStyles` replaced margins t
 2. `OpenFloat` keeps the edges of its container, so a right float falls off a narrower page.
 3. A cell is split like a paragraph, and the heights of cells that did not fit are kept for later pages.
 
-Chromium 141 knows `page` and `@page name`, but adds no blank pages: `break-before: right` breaks like `page`, and rules with `:blank` are dropped. So it is the measure for names and widths, and the specification for sides.
+Chromium 159 knows `page` and `@page name`, but adds no blank pages: `break-before: right` breaks like `page`, and rules with `:blank` are dropped. So it is the measure for names and widths, and the specification for sides.
 
 ## Decision
 

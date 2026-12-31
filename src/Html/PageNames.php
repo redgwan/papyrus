@@ -86,7 +86,7 @@ final class PageNames
             if ($box->kind === BoxKind::Text) {
                 continue;
             }
-            if ($box->kind === BoxKind::Block && ($box->style->placement->page ?? null) !== null) {
+            if ($box->kind !== BoxKind::Inline && ($box->style->placement->page ?? null) !== null) {
                 $this->warnings->add('Ignored "page" in a table cell, a repeated header or footer row, or a float: only what stands in the flow of the page can choose one');
 
                 return;
