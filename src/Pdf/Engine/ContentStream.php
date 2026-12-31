@@ -96,6 +96,21 @@ final class ContentStream
         return $this;
     }
 
+    /** An ActualText span around what follows, up to endActualText(). Added by Papyrus. */
+    public function beginActualText(string $text): self
+    {
+        $this->body .= '/Span << /ActualText <FEFF'.bin2hex((string) mb_convert_encoding($text, 'UTF-16BE', 'UTF-8')).">>> BDC\n";
+
+        return $this;
+    }
+
+    public function endActualText(): self
+    {
+        $this->body .= "EMC\n";
+
+        return $this;
+    }
+
     /**
      * Positioned glyphs as one text object, inside its own q/Q so that the tracked fill
      * colour and character spacing stay true.

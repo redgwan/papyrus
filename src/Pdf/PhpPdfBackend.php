@@ -503,7 +503,7 @@ final class PhpPdfBackend implements PdfBackend
         }
     }
 
-    private function drawGlyphs(PdfPage $pdf, DrawGlyphs $command, float $x, float $baseline): void
+    private function drawGlyphs(PdfPage $pdf, DrawGlyphs $command, float $x, float $baseline, bool $unread = false, string $readBefore = '', bool $rtl = false): void
     {
         $font = $command->font;
         if (!$font instanceof PhpPdfFont) {
@@ -537,6 +537,9 @@ final class PhpPdfBackend implements PdfBackend
             $color->green,
             $color->blue,
             $command->letterSpacing * self::PT_PER_PX,
+            $unread,
+            $readBefore,
+            $rtl,
         )));
     }
 
@@ -554,7 +557,8 @@ final class PhpPdfBackend implements PdfBackend
         // The first chunk of right-to-left text is the rightmost.
         foreach ($command->rtl ? array_reverse(iterator_to_array($chunks, false)) : $chunks as $chunk) {
             Budget::check();
-            $this->drawChunk($pdf, $command, $chunk, $x, $baseline);
+            // Only the chunk the text begins with has something read before it.
+            $this->drawChunk($pdf, $command->readBefore !== '' && ! str_starts_with($command->text, $chunk) ? self::plain($command) : $command, $chunk, $x, $baseline);
             if ($chunk !== $command->text) {
                 $x += $font->width($chunk, $size, $command->language) + $font->letters($chunk, $command->language) * $command->letterSpacing * self::PT_PER_PX;
             }
@@ -568,7 +572,29 @@ final class PhpPdfBackend implements PdfBackend
         $size = $command->size * self::PT_PER_PX;
         $run = $font->glyphs($text, $command->rtl, $command->language);
         if ($run !== null) {
-            $this->drawGlyphs($pdf, new DrawGlyphs($command->x, $command->y, $run, $font, $command->size, $command->color, $command->letterSpacing), $x, $baseline);
+            $this->drawGlyphs($pdf, new DrawGlyphs($command->x, $command->y, $run, $font, $command->size, $command->color, $command->letterSpacing), $x, $baseline, $command->unread, $command->readBefore, $command->rtl === true);
+
+            return;
+        }
+        if ($command->unread) {
+            $pdf->beginActualText('');
+            $this->drawChunk($pdf, self::plain($command), $text, $x, $baseline);
+            $pdf->endActualText();
+
+            return;
+        }
+        if ($command->readBefore !== '') {
+            // The span goes around the first glyph alone, so that the rest stays where readers find it.
+            $whole = implode('', $font->segments($text));
+            $head = $whole === '' ? '' : $font->clusters($font->segments($text)[0])[0]['text'];
+            $tail = substr($whole, strlen($head));
+            $pdf->beginActualText($command->readBefore.$head);
+            $this->drawChunk($pdf, self::plain($command), $head, $x, $baseline);
+            $pdf->endActualText();
+            if ($tail !== '') {
+                $advance = $font->width($whole, $size, $command->language) - $font->width($tail, $size, $command->language);
+                $this->drawChunk($pdf, self::plain($command), $tail, $x + $advance + mb_strlen($head, 'UTF-8') * $command->letterSpacing * self::PT_PER_PX, $baseline);
+            }
 
             return;
         }
@@ -624,6 +650,13 @@ final class PhpPdfBackend implements PdfBackend
                 }
             }
         });
+    }
+
+    /** The same command with nothing to be read differently. */
+    private static function plain(DrawText $command): DrawText
+    {
+        return new DrawText($command->x, $command->y, $command->text, $command->font, $command->size, $command->color,
+            $command->letterSpacing, $command->rtl, $command->language);
     }
 
     private function createFont(PhpPdfFont $font): PdfFont

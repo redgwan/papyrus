@@ -13,6 +13,12 @@ use Papyrus\Text\Shaping\ShapedGlyph;
  */
 final readonly class GlyphRun
 {
+    /**
+     * Stands in text for a zero-width joiner of our own, which the glyphs are chosen with but which is
+     * not read out. A noncharacter, of as many bytes as the joiner.
+     */
+    public const string JOINER = "\u{FDD0}";
+
     /** @param list<ShapedGlyph> $glyphs */
     public function __construct(public string $text, public array $glyphs)
     {
@@ -56,7 +62,7 @@ final readonly class GlyphRun
         $clusters = [];
         foreach ($groups as $glyphs) {
             $start = $glyphs[0]->cluster;
-            $clusters[] = ['text' => mb_scrub($texts[$start], 'UTF-8'), 'glyphs' => $glyphs];
+            $clusters[] = ['text' => str_replace(self::JOINER, '', mb_scrub($texts[$start], 'UTF-8')), 'glyphs' => $glyphs];
             // A cluster split apart by another one reads its text once.
             $texts[$start] = '';
         }

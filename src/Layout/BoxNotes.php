@@ -42,6 +42,20 @@ final class BoxNotes
     /** On a floated image, a block around the image itself: percentages are of the block outside */
     public bool $isReplaced = false;
 
+    /** On a float made for ::first-letter: it stays on the page of the lines beside it */
+    public bool $isDropCap = false;
+
+    /** On the text of a floated first letter: it is not read out here, but with the rest of its word */
+    public bool $isUnread = false;
+
+    /** On the text after a floated first letter: the letter, read out before the text */
+    public string $readBefore = '';
+
+    /** On text cut inside a cursive word: the letters keep their joined forms */
+    public bool $joinsBefore = false;
+
+    public bool $joinsAfter = false;
+
     /** For a box made around another one, whose floats then stand in it as well */
     public static function around(Box $box): ?self
     {

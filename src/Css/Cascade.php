@@ -124,6 +124,28 @@ final class Cascade
         return $rule;
     }
 
+    /** Properties that apply to ::first-letter (CSS Pseudo-Elements 4, 2.3); prefixes end in "-" */
+    private const string FIRST_LETTER = '/^(?:--|float$|color$|opacity$|font-|line-height$|letter-spacing$|text-transform$|text-decoration-|vertical-align$|margin-|padding-|border-(?!collapse$|spacing$)|background-|box-shadow$|-x-lang$)/';
+
+    public function hasFirstLetter(Element $element): bool
+    {
+        return $this->ruleSet->hasUniversal('first-letter') || $this->ruleSet->signature($element, 'first-letter') !== 0;
+    }
+
+    /** The style of the first letter in text of this style; null when nothing is declared for it. */
+    public function firstLetter(Element $element, ComputedStyle $parent): ?ComputedStyle
+    {
+        [$winners, $userAgent] = $this->winners($this->ruleSet->signature($element, 'first-letter'), 'first-letter', null, null);
+        foreach (array_keys($winners) as $name) {
+            if (preg_match(self::FIRST_LETTER, $name) !== 1) {
+                $this->warnings->add("\"$name\" does not apply to ::first-letter");
+                unset($winners[$name], $userAgent[$name]);
+            }
+        }
+
+        return $winners === [] ? null : $this->builder->build($winners, $userAgent, $parent, false);
+    }
+
     /**
      * @param  string  $which  before or after
      * @param  GeneratedContext|null  $generated  Without one, functions other than attr() give no text

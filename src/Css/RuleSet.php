@@ -127,7 +127,7 @@ final class RuleSet
         $result = [];
         foreach (Selector::split(Tokenizer::tokenize($list)) as $part) {
             [$base, $pseudo] = Selector::pseudoElement($part);
-            if (! in_array($pseudo, ['', 'before', 'after'], true)) {
+            if (! in_array($pseudo, ['', 'before', 'after', 'first-letter'], true)) {
                 if (! in_array($pseudo, self::SCREEN_ELEMENTS, true) && ! str_starts_with($pseudo, '-')) {
                     $this->warnings->add("Ignored unsupported pseudo-element \"::$pseudo\"");
                 }

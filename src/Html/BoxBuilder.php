@@ -116,6 +116,11 @@ final class BoxBuilder
     /** @var \WeakMap<ComputedStyle, ComputedStyle> style of the element around a float => style of what stands for it in the text */
     private \WeakMap $holders;
 
+    /** @var list<array{Box, Element}> Blocks with a ::first-letter rule, inner ones first */
+    private array $lettered = [];
+
+    private ?FirstLetters $firstLetters = null;
+
     private readonly PercentageHeights $heights;
 
     private int $elements = 0;
@@ -172,6 +177,8 @@ final class BoxBuilder
         $this->unindented = new \WeakMap();
         $this->holders = new \WeakMap();
         $this->floats = false;
+        $this->lettered = [];
+        $this->firstLetters = null;
         $this->ids = [];
         $this->targets = null;
         $this->elements = $this->number = 0;
@@ -212,6 +219,9 @@ final class BoxBuilder
             $notes->needs = new PageNeeds($numbers, $this->marks > 0, $this->pageChanges > 0);
         }
 
+        // Once all text is there, and after those steps that read it as it was written.
+        $this->firstLetters(0, $numbers);
+
         // Last, as it replaces boxes: the steps above look for some of them.
         $root = $this->heights->resolve($root);
         if ($this->floats) {
@@ -219,6 +229,26 @@ final class BoxBuilder
         }
 
         return $root;
+    }
+
+    /**
+     * Makes the ::first-letter boxes of the blocks noted from $from on.
+     *
+     * @param  list<array{Box, list<string|object>}>  $numbers  Text boxes that show page numbers
+     */
+    private function firstLetters(int $from, array $numbers = []): void
+    {
+        $blocks = array_splice($this->lettered, $from);
+        if ($blocks === []) {
+            return;
+        }
+        $this->firstLetters ??= new FirstLetters($this->cascade, $this->warnings, $this->limits, $this->restyle(...));
+        foreach ($numbers as [$text]) {
+            $this->firstLetters->unknown($text);
+        }
+        foreach ($blocks as [$box, $element]) {
+            $this->floats = $this->firstLetters->apply($box, $element) || $this->floats;
+        }
     }
 
     /** @param list<Box> $out receives the element's boxes: none, one, or the parts of a split inline */
@@ -404,6 +434,7 @@ final class BoxBuilder
         // Before the element's own content: it changes the page where the element stood.
         $page = $this->pageMark($style, $element);
         $this->running = true;
+        $lettered = count($this->lettered);
         $this->generate($element, $this->restyle($style, ['display' => $display, 'placement' => null]), $parent, $depth, $boxes);
         $this->generator->counters->leave($depth);
         $this->running = false;
@@ -413,6 +444,14 @@ final class BoxBuilder
             $holder = new Box(BoxKind::Block, $this->anonymous($parent));
             $holder->children = $this->normalize($parent, $boxes);
         }
+        // Those of text that is not known yet have no first letter.
+        foreach ($this->deferred as [$text]) {
+            if ($this->lettered !== [] && count($this->lettered) > $lettered) {
+                $this->firstLetters ??= new FirstLetters($this->cascade, $this->warnings, $this->limits, $this->restyle(...));
+                $this->firstLetters->unknown($text);
+            }
+        }
+        $this->firstLetters($lettered);
         $holder = $this->heights->apart($holder);
         if ($this->floats) {
             FloatNotes::mark($holder);
@@ -598,6 +637,10 @@ final class BoxBuilder
                 ! $isBlock, $this->tables->holdsParts($style) => $children,
                 default => $this->normalize($style, $children),
             };
+            if ($isBlock && in_array($style->display, ['block', 'list-item', 'table-cell', 'table-caption', 'inline-block'], true)
+                && $this->cascade->hasFirstLetter($element)) {
+                $this->lettered[] = [$box, $element];
+            }
             $boxes = [$style->display === 'table' ? $this->tables->wrap($box, $around) : $box];
         } else {
             $boxes = $this->split($style, $link, $children);

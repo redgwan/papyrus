@@ -301,6 +301,9 @@ final class Page
         GlyphRun $run, float $x, float $y, PdfFont $font, float $sizePt,
         float $r = 0, float $g = 0, float $b = 0,
         float $letterSpacingPt = 0,
+        bool $unread = false,
+        string $readBefore = '',
+        bool $rtl = false,
     ): self {
         if ($sizePt <= 0 || $run->glyphs === []) {
             return $this;
@@ -329,8 +332,16 @@ final class Page
             // What the reader moves by: the width in /W, or its default for .notdef.
             $at += $gid === 0 ? 1000 : $font->widthOfGlyphPdfUnits($gid);
         };
-        foreach ($run->clusters() as ['text' => $text, 'glyphs' => $glyphs]) {
-            $plain = count($glyphs) === 1 && $font->claimGlyph($glyphs[0]->gid, $text);
+        $clusters = $run->clusters();
+        // The cluster that the text begins with, wherever it is drawn.
+        $head = $readBefore === '' || $rtl ? null : min(array_map(static fn (array $c): int => $c['glyphs'][0]->cluster, $clusters));
+        foreach ($clusters as ['text' => $text, 'glyphs' => $glyphs]) {
+            $read = match (true) {
+                $unread => '',
+                $glyphs[0]->cluster === $head => $readBefore.$text,
+                default => $text,
+            };
+            $plain = $read === $text && count($glyphs) === 1 && $font->claimGlyph($glyphs[0]->gid, $text);
             $end = $pen;
             foreach ($glyphs as $glyph) {
                 $end += $glyph->advance * $scale;
@@ -340,7 +351,7 @@ final class Page
             // edge, or words would be split.
             $pad = $plain ? null : $font->blankGlyph();
             if (!$plain) {
-                $operations[] = ['begin', $text];
+                $operations[] = ['begin', $read];
                 $first = $glyphs[0];
                 if ($pad !== null && (abs($first->xOffset * $scale) > self::EDGE_TOLERANCE || $first->yOffset !== 0)) {
                     $show($pad, $pen, 0);
@@ -361,7 +372,32 @@ final class Page
             }
             $pen += $spacing;
         }
+        // From right to left, what is read before goes right of the text. Readers turn the letters
+        // of one span round there, so each gets a span and a place of its own.
+        if ($rtl && $readBefore !== '' && ($pad = $font->blankGlyph()) !== null) {
+            $from = $pen + (str_ends_with($readBefore, ' ') ? 300 : 0);
+            foreach (array_reverse(mb_str_split(rtrim($readBefore), 1, 'UTF-8')) as $i => $character) {
+                $operations[] = ['begin', $character];
+                $show($pad, $from + $i, 0);
+                $operations[] = ['end', ''];
+            }
+        }
         $this->stream->glyphs($resourceName, $sizePt, $x, $y, $operations, $r, $g, $b);
+
+        return $this;
+    }
+
+    /** See ContentStream::beginActualText(). Added by Papyrus. */
+    public function beginActualText(string $text): self
+    {
+        $this->stream->beginActualText($text);
+
+        return $this;
+    }
+
+    public function endActualText(): self
+    {
+        $this->stream->endActualText();
 
         return $this;
     }

@@ -110,10 +110,17 @@ final class FontRegistry implements FontProvider
         $names = $this->chain($families);
         $runs = [];
         $missing = [];
+        $joiner = '';
         // A base character keeps its combining marks and joiners.
         foreach (Clusters::each($text) as $cluster) {
             $last = array_key_last($runs);
-            if ($last !== null && preg_match('/^\p{Cc}+$/u', $cluster) === 1) {
+            // Our joiner goes with the letters beside it, so that they are shaped with it.
+            if ($cluster === GlyphRun::JOINER && $last === null) {
+                $joiner = $cluster;
+
+                continue;
+            }
+            if ($last !== null && ($cluster === GlyphRun::JOINER || preg_match('/^\p{Cc}+$/u', $cluster) === 1)) {
                 $runs[$last]['text'] .= $cluster;
 
                 continue;
@@ -130,6 +137,8 @@ final class FontRegistry implements FontProvider
                 }
             }
             $font ??= $primary;
+            $cluster = $joiner.$cluster;
+            $joiner = '';
             if ($last !== null && $runs[$last]['font'] === $font) {
                 $runs[$last]['text'] .= $cluster;
             } else {

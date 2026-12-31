@@ -28,6 +28,9 @@ final class LinePainter
     /** @var \WeakMap<Line, \WeakMap<Box, list<InlineBoxArea|LineItem>>> What each box has on a line */
     private \WeakMap $onLine;
 
+    /** @var \WeakMap<Box, \WeakReference<Page>> Where the letter before a text was read out last */
+    private \WeakMap $readOn;
+
     private readonly BackgroundPainter $backgrounds;
 
     private readonly Layers $layers;
@@ -39,6 +42,7 @@ final class LinePainter
         $this->sliced = new \WeakMap;
         $this->inside = new \WeakMap;
         $this->onLine = new \WeakMap;
+        $this->readOn = new \WeakMap;
     }
 
     /**
@@ -261,8 +265,29 @@ final class LinePainter
         if ($item->text !== '' && $item->font !== null && $style->visible && $style->color->alpha > 0 && $style->fontSize > 0) {
             $baseline = $y + $line->baseline - $item->baselineShift;
             $spacing = $style->letterSpacing === 0.0 ? 0.0 : TextMeasurer::spacing($item->text, $style->letterSpacing);
-            $page->add(new DrawText($x + $item->x, $baseline, $item->text, $item->font, $style->fontSize, $style->color, $spacing, $item->rtl, $style->language));
+            $notes = $item->box->notes;
+            $page->add(new DrawText($x + $item->x, $baseline, $item->text, $item->font, $style->fontSize, $style->color, $spacing, $item->rtl, $style->language,
+                $notes->isUnread ?? false, ($notes->readBefore ?? '') === '' ? '' : $this->readBefore($line, $item, $page)));
         }
+    }
+
+    /**
+     * What is read out before this item: the drop cap taken from the first word of its box, once a
+     * page. From right to left that word is the item furthest right.
+     */
+    private function readBefore(Line $line, LineItem $item, Page $page): string
+    {
+        $box = $item->box;
+        if (($this->readOn[$box] ?? null)?->get() === $page
+            || ($item->rtl && array_any($line->items, static fn (LineItem $other): bool => $other->box === $box && $other->x > $item->x))) {
+            return '';
+        }
+        $this->readOn[$box] = \WeakReference::create($page);
+
+        $text = $box->notes->readBefore ?? '';
+
+        // The space between the two words may be drawn here already.
+        return str_starts_with($item->text, ' ') ? rtrim($text) : $text;
     }
 
     /**

@@ -191,7 +191,9 @@ final class PhpPdfFont implements Font, KernsAcrossSpaces
         return self::guarded(function () use ($text, $rtl, $language): GlyphRun {
             $this->shaper ??= new Shaper($this->ttf->bytes(), $this->budget);
 
-            return new GlyphRun($text, $this->shaper->shape($text, $rtl, $language));
+            $joined = str_replace(GlyphRun::JOINER, "\u{200D}", $text);
+
+            return new GlyphRun($text, $this->shaper->shape($joined, $rtl, $language));
         });
     }
 
@@ -380,7 +382,7 @@ final class PhpPdfFont implements Font, KernsAcrossSpaces
             return true;
         }
         // Controls are drawn as spaces; soft hyphens and variation selectors may be left out.
-        $visible = preg_replace('/[\p{Cc}\x{AD}\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}]+/u', '', mb_scrub($text, 'UTF-8')) ?? '';
+        $visible = preg_replace('/[\p{Cc}\x{AD}\x{FDD0}\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}]+/u', '', mb_scrub($text, 'UTF-8')) ?? '';
         for ($offset = 0, $length = strlen($visible); $offset < $length; $offset += strlen($part)) {
             $part = mb_strcut($visible, $offset, 4096, 'UTF-8');
             foreach (mb_str_split($part, 1, 'UTF-8') as $char) {

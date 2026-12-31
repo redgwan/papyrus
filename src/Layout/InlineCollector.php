@@ -9,6 +9,7 @@ use Papyrus\Budget;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Style\Length;
 use Papyrus\Text\Clusters;
+use Papyrus\Text\GlyphRun;
 
 /**
  * Flattens a block's inline boxes into pieces, applying white-space and text-transform.
@@ -159,7 +160,13 @@ final class InlineCollector
                 }
             }
             if ($line !== '') {
-                $this->pieces[] = new InlinePiece(InlinePieceKind::Text, $box, $this->transform($line, $box->style));
+                $line = $this->transform($line, $box->style);
+                if ($box->notes !== null) {
+                    // FontRegistry and the fonts know it as a joiner that is not read out.
+                    $line = ($box->notes->joinsBefore && $i === 0 ? GlyphRun::JOINER : '')
+                        .$line.($box->notes->joinsAfter && $i === count($lines) - 1 ? GlyphRun::JOINER : '');
+                }
+                $this->pieces[] = new InlinePiece(InlinePieceKind::Text, $box, $line);
             }
         }
     }
