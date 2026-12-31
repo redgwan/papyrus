@@ -293,6 +293,71 @@ final class FloatShapeTest extends FloatTestCase
                 'b1@60,0 b2@60,10 b3@50,20 [b 0,0 100x30][F 0,0 50x30][F 50,0 10x20][b 0,0 100x30][b 0,0 100x30][l 40,0 60x30 i10][b 40,0 60x30]',
             ],
         ];
+        yield 'marker: outer float below the first line' => [
+            '<b style="float:right;width:360px;height:10px"></b><b style="float:left;width:60px;height:10px"></b><ol style="padding-left:20px"><li>b1</li></ol>',
+            400,
+            200,
+            [
+                'b1@20,0 [b 0,0 400x20][b 0,0 400x10][F 40,0 360x10][F 0,10 60x10][b 0,0 400x10][l 20,0 380x10]',
+            ],
+        ];
+        yield 'marker: padding above the first line' => [
+            '<b style="float:left;width:50px;height:12px"></b><ol><li><p style="border-top:5px solid;padding-top:8px">b1</p></li></ol>',
+            100,
+            200,
+            [
+                'b1@40,13 [b 0,0 100x23][b 0,0 100x23][F 0,0 50x12][b 0,0 100x23][l 40,0 60x23][b 40,0 60x23]',
+            ],
+        ];
+        yield 'marker: border above the first line' => [
+            '<b style="float:left;width:50px;height:12px"></b><ol><li style="border-top:5px solid"><p style="padding-top:8px">b1</p></li></ol>',
+            100,
+            200,
+            [
+                'b1@40,13 [b 0,0 100x23][b 0,0 100x23][F 0,0 50x12][b 0,0 100x23][l 40,0 60x23][b 40,5 60x18]',
+            ],
+        ];
+        yield 'clear the first of two sides after floats in an empty box' => [
+            '<p style="margin-bottom:10px">x1</p><div><div style="margin-top:5px"><b style="float:left;width:20px;height:20px"></b><b style="float:right;width:20px;height:9px"></b></div><div style="clear:left;margin-top:30px">b2</div></div>',
+            100,
+            100,
+            [
+                'x1@0,0 b2@0,40 [b 0,0 100x50][b 0,0 100x50][b 0,0 100x10][b 0,20 100x30][F 0,20 20x20][F 80,20 20x9][b 0,40 100x10]',
+            ],
+        ];
+        yield 'clear the other side after a float in an empty box' => [
+            '<p style="margin-bottom:10px">x1</p><div><div style="margin-top:5px"><b style="float:left;width:20px;height:20px"></b></div><div style="clear:right;margin-top:30px">b2</div></div>',
+            100,
+            100,
+            [
+                'x1@0,0 b2@20,40 [b 0,0 100x60][b 0,0 100x50][b 0,0 100x10][b 0,40 100x10][F 0,40 20x20][b 0,40 100x10]',
+            ],
+        ];
+        yield 'a float waits though it fits in the line, as one before it waits' => [
+            '<p><b style="float:left;width:100px;height:15px"></b>a1 b1 <b style="float:right;width:20px">F1</b><b style="float:right;width:70px">G1</b></p>',
+            100,
+            20,
+            [
+                '[b 0,0 100x20][b 0,0 100x20][b 0,0 100x20][F 0,0 100x15]',
+                'F1@80,0 G1@10,0 a1@0,10 b1@30,10 [b 0,0 100x20][F 80,0 20x10][F 10,0 70x10][b 0,0 100x20][b 0,0 100x20]',
+            ],
+        ];
+        yield 'marker: two items, the second below the float' => [
+            '<b style="float:left;width:50px;height:10px"></b><ol><li>a1</li><li>b1</li></ol>',
+            100,
+            200,
+            [
+                'a1@50,0 b1@40,10 [b 0,0 100x20][b 0,0 100x20][F 0,0 50x10][b 0,0 100x20][l 40,0 60x10 i10][l 40,10 60x10]',
+            ],
+        ];
+        yield 'marker: nested, with a float before the outer list' => [
+            '<b style="float:left;width:50px;height:30px"></b><ol><li><b style="float:left;width:20px;height:30px"></b><ol style="padding-left:20px"><li>b1</li></ol></li></ol>',
+            150,
+            200,
+            [
+                'b1@70,0 [b 0,0 150x30][b 0,0 150x10][F 0,0 50x30][b 0,0 150x10][l 40,0 110x10 i10][F 50,0 20x30][b 40,0 110x10][l 60,0 90x10 i10]',
+            ],
+        ];
     }
 
     /** @param list<string> $expected */

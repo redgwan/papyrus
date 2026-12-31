@@ -91,6 +91,9 @@ final class PresentationalHints
         if (in_array($clear, ['left', 'right', 'all', 'both'], true)) {
             $css[] = 'clear:'.($clear === 'all' ? 'both' : $clear);
         }
+        if ($name === 'hr') {
+            array_push($css, ...self::rule($element));
+        }
         if ($name === 'font') {
             array_push($css, ...self::font($element));
         }
@@ -220,6 +223,31 @@ final class PresentationalHints
         return preg_match('/^\s*(\d{1,7}(?:\.\d+)?)\s*(%?)/', $element->getAttribute($side) ?? '', $match) === 1
             ? ["$side:$match[1]".($match[2] === '%' ? '%' : 'px')]
             : [];
+    }
+
+    /**
+     * A rule.
+     *
+     * @return list<string>
+     */
+    private static function rule(Element $element): array
+    {
+        $css = self::size($element, 'width');
+        $align = strtolower($element->getAttribute('align') ?? '');
+        if ($align === 'left' || $align === 'right') {
+            $css[] = "margin-$align:0";
+        }
+        $color = self::color($element->getAttribute('color')) ?? ($element->hasAttribute('noshade') ? '#808080' : null);
+        if ($color !== null) {
+            array_push($css, "border-color:$color", "background-color:$color");
+        }
+        $size = self::pixels($element, 'size', 0);
+        if ($size !== null) {
+            // The size includes both borders.
+            $css[] = $size <= 1 ? 'border-bottom-width:0' : 'height:'.($size - 2).'px';
+        }
+
+        return $css;
     }
 
     /** @return list<string> */

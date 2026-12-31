@@ -448,7 +448,9 @@ final class BlockLayout
                 $pending = $through;
             }
 
-            $placed->x = $origin + BoxSizes::offsetX($child->style, $container, $placed->width, $box->style->textAlign, $box->style->direction === 'rtl');
+            $isRtl = $box->style->direction === 'rtl';
+            $placed->x = $caption !== null && self::isTable($child) ? $outer[0] + $caption[0] + ($isRtl ? $caption[1] - $placed->width : 0.0)
+                : $origin + BoxSizes::offsetX($child->style, $container, $placed->width, $box->style->textAlign, $isRtl);
             $placed->y = $childY;
             $fragment->children[] = $placed;
             if ($endsHere && $i >= $last && $placed->breakToken !== null && self::isEmptyRest($child, $placed->breakToken)) {
@@ -862,11 +864,10 @@ final class BlockLayout
         $tableWidth = $table === null ? $width : $this->models->shape($table, $width)->width;
         $least = $this->models->captionWidth($wrapper, $width);
         $rtl = $wrapper->style->direction === 'rtl';
-        $left = $table === null ? 0.0 : BoxSizes::offsetX($table->style, $width, $tableWidth, $wrapper->style->textAlign, $rtl);
         $captionWidth = max($tableWidth, min($width, $least));
 
-        // Captions wider than their table stick out at its end.
-        return [$rtl ? $left - ($captionWidth - $tableWidth) : $left, $captionWidth];
+        // Captions wider than their table stick out at its end, and both are placed as one.
+        return [$table === null ? 0.0 : BoxSizes::offsetX($table->style, $width, $captionWidth, $wrapper->style->textAlign, $rtl), $captionWidth];
     }
 
     /** The first line in the whole width. Beside floats it may come out differently. */
