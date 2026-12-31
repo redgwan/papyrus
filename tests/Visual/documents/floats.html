@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Floats</title>
+<style>
+@page { size: 120mm 150mm; margin: 18mm 10mm 14mm;
+  @top-left { content: element(head); width: 100%; font-size: 8pt }
+  @bottom-center { content: counter(page); font-size: 8pt } }
+body { margin: 0; font-size: 9pt; line-height: 1.35; counter-reset: figure }
+.head { position: running(head); border-bottom: 1px solid #345 }
+.head b { float: right; color: #a33 }
+.head::after { content: ""; display: block; clear: both }
+h2 { font-size: 11pt; margin: 3mm 0 1mm; color: #345 }
+p { margin: 0 0 2mm }
+.fig { float: left; width: 34mm; margin: 0 3mm 2mm 0; border: 1px solid #89a; background: #eef3f8; padding: 1.5mm; counter-increment: figure; font-size: 8pt }
+.fig.right { float: right; margin: 0 0 2mm 3mm }
+.fig::before { content: "Figure " counter(figure) ". "; font-weight: bold }
+img { float: left; width: 25%; height: 14mm; margin: 1mm 3mm 1mm 0 }
+.drop { float: left; font-size: 30pt; line-height: 0.95; padding-right: 1.5mm; color: #a33 }
+.box { overflow: visible; display: flow-root; background: #ffe9c7; padding: 1.5mm; margin-bottom: 2mm }
+.wide { background: #e3f1e0 }
+.cols > div { float: left; width: 50%; box-sizing: border-box; padding-right: 3mm }
+.cols::after { content: ""; display: block; clear: both }
+table { border-collapse: collapse; margin-bottom: 2mm }
+td, th { border: 1px solid #89a; padding: 1mm; text-align: left; vertical-align: top }
+.soft { opacity: .45 }
+.turned { transform: rotate(-6deg) }
+.tall { float: right; width: 26mm; margin: 0 0 2mm 3mm; background: #dfe8dc; padding: 1.5mm }
+</style>
+</head>
+<body>
+<div class="head"><b>right</b>Papyrus floats</div>
+<h2 id="wrap">Text beside and below</h2>
+<div class="fig">A box as wide as it says, with its own text on some lines. See <a href="#pages">pages</a>.</div>
+<div class="fig right">On the other side.</div>
+<p>Lines stand between the two boxes as long as both are there, get longer when the lower one ends, and use the full width of the page below them. This goes on for a few lines, so that all of this can be seen in the picture.</p>
+<p><span class="drop">D</span>rop capitals are floats too. The first letter reaches over two lines, and the text goes around it as it would around any other box in its way, whatever it is.</p>
+<p><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" alt="">An image of a quarter of the width. <b class="turned" style="float: right; background: #fc6; padding: 1mm">turned</b> The text beside it takes what is left, here with a turned box on its right.</p>
+<h2 style="clear: both">Lists, tables and boxes</h2>
+<div class="fig" style="width: 20mm">Beside a list</div>
+<ul>
+<li>The markers stand beside the lines, not under the figure.</li>
+<li>So does this one.</li>
+<li>And this one, which is below it already.</li>
+</ul>
+<div class="fig right" style="width: 24mm; clear: both"><div class="tall" style="width: 8mm; margin: 0 0 0 1mm">in</div>One float in another</div>
+<table><tr><th>Item</th><th>Price</th></tr><tr><td><span class="fig" style="width: auto; margin: 0 1mm 0 0; padding: 0 1mm"></span>Oak board</td><td>12.50</td></tr></table>
+<div class="box">A box with a context of its own stands beside the figure as a whole.</div>
+<div class="wide" style="clear: right">A block of its own background, and in it <span class="fig" style="width: 16mm; clear: none">sticking out</span> a float that is higher than the block.</div>
+<p>The next paragraph goes around the end of that float as well.</p>
+<h2 id="pages" style="clear: both">Across pages</h2>
+<div class="cols"><div>The left column is short, and it ends before the right one does.</div><div>The right column has more to say. Its lines go on at the top of the next page, where they stand in the same place, and what follows waits until both columns have come to an end, because it clears them.</div></div>
+<div class="soft"><div class="tall">This tall note is paler, like the text it belongs to, on both pages it stands on. It has many lines of its own: one, two, three, four, five, six, seven, eight, nine, ten.</div><p>Text of the pale block, which is short.</p></div>
+<p>After it comes ordinary text, black and beside the pale note. It is long enough to reach the next page and to go around the rest of the note at its top. Then the note ends, and the lines are as wide as the page again. That is where this paragraph stops, after a few more words that only fill the lines, so that the end can be seen.</p>
+<div dir="rtl"><div class="fig right" style="width: 20mm">ימין</div><p>הטקסט הזה נכתב מימין לשמאל, והוא עוטף את התיבה שבצד ימין. השורות מתחילות לידה ונמשכות עד לשוליים של העמוד בצד שמאל.</p></div>
+</body>
+</html>

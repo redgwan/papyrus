@@ -32,4 +32,25 @@ final class BoxNotes
 
     /** The id a row of the table of contents leads to; empty for the contents as a whole */
     public ?string $contentsRow = null;
+
+    /** Whether floats stand in this box, those in a formatting context inside it aside */
+    public bool $floats = false;
+
+    /** Whether this box or one in it may move below a float around it, those in a context inside it aside */
+    public bool $clears = false;
+
+    /** On a floated image, a block around the image itself: percentages are of the block outside */
+    public bool $isReplaced = false;
+
+    /** For a box made around another one, whose floats then stand in it as well */
+    public static function around(Box $box): ?self
+    {
+        if (! ($box->notes->floats ?? false)) {
+            return null;
+        }
+        $notes = new self;
+        $notes->floats = true;
+
+        return $notes;
+    }
 }

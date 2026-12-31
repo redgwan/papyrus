@@ -83,6 +83,12 @@ final class PercentageHeights
     private function box(Box $box, ?float $base, bool $before, bool $after): Box
     {
         Budget::check();
+        if ($box->kind === BoxKind::Float) {
+            // Out of the flow, so it takes no height from others, nor they from it.
+            $box->children = [$this->box($box->children[0], $base, false, false)];
+
+            return $box;
+        }
         $isPassing = $box->kind === BoxKind::Inline || isset($this->passing[$box]) || self::holdsCaption($box);
         if (! $isPassing) {
             if ($base !== null && ($box->kind === BoxKind::Block || $box->kind === BoxKind::Image) && ! str_starts_with($box->style->display, 'table-')) {
@@ -194,7 +200,7 @@ final class PercentageHeights
     {
         Budget::check();
         if ($box->kind !== BoxKind::Block) {
-            return ! ($this->isBlank)([$box]);
+            return $box->kind !== BoxKind::Float && ! ($this->isBlank)([$box]);
         }
         $style = $box->style;
         $has = static fn (?Length $length): bool => $length !== null && ($length->percent === 0.0 ? $length->px > 0 : $hasBase);

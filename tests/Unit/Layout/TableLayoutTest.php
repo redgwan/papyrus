@@ -123,7 +123,7 @@ final class TableLayoutTest extends TableTestCase
             ['a 2,2 14×14', 'b 16,2 13×14'],
         ];
         yield 'centred' => ['<table align=center width=100><tr><td>a</table>', ['a 150,0 100×10']];
-        yield 'on the right' => ['<table align=right width=100><tr><td>a</table>', ['a 300,0 100×10']];
+        yield 'on the right' => ['<table style="margin-left:auto" width=100><tr><td>a</table>', ['a 300,0 100×10']];
         yield 'caption above and below' => [
             '<table><caption>t</caption><tr><td>aaaa</table><table><caption align=bottom>t</caption><tr><td>b</table>',
             ['aaaa 0,10 40×10', 'b 0,20 10×10'],

@@ -29,7 +29,7 @@ final class TableDirectionTest extends TableTestCase
             ['a 0,0 10×10', 'b 10,0 10×10', 'c 10,10 10×10', 'd 0,10 10×10'],
         ];
         yield 'the containing block says where the table stands' => [
-            '<div dir=rtl><table><tr><td>a</table><table dir=ltr><tr><td>b</table><table align=left><tr><td>c</table></div>',
+            '<div dir=rtl><table><tr><td>a</table><table dir=ltr><tr><td>b</table><table style="margin-right:auto"><tr><td>c</table></div>',
             ['a 390,0 10×10', 'b 390,10 10×10', 'c 0,20 10×10'],
         ];
         yield 'a wide caption sticks out at the end' => [

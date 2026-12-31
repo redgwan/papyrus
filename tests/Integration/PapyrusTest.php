@@ -213,7 +213,7 @@ final class PapyrusTest extends TestCase
 
     public function testWarningsListTheIgnoredCss(): void
     {
-        $result = $this->document('<style>@page { marks: crop } p { float: left }</style><p>x</p>')->created($this->date())->render();
+        $result = $this->document('<style>@page { marks: crop } p { word-spacing: 2px }</style><p>x</p>')->created($this->date())->render();
 
         self::assertContains('Ignored unsupported @page property "marks"', $result->warnings());
     }

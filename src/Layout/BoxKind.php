@@ -12,6 +12,8 @@ enum BoxKind
     case Text;
     case Image;
     case LineBreak;
+    /** Holds a float as its only child, at the place in the text where it stands */
+    case Float;
 
     public function isInlineLevel(): bool
     {

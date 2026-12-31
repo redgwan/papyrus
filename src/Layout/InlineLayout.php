@@ -16,6 +16,12 @@ interface InlineLayout
      */
     public function lines(Box $block, float $width): array;
 
+    /** The block's inline content, prepared for steps(). */
+    public function text(Box $block, float $width): InlineText;
+
+    /** Breaks one line at a time, each at a width of its own. At one width the lines are those of lines(). */
+    public function steps(InlineText $text, ?InlinePosition $from = null): LineSteps;
+
     /**
      * The narrowest and the widest the block's inline content can be: broken wherever it may
      * break, and only where it must.

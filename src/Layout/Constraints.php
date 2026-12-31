@@ -14,12 +14,15 @@ final readonly class Constraints
      *                           something even if that overflows. This guarantees progress.
      * @param  float  $reserve  Height the ancestors' bottom edges need after the child's last
      *                          content. Only content that ends the child has to leave room for it.
+     * @param  FloatSpace|null  $floats  Where the child's border box begins among the floats around it;
+     *                                   null where none can be
      */
     public function __construct(
         public float $width,
         public float $available,
         public bool $atPageTop,
         public float $reserve = 0.0,
+        public ?FloatSpace $floats = null,
     ) {
     }
 }

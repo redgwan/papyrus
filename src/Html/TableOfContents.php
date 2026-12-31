@@ -9,6 +9,7 @@ use Dom\HTMLDocument;
 use Papyrus\Budget;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Layout\Box;
+use Papyrus\Layout\BoxKind;
 use Papyrus\Limits;
 
 /**
@@ -157,6 +158,10 @@ final class TableOfContents
             $row = $child->notes?->contentsRow;
             if ($row === null) {
                 $kept += self::rows($child, $headings, $left);
+                if ($child->kind === BoxKind::Float && $child->children === []) {
+                    // The row itself floated.
+                    continue;
+                }
             } elseif ($row === '') {
                 $inside = self::rows($child, $headings, $left);
                 if ($inside === 0) {

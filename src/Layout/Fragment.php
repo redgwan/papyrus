@@ -13,6 +13,17 @@ final class Fragment
     /** @var list<Line> */
     public array $lines = [];
 
+    /**
+     * Floats whose place in the text is in this box, painted over the backgrounds of all blocks and
+     * under the text. The box need not contain them.
+     *
+     * @var list<Fragment>
+     */
+    public array $floats = [];
+
+    /** How far a list item's marker moves away from its side, for floats that were there before the item */
+    public float $intrusion = 0.0;
+
     /** Set when the box continues on the next page */
     public ?BreakToken $breakToken = null;
 
@@ -39,5 +50,17 @@ final class Fragment
         public bool $isFirst = true,
         public bool $isLast = true,
     ) {
+    }
+
+    /** Nothing of the box stays on this page. */
+    public function defer(): self
+    {
+        $this->children = [];
+        $this->lines = [];
+        $this->floats = [];
+        $this->breakToken = null;
+        $this->moveToNextPage = true;
+
+        return $this;
     }
 }

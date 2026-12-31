@@ -14,6 +14,7 @@ readonly class BreakToken
      * @param  bool  $forced  The break came from break-before or break-after
      * @param  float|null  $remaining  Set once all content is placed: the height still to fill
      * @param  bool  $marker  No line has been placed yet, so the item's number or bullet is still to come
+     * @param  Resume|null  $resume  What is needed beside floats
      */
     public function __construct(
         public int $child,
@@ -22,6 +23,7 @@ readonly class BreakToken
         public bool $forced = false,
         public ?float $remaining = null,
         public bool $marker = false,
+        public ?Resume $resume = null,
     ) {
     }
 }

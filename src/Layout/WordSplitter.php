@@ -16,10 +16,11 @@ final class WordSplitter
     }
 
     /**
+     * The text of the pieces with a mark wherever a line may wrap.
+     *
      * @param  list<InlinePiece>  $pieces
-     * @return \Generator<int, InlineWord>
      */
-    public function words(array $pieces, Box $block): \Generator
+    public static function marked(array $pieces): string
     {
         $flat = '';
         foreach ($pieces as $piece) {
@@ -30,11 +31,30 @@ final class WordSplitter
                 default => '',
             };
         }
-        $marked = LineBreakStyles::mark($flat, $pieces);
-        unset($flat);
 
-        $at = 0;
+        return LineBreakStyles::mark($flat, $pieces);
+    }
+
+    /**
+     * @param  list<InlinePiece>  $pieces
+     * @return \Generator<int, InlineWord>
+     */
+    public function words(array $pieces, Box $block): \Generator
+    {
+        return $this->wordsFrom($pieces, self::marked($pieces), $block, null);
+    }
+
+    /**
+     * @param  list<InlinePiece>  $pieces
+     * @param  InlinePosition|null  $from  With one, the words start there and each knows its own position
+     * @return \Generator<int, InlineWord>
+     */
+    public function wordsFrom(array $pieces, string $marked, Box $block, ?InlinePosition $from): \Generator
+    {
+        $at = $from->at ?? 0;
+        $offset = $from->offset ?? 0;
         $word = new InlineWord;
+        $word->start = $from;
         // Opening edges wait for what follows them, so they move to the next line with it.
         $pending = [];
         // Whether the content before the current position allows a break after it
@@ -42,18 +62,31 @@ final class WordSplitter
         $space = false;
         // Open inline boxes, and how many of them also hold the previous content: the
         // white-space of that common ancestor governs a break between two elements.
-        $boxes = [$block];
-        $common = 0;
-        foreach ($pieces as $piece) {
+        $boxes = $from === null || $from->boxes === [] ? [$block] : $from->boxes;
+        $common = count($boxes) - 1;
+        // The first of the pending pieces, and the boxes around it
+        $first = [0, $boxes];
+        for ($i = $from->piece ?? 0, $count = count($pieces); $i < $count; $i++) {
+            $piece = $pieces[$i];
             Budget::check();
             switch ($piece->kind) {
                 case InlinePieceKind::Open:
+                    if ($pending === []) {
+                        $first = [$i, $boxes];
+                    }
                     $pending[] = $piece;
                     $boxes[] = $piece->box;
                     break;
                 case InlinePieceKind::Close:
                     array_pop($boxes);
                     $common = min($common, count($boxes) - 1);
+                    if ($pending === []) {
+                        $word->add($piece);
+                    } else {
+                        $pending[] = $piece;
+                    }
+                    break;
+                case InlinePieceKind::Float:
                     if ($pending === []) {
                         $word->add($piece);
                     } else {
@@ -67,20 +100,29 @@ final class WordSplitter
                     $word->dropHyphen();
                     yield $word;
                     $word = new InlineWord;
+                    if ($from !== null) {
+                        $word->start = new InlinePosition($i + 1, 0, $at, $boxes, $this->measurer->indicLetter());
+                    }
                     $wraps = $space = false;
                     $common = count($boxes) - 1;
                     break;
                 default:
-                    $length = $piece->kind === InlinePieceKind::Image ? 3 : strlen($piece->text);
-                    $first = true;
+                    $whole = $piece->kind === InlinePieceKind::Image ? 3 : strlen($piece->text);
+                    $length = $whole - $offset;
+                    $isFirst = $offset === 0;
+                    $offset = 0;
                     while ($length > 0) {
                         if ($marked[$at] === LineBreakOpportunities::MARK) {
                             $at++;
                             // Spaces decide for themselves whether the line may wrap after them.
-                            $allowed = $first && ! $space ? InlinePiece::allowsWrap($boxes[$common]) : $wraps;
+                            $allowed = $isFirst && ! $space ? InlinePiece::allowsWrap($boxes[$common]) : $wraps;
                             if ($allowed && $word->pieces !== []) {
                                 yield $word;
                                 $word = new InlineWord;
+                                if ($from !== null) {
+                                    [$start, $around] = $pending === [] ? [$i, $boxes] : $first;
+                                    $word->start = new InlinePosition($start, $whole - $length, $at - 1, $around, $this->measurer->indicLetter());
+                                }
                             }
                         }
                         $size = strcspn($marked, LineBreakOpportunities::MARK, $at, $length);
@@ -94,7 +136,7 @@ final class WordSplitter
                         $at += $size;
                         $length -= $size;
                         $wraps = $piece->wraps();
-                        $first = false;
+                        $isFirst = false;
                     }
                     $common = count($boxes) - 1;
             }
@@ -108,11 +150,14 @@ final class WordSplitter
 
     /**
      * Splits a word that is wider than a whole line between grapheme clusters, where
-     * overflow-wrap allows it. Every word returned but the last fills a line.
+     * overflow-wrap allows it. Every word returned but the last fills a line. Its key is the
+     * number of atoms up to its end, or -1 for the last. The width of the next line can be sent.
      *
-     * @return \Generator<int, InlineWord>
+     * @param  int  $skip  Atoms to leave out, as they are on earlier lines
+     * @param  list<InlinePiece>  $skipped  Receives the edges among them
+     * @return \Generator<int, InlineWord, float|null, void>
      */
-    public function breakWord(InlineWord $word, float $first, float $width): \Generator
+    public function breakWord(InlineWord $word, float $first, float $width, int $skip = 0, array &$skipped = []): \Generator
     {
         $limit = $first;
         $part = new InlineWord;
@@ -120,15 +165,26 @@ final class WordSplitter
         // Text of one box and font, gathered into one piece
         $run = [];
         $size = 0.0;
+        $taken = 0;
         foreach ($this->atoms($word) as [$atom, $splittable]) {
+            if ($taken < $skip) {
+                $taken++;
+                foreach ($atom as $piece) {
+                    if ($piece->kind === InlinePieceKind::Open || $piece->kind === InlinePieceKind::Close) {
+                        $skipped[] = $piece;
+                    }
+                }
+
+                continue;
+            }
             $advance = array_sum(array_column($atom, 'width'));
             if ($splittable && $filled && $part->width + $size + $advance > $limit + 0.01) {
                 $this->gather($part, $run, $size);
-                yield $part;
+                $limit = (yield $taken => $part) ?? $width;
                 $part = new InlineWord;
-                $limit = $width;
                 $filled = false;
             }
+            $taken++;
             foreach ($atom as $piece) {
                 $isText = $piece->kind === InlinePieceKind::Text;
                 if ($run !== [] && (! $isText || $run[0]->box !== $piece->box || $run[0]->font !== $piece->font || $run[0]->level !== $piece->level)) {
@@ -151,7 +207,7 @@ final class WordSplitter
             $part->hyphen = $texts === [] ? null : $texts[array_key_last($texts)];
             $part->hyphenWidth = $word->hyphenWidth;
         }
-        yield $part;
+        yield -1 => $part;
     }
 
     /** @param list<InlinePiece> $run */
@@ -186,7 +242,7 @@ final class WordSplitter
                 $pending[] = $piece;
                 continue;
             }
-            if ($piece->kind === InlinePieceKind::Close) {
+            if ($piece->kind === InlinePieceKind::Close || $piece->kind === InlinePieceKind::Float) {
                 if ($pending === []) {
                     $atom[] = $piece;
                 } else {

@@ -6,8 +6,11 @@ namespace Papyrus\Tests\Unit\Layout;
 
 use Papyrus\Layout\Box;
 use Papyrus\Layout\InlineLayout;
+use Papyrus\Layout\InlinePosition;
+use Papyrus\Layout\InlineText;
 use Papyrus\Layout\Line;
 use Papyrus\Layout\LineItem;
+use Papyrus\Layout\LineSteps;
 use Papyrus\Style\ComputedStyle;
 
 /** Turns text such as "a b c" into one 10px line per word. */
@@ -26,6 +29,16 @@ final class FixedLines implements InlineLayout
             static fn (string $word): Line => new Line([new LineItem($block, 0, $width, text: $word)], [], 10.0, 8.0),
             array_values($words),
         );
+    }
+
+    public function text(Box $block, float $width): InlineText
+    {
+        throw new \LogicException('Not for documents with floats.');
+    }
+
+    public function steps(InlineText $text, ?InlinePosition $from = null): LineSteps
+    {
+        throw new \LogicException('Not for documents with floats.');
     }
 
     /** Every character is 10px wide. */

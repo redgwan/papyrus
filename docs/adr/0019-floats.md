@@ -1,6 +1,6 @@
 # 0019 Floats
 
-- Status: Proposed, nothing built
+- Status: Proposed; built on `task/floats`, see [As built](#as-built)
 - Date: 2026-12-29
 - Review: the project owner decided on 30 December 2026 not to wait for the external review of 3 January 2027, so work may start and may change with later findings
 
@@ -134,8 +134,8 @@ Work is bounded as well. On each page, a context lays out at most one float in v
 | `float: left`, `right`, `none`, `inline-start`, `inline-end` | yes, on any element but the root; `display` becomes block or table (CSS 2.2, 9.7) |
 | `clear: left`, `right`, `both`, `none`, `inline-start`, `inline-end` | yes, on blocks, tables and floats; also `<br clear>` and `clear` on `br` |
 | `display: flow-root` | yes |
-| `overflow: hidden`, `auto`, `scroll`, `clip` | contains floats and keeps beside them; a warning says that nothing is cut off. `clip` alone starts no context |
-| `<img align="left">` and `right` | becomes a float |
+| `overflow: hidden`, `auto`, `scroll`, `clip` | contains floats and keeps beside them; a warning says that nothing is cut off, if the box has a width, height or maximum height too. `clip` alone starts no context |
+| `<img align="left">`, `<table align="left">` and `right` | becomes a float |
 | `break-inside`, `orphans`, `widows` in floats | yes |
 | `break-before`, `break-after` on a float | warning, ignored |
 | `shape-outside`, `float: footnote`, `top`, `bottom`, `page` | warning, ignored |
@@ -164,6 +164,95 @@ Work is bounded as well. On each page, a context lays out at most one float in v
 - Known differences: rules 6 and 7, and narrow bands beside boxes with their own context.
 - `task/rtl` must be merged first, and task 2.9 (faster tables) must not change `LineBuilder` at the same time.
 - We would reconsider if the byte-identical path cannot be kept, or if `BreakToken` needs a third field for floats.
+
+## As built
+
+Dated 2026-12-30. The decisions above hold unless this section says otherwise.
+
+### The three questions
+
+1. **One list per context is enough for layout, but not for painting.** No document was found in which a finished block must be opened again: its background ends with the block, `clear` asks the context, and a block with `avoid` moves as a whole. But a float that moves on leaves its ancestors behind, and with them their `opacity`, `transform` and `mix-blend-mode`. An open float therefore carries those styles, and the next page wraps it in boxes that have them.
+2. **The progress argument holds in cells and in floats too,** with one addition. A box that has begun may return `moveToNextPage` when a float from the page before leaves it no room. Every parent hands its token back unchanged, up to the context, whose page then holds only floats. A context that is not at the top of its page and placed nothing moves on itself.
+3. **Dropping a fragment always ends the page for its context.** The places are:
+
+| Place | Why no undo of the area is needed |
+|---|---|
+| `BlockLayout::breakBefore()`, with chains of `avoid` | all parents break as well, up to the context |
+| Lines given back for `orphans` and `widows` | the block ends with a break or moves on |
+| A context whose flow finds no room beside old floats | its page ends there with the old token |
+| A line broken again for less room | its floats keep their place, nothing is dropped |
+| A float that does not fit | it was laid out in a context of its own, before the outer area knew of it |
+| Shrink-to-fit widths | only words are measured |
+| A table or `flow-root` box beside a float | its place is found by width, before it is laid out |
+| `TableLayout::backUp()`, and a cell laid out twice | every layout of a cell makes a new context |
+
+   The list of open floats does need cutting back: each place cuts it to the length it had. A float's place depends on its top and width only, negative margins included.
+
+### Changes to the design
+
+- **One mutable list of open floats** on the context, instead of lists that travel in fragments.
+- **`BreakToken` has one new field, `resume`,** instead of two: position, width, open floats, and whether the flow is done.
+- **`contentWidths()` stays** in `TableModels`, with a cache for floats.
+- **`lines()` keeps its own loop,** as a loop over the stepper was slower. A test compares the two.
+- **`FloatArea::find()` returns a `Band`.**
+- **A float that begins a line stays when the line moves on.** Text after it goes to the next page without it, as in Chromium. The design did not say so.
+- **At the top of a page, with only floats beside it,** a box, paragraph or float gives up `avoid` and `orphans`, as it does alone there: the next page has no more room.
+- **A box with its own context that goes below a float** leaves the collapsing margins of its parent, as with `clear`.
+- **`<br clear>` at the end of a block** makes the block longer, on the next page if the float moved there.
+- **Rule 6:** an image that runs off the page gives no warning, as it gives none in the flow.
+- **`hr` has `overflow: hidden`** in the default styles, which holds for any `display` an author gives it, so rules get shorter beside floats, as in browsers.
+- **Margins no longer collapse through** `overflow: hidden` and the like, as CSS 2.2 says. This changes documents without floats too.
+- **`<table align="left">`** and `right` float, as in browsers; `center` still sets the side margins. `hspace` and `vspace` of an image are margins.
+- **A list marker** moves away from floats that were there before its item began. A float of the item itself stands between marker and text, as in Chromium. So the block layout measures the distance (`Fragment::$intrusion`) from the floats it counted at the start of the item, not from the room of the line.
+- **An empty box that clears** keeps its bottom margin below itself; only its top margin is used up by the way down.
+- **Floats waiting for a box** (in margins and beside a new context) are kept as their sides and summed widths, so nested blocks with thousands of empty floats need no more time than their number.
+- **Widows beside floats** are counted at the full width once. Giving back more lines made the count worse.
+
+### Compared with Chromium
+
+`tools/compare-floats.php` prints random documents with both and compares the page and place of every word. Equal documents, by what they may hold beside blocks, nested floats and floats inside lines:
+
+| Also | One page | Pages of 150 px | Pages of 80 px |
+|---|---|---|---|
+| nothing | 200 of 200 | 200 of 200 | 200 of 200 |
+| `clear` | 199 | 200 | 199 |
+| margins | 200 | 172 | 156 |
+| `avoid` | 200 | 191 | 182 |
+| `orphans`, `widows` | 200 | 185 | 176 |
+| tables, with floats in cells | 180 | 123 | 116 |
+| margins, also negative, `clear`, borders, lists | 185 | not measured | not measured |
+| the same without negative margins, right to left | 191 | not measured | not measured |
+
+With everything at once, 256 of 300 documents without forced breaks were equal on one page (90 % of the words), and about 80 of 200 on pages of 150 px. So the goal of 95 % is met without tables on one page, except with negative margins, and across pages only for plain floats and `clear`. Not every document was looked at, only the smallest of each group.
+
+The differences looked at fall into these classes:
+
+- **The bottom margin of a float at the page end** (rule 7). Without such margins 98 and 97 of 100 were equal on pages of 80 and 60 px, instead of 77 on pages of 80.
+- **Bottom edges.** We keep room for the bottom border and padding of a box with its last line, and so for floats in it.
+- **Short table rows** move to the next page whole, as ADR 0012 says, and widths of nested tables differ. Also with no floats.
+- **Set heights** whose content runs over them.
+- **`avoid`, `orphans` and `widows`:** which break is taken when several rules cannot all be kept.
+- **A box with its own context beside a float:** Chromium squeezes it into any room, even none, and looks only at the floats beside its real height. Its percentages refer to the container; ours to the room.
+- **Floats and boxes of width 0,** which Chromium does not count as obstacles.
+- **Margins around an empty box with `clear`** that has nothing to clear.
+- **Shrink-to-fit** of a float that holds floats and a box with its own context: Chromium adds the widths, we take the greater.
+- **A forced break** after nothing but floats, which Chromium ignores.
+
+### Measured
+
+| Shape | Result |
+|---|---|
+| `render.php 60`, `table.php 1500` against the code before | +0.1 % and +1.7 % (median of nine) |
+| 400 paragraphs with a float each, against the same without | 1.26 times |
+| A paragraph of 200,000 words with 350 floats | 1.15 times |
+| 23 hostile shapes at 128 MB | a PDF or a `PapyrusException`, at most 2.5 s and 119 MB |
+| Random documents, 5,000 layouts on pages of 1 to 24 px and 170 to 470 px, 10,000 of 25 to 160 px | every word once, all end |
+
+100,000 floats need more than 128 MB for their boxes and end in an exception; 20,000 work.
+
+### Not built
+
+`shape-outside`, `float: footnote`, forced breaks at a float, and `max-width` in percent of the container for a table beside a float.
 
 ## Test plan
 
