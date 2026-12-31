@@ -304,8 +304,7 @@ final class BoxBuilder
         $placement = $style->placement;
         $isAbsolute = $placement?->isAbsolute() ?? false;
         // Inline-blocks count too: their blocks are looked at again when one is higher than a page.
-        $this->positions = $this->positions || ($placement !== null && $placement->position !== null) || $style->transform !== []
-            || $style->display === 'inline-block';
+        $this->positions = $this->positions || ($placement !== null && $placement->position !== null) || $style->display === 'inline-block';
         if (! $isAbsolute && $style->display !== 'inline-block') {
             return;
         }
@@ -811,7 +810,6 @@ final class BoxBuilder
         $box = new Box($style->display === 'inline' ? BoxKind::Inline : BoxKind::Block, $style);
         $notes = $box->notes = new BoxNotes;
         // Recorded before the content, which may be empty.
-        $this->positions = $this->positions || $style->transform !== [];
         $notes->pseudo = $which;
         $page = $this->pageMark($style);
         if ($page !== null) {
