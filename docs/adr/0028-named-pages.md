@@ -83,3 +83,26 @@ None of this is reached without the new CSS, with two exceptions, which are what
 1. Is the name of a blank page right?
 2. Should names inside table cells work, as in Chromium?
 3. Is there a token that keeps something from a page's width and is not named above?
+
+## As built
+
+**Compared with Chromium 159**: `tools/compare-pages.php` prints 64 cases with both and compares page sizes and the place of every word. 52 are the same, among them all kinds of nesting, rows, row groups, specificity, and text, lists, floats and tables over pages of different width. The other 12:
+
+| Case | Papyrus | Chromium |
+|---|---|---|
+| `break-before: right`; `:blank` | adds a blank page | breaks as at `page` |
+| `break-before: left` on the first box | page 1 is a left page | page 1 stays a right page |
+| Page 1 of a document from right to left | right | left |
+| `page` on a table cell, or inside one | ignored, with a warning | chooses the page of the row; splits the cell |
+| A name inside a float | ignored, with a warning | breaks the float, but the page has no name |
+| `@page a, b` | both | the rule is dropped |
+| Margins larger than the page | ignored, with a warning | the whole page becomes Letter |
+| `page-orientation` | page box as laid out, and `/Rotate` | page box already turned |
+| `widows: 3` before a narrower page | lines counted at the width of the page that ends | at the width of the next page |
+| A page of 30 pixels | as asked | one pixel larger, text two pixels higher |
+
+**Things the design did not foresee**
+
+- `:nth(1 of name)` was added: with `page` alone, a chapter opening could look different only if its text ended with the page.
+- `LineCache` keeps the text of a block for two widths, and takes over its line breaks for a third. Else a long paragraph over left and right pages of different width was searched for breaks again on every page.
+- Mirrored margins may give widths that differ in the last bit. `PageStyles` hands out the width it had before when the difference is below 0.01 pixels, or every page would count as another width.

@@ -30,8 +30,18 @@ Rules every layout mode must keep:
 
 1. **Progress.** When `atPageTop` is true, a box must place something, even if it overflows. `moveToNextPage` is then forbidden. This is what prevents endless loops.
 2. **Boxes are read-only.** All state lives in fragments and tokens, so a box can be laid out again for measuring or a second pass.
-3. **Lines do not depend on pages, except beside floats.** `InlineLayout::lines()` is a function of the block and its width; tokens store a line index. Beside floats `LinesBesideFloats` breaks one line at a time, each for the room at its height, and the token stores a position in the text.
+3. **Lines do not depend on pages, except beside floats.** `InlineLayout::lines()` is a function of the block and its width; tokens store a line index, and `Resume::$inside` the width it holds for. On a page of another width `BlockLayout::refit()` turns the index into a position in the text. Beside floats `LinesBesideFloats` breaks one line at a time, each for the room at its height, and the token stores a position in the text.
 4. **Backgrounds and borders are sliced** at a break: top edges appear on the first fragment only, bottom edges on the last.
+
+### Pages
+
+[0028](adr/0028-named-pages.md) has the reasons. Pages differ in name, side, size and margins, so nobody may keep the width of one page for the next.
+
+- `Html\PageNames` puts a forced break wherever the `page` property changes, once the box tree is whole. Layout knows nothing of names.
+- `Paged\PageSequence` asks `Layout\PageTurns` at each forced break for the name and side that the next box wants, decides whether a page stays blank, and tells `PageStyles` before anyone asks for that page. After that, `PageStyles::page($number)` has the answer for the page loop, page marks and margin boxes.
+- A blank page is a fragment of the root without children, neither first nor last.
+- `Paged\Bands` holds the HTML header and footer and the room they take at each width.
+- `TableModels` and `LineCache` outlive pages, so what they keep is kept with its width. Floats that go on get the edges of their container again from `FloatPaths`.
 
 ### Floats
 

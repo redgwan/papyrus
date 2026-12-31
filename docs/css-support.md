@@ -60,7 +60,8 @@ The values that Papyrus accepts and ignores for each property, generated from te
 | `clear` | `left`, `right`, `both`, `none`, `inline-start`, `inline-end`; on blocks, tables, floats and `br` |
 | `overflow` | `visible`; `hidden`, `auto`, `scroll` contain floats and keep the box beside those before it, but cut nothing off; that is warned about when the box also has a `width`, `height` or `max-height` |
 | `position` | `static`, `running(name)` |
-| `break-before`, `break-after` | `auto`, `avoid`, `page`, `always`; `left`, `right`, `recto`, `verso` and `all` break like `page`; `avoid-page` acts as `avoid`; `column` and `avoid-column` act as `auto`, without a warning, as there are no columns. `page-break-before` and `page-break-after` take only `auto`, `always`, `avoid`, `left` and `right`; other values are ignored with a warning |
+| `break-before`, `break-after` | `auto`, `avoid`, `page`, `always`, `all`; `left` and `verso` go on at a left page, `right` and `recto` at a right one, with a blank page before it where needed (see [Named pages](#named-pages)); `avoid-page` acts as `avoid`; `column` and `avoid-column` act as `auto`, without a warning, as there are no columns. `page-break-before` and `page-break-after` take only `auto`, `always`, `avoid`, `left` and `right`; other values are ignored with a warning |
+| `page` | a name for the pages of a box, or `auto`; on blocks, tables, table rows and row groups. See [Named pages](#named-pages) |
 | `break-inside` | `auto`, `avoid`; `avoid-page` acts as `avoid` and `avoid-column` as `auto`. `page-break-inside` takes only `auto` and `avoid` |
 | `orphans`, `widows` | positive integers |
 | `all`, custom properties | `var()` with fallbacks |
@@ -119,10 +120,42 @@ Arabic, Urdu, Persian and Hebrew are shaped with the font's own rules. Noto Nask
 | `@media` | `print`, `screen` (never matches), size features such as `min-width` |
 | `@layer` | yes |
 | `@font-face` | TrueType and OpenType files (`.ttf`, `.otf`), and collections (`.ttc`, `.otc`) with the face as a fragment of the URL, by number from 0 or by PostScript name: `url(cjk.ttc#2)`, `url(cjk.ttc#NotoSansCJKsc-Regular)`; see the limits below |
-| `@page` | `size`, `margin`, `:first`, `:left`, `:right`, and `counter-reset`, `counter-increment`, `counter-set` for the [page counter](#page-numbers) |
+| `@page` | names, `:first`, `:left`, `:right`, `:blank`, `:nth()` and lists of them; `size`, `margin`, `page-orientation`, `background`, and `counter-reset`, `counter-increment`, `counter-set` for the [page counter](#page-numbers) |
 | Margin boxes | all sixteen, with `counter(page)` and `counter(pages)` in any list style, `string()` and `element()` |
 
-Every page has the same content width, so left and right margins must have the same sum.
+### Named pages
+
+A box can say on which kind of page it stands, and `@page` says what that kind looks like. This is how a book gets a cover without margins, chapters that open on a right page, and a wide table on a page of its own. It is the stylesheet, shortened, of [`bangla-book.html`](../tests/Visual/documents/bangla-book.html), a small book made for the tests:
+
+```css
+/* A text page: 6mm more at the spine, the chapter on the left and the title on the right */
+@page        { size: 105mm 148mm; margin: 17mm 11mm 15mm }
+@page :left  { margin-right: 17mm; @top-left { content: string(chapter) } @bottom-left { content: counter(page) } }
+@page :right { margin-left: 17mm; @top-right { content: "Book title" } @bottom-right { content: counter(page) } }
+
+/* The first page of every chapter: lower, and with nothing but its number */
+@page :nth(1 of chapter) { margin-top: 38mm; @top-right { content: none } }
+
+@page cover  { margin: 0; background: #7a3b1d; @top-right { content: none } @bottom-right { content: none } }
+@page wide   { size: 148mm 105mm }                     /* or: size: A6 landscape */
+@page :blank { @top-left { content: none } @bottom-left { content: none } @bottom-center { content: "This page is left blank" } }
+
+.cover   { page: cover }
+.chapter { page: chapter; break-before: right }
+.chapter h1 { string-set: chapter content() }
+.wide    { page: wide }                                /* around the table */
+```
+
+- **Names.** Where the name changes, a new page begins, before and after the box, also deep inside other boxes. `page` is not inherited, but `page: auto` (the default) takes the name of the box around it. Upper and lower case differ. A name without a rule is no mistake: such a page looks like any other.
+- `page` is ignored with a warning in table cells, in `thead` and `tfoot`, and in floats, and without one on inline elements. Chromium lets a cell choose the page of its row.
+- **Which rule wins.** A name counts more than `:first`, `:blank` and `:nth()`, these more than `:left` and `:right`, and these more than nothing; among equals the later one wins. So `@page chapter { @top-left { … } }` also puts its text on the blank page before a chapter. Write `@page chapter:blank` to change that.
+- **`:first`** is the first page of the document, also in `chapter:first`. The first page of every chapter is `:nth(1 of chapter)`. It counts from where a box with `page: chapter` begins, leaves blank pages out, and goes on after a page of another name in between. `:nth(2n+1)` without a name counts all pages of the document.
+- **Left and right.** The first page is a right page. If its first box has `break-before: left`, it is a left page, and all others change sides too. This is also so in documents that run from right to left.
+- **Blank pages.** `break-before: right` on a chapter that would begin on a left page leaves that page blank. It matches `:blank`, has the name and size of the page after it, counts in the page numbers, and shows headers and footers unless a rule takes them away. HTML headers and footers from `Document::header()` stand on it as on any page. Chromium adds no blank pages.
+- **Size and margins** may differ from page to page. Text, lists, floats and tables go on at the new width; a table gets new column widths for each. `orphans` and `widows` are counted at the width of the page that ends, so a paragraph that goes on at another width may leave a line more or less than asked.
+- `vw` and `vh` refer to a first page without a name, on every page.
+- `page-orientation: rotate-left` or `rotate-right` turns the finished page for reading on a screen; its layout stays as it is.
+- Watermarks, letterheads, `prepend()` and `append()` work with pages of any size. A letterhead of another size is scaled to fit, with a warning.
 
 ## Chinese, Japanese and Korean
 
@@ -301,7 +334,7 @@ The usual patterns, for a cover, a title page, the contents and then three pages
 - `html { counter-reset: page N }` shows N on the first page here, but N+1 in Chromium and Antenna House. `counter-set` is the portable way to say which number a page shows.
 - The whole page shows the number, also when the element is not first on it. Several changes on one page apply in document order (the order of the HTML, not the place on the page), so the last reset wins.
 - The page is the one the element lands on: after `break-before`, `break-inside`, `orphans` and `widows`, and when a table row moves. In a repeated table header it counts once, where the table starts; in a repeated footer where the table ends. A block split over pages counts where it starts. `::before` and `::after` work like elements. An element with `position: running()` counts for the page of what follows it, and so does an empty inline element that stands between blocks; an empty block counts where it stands. Changes inside a running element are ignored with a warning, as is any in a margin box.
-- In `@page` rules, `counter-reset` and `counter-set` set the number of every page the rule matches (usually only `:first` makes sense; prefer `counter-set`, see [ADR 0021](adr/0021-counters-and-page-values.md)), and `counter-increment: page N` makes such pages add N instead of 1. An element's change on the same page comes after.
+- In `@page` rules, `counter-reset` and `counter-set` set the number of every page the rule matches (usually only `:first` or `:nth(1 of name)` makes sense; prefer `counter-set`, see [ADR 0021](adr/0021-counters-and-page-values.md)), and `counter-increment: page N` makes such pages add N instead of 1. An element's change on the same page comes after.
 - `counter(page)` in any list style, `target-counter(…, page)` (so also the table of contents) and `{page}` in headers and footers show this number. `counter(pages)` and `{pages}` stay the number of pages of the whole document.
 - In CSS alone, a margin box writes the number in the same style on every page its rule matches. For another format from chapter one, use `pageNumbering()`.
 - `:first`, `:left` and `:right` go by the place of the page in the document, not by its number. So do the `pages` of watermarks.
@@ -342,8 +375,8 @@ The usual patterns, for a cover, a title page, the contents and then three pages
 | `revert-layer` | treated as `revert` |
 | `min()`, `max()`, `clamp()` mixing lengths and percentages; `color-mix()`; `counter(page)` outside margin boxes | the value is dropped |
 | `::first-line`, `::first-letter`, `::marker` | the rule is dropped |
-| `@supports`, `@container`, `@keyframes`, `@import`, `@page :blank` | the rule is dropped |
-| `marks`, `bleed`, `size` on `@page :first`, `:left`, `:right` | the declaration is dropped |
+| `@supports`, `@container`, `@keyframes`, `@import` | the rule is dropped |
+| `marks`, `bleed` | the declaration is dropped |
 | `svg`, `math`, `iframe`, `embed`, `input`, `select` | not shown |
 | `video`, `audio`, `canvas`, `object`, `textarea`, `button`, `progress`, `meter` | only their content is shown |
 | GIF and other image formats, remote images | the `alt` text is shown |

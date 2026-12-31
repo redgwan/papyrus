@@ -26,8 +26,8 @@ final class NamedPagesHostileTest extends TestCase
         yield 'a page of one pixel after a large one' => ['<style>@page { size: 1px 1px; margin: 0 } @page :right { size: 600px 700px }</style><p>'.str_repeat('word ', 2000), 9, ''];
         yield 'sizes that are none' => ['<style>@page a { size: 0 0 } @page b { size: -1px } @page c { size: 99999999999px 1px }</style><p style="page:a">x<p style="page:b">x<p style="page:c">x', 3, 'invalid value for @page "size"'];
         yield 'margins larger than the page' => ['<style>@page a { margin: 9999px } @page b { margin: 0 9999px }</style><p style="page:a">x<p style="page:b">x', 2, 'leave no room for content'];
-        yield 'a paragraph over many widths' => ['<style>@page { size: 300px 200px }'.$each(150, '@page :nth(#) { margin-left: #px }').'</style><p>'.str_repeat('some word ', 5000), 1570, ''];
-        yield 'a table over many widths' => ['<style>@page { size: 400px 300px } @page :left { margin-left: 150px }</style><table>'.$each(600, '<tr><td>c#<td>t t t t t').'</table>', 650, ''];
+        yield 'a paragraph over many widths' => ['<style>@page { size: 300px 200px }'.$each(150, '@page :nth(#) { margin-left: #px }').'</style><p>'.str_repeat('some word ', 5000), 1670, ''];
+        yield 'a table over many widths' => ['<style>@page { size: 400px 300px } @page :left { margin-left: 150px }</style><table>'.$each(600, '<tr><td>c#<td>t t t t t').'</table>', 120, ''];
         yield 'long lists and pseudo-classes' => ['<style>@page '.str_repeat(':first', 5000).' { margin: 0 } @page '.str_repeat('a ', 3000).'{} @page :nth('.str_repeat('9', 3000).'n) { margin: 0 } @page :nth(0n) { margin: 0 }</style>x', 1, ''];
     }
 
