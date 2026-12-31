@@ -20,6 +20,9 @@ final class PageSequence
 
     private string $name = '';
 
+    /** @var array<string, int> Pages by name, since a box with that name last began */
+    private array $counts = [];
+
     /** The side on which the content that comes next must begin */
     private ?Side $side = null;
 
@@ -41,11 +44,15 @@ final class PageSequence
     {
         if ($token !== null && $token !== $this->done) {
             $this->done = $token;
-            [$this->name, $this->side] = $this->turns->after($token) ?? [$this->name, null];
+            [$this->name, $this->side, $begins] = $this->turns->after($token) ?? [$this->name, null, false];
+            if ($begins) {
+                $this->counts[$this->name] = 0;
+            }
         }
         $isBlank = $this->side !== null && $this->styles->side($number) !== $this->side;
         $this->side = null;
-        $this->styles->assign($number, $this->name, $isBlank);
+        $place = $isBlank ? 0 : $this->counts[$this->name] = ($this->counts[$this->name] ?? 0) + 1;
+        $this->styles->assign($number, $this->name, $isBlank, $place);
 
         return $isBlank;
     }

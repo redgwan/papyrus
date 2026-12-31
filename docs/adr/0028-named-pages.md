@@ -36,7 +36,7 @@ Chromium 159 knows `page` and `@page name`, but adds no blank pages: `break-befo
 
 ### Rules and specificity
 
-`PageStyles` picks the rules for a page by name, `:first`, `:blank`, side and place, sorts them by (name, `:first`/`:blank`/`:nth()`, side) and computes the page from them. `size` works in every rule. Pages that match the same rules share one result; the last 200 are kept. `:nth(An+B)` counts the pages of the document. `page-orientation` turns the finished page with the PDF's `/Rotate`.
+`PageStyles` picks the rules for a page by name, `:first`, `:blank`, side and place, sorts them by (name, `:first`/`:blank`/`:nth()`, side) and computes the page from them. `size` works in every rule. Pages that match the same rules share one result; the last 200 are kept. `:nth(An+B)` counts the pages of the document. `:nth(An+B of name)` (CSS Generated Content for Paged Media 3) counts the pages since a box that sets the name began, so `@page :nth(1 of chapter)` is the opening page of every chapter while its text flows on; `chapter:first` is only the first page of the document. Blank pages do not count, and pages of another name in between do not start the count again. `page-orientation` turns the finished page with the PDF's `/Rotate`.
 
 `PageStyles::page($number)` stays the one place to ask: the page loop tells it the name and kind of each page before anyone asks, so page marks, margin boxes, backgrounds and later footnotes need no change.
 

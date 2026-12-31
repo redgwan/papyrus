@@ -6,8 +6,8 @@ namespace Papyrus\Css;
 
 final readonly class PageRule
 {
-    /** The pseudo-classes; :nth() comes with a and b of "an+b" */
-    private const string PSEUDO = '/^(?:left|right|first|blank|nth\((-?\d+)n([+-]\d+)\))$/D';
+    /** The pseudo-classes; :nth() comes with a and b of "an+b", and "of" when it counts from where the name began */
+    private const string PSEUDO = '/^(?:left|right|first|blank|nth\((-?\d+)n([+-]\d+)( of)?\))$/D';
 
     /** Larger numbers match no other page */
     private const int MAX_NTH = 1_000_000;
@@ -36,8 +36,26 @@ final readonly class PageRule
             array_shift($tokens);
         }
         $text = '';
+        $isNext = false;
         foreach ($tokens as $token) {
+            if ($isNext && $token->type === 'ident') {
+                // ":nth(1 of a)" is about pages named a, like "a:nth(…)".
+                if ($name !== '' && $name !== $token->value) {
+                    return null;
+                }
+                $name = $token->value;
+                $isNext = false;
+
+                continue;
+            }
+            if ($isNext && $token->type !== 'ws') {
+                return null;
+            }
+            $isNext = $isNext || $token->isIdent('of');
             $text .= $token->type === 'ws' ? ' ' : strtolower($token->raw);
+        }
+        if ($isNext) {
+            return null;
         }
         if ($text === '') {
             return [$name, ''];
@@ -47,7 +65,7 @@ final readonly class PageRule
         }
         $pseudos = [];
         foreach (explode(':', substr($text, 1)) as $pseudo) {
-            if (preg_match('/^nth\( ?(odd|even|([+-]?\d*)n(?: ?([+-]) ?(\d+))?|([+-]?\d+)) ?\)$/D', $pseudo, $match, PREG_UNMATCHED_AS_NULL) === 1) {
+            if (preg_match('/^nth\( ?(odd|even|([+-]?\d*)n(?: ?([+-]) ?(\d+))?|([+-]?\d+))( of ?)? ?\)$/D', $pseudo, $match, PREG_UNMATCHED_AS_NULL) === 1) {
                 [$a, $b] = match (true) {
                     $match[1] === 'odd' => [2, 1],
                     $match[1] === 'even' => [2, 0],
@@ -55,7 +73,7 @@ final readonly class PageRule
                     default => [(int) (in_array($match[2], ['', '+', '-'], true) ? $match[2].'1' : $match[2]), (int) ($match[3].($match[4] ?? '0'))],
                 };
                 $within = static fn (int $number): int => max(-self::MAX_NTH, min(self::MAX_NTH, $number));
-                $pseudo = sprintf('nth(%dn%+d)', $within($a), $within($b));
+                $pseudo = sprintf('nth(%dn%+d%s)', $within($a), $within($b), isset($match[6]) ? ' of' : '');
             }
             if (preg_match(self::PSEUDO, $pseudo) !== 1) {
                 return null;
@@ -78,7 +96,8 @@ final readonly class PageRule
         return str_contains($this->pseudo, 'nth(');
     }
 
-    public function matches(string $name, int $number, bool $isLeft, bool $isBlank): bool
+    /** @param int $place Of the page among those since the name began, counted from 1; 0 for blank ones */
+    public function matches(string $name, int $number, bool $isLeft, bool $isBlank, int $place = 0): bool
     {
         if ($this->name !== '' && $this->name !== $name) {
             return false;
@@ -89,7 +108,7 @@ final readonly class PageRule
                 'left' => $isLeft,
                 'right' => ! $isLeft,
                 'blank' => $isBlank,
-                default => self::isNth($pseudo, $number),
+                default => self::isNth($pseudo, str_contains($pseudo, ' of') ? $place : $number),
             };
             if (! $matches) {
                 return false;
@@ -105,7 +124,7 @@ final readonly class PageRule
         $a = (int) ($match[1] ?? 0);
         $rest = $number - (int) ($match[2] ?? 0);
 
-        return $a === 0 ? $rest === 0 : $rest % $a === 0 && intdiv($rest, $a) >= 0;
+        return $number > 0 && ($a === 0 ? $rest === 0 : $rest % $a === 0 && intdiv($rest, $a) >= 0);
     }
 
     /**

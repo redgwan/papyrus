@@ -367,11 +367,12 @@ final class ParserTest extends TestCase
 
     public function testPageSelectors(): void
     {
-        $sheet = $this->parse('@page Cover:FIRST:left, :blank {} @page a:nth(2n + 1), a:nth(even) { margin: 0 } @page :nth( -n+3 ), :nth(4), :NTH(-3n), :nth(+n-99999999999999999999) {}');
+        $sheet = $this->parse('@page Cover:FIRST:left, :blank {} @page a:nth(2n + 1), a:nth(even) { margin: 0 } @page :nth( -n+3 ), :nth(4), :NTH(-3n), :nth(+n-99999999999999999999) {} @page :nth(1 of Ab), Ab:nth(2n OF Ab ):left {}');
 
         self::assertSame([
             ['Cover', 'first:left'], ['', 'blank'], ['a', 'nth(2n+1)'], ['a', 'nth(2n+0)'],
             ['', 'nth(-1n+3)'], ['', 'nth(0n+4)'], ['', 'nth(-3n+0)'], ['', 'nth(1n-1000000)'],
+            ['Ab', 'nth(0n+1 of)'], ['Ab', 'nth(2n+0 of):left'],
         ], array_map(static fn (PageRule $rule): array => [$rule->name, $rule->pseudo], $sheet->pages));
         self::assertSame(['margin: 0'], self::text($sheet->pages[3]->declarations));
         self::assertSame([], $this->warnings->all());
@@ -405,7 +406,7 @@ final class ParserTest extends TestCase
 
     public function testUnsupportedPageContent(): void
     {
-        $sheet = $this->parse('@page first second {} @page :frist {} @page a, :left:x {} @page a, {} @page a :left {} @page { @nope {} a {} }');
+        $sheet = $this->parse('@page first second {} @page :frist {} @page a, :left:x {} @page a, {} @page a :left {} @page b:nth(1 of a) {} @page :nth(1 of) {} @page { @nope {} a {} }');
 
         self::assertCount(1, $sheet->pages);
         self::assertSame([], $sheet->pages[0]->marginBoxes);
@@ -415,6 +416,8 @@ final class ParserTest extends TestCase
             'Ignored unsupported page selector "@page a, :left:x"',
             'Ignored unsupported page selector "@page a,"',
             'Ignored unsupported page selector "@page a :left"',
+            'Ignored unsupported page selector "@page b:nth(1 of a)"',
+            'Ignored unsupported page selector "@page :nth(1 of)"',
             'Ignored unknown rule "@nope" in @page',
             'Ignored malformed CSS near "a"',
         ], $this->warnings->all());

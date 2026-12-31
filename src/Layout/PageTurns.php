@@ -7,8 +7,8 @@ namespace Papyrus\Layout;
 use Papyrus\Style\Side;
 
 /**
- * What the boxes that meet at a page break ask of the next page: its name, and whether it must be
- * a left or a right one. Names change only at forced breaks, see Html\PageNames.
+ * What the boxes that meet at a page break ask of the next page: its name, whether it must be a
+ * left or a right one, and whether a box that sets the name begins there. Names change only at forced breaks, see Html\PageNames.
  */
 final readonly class PageTurns
 {
@@ -19,10 +19,10 @@ final readonly class PageTurns
     /** @return array{string, Side|null} for the first page */
     public function first(): array
     {
-        return [self::name($this->root, ''), self::before($this->root)];
+        return [self::name($this->root, '')[0], self::before($this->root)];
     }
 
-    /** @return array{string, Side|null}|null null when nothing changes */
+    /** @return array{string, Side|null, bool}|null null when nothing changes */
     public function after(BreakToken $token): ?array
     {
         $box = $this->root;
@@ -38,7 +38,9 @@ final readonly class PageTurns
             if ($token->inner === null) {
                 $above = $box->children[$token->child - 1] ?? null;
 
-                return [self::name($child, $name), self::before($child) ?? ($above === null ? null : self::behind($above))];
+                [$name, $begins] = self::name($child, $name);
+
+                return [$name, self::before($child) ?? ($above === null ? null : self::behind($above)), $begins];
             }
             $name = $child->style->placement->page ?? $name;
             $box = $child;
@@ -48,7 +50,7 @@ final readonly class PageTurns
         return null;
     }
 
-    /** @return array{string, Side|null}|null */
+    /** @return array{string, Side|null, bool}|null */
     private function row(Box $table, int $row, string $name): ?array
     {
         $grid = $this->tables->grid($table);
@@ -64,20 +66,31 @@ final readonly class PageTurns
             $side ??= $above === null ? null : $grid->groups[$grid->groupOf[$row - 1]][0]->style->placement?->sideAfter;
         }
 
+        $own = $box->style->placement->page ?? null;
+        $around = $group[0]->style->placement->page ?? null;
+
         return [
-            $box->style->placement->page ?? $group[0]->style->placement->page ?? $name,
+            $own ?? $around ?? $name,
             $side ?? $above?->style->placement?->sideAfter,
+            $own !== null || ($around !== null && $group[1] === $row),
         ];
     }
 
-    /** The name that a box begins with. */
-    private static function name(Box $box, string $name): string
+    /**
+     * The name that a box begins with, and whether it or one inside it sets that name.
+     *
+     * @return array{string, bool}
+     */
+    private static function name(Box $box, string $name): array
     {
+        $begins = false;
         for (; $box !== null; $box = self::edge($box, true)) {
-            $name = $box->style->placement->page ?? $name;
+            $own = $box->style->placement->page ?? null;
+            $begins = $begins || $own !== null;
+            $name = $own ?? $name;
         }
 
-        return $name;
+        return [$name, $begins];
     }
 
     /** Of several sides the last one in the flow wins, which before a box is the innermost. */

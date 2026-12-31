@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Text over pages of different width</title>
+<style>
+@page { size: 260px 300px; margin: 30px; @bottom-center { content: counter(page); font-size: 9px } }
+@page :left { size: 380px 260px; margin: 30px 40px }
+@page :nth(4n+3) { margin-left: 80px }
+@page turned { size: 300px 220px; page-orientation: rotate-right; background: #eef3fa; @top-left { content: "turned"; font-size: 9px } }
+@page :blank { @bottom-center { content: "left blank" } }
+body { margin: 0; font-size: 11px; line-height: 1.5 }
+p { margin: 0 0 8px; text-align: justify }
+.side { float: right; width: 40%; background: #dfe9d8; padding: 5px; margin: 0 0 5px 8px }
+.fixed { float: left; width: 70px; background: #f3dcd0; padding: 5px; margin: 0 8px 5px 0 }
+table { border-collapse: collapse; margin: 8px 0; width: 100% }
+td, th { border: 1px solid #888; padding: 3px 5px; vertical-align: top }
+.turned { page: turned }
+.right { break-before: right }
+</style>
+</head>
+<body>
+<p>The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. </p>
+<div class="side">The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. </div>
+<p>The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. </p>
+<div class="fixed">The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. </div>
+<p>The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. </p>
+<ul><li>The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. </li><li>The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. </li></ul>
+<table><thead><tr><th>Landing</th><th>Notes</th></tr></thead>
+<tr><td>Lower</td><td>The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. </td></tr>
+<tr><td>Mill</td><td>The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. </td></tr>
+<tr><td>Old bridge</td><td>The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. </td></tr>
+<tr><td>Upper</td><td>The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. </td></tr>
+</table>
+<p class="turned">The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. </p>
+<p class="right">The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. The ferry left the lower landing at six, and the clerk wrote down every crate before the rope was loosened. </p>
+</body>
+</html>

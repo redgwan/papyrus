@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<title>বটতলার গল্প (নমুনা)</title>
+<style>
+/* Text pages: a wider margin at the spine, the chapter and the page number at the outer edge */
+@page { size: 105mm 148mm; margin: 17mm 11mm 15mm; font-size: 7.5pt; color: #555 }
+@page :left {
+  margin-left: 11mm; margin-right: 17mm;
+  @top-left { content: string(chapter) }
+  @bottom-left { content: counter(page, bengali) }
+}
+@page :right {
+  margin-left: 17mm; margin-right: 11mm;
+  @top-right { content: "বটতলার গল্প" }
+  @bottom-right { content: counter(page, bengali) }
+}
+/* The first page of a chapter has nothing but its page number */
+@page :nth(1 of chapter) { margin-top: 38mm; @top-right { content: none } }
+@page front { margin: 20mm; @top-left { content: none } @top-right { content: none } @bottom-left { content: none } @bottom-right { content: none } }
+@page cover { margin: 0; background: #7a3b1d; @top-right { content: none } @bottom-right { content: none } }
+@page wide { size: 148mm 105mm; margin: 14mm }
+@page :blank {
+  @top-left { content: none } @bottom-left { content: none }
+  @bottom-center { content: "এই পৃষ্ঠাটি ইচ্ছা করে খালি রাখা হয়েছে"; font-size: 6.5pt; color: #999 }
+}
+body { margin: 0; font-family: "Noto Serif Bengali", serif; font-size: 9pt; line-height: 1.7; orphans: 2; widows: 2 }
+p { margin: 0; text-align: justify; text-indent: 5mm }
+h1 { margin: 0 0 6mm; font-size: 15pt; line-height: 1.4; color: #7a3b1d }
+.cover { page: cover; padding: 45mm 12mm 0; color: #fff; text-align: center; font-size: 22pt }
+.cover small { display: block; font-size: 10pt }
+.title-page { page: front; break-before: right; text-align: center; padding-top: 25mm; font-size: 14pt }
+.contents { page: front; break-before: right }
+.contents h1 { string-set: chapter content() }
+.contents div { display: table; width: 100% }
+.contents a { display: table-row; color: inherit; text-decoration: none }
+.contents a span { display: table-cell }
+.contents a::after { display: table-cell; text-align: right; content: target-counter(attr(href), page, bengali) }
+/* Every chapter opens on a right page */
+.chapter { page: chapter; break-before: right }
+.chapter h1 { string-set: chapter content() }
+.one { counter-reset: page 1 }
+.wide { page: wide }
+table { width: 100%; border-collapse: collapse; font-size: 8pt }
+caption { margin-bottom: 2mm; font-weight: bold }
+th, td { border: 1px solid #b79a86; padding: 1mm 2mm; text-align: left }
+th { background: #f3e9e1 }
+.note { float: right; width: 28mm; margin: 1mm 0 1mm 3mm; padding: 1.5mm; background: #f3e9e1; font-size: 7.5pt; text-indent: 0; text-align: left }
+</style>
+</head>
+<body>
+<div class="cover">বটতলার গল্প<small>নমুনা সংস্করণ</small></div>
+<div class="title-page"><b>বটতলার গল্প</b><p style="text-align:center;text-indent:0;font-size:9pt">সংকলন: একটি কাল্পনিক পাঠচক্র</p></div>
+<div class="contents"><h1>সূচিপত্র</h1><div>
+<a href="#one"><span>প্রথম আসর</span></a>
+<a href="#table"><span>বছরের হিসাব</span></a>
+<a href="#two"><span>খাতার জন্ম</span></a>
+</div></div>
+<div class="chapter one"><h1 id="one">প্রথম আসর</h1>
+<p>নদীর ধারে ছোট একটি গ্রাম। ভোরের আলো ফুটতেই জেলেরা নৌকা ভাসায়, আর ঘাটে ঘাটে জমে ওঠে মানুষের আনাগোনা। এই গ্রামের স্কুলঘরের পাশে একটি পুরোনো বটগাছ, তার ছায়ায় বসে গল্পের আসর।</p>
+<p>আসরের নিয়ম খুব সহজ। যে আগে আসবে সে আগে বলবে, আর শেষ গল্পটি বলবে সবচেয়ে ছোট জন। কেউ বাধা দিতে পারবে না, শুধু শেষে একটি করে প্রশ্ন করা যাবে।</p>
+<p>প্রথম দিনে এসেছিল সাতজন। বৃষ্টির দিন ছিল, তাই মাটির গন্ধে চারদিক ভরে ছিল। গল্প শুরু হলো একটি হারানো ছাতা নিয়ে, আর শেষ হলো নতুন এক বন্ধুত্বে।</p>
+<p>পরের সপ্তাহে আসরটি আরও বড় হলো। দূরের পাড়া থেকেও অনেকে এল, কেউ সঙ্গে আনল মুড়ি, কেউ আনল পুরোনো বই। সন্ধ্যা নামলে হারিকেন জ্বালিয়ে আরও কিছুক্ষণ চলল কথা।</p>
+<div class="note">হারিকেন: কাচে ঘেরা কেরোসিনের বাতি</div>
+<p>শিক্ষক বললেন, প্রতিটি গল্প লিখে রাখা দরকার। তাই একটি মোটা খাতা এল, আর পালা করে সবাই লিখতে শুরু করল। বছর শেষে সেই খাতাই হয়ে উঠল গ্রামের প্রথম বই।</p>
+<p>আসরের নিয়ম খুব সহজ। যে আগে আসবে সে আগে বলবে, আর শেষ গল্পটি বলবে সবচেয়ে ছোট জন। কেউ বাধা দিতে পারবে না, শুধু শেষে একটি করে প্রশ্ন করা যাবে।</p>
+<p>নদীর ধারে ছোট একটি গ্রাম। ভোরের আলো ফুটতেই জেলেরা নৌকা ভাসায়, আর ঘাটে ঘাটে জমে ওঠে মানুষের আনাগোনা। এই গ্রামের স্কুলঘরের পাশে একটি পুরোনো বটগাছ, তার ছায়ায় বসে গল্পের আসর।</p>
+<p>পরের সপ্তাহে আসরটি আরও বড় হলো। দূরের পাড়া থেকেও অনেকে এল, কেউ সঙ্গে আনল মুড়ি, কেউ আনল পুরোনো বই। সন্ধ্যা নামলে হারিকেন জ্বালিয়ে আরও কিছুক্ষণ চলল কথা।</p>
+<div class="wide"><table id="table"><caption>বছরের হিসাব</caption>
+<thead><tr><th>মাস<th>আসর<th>গল্প<th>সেরা গল্প<th>মন্তব্য</tr></thead>
+<tbody><tr><td>বৈশাখ<td>৪<td>১৮<td>হারানো ছাতা<td>ঝড়ের কারণে একদিন বন্ধ ছিল</tr>
+<tr><td>আষাঢ়<td>৫<td>২৩<td>নৌকার মাঝি<td>ঘরের ভিতরে বসা হয়েছিল</tr>
+<tr><td>ভাদ্র<td>৩<td>১৫<td>তালের পিঠা<td>সবচেয়ে ছোট গল্পকার ছিল সাত বছরের</tr>
+<tr><td>কার্তিক<td>৬<td>৩১<td>কুয়াশার পথ<td>পাশের গ্রাম থেকে অতিথি এসেছিলেন</tr>
+<tr><td>মাঘ<td>৪<td>২৭<td>পুরোনো চিঠি<td>খাতার শেষ পাতা পূর্ণ হলো</tr>
+</tbody></table></div>
+<p>প্রথম দিনে এসেছিল সাতজন। বৃষ্টির দিন ছিল, তাই মাটির গন্ধে চারদিক ভরে ছিল। গল্প শুরু হলো একটি হারানো ছাতা নিয়ে, আর শেষ হলো নতুন এক বন্ধুত্বে।</p>
+</div>
+<div class="chapter"><h1 id="two">খাতার জন্ম</h1>
+<p>শিক্ষক বললেন, প্রতিটি গল্প লিখে রাখা দরকার। তাই একটি মোটা খাতা এল, আর পালা করে সবাই লিখতে শুরু করল। বছর শেষে সেই খাতাই হয়ে উঠল গ্রামের প্রথম বই।</p>
+<p>পরের সপ্তাহে আসরটি আরও বড় হলো। দূরের পাড়া থেকেও অনেকে এল, কেউ সঙ্গে আনল মুড়ি, কেউ আনল পুরোনো বই। সন্ধ্যা নামলে হারিকেন জ্বালিয়ে আরও কিছুক্ষণ চলল কথা।</p>
+<p>আসরের নিয়ম খুব সহজ। যে আগে আসবে সে আগে বলবে, আর শেষ গল্পটি বলবে সবচেয়ে ছোট জন। কেউ বাধা দিতে পারবে না, শুধু শেষে একটি করে প্রশ্ন করা যাবে।</p>
+<p>প্রথম দিনে এসেছিল সাতজন। বৃষ্টির দিন ছিল, তাই মাটির গন্ধে চারদিক ভরে ছিল। গল্প শুরু হলো একটি হারানো ছাতা নিয়ে, আর শেষ হলো নতুন এক বন্ধুত্বে।</p>
+</div>
+</body>
+</html>

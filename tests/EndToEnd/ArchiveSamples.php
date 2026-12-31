@@ -87,6 +87,9 @@ final class ArchiveSamples
             .' div { break-before: page }</style><div>cover</div><div class="front">ভূমিকা</div><div class="chapter">অধ্যায়</div>')
             ->pageNumbering(PageNumbering::parts(new NumberedPart('div', 'none'), new NumberedPart('.front', 'lower-roman'), new NumberedPart('.chapter', 'bengali')))
             ->pdfA(PdfA::A2u);
+        // Pages of several sizes, blank ones and a turned one.
+        $documents['named-pages-2U'] = Papyrus::file(__DIR__.'/../Visual/documents/bangla-book.html')
+            ->css('@page wide { page-orientation: rotate-left }')->pdfA(PdfA::A2u);
         $documents['watermarked'] = Papyrus::html('<p>body</p>')->pdfA(PdfA::A3b)
             ->watermark('DRAFT')->watermarkImage(self::EXAMPLES.'/images/certificate.jpg', behind: true)
             ->prepend(Papyrus::html('<h1>Cover</h1>'))->append(Papyrus::html('<p>End</p>')->watermark('END'));

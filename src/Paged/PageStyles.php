@@ -48,7 +48,7 @@ final class PageStyles
     /** @var array<string, PageStyle> by name and kind, the last one used at the end */
     private array $kinds = [];
 
-    /** @var array<int, array{string, bool}> by page: its name, and whether it is blank */
+    /** @var array<int, array{string, bool, int}> by page: its name, whether it is blank, and its place since the name began */
     private array $places = [];
 
     private bool $startsLeft = false;
@@ -91,11 +91,15 @@ final class PageStyles
         }
     }
 
-    /** Says what page a number belongs to, before anyone asks for it. */
-    public function assign(int $number, string $name, bool $isBlank): void
+    /**
+     * Says what page a number belongs to, before anyone asks for it.
+     *
+     * @param  int  $place  Among the pages since the name began, counted from 1; 0 for blank ones
+     */
+    public function assign(int $number, string $name, bool $isBlank, int $place = 0): void
     {
         if ($this->hasSpecial && ($isBlank || $name !== '')) {
-            $this->places[$number] = [$name, $isBlank];
+            $this->places[$number] = [$name, $isBlank, $place];
         }
     }
 
@@ -110,20 +114,20 @@ final class PageStyles
         if (! $this->counts && ! isset($this->places[$number])) {
             return $this->plain[$number === 1 ? 0 : ($this->side($number) === Side::Left ? 1 : 2)];
         }
-        [$name, $isBlank] = $this->places[$number] ?? ['', false];
+        [$name, $isBlank, $place] = $this->places[$number] ?? ['', false, 0];
         $isLeft = $this->side($number) === Side::Left;
         $key = ($number === 1 ? 'f' : '').($isBlank ? 'b' : '').($isLeft ? 'l' : 'r').(isset($this->names['='.$name]) ? '='.$name : '');
         if ($this->counts) {
             // Pages that the same of these rules are about are alike.
             foreach ($this->setup->pageRules as $i => $rule) {
-                $key = ($rule->counts() && $rule->matches($name, $number, $isLeft, $isBlank) ? "$i," : '').$key;
+                $key = ($rule->counts() && $rule->matches($name, $number, $isLeft, $isBlank, $place) ? "$i," : '').$key;
             }
         }
         $style = $this->kinds[$key] ?? null;
         unset($this->kinds[$key]);
         if ($style === null) {
             Budget::check();
-            $style = $this->resolve($name, $number, $isLeft, $isBlank);
+            $style = $this->resolve($name, $number, $isLeft, $isBlank, $place);
             if (count($this->kinds) >= self::MAX_KINDS) {
                 array_shift($this->kinds);
             }
@@ -264,9 +268,9 @@ final class PageStyles
         };
     }
 
-    private function resolve(string $name, int $number, bool $isLeft, bool $isBlank): PageStyle
+    private function resolve(string $name, int $number, bool $isLeft, bool $isBlank, int $place = 0): PageStyle
     {
-        $rules = array_values(array_filter($this->setup->pageRules, static fn (PageRule $rule): bool => $rule->matches($name, $number, $isLeft, $isBlank)));
+        $rules = array_values(array_filter($this->setup->pageRules, static fn (PageRule $rule): bool => $rule->matches($name, $number, $isLeft, $isBlank, $place)));
         // Stable, so that later rules win among equals.
         usort($rules, static fn (PageRule $a, PageRule $b): int => $a->specificity() <=> $b->specificity());
 

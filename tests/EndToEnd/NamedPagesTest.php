@@ -108,6 +108,37 @@ final class NamedPagesTest extends TestCase
         self::assertSame([], $result->warnings());
     }
 
+    /** Chapters, of which the first page is unlike the others though the text goes on from it. */
+    #[Test]
+    public function the_first_page_of_every_chapter_can_be_told_apart(): void
+    {
+        $chapter = static fn (string $title): string => "<div class=c><p>$title</p>".str_repeat('<p>x</p>', 5).'<p class=w>table</p><p>y</p><p style="break-before:page">z</p></div>';
+        $result = self::render('<style>.c { page: c; break-before: right } @page c { @top-left { content: "later" } } @page c:blank { @top-left { content: "blank" } }
+            @page :nth(1 of c) { margin-top: 100px; @top-left { content: "OPENING" } } @page :nth(3 of c) { @top-left { content: "third" } }</style>'.$chapter('A').$chapter('B'));
+
+        $pages = ['OPENING', 'x x later', 'w table', 'y third', 'z later'];
+        self::assertSame(['A x x x '.$pages[0], ...array_slice($pages, 1), 'blank', 'B x x x '.$pages[0], ...array_slice($pages, 1)], self::pages($result));
+    }
+
+    #[Test]
+    public function a_small_book_has_a_page_of_every_kind(): void
+    {
+        $result = Papyrus::file(__DIR__.'/../Visual/documents/bangla-book.html')->render();
+        $pages = PdfInspector::pages($result->bytes());
+
+        self::assertSame([], $result->warnings());
+        self::assertCount(11, $pages);
+        $isWide = static fn (array $page): bool => $page['width'] > $page['height'];
+        self::assertSame([8], array_keys(array_filter($pages, $isWide)), 'The table lies on its side');
+        $last = static fn (int $page): string => $pages[$page]['words'] === [] ? '' : $pages[$page]['words'][count($pages[$page]['words']) - 1]['text'];
+        self::assertSame(['১', '২', '৩', '৪', '৫'], array_map($last, range(6, 10)));
+        self::assertSame(['হয়েছে', 'হয়েছে', 'হয়েছে'], array_map(static fn (string $text): string => \Normalizer::normalize($text) ?: '', array_map($last, [1, 3, 5])));
+        // 17mm at the spine, 11mm at the outer edge.
+        $left = static fn (int $page): float => min([INF, ...array_column($pages[$page]['words'], 'x0')]);
+        self::assertEqualsWithDelta(17 * 72 / 25.4, $left(6), 1.0);
+        self::assertEqualsWithDelta(11 * 72 / 25.4, $left(7), 1.0);
+    }
+
     #[Test]
     public function headers_and_footers_fit_every_page(): void
     {
@@ -116,7 +147,7 @@ final class NamedPagesTest extends TestCase
 
         $pages = PdfInspector::pages($result->bytes());
         self::assertSame(['a H1 some words that need two lines on a narrow page 3', 'w b H2 some words that need two lines on a narrow page 3', 'c'], self::pages($result));
-        $right = static fn (int $page): float => round(max(array_column($pages[$page]['words'], 'x1')));
+        $right = static fn (int $page): float => round(max([0.0, ...array_column($pages[$page]['words'], 'x1')]));
         self::assertEqualsWithDelta(135, $right(0), 1.0);
         self::assertEqualsWithDelta(285, $right(1), 1.0);
         self::assertSame(['Left out the header and footer on pages where they leave no room for content'], $result->warnings());
