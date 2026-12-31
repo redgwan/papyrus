@@ -161,6 +161,79 @@ final class DropCapsTest extends TestCase
     }
 
     #[Test]
+    public function a_paragraph_is_split_below_its_cap(): void
+    {
+        $result = self::render('<p>'.str_repeat('x<br>', 7).'</p><p class="cap">'.self::TEXT.' '.self::TEXT.'</p>');
+
+        $pages = self::text($result);
+        self::assertStringContainsString('Morning', $pages[0]);
+        self::assertStringContainsString('argued.', $pages[1]);
+    }
+
+    #[Test]
+    public function a_running_element_has_its_first_letter_and_every_page_reads_it(): void
+    {
+        $result = self::render('<style>.head { position: running(head) } @page { @top-left { content: element(head) } }
+            p.more { break-before: page }</style><p class="head cap">Heading</p><p>a</p><p class="more">b</p><p class="more">c</p>');
+
+        $contents = PdfInspector::contents($result->bytes());
+        foreach ($contents as $page) {
+            self::assertStringContainsString(' 36 Tf', $page['content']);
+        }
+        self::assertSame(['a Heading', 'b Heading', 'c Heading'], self::text($result));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function pageNumbersFirst(): iterable
+    {
+        $css = '<style>.n::before { content: target-counter("#end", page) }</style>';
+        yield 'in the text' => [$css.'<p class="cap"><span class="n"></span> chapter</p><p id="end">end</p>'];
+        yield 'in a running element' => [$css.'<style>.head { position: running(head) } @page { @top-left { content: element(head) } }</style>
+            <p class="head cap"><span class="n"></span> chapter</p><p id="end">end</p>'];
+    }
+
+    #[Test]
+    #[DataProvider('pageNumbersFirst')]
+    public function a_page_number_at_the_start_leaves_no_first_letter(string $html): void
+    {
+        self::assertStringNotContainsString(' 36 Tf', PdfInspector::contents(self::render($html)->bytes())[0]['content']);
+    }
+
+    #[Test]
+    public function letter_spacing_is_the_same_after_a_letter_that_is_read_with_the_word(): void
+    {
+        $edges = static fn (string $color): array => array_column(PdfInspector::pages(self::render(
+            "<style>.cap::first-letter { color: $color }</style><p class=\"cap\" style=\"letter-spacing: 3px\">Morning light</p>",
+        )->bytes())[0]['words'], 'x1');
+
+        // A transparent letter is not drawn, so the word after it is written as any other.
+        $plain = $edges('transparent');
+        $split = $edges('black');
+        self::assertEqualsWithDelta(end($plain), end($split), 0.01);
+    }
+
+    #[Test]
+    public function only_a_letter_that_shows_and_a_word_that_shows_are_read_together(): void
+    {
+        foreach (['.cap::first-letter { color: transparent }', '.cap { color: transparent } .cap::first-letter { color: red }',
+            '.cap { visibility: hidden }', '.cap::first-letter { font-size: 0 }'] as $css) {
+            $content = PdfInspector::contents(self::render("<style>$css</style><p class=\"cap\">Word</p>")->bytes())[0]['content'];
+
+            self::assertStringNotContainsStringIgnoringCase('FEFF000A', $content, $css);
+            self::assertStringNotContainsStringIgnoringCase('FEFF0057006F', $content, $css);
+        }
+    }
+
+    #[Test]
+    public function a_letter_over_two_elements_keeps_its_sides_outside_from_right_to_left(): void
+    {
+        $result = self::render('<style>p::first-letter { padding: 0 15px }</style><p dir="rtl"><b>"</b>שלום</p>');
+
+        // With padding between them, the quotation mark and the letter would be two words.
+        self::assertContains('ש"', array_column(PdfInspector::pages($result->bytes())[0]['words'], 'text'));
+    }
+
+    #[Test]
     public function bookmarks_strings_and_contents_keep_the_word(): void
     {
         $result = self::render('<style>h2::first-letter { float: left; font-size: 30px } h2 { string-set: title content(text) }

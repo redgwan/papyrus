@@ -51,6 +51,8 @@ final class FirstLetterTest extends TestCase
         yield 'lam with a mark and alef' => ["لَأن", 'لَأ'];
         yield 'a soft hyphen before' => ["\u{AD}Hello", "\u{AD}H"];
         yield 'too much punctuation' => [str_repeat('!', 100).'A', null];
+        yield 'as much punctuation as may be' => [str_repeat('!', 63).'A', str_repeat('!', 63).'A'];
+        yield 'one mark more' => [str_repeat('!', 64).'A', null];
         yield 'very long' => [str_repeat('!', 100_000).'A', null];
     }
 
