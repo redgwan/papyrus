@@ -300,11 +300,10 @@ final class DropCapsTest extends TestCase
     #[Test]
     public function other_properties_give_a_warning(): void
     {
-        $result = self::render('<style>p::first-letter { color: red; position: relative; text-align: right; width: 4px; initial-letter: 3 }</style><p>Text</p>');
+        $result = self::render('<style>p::first-letter { color: red; position: relative; text-align: right; width: 4px }</style><p>Text</p>');
 
         self::assertEqualsCanonicalizing([
             'Ignored unsupported CSS property "position"',
-            'Ignored unsupported CSS property "initial-letter"',
             '"text-align" does not apply to ::first-letter',
             '"width" does not apply to ::first-letter',
         ], $result->warnings());

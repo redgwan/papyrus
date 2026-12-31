@@ -334,7 +334,7 @@ final class Page
         };
         $clusters = $run->clusters();
         // The cluster that the text begins with, wherever it is drawn.
-        $head = $readBefore === '' || $rtl ? null : min(array_map(static fn (array $c): int => $c['glyphs'][0]->cluster, $clusters));
+        $head = $readBefore === '' || $rtl ? null : array_reduce($clusters, static fn (int $min, array $c): int => min($min, $c['glyphs'][0]->cluster), PHP_INT_MAX);
         foreach ($clusters as ['text' => $text, 'glyphs' => $glyphs]) {
             // Where ActualText is empty, PDFium reads the glyph all the same; a line end it takes.
             $read = match (true) {

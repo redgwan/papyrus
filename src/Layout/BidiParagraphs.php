@@ -176,7 +176,7 @@ final class BidiParagraphs
         foreach ($pieces as $i => $piece) {
             $at = $starts[$i];
             if ($piece->kind === InlinePieceKind::Text && str_starts_with($piece->text, GlyphRun::JOINER) && $at + 1 < strlen($classes)) {
-                $levels[$at] = $levels[$at + 1];
+                array_splice($levels, $at, 1, [$levels[$at + 1]]);
             }
         }
         // A plain text paragraph says where its lines start, even when nothing is reordered.

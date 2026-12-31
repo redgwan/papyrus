@@ -443,7 +443,6 @@ final class Properties
             : throw new InvalidValue();
     }
 
-    /** @param list<string> $allowed */
     /**
      * "normal", or a height of one line or more with the line to stand on: a whole number, "drop"
      * or "raise" (CSS Inline 3, 7). Without one the letter sinks as deep as it is high.
@@ -478,6 +477,7 @@ final class Properties
         return [$size, $sink === null || $sink === 0 ? (int) $size : $sink];
     }
 
+    /** @param list<string> $allowed */
     private static function oneOf(?string $keyword, array $allowed): string
     {
         return $keyword !== null && in_array($keyword, $allowed, true) ? $keyword : throw new InvalidValue();

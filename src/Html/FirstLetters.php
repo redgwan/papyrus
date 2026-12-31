@@ -314,7 +314,7 @@ final class FirstLetters
     {
         [$parent, $text] = $slot;
         foreach ($parent->children as $i => $child) {
-            if ($child->kind !== BoxKind::Float || ! isset($child->children[0]->notes?->isDropCap)) {
+            if ($child->kind !== BoxKind::Float || ! ($child->children[0]->notes->isDropCap ?? false)) {
                 continue;
             }
             $strut = new Box(BoxKind::Inline, ($this->restyle)($this->holder($text->style), [
