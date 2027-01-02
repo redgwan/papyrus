@@ -92,6 +92,16 @@ final class PositioningTest extends TestCase
     }
 
     #[Test]
+    public function a_stretched_box_with_no_room_for_its_first_line_starts_on_the_next_page(): void
+    {
+        $html = str_repeat('<p>a</p>', 9).'<p style="height:15px"></p><div style="position:relative">'
+            .'<div style="position:absolute;top:0;bottom:0;left:100px">X</div>'.str_repeat('<p>a</p>', 12).'</div>';
+        $found = self::found(self::render($html));
+
+        self::assertSame([2], array_column($found['X'] ?? [], 0));
+    }
+
+    #[Test]
     public function a_positioned_box_splits_like_any_block(): void
     {
         $result = self::render('<div style="position:absolute;top:160px;left:100px">A<br>B<br>C<br>D</div>');

@@ -106,9 +106,21 @@ final class Positioner
 
         $added = [];
         // Those whose containing block has no part in the flow here, the page area among them. The
-        // parts of boxes go first, as the containing block of what waits may stand in one.
-        while (($waiting = $this->nextPart()) !== null) {
-            $this->resume($waiting, $waiting->key === null ? $area : null, $added);
+        // parts of boxes go first, as the containing block of what waits may stand in one. Laying
+        // one out may take up others that are due.
+        $parts = [];
+        foreach ($this->due as $key => $list) {
+            foreach ($list as $i => $waiting) {
+                if ($waiting->staticX === null && ($waiting->bottom === null || $waiting->key === null)) {
+                    $parts[] = [$key, $i, $waiting];
+                }
+            }
+        }
+        foreach ($parts as [$key, $i, $waiting]) {
+            if (isset($this->due[$key][$i])) {
+                unset($this->due[$key][$i]);
+                $this->resume($waiting, $waiting->key === null ? $area : null, $added);
+            }
         }
         $due = $this->due;
         $this->due = [];
@@ -141,25 +153,6 @@ final class Positioner
         }
 
         return $root;
-    }
-
-    /** Takes a part of a box that goes on from those still due, those that end with their block aside. */
-    private function nextPart(): ?Waiting
-    {
-        foreach ($this->due as $key => $list) {
-            foreach ($list as $i => $waiting) {
-                if ($waiting->staticX === null && ($waiting->bottom === null || $waiting->key === null)) {
-                    array_splice($this->due[$key], $i, 1);
-                    if ($this->due[$key] === []) {
-                        unset($this->due[$key]);
-                    }
-
-                    return $waiting;
-                }
-            }
-        }
-
-        return null;
     }
 
     /**
@@ -553,7 +546,10 @@ final class Positioner
             return;
         }
         if ($waiting->bottom !== null) {
-            $added[] = $this->stretch($waiting, $containing);
+            $fragment = $this->stretch($waiting, $containing);
+            if ($fragment !== null) {
+                $added[] = $fragment;
+            }
 
             return;
         }
@@ -573,8 +569,12 @@ final class Positioner
         }
     }
 
-    /** One page of a box that ends where its containing block does, which goes on. */
-    private function stretch(Waiting $waiting, ?Containing $containing): Fragment
+    /**
+     * One page of a box that ends where its containing block does, which goes on.
+     *
+     * @return Fragment|null None when nothing of its content fits on this page
+     */
+    private function stretch(Waiting $waiting, ?Containing $containing): ?Fragment
     {
         $y = $waiting->y;
         $end = $containing === null ? $y : ($containing->ends ? $containing->y + $containing->height - $waiting->bottom : INF);
@@ -584,19 +584,21 @@ final class Positioner
         if ($waiting->token !== null || ! $waiting->isBegun) {
             $fragment = $this->layout->layoutIndependent($waiting->box, $width, new Constraints($waiting->containerWidth, max(0.0, $this->height - $y), $y <= self::EPSILON), $waiting->token);
             if ($fragment->moveToNextPage) {
-                // Only its frame stands on this page.
-                $fragment = new Fragment($waiting->box, width: $waiting->width, isFirst: ! $waiting->isBegun);
-            } else {
-                $waiting->token = $fragment->breakToken;
-                $waiting->isBegun = true;
+                // It starts on the next page, as an ordinary box if its block ends on this one.
+                $waiting->bottom = $isLast ? null : $waiting->bottom;
+                $waiting->y = 0.0;
+                $this->waiting[] = $waiting;
+
+                return null;
             }
+            $waiting->token = $fragment->breakToken;
+            $waiting->isBegun = true;
         } else {
             $fragment = new Fragment($waiting->box, width: $waiting->width, isFirst: false);
         }
         $fragment->height = $height;
         $fragment->isLast = $isLast;
         if (! $isLast) {
-            $waiting->isBegun = true;
             $waiting->y = 0.0;
             $this->waiting[] = $waiting;
         }
