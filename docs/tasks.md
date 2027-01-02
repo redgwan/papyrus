@@ -29,7 +29,7 @@ The lead session hands out the tasks and merges; builders and reviewers are sepa
 | 2.3 Floats | merged | Done, ADR 0019 |
 | 2.4 Positioning and `inline-block` | `claude/task-positioning` | Built, with docs and visual tests; merge working branch, all tests, comparison, review. Release 0.1 waits for it |
 | 5.8 Drop caps, with `initial-letter` | `claude/task-drop-caps` | Reviewed at `ef4b511`; fixes and `initial-letter` committed after that. Needs docs, all tests, second review |
-| Small fixes (`<hr>`, faster floats, missing tests) | `claude/task-small-fixes` | Last commit unfinished; all tests, comparison without `<hr>`, short review, merge |
+| Small fixes (`<hr>`, captions, faster floats, missing tests) | merged | Done |
 | Nested tables with a set width, `align` and `<center>` | merged | Done |
 
 ## How each task runs
@@ -94,6 +94,9 @@ The lead session hands out the tasks and merges; builders and reviewers are sepa
 | 4.5 | Bangla, Hindi and other Indic | 4.1, 4.2 | O | Hardest shaping rules, subtle errors | Word lists match HarfBuzz; a fluent reader approves |
 | 4.6 | CJK line breaking and font collections | 4.1 | S | Table-driven rules | Line-break tests pass |
 | 4.7 | HarfBuzz comparison script and word lists | - | H | Extends the Phase 0 script | At least 200 words per script in CI |
+| 4.8 | A warning for text in Thai, Lao, Khmer, Burmese and Sinhala, for the first release candidate | 4.2 | H | One check on the script of a text | Each of the five scripts gives one plain warning per document; other documents pay nothing |
+| 4.9 | Shaping of Thai, Lao, Khmer, Burmese and Sinhala, each with a font under a free licence. **Required for 1.0** | 4.2, 4.7 | O | Khmer and Burmese reorder letters by their own rules | Word lists match HarfBuzz; a fluent reader of each script is sought |
+| 4.10 | Line breaks between words in Thai, Lao, Khmer and Burmese, which are written without spaces. **Required for 1.0** | 4.9 | O | Needs word lists with a suitable licence, small and fast enough for shared hosting | Breaks agree with an independent tool on a sample text; the 128 MB limit holds |
 
 ## Phase 5: document features
 
@@ -147,6 +150,7 @@ These come from the wishes of the user; some follow ideas of [Fagus](https://git
 | 8.3 | User documentation | 7.1, 8.2 | H | Describes finished features | Every code sample runs |
 | 8.5 | Speed: measure where the time goes, first in joined scripts such as Bangla, and halve it where possible | 3.3 | O | Must not change any output | The Bangla book of 24,000 words takes half the time of December 2026; output byte-identical |
 | 8.4 | Whole-project review and 1.0 sign-off | all | O | Judges the system as a whole | All checks pass; user approves release |
+| 8.6 | The six documents in `docs/discovery/` written again from the finished code: feature matrix, report, comparison, website, agent files, roadmap. Until then they stay as they were on 2 January 2027 | 8.4 | S | Needs checking against code and other tools | A second agent finds no wrong statement |
 
 ## Decisions and inputs from the user
 

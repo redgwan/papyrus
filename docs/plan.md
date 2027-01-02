@@ -134,7 +134,7 @@ Each phase ends with working, tested code.
 
 **7. mPDF adapter.** `WriteHTML`, `AddPage`, `SetHeader`, `SetFooter`, `SetTitle`, `SetWatermarkText`, `Output` and common options. Anything else throws a clear exception. Page breaks will differ from mPDF; the migration guide says so.
 
-**8. Release 1.0.** Remaining visual effects, docs, published CSS table, Packagist.
+**8. Release 1.0.** Remaining visual effects, docs, published CSS table, Packagist. Thai, Lao, Khmer, Burmese and Sinhala must work by then; the first release candidate may come without them.
 
 **Not in v1:** form filling. A Laravel package follows after 1.0, in a repository of its own.
 
