@@ -214,17 +214,50 @@ final class DropCapsTest extends TestCase
         self::assertStringNotContainsString(' 36 Tf', PdfInspector::contents(self::render($html)->bytes())[0]['content']);
     }
 
+    /** @return iterable<string, array{string}> Text drawn by the font, and text drawn glyph by glyph */
+    public static function spaced(): iterable
+    {
+        yield 'Latin' => ['Morning light'];
+        yield 'Bangla' => ['ছোট নদী'];
+    }
+
     #[Test]
-    public function letter_spacing_is_the_same_after_a_letter_that_is_read_with_the_word(): void
+    #[DataProvider('spaced')]
+    public function letter_spacing_is_the_same_after_a_letter_that_is_read_with_the_word(string $text): void
     {
         $edges = static fn (string $color): array => array_column(PdfInspector::pages(self::render(
-            "<style>.cap::first-letter { color: $color }</style><p class=\"cap\" style=\"letter-spacing: 3px\">Morning light</p>",
+            "<style>.cap::first-letter { color: $color }</style><p class=\"cap\" style=\"letter-spacing: 3px\">$text</p>",
         )->bytes())[0]['words'], 'x1');
 
         // A transparent letter is not drawn, so the word after it is written as any other.
         $plain = $edges('transparent');
         $split = $edges('black');
         self::assertEqualsWithDelta(end($plain), end($split), 0.01);
+    }
+
+    #[Test]
+    public function text_drawn_glyph_by_glyph_is_read_the_same_way(): void
+    {
+        $content = PdfInspector::contents(self::render('<p class="cap">ছোট নদী</p>')->bytes())[0]['content'];
+
+        self::assertStringContainsStringIgnoringCase('/ActualText <FEFF000A>', $content);
+        self::assertStringNotContainsStringIgnoringCase('/ActualText <FEFF>', $content);
+        // The letter and the next syllable, on a blank glyph and then the syllable's own.
+        self::assertMatchesRegularExpression('/ActualText <FEFF099B09CB099F>>> BDC\s+\[<[0-9A-F]{8}>\] TJ/i', $content);
+    }
+
+    #[Test]
+    public function every_repeated_header_has_its_first_letter_and_reads_it(): void
+    {
+        $rows = str_repeat('<tr><td>row</td></tr>', 20);
+        $result = self::render("<table><thead><tr><th class=\"cap\">Heading</th></tr></thead>$rows</table>");
+
+        $pages = self::text($result);
+        self::assertGreaterThan(1, count($pages));
+        foreach (PdfInspector::contents($result->bytes()) as $number => $page) {
+            self::assertStringContainsString(' 36 Tf', $page['content']);
+            self::assertStringStartsWith('Heading row', $pages[$number]);
+        }
     }
 
     #[Test]
