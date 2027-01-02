@@ -366,6 +366,18 @@ final class FloatShapeTest extends FloatTestCase
                 'b1@60,50 [b 0,0 150x100][b 0,0 150x60][F 0,0 60x100][F 60,0 10x10][F 70,0 10x10][b 0,0 150x50][b 0,50 150x10][l 40,50 110x10 i20]',
             ],
         ];
+        yield 'marker: right to left, beside two floats at the right' => [
+            '<div dir="rtl"><b style="float:right;width:20px;height:30px"></b><b style="float:right;width:30px;height:30px"></b><ol><li>b1</li></ol></div>',
+            150,
+            200,
+            ['b1@80,0 [b 0,0 150x30][b 0,0 150x10][b 0,0 150x10][F 130,0 20x30][F 100,0 30x30][b 0,0 150x10][l 40,0 110x10 i50]'],
+        ];
+        yield 'marker: a float that does not reach the edge of the list' => [
+            '<b style="float:left;width:20px;height:30px"></b><ol style="margin-left:40px;padding-left:20px"><li>b1</li></ol>',
+            150,
+            200,
+            ['b1@60,0 [b 0,0 150x30][b 0,0 150x10][F 0,0 20x30][b 40,0 110x10][l 60,0 90x10]'],
+        ];
         yield 'marker: nested, with a float before the outer list' => [
             '<b style="float:left;width:50px;height:30px"></b><ol><li><b style="float:left;width:20px;height:30px"></b><ol style="padding-left:20px"><li>b1</li></ol></li></ol>',
             150,
