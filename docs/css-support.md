@@ -101,6 +101,7 @@ Across pages:
 - A box whose top is known, from `top` or from where it stands in the text, goes on the page where that top lies. It is split between lines or table rows if it reaches past the bottom of a page.
 - A box placed from the bottom of its containing block, or with a percentage of its height, goes on the last page of that block. If its top would be on an earlier page, it starts at the top of the last page.
 - A box with both `top` and `bottom` in a block over several pages fills each page and ends where the block ends.
+- Pages are laid out one at a time, and a box is known only where it is written. Write a box that should start with its block before the block's content: written after content that has filled earlier pages, it starts at the top of the page where it is written.
 - A box below the end of the document adds pages. One more than 50 pages further down is left out, with a warning.
 - A fixed box is never split.
 
@@ -112,12 +113,14 @@ Differences from Chromium:
 - A relative box shifted past the bottom of its page is drawn there, off the page. Chromium moves it to the next page.
 - A box split right after its top margin keeps that margin on the next page.
 - A box placed by where it stands, beside floats and nothing else, does not move out of their way.
-- The containing block of an inline element that holds blocks does not shift those blocks.
+- A relative inline element does not shift the blocks inside it.
+- Relative inline elements, table rows and row groups are painted in their place in the flow, not over what follows them, and `z-index` does not move them. With `border-collapse: collapse` the borders of a shifted row stay where they were.
+- In a table cell taller than its set height, a relative percentage `top` refers to the set height.
 - `position: sticky` offsets, `absolute` table cells, and table rows as containing blocks are not supported.
 
 ## Inline-blocks
 
-An `inline-block` or `inline-table` stands on a line like a picture. Its width is that of its content, as far as there is room, unless you set one. `vertical-align` takes `baseline`, `sub`, `super`, lengths, `top`, `middle`, `bottom`, `text-top` and `text-bottom`.
+An `inline-block` or `inline-table` stands on a line like a picture. Its width is that of its content, as far as there is room, unless you set one. `vertical-align` takes `baseline`, `sub`, `super`, lengths, `top`, `middle`, `bottom`, `text-top` and `text-bottom`. For `middle`, a quarter of the font size stands for half the x-height of the font, so the box may sit a pixel or two away from where a browser puts it.
 
 An inline-block is not split between pages. One higher than a page is laid out as an ordinary block between the lines around it, with a warning. That works when it stands directly in a block. Inside a `span` or other inline element it runs off the page, which is warned about too.
 
