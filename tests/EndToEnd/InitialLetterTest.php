@@ -92,6 +92,22 @@ final class InitialLetterTest extends TestCase
     }
 
     #[Test]
+    public function a_joining_stroke_does_not_reach_into_the_text(): void
+    {
+        $result = self::render('<p dir="rtl" style="text-align: justify">'.str_repeat('محمد يقرأ كتابا ', 20).'</p>', 'initial-letter: 3');
+        $cap = self::drawn($result)[1];
+        $ink = PhpPdfFont::load(__DIR__.'/../../resources/fonts/NotoNaskhArabic-Regular.ttf')->ink("م\u{FDD0}");
+
+        // The joined form of the letter reaches past its own width, on the side of the text.
+        self::assertNotNull($ink);
+        self::assertLessThan(0.0, $ink[2]);
+        $words = PdfInspector::pages($result->bytes())[0]['words'];
+        $second = array_values(array_unique(array_column($words, 'y0')))[1];
+        $end = max(array_column(array_filter($words, static fn (array $word): bool => $word['y0'] === $second), 'x1'));
+        self::assertEqualsWithDelta($cap['x'] + $ink[2] * $cap['size'], $end, 0.05);
+    }
+
+    #[Test]
     public function webkit_name_margins_and_descenders(): void
     {
         [, $plain] = self::drawn(self::render('<p>M'.self::TEXT.'</p>', '-webkit-initial-letter: 3'));

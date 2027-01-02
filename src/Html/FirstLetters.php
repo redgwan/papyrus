@@ -19,6 +19,7 @@ use Papyrus\Style\Placement;
 use Papyrus\Style\Side;
 use Papyrus\Text\Bidi\Unicode;
 use Papyrus\Text\FirstLetter;
+use Papyrus\Text\GlyphRun;
 
 /**
  * Gives ::first-letter its boxes, once the text of the tree is whole: an inline box around the letter,
@@ -127,8 +128,10 @@ final class FirstLetters
         $initial = $styles[0]->placement?->initialLetter;
         if ($initial !== null && $this->initials !== null) {
             $text = $parts[0][0][1]->style;
+            // A joined letter is wider than the letter alone: it is measured as it is drawn.
+            $joiner = $rest !== null && self::joins($letter, $following) ? GlyphRun::JOINER : '';
             [$fontSize, $lineHeight, $margins, $raise] = $this->initials->measure(
-                $block->style, $text, $styles[0], self::transform($letter, $styles[0]->textTransform), $following, $initial,
+                $block->style, $text, $styles[0], self::transform($letter, $styles[0]->textTransform).$joiner, $following, $initial,
             );
             // It stands at the start side of its paragraph, whatever "float" says.
             $side = $block->style->direction === 'rtl' ? Side::Right : Side::Left;

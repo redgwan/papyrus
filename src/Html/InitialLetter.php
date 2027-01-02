@@ -47,7 +47,7 @@ final class InitialLetter
      * @param  ComputedStyle  $block  Of the block that has the first line
      * @param  ComputedStyle  $text  Of the text the letter began
      * @param  ComputedStyle  $style  Of the letter
-     * @param  string  $letter  As it is drawn
+     * @param  string  $letter  As it is drawn, with GlyphRun::JOINER where it joins the word
      * @param  string  $following  The first bytes of the text after it
      * @param  array{float, int}  $initial  Its height in lines, and the line it stands on
      * @return array{float, float, array<string, Length>, float} The letter's font size, line height and
@@ -103,11 +103,11 @@ final class InitialLetter
             'marginBottom' => new Length($marginBottom, $end->percent),
         ];
         // The side bearings are trimmed, so that the letter's ink stands at the margin, as in browsers.
-        // A space before the letter was written on purpose and stays.
+        // Ink that reaches past its advance, such as a joining stroke, gets room, not the text. A space before the letter was written on purpose and stays.
         if ($ink !== null && preg_match('/^\p{Zs}/u', $letter) !== 1) {
             foreach (['marginLeft' => $ink[2], 'marginRight' => $ink[3]] as $side => $bearing) {
                 $margin = $style->$side ?? new Length(0);
-                $margins[$side] = new Length($margin->px - max(0.0, $bearing) * $fontSize, $margin->percent);
+                $margins[$side] = new Length($margin->px - $bearing * $fontSize, $margin->percent);
             }
         }
 
