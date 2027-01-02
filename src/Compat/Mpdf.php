@@ -61,6 +61,10 @@ final class Mpdf
         'bookmark' => 'Headings h1 to h6 become bookmarks.',
         'image' => 'Use an <img> element.',
         'importpage' => 'Use Papyrus\Document::letterhead(), prepend() or append().',
+        'outputbinarydata' => 'Use Output() with Destination::STRING_RETURN.',
+        'outputfile' => 'Use Output() with Destination::FILE.',
+        'outputhttpdownload' => 'Use Output() with Destination::DOWNLOAD.',
+        'outputhttpinline' => 'Use Output() with Destination::INLINE.',
         'setbasepath' => 'Give the folder as the second argument of the constructor.',
         'setcolumns' => 'Columns are not supported.',
         'setcompression' => 'Remove it: Papyrus compresses by itself.',
@@ -177,9 +181,7 @@ final class Mpdf
 
     private string $watermarkText = '';
 
-    private ?float $textAlpha = null;
-
-    /** @var array{string, float|null, string}|null source, opacity, size */
+    /** @var array{string, string}|null source, size */
     private ?array $watermarkImage = null;
 
     private ?PdfResult $result = null;
@@ -189,7 +191,9 @@ final class Mpdf
     /**
      * @param  mixed  $config  An array with any of: mode, format, orientation, margin_left, margin_right,
      *                         margin_top, margin_bottom, margin_header, margin_footer (millimetres),
-     *                         default_font, default_font_size (points), tempDir
+     *                         default_font, default_font_size (points), tempDir. As in mPDF, "orientation"
+     *                         applies to the default format and to a [width, height]; a named
+     *                         format says it by itself, as in "A4-L".
      * @param  string|null  $baseDir  Where relative URLs in the HTML are read from; null reads no files
      */
     public function __construct(mixed $config = [], private readonly ?string $baseDir = null, ?Limits $limits = null)
@@ -204,6 +208,8 @@ final class Mpdf
                 throw new PapyrusException("Mpdf: the configuration key \"$key\" is not supported. $hint");
             }
         }
+        $named = array_key_exists('format', $config);
+        $turned = array_key_exists('orientation', $config);
         $config += self::CONFIG;
         if (! in_array(is_string($config['mode']) ? strtolower($config['mode']) : null, ['', 'utf-8', 'utf8'], true)) {
             throw new PapyrusException('Mpdf: only the mode "utf-8" is supported; text is always read as UTF-8 and fonts are embedded.');
@@ -226,11 +232,17 @@ final class Mpdf
         $landscape = str_starts_with($orientation, 'L');
         $format = $config['format'];
         if (is_string($format)) {
-            // mPDF documents "orientation" as ignored beside a named format; either guess would surprise.
-            if ($landscape && ! str_ends_with(strtoupper($format), '-L')) {
-                throw new PapyrusException("Mpdf: \"orientation\" does not apply to a named format; write \"$format-L\".");
+            if ($named) {
+                // mPDF documents "orientation" as ignored beside a named format; either guess would surprise.
+                if ($landscape && ! str_ends_with(strtoupper($format), '-L')) {
+                    throw new PapyrusException("Mpdf: \"orientation\" does not apply to a named format; write \"$format-L\".");
+                }
+                $suffix = str_ends_with(strtoupper($format), '-L');
+                if ($turned && $suffix && $orientation !== '' && ! $landscape) {
+                    $this->notes['Ignored "orientation": the format ends in "-L", which is landscape'] = true;
+                }
+                $landscape = $suffix;
             }
-            $landscape = str_ends_with(strtoupper($format), '-L');
             $this->size = preg_replace('/-[LP]$/iD', '', $format) ?? $format;
         } elseif (is_array($format) && array_is_list($format) && count($format) === 2 && is_numeric($format[0]) && is_numeric($format[1])) {
             $this->size = [sprintf('%.4Fmm', $format[0]), sprintf('%.4Fmm', $format[1])];
@@ -330,46 +342,63 @@ final class Mpdf
         $this->describe('keywords', $keywords);
     }
 
-    /** Drawn only if $showWatermarkText is true. An empty text removes it. */
-    public function SetWatermarkText(string $text = '', float $alpha = -1): void
+    /**
+     * Drawn only if $showWatermarkText is true. An empty text removes it. An opacity given here is
+     * put in $watermarkTextAlpha.
+     *
+     * @param  mixed  $text  A string; the WatermarkText objects of mPDF are not supported
+     */
+    public function SetWatermarkText(mixed $text = '', ?float $alpha = -1): void
     {
-        $alpha = $alpha === -1.0 ? null : self::opacity('SetWatermarkText', $alpha);
+        $text ??= '';
+        if (! is_string($text)) {
+            throw new PapyrusException('Mpdf::SetWatermarkText(): the text may be only a string; set $watermarkTextAlpha, $watermarkAngle and $watermark_font for its look.');
+        }
+        $alpha = $alpha === null || $alpha === -1.0 ? null : self::opacity('SetWatermarkText', $alpha);
         if ($text !== '') {
             $text = $this->utf8($text);
             (new Document(''))->watermark($text);
         }
-        [$this->watermarkText, $this->textAlpha] = [$text, $alpha];
+        $this->watermarkText = $text;
+        $this->watermarkTextAlpha = $alpha ?? $this->watermarkTextAlpha;
         $this->result = null;
     }
 
     /**
      * A PNG or JPEG file, drawn only if $showWatermarkImage is true. A relative path starts from
-     * the working directory, as in Document::watermarkImage().
+     * the working directory, as in Document::watermarkImage(). An opacity given here is put in
+     * $watermarkImageAlpha.
      *
+     * @param  mixed  $src  The path; the WatermarkImage objects of mPDF are not supported
      * @param  mixed  $size  "D" for the image's own size at 96 dpi, "P" to fit the page
      * @param  mixed  $position  Only "P", the middle of the page
      */
-    public function SetWatermarkImage(string $src, float $alpha = -1, mixed $size = 'D', mixed $position = 'P'): void
+    public function SetWatermarkImage(mixed $src, ?float $alpha = -1, mixed $size = 'D', mixed $position = 'P'): void
     {
+        if (! is_string($src)) {
+            throw new PapyrusException('Mpdf::SetWatermarkImage(): the image may be only the path of a file.');
+        }
         if (! in_array($size, ['D', 'P'], true) || $position !== 'P') {
             throw new PapyrusException('Mpdf::SetWatermarkImage(): the size may be "D" or "P" and the position "P". For another width use Papyrus\Document::watermarkImage().');
         }
-        $alpha = $alpha === -1.0 ? null : self::opacity('SetWatermarkImage', $alpha);
+        $alpha = $alpha === null || $alpha === -1.0 ? null : self::opacity('SetWatermarkImage', $alpha);
         // Refuses URLs and unreadable files before anything else looks at the path.
         (new Document(''))->watermarkImage($src);
-        $this->watermarkImage = [$src, $alpha, $size];
+        $this->watermarkImage = [$src, $size];
+        $this->watermarkImageAlpha = $alpha ?? $this->watermarkImageAlpha;
         $this->result = null;
     }
 
     /**
-     * @param  string  $name  File name, or for "F" the path; "doc.pdf" if empty
-     * @param  string  $dest  "I" shows in the browser (the default), "D" downloads, "F" saves to a
-     *                        file, "S" returns the bytes
+     * @param  string|null  $name  File name, or for "F" the path; "doc.pdf" if empty
+     * @param  string|null  $dest  "I" shows in the browser (the default, with a name too), "D"
+     *                             downloads, "F" saves to a file, "S" returns the bytes
      * @return string|null the PDF for "S", otherwise null
      */
-    public function Output(string $name = '', string $dest = ''): ?string
+    public function Output(?string $name = '', ?string $dest = ''): ?string
     {
-        $dest = $dest === '' ? Destination::INLINE : strtoupper($dest);
+        $name ??= '';
+        $dest = $dest === null || $dest === '' ? Destination::INLINE : strtoupper($dest);
         if (! in_array($dest, ['I', 'D', 'F', 'S'], true)) {
             throw new PapyrusException("Mpdf::Output(): unknown destination; use \"I\", \"D\", \"F\" or \"S\".");
         }
@@ -448,6 +477,8 @@ final class Mpdf
      */
     private function band(string $method, bool $isHtml, mixed $content, string $side, ?array $old, ?bool $write): ?array
     {
+        // mPDF documents null and an empty array as ways to clear, beside the empty string.
+        $content = $content === [] ? '' : $content;
         if ($content !== null && ! is_string($content)) {
             throw new PapyrusException("Mpdf::$method(): only a string is supported; arrays and header objects are not. Use SetHTMLHeader() or SetHTMLFooter() for a layout of your own.");
         }
@@ -464,14 +495,17 @@ final class Mpdf
             throw new PapyrusException("Mpdf::$method(): a {DATE} format is longer than ".self::MAX_DATE_FORMAT.' bytes.');
         }
         if ($isHtml) {
-            $this->bounded(fn () => self::scan($content, function (array $match) use ($method): string {
-                $this->checkMpdfMarkup($match, $method);
-                if (strtolower($match['name'] ?? '') === 'pagebreak') {
-                    throw new PapyrusException("Mpdf::$method(): a header or footer cannot hold <pagebreak>.");
-                }
+            $this->bounded(function () use (&$content, $method): void {
+                Budget::need(4 * strlen($content));
+                $content = self::scan(self::uncomment($content), function (array $match) use ($method): string {
+                    $this->checkMpdfMarkup($match, $method);
+                    if (strtolower($match['name'] ?? '') === 'pagebreak') {
+                        throw new PapyrusException("Mpdf::$method(): a header or footer cannot hold <pagebreak>.");
+                    }
 
-                return $match[0];
-            }));
+                    return self::closeBarcode($match);
+                });
+            });
         }
         if (str_contains($content, '{colsum') || str_contains($content, '{iteration ')) {
             throw new PapyrusException("Mpdf::$method(): {colsum} and {iteration} are not supported.");
@@ -504,7 +538,7 @@ final class Mpdf
         $this->checkSize(strlen($html));
         // The text, the copies that the patterns make, and the longer collected string.
         Budget::need(4 * strlen($html) + strlen($this->body) + strlen($this->styles));
-        $html = $this->utf8($html);
+        $html = self::uncomment($this->utf8($html));
         if ($isCss) {
             // CSS may mention "<style>" in a comment or a string: only markup starts with "<".
             $styles = str_starts_with(ltrim($html), '<') ? self::stylesIn($html) : '';
@@ -582,6 +616,9 @@ final class Mpdf
         if (in_array($tag, self::MPDF_TAGS, true)) {
             throw new PapyrusException("Mpdf::$method(): the mPDF tag <$tag> is not supported. See docs/migrating-from-mpdf.md.");
         }
+        if (($tag === 'table' || $tag === 'img') && $match['slash'] === '') {
+            $this->noteAttributes($tag, $match['attributes']);
+        }
         if ($tag !== 'barcode' || ($match['slash'] ?? '') !== '') {
             return;
         }
@@ -597,6 +634,48 @@ final class Mpdf
                 $this->notes['Ignored the <barcode> attribute "'.mb_strcut(mb_scrub($attribute, 'UTF-8'), 0, 30, 'UTF-8').'"; size it with CSS width and height'] = true;
             }
         }
+    }
+
+    /** Attributes of mPDF's own that change the look of a table or image; HTML has no such ones. */
+    private function noteAttributes(string $tag, string $attributes): void
+    {
+        if (preg_match('~autosize|rotate|repeat_header~i', $attributes) !== 1) {
+            return;
+        }
+        // Without the values, so that a word in one is not taken for an attribute.
+        $names = (string) preg_replace('~=\s*+(?:"[^"]*+"?|\'[^\']*+\'?|[^\s>]++)~', ' ', $attributes);
+        foreach (['autosize', 'rotate', 'repeat_header'] as $name) {
+            if (preg_match('~(?<![^\s/])'.$name.'(?![^\s/>])~i', $names) === 1) {
+                $this->notes["Ignored the mPDF attribute \"$name\" of <$tag>"] = true;
+            }
+        }
+    }
+
+    /**
+     * mPDF reads what stands in "<!--mpdf ... mpdf-->", which hides its tags from browsers.
+     */
+    private static function uncomment(string $html): string
+    {
+        if (! str_contains($html, '<!--mpdf')) {
+            return $html;
+        }
+
+        return self::scan($html, static fn (array $match): string => strlen($match[0]) >= 15
+            && str_starts_with($match[0], '<!--mpdf') && str_ends_with($match[0], 'mpdf-->')
+            ? trim(substr($match[0], 8, -7)) : $match[0]);
+    }
+
+    /**
+     * mPDF's <barcode /> has no content, but the HTML parser ignores the "/" and would put what
+     * follows inside it. A "</barcode>" that the document has itself is then ignored.
+     *
+     * @param  array<int|string, string>  $match
+     */
+    private static function closeBarcode(array $match): string
+    {
+        $opens = strtolower($match['name'] ?? '') === 'barcode' && $match['slash'] === '' && self::isClosed($match[0]);
+
+        return $opens ? $match[0].'</barcode>' : $match[0];
     }
 
     /**
@@ -630,7 +709,7 @@ final class Mpdf
                 $tables = max(0, $tables + ($slash === '' ? 1 : -1));
             }
             if ($name !== 'pagebreak') {
-                return $match[0];
+                return self::closeBarcode($match);
             }
             if ($slash !== '') {
                 return '';
@@ -770,17 +849,17 @@ final class Mpdf
         if ($this->showWatermarkText && $this->watermarkText !== '') {
             $document->watermark(
                 $this->watermarkText,
-                opacity: $this->textAlpha ?? self::opacity('SetWatermarkText', $this->watermarkTextAlpha),
+                opacity: self::opacity('SetWatermarkText', $this->watermarkTextAlpha),
                 angle: $this->watermarkAngle,
                 color: '#000000',
                 family: $this->watermark_font,
             );
         }
         if ($this->showWatermarkImage && $this->watermarkImage !== null) {
-            [$path, $alpha, $fit] = $this->watermarkImage;
+            [$path, $fit] = $this->watermarkImage;
             $document->watermarkImage(
                 $path,
-                opacity: $alpha ?? self::opacity('SetWatermarkImage', $this->watermarkImageAlpha),
+                opacity: self::opacity('SetWatermarkImage', $this->watermarkImageAlpha),
                 width: $this->imageWidth($path, $fit),
                 behind: $this->watermarkImgBehind,
             );
@@ -859,7 +938,10 @@ final class Mpdf
         $parts = count($parts) === 3 ? $parts : ['', '', $content];
         $cells = '';
         foreach (['left', 'center', 'right'] as $i => $align) {
-            $part = strtr(htmlspecialchars($dates($parts[$i], false), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $numbers);
+            // The text is not HTML, but "&copy;" and the like stand for their characters. Read
+            // after splitting, so that "&#124;" is a "|" in the text.
+            $part = html_entity_decode($parts[$i], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $part = strtr(htmlspecialchars($dates($part, false), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $numbers);
             $cells .= '<papyrus-cell style="'.self::BOX."display:table-cell!important;width:33.33%!important;text-align:$align!important;"
                 ."border-$line:1px solid #000!important\">$part</papyrus-cell>";
         }

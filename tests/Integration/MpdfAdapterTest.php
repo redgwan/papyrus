@@ -40,6 +40,15 @@ final class MpdfAdapterTest extends TestCase
     {
         yield 'suffix' => [['format' => 'A4-L']];
         yield 'array' => [['format' => [210, 297], 'orientation' => 'L']];
+        yield 'orientation with the default format' => [['orientation' => 'L']];
+    }
+
+    public function testAPortraitOrientationBesideALandscapeFormatGivesAWarning(): void
+    {
+        $mpdf = new Mpdf(['format' => 'A4-L', 'orientation' => 'P']);
+        $mpdf->WriteHTML('x');
+
+        self::assertStringContainsString('"orientation"', implode("\n", $mpdf->warnings()));
     }
 
     public function testPortraitSuffix(): void
@@ -61,7 +70,7 @@ final class MpdfAdapterTest extends TestCase
         yield 'unknown key' => [['fontDir' => []], '"fontDir" is not supported'];
         yield 'known setting' => [['autoScriptToLang' => true], 'recognises scripts'];
         yield 'mode' => [['mode' => 'c'], 'utf-8'];
-        yield 'orientation beside a name' => [['orientation' => 'L'], 'A4-L'];
+        yield 'orientation beside a name' => [['format' => 'A4', 'orientation' => 'L'], 'A4-L'];
         yield 'negative margin' => [['margin_top' => -1], 'margin_top'];
         yield 'margin text' => [['margin_left' => '1cm'], 'margin_left'];
         yield 'format' => [['format' => 'A0'], 'Unknown page size'];
@@ -186,6 +195,10 @@ final class MpdfAdapterTest extends TestCase
         yield 'destination' => [static fn (Mpdf $m) => $m->Output('a.pdf', 'E'), 'destination'];
         yield 'watermark size' => [static fn (Mpdf $m) => $m->SetWatermarkImage('a.png', -1, 'F'), 'size'];
         yield 'watermark opacity' => [static fn (Mpdf $m) => $m->SetWatermarkText('x', 2), 'opacity'];
+        yield 'watermark text object' => [static fn (Mpdf $m) => $m->SetWatermarkText(new \stdClass()), 'only a string'];
+        yield 'watermark image object' => [static fn (Mpdf $m) => $m->SetWatermarkImage(new \stdClass()), 'only the path'];
+        yield 'mPDF tag in an mPDF comment' => [static fn (Mpdf $m) => $m->WriteHTML('<!--mpdf <htmlpageheader name="a">x</htmlpageheader> mpdf-->'), '<htmlpageheader>'];
+        yield 'mPDF comment in a header' => [static fn (Mpdf $m) => $m->SetHTMLHeader('<!--mpdf <columns> mpdf-->'), '<columns>'];
         yield 'watermark URL' => [static fn (Mpdf $m) => $m->SetWatermarkImage('http://example.com/a.png'), 'cannot be read'];
     }
 
@@ -576,6 +589,114 @@ final class MpdfAdapterTest extends TestCase
 
         self::assertStringContainsString('file access is disabled', implode("\n", $closed->warnings()));
         self::assertSame([], $open->warnings());
+    }
+
+    /** mPDF's documented default destination is "I", whether or not a name is given. */
+    public function testOutputWithANameAndNoDestinationGoesToTheBrowser(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('x');
+        ob_start();
+        $mpdf->Output($this->dir.'/named.pdf');
+
+        self::assertStringStartsWith('%PDF-', (string) ob_get_clean());
+        self::assertFileDoesNotExist($this->dir.'/named.pdf');
+    }
+
+    public function testOutputTakesNullForItsArguments(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('x');
+
+        self::assertStringStartsWith('%PDF-', (string) $mpdf->Output(null, 'S'));
+        ob_start();
+        $mpdf->Output(null, null);
+        self::assertStringStartsWith('%PDF-', (string) ob_get_clean());
+    }
+
+    public function testASelfClosedBarcodeKeepsWhatFollows(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->SetHTMLHeader('<barcode type="qr" value="1" />HEAD');
+        $mpdf->WriteHTML('<barcode type="qr" value="2" />after<barcode type="qr" value="3"/><p>next</p>');
+        $mpdf->WriteHTML('<barcode type="qr" value="4"></barcode><p>last</p>');
+
+        self::assertSame(['after', 'next', 'last', 'HEAD'], $this->words((string) $mpdf->Output('', 'S'))[0]);
+        self::assertSame([], $mpdf->warnings());
+    }
+
+    public function testEntitiesInATextHeaderOrFooterAreRead(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->SetHeader('Tom &amp; Co|&copy;&nbsp;2026|a&#124;b');
+        $mpdf->SetFooter('&lt;b&gt; "q" R&D {DATE Y}');
+        $mpdf->WriteHTML('x');
+
+        $words = implode(' ', $this->words((string) $mpdf->Output('', 'S'))[0]);
+        self::assertStringContainsString('Tom & Co', $words);
+        self::assertStringContainsString('© 2026', str_replace("\u{A0}", ' ', $words));
+        self::assertStringContainsString('a|b', $words);
+        self::assertStringContainsString('<b> "q" R&D '.date('Y'), $words);
+    }
+
+    public function testAnEmptyArrayClearsHeaderAndFooter(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->SetHeader('HEAD');
+        $mpdf->SetHTMLFooter('FOOT');
+        $mpdf->SetHeader([]);
+        $mpdf->SetHTMLFooter([]);
+        $mpdf->WriteHTML('x');
+
+        self::assertSame(['x'], $this->words((string) $mpdf->Output('', 'S'))[0]);
+    }
+
+    public function testTheLastOpacitySetForAWatermarkCounts(): void
+    {
+        file_put_contents($this->dir.'/w.png', self::png());
+        $opacities = static function (Mpdf $mpdf): array {
+            $mpdf->WriteHTML('x');
+            preg_match_all('~/ca ([0-9.]+)~', (string) $mpdf->Output('', 'S'), $found);
+
+            return $found[1];
+        };
+
+        foreach (['Text', 'Image'] as $kind) {
+            $make = function (?float $argument, ?float $property) use ($kind): Mpdf {
+                $mpdf = new Mpdf();
+                $source = $kind === 'Text' ? 'DRAFT' : $this->dir.'/w.png';
+                $argument === null ? $mpdf->{"SetWatermark$kind"}($source) : $mpdf->{"SetWatermark$kind"}($source, $argument);
+                $mpdf->{"showWatermark$kind"} = true;
+                if ($property !== null) {
+                    $mpdf->{"watermark{$kind}Alpha"} = $property;
+                }
+
+                return $mpdf;
+            };
+            self::assertSame(['0.2'], $opacities($make(null, null)), $kind);
+            self::assertSame(['0.5'], $opacities($make(0.5, null)), $kind);
+            self::assertSame(['0.7'], $opacities($make(null, 0.7)), $kind);
+            self::assertSame(['0.7'], $opacities($make(0.5, 0.7)), $kind);
+        }
+    }
+
+    public function testMpdfCommentsAreProcessed(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('<p title="<!--mpdf <toc> mpdf-->">a</p><!--mpdf <pagebreak /> mpdf--><!-- mpdf <toc> -->b');
+
+        self::assertSame([['a'], ['b']], $this->words((string) $mpdf->Output('', 'S')));
+    }
+
+    public function testMpdfTableAttributesGiveAWarning(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('<table autosize="1" rotate="90" repeat_header="1"><tr><td>a</td></tr></table><img rotate="90" alt="i">');
+
+        $warnings = implode("\n", $mpdf->warnings());
+        foreach (['"autosize"', '"rotate"', '"repeat_header"'] as $name) {
+            self::assertStringContainsString($name, $warnings);
+        }
     }
 
     public function testSavesToAFile(): void

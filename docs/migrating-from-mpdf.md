@@ -58,7 +58,7 @@ $mpdf = new Mpdf([
 The values shown are the defaults, except `format` (`A4`), `default_font` (`sans-serif`) and `tempDir`.
 
 - Formats: A3, A4, A5, B4, B5, Letter, Legal and Ledger, each with `-L` for landscape or `-P` for portrait, or `[width, height]`.
-- With a named format, `'orientation' => 'L'` throws: write `A4-L`.
+- As in mPDF, `'orientation' => 'L'` applies when no `format` is given and when it is `[width, height]`. Beside a named format of your own it throws (mPDF ignores it there): write `A4-L`. `'P'` beside a `-L` format is ignored with a warning.
 - Fonts: Noto Sans, Serif and Mono are included. Names such as `dejavusans` or `freeserif` are unknown and give a warning. Declare your own fonts with `@font-face` in CSS, with the files under the folder given above.
 - `autoScriptToLang` and `autoLangToFont` are not needed: remove them.
 - Any other key throws, and so does the positional form `new mPDF('utf-8', 'A4')`.
@@ -79,9 +79,11 @@ $mpdf->WriteHTML('<html><head><style>h1 { color: navy }</style></head><body><h1>
 - Errors in the HTML show when the document is rendered, that is, in `Output()`.
 - A page cannot be broken, by `<pagebreak>` or `AddPage()`, inside an open table: close it first, or use CSS `break-before: page` on a row.
 - A comment, `<style>` or tag left open by one call throws at the next, as it would swallow it.
+- As in mPDF, what stands in `<!--mpdf … mpdf-->` is read as HTML.
+- The attributes `autosize`, `rotate` and `repeat_header` of mPDF on a `<table>` (and `rotate` on an `<img>`) are ignored with a warning. Header rows in `<thead>` repeat by themselves.
 - `<pagebreak>` without attributes starts a new page. Other mPDF tags, such as `<htmlpageheader>`, `<sethtmlpageheader>`, `<tocpagebreak>`, `<columns>` and `<watermarktext>`, throw.
 - `{PAGENO}`, `{nb}` and `{DATE …}` are replaced only in headers and footers. In the body they stay as text, with an entry in `warnings()`.
-- Barcodes are written `<barcode type="qr" value="…"></barcode>` ([CSS support](css-support.md)). The attribute `code` throws, as do more than 64 KiB of attributes on one barcode; other attributes of mPDF, such as `size` and `disableborder`, are ignored with a warning. `{colsum}` in the body stays as text.
+- Barcodes are written `<barcode type="qr" value="…"></barcode>` ([CSS support](css-support.md)). The attribute `code` throws, as do more than 64 KiB of attributes on one barcode; other attributes of mPDF, such as `size` and `disableborder`, are ignored with a warning. As in mPDF, `<barcode … />` works too; what stands between `<barcode>` and `</barcode>` is shown after the barcode. `{colsum}` in the body stays as text.
 
 ## AddPage
 
@@ -108,6 +110,8 @@ $mpdf->SetHTMLHeader('<div style="text-align: right">Invoice 1042</div>');
 $mpdf->SetHTMLFooter('<div style="text-align: center">Page {PAGENO} of {nbpg}</div>');
 ```
 
+- In the text form, HTML character references such as `&copy;` and `&amp;` stand for their characters; tags stay text. `&#124;` is a `|` that does not split. mPDF's documentation does not say how it reads them.
+- `null`, `''` and `[]` remove a header or footer.
 - `{PAGENO}` is the page number, `{nb}` and `{nbpg}` the number of pages, and `{DATE format}` today in the format of PHP's `date()`. A format has at most 64 bytes.
 - `{PAGENO}` follows the CSS `page` counter, which your CSS can now change: `counter-reset: page 1` starts it again, and `counter-increment: page` on an element adds to it. `counter-reset: page` without a number starts at 1, with a warning. See [Page numbers](css-support.md#page-numbers).
 - A text header or footer has at most 64 KiB, an HTML one 8 MiB. mPDF tags throw there too.
@@ -142,6 +146,8 @@ $mpdf->showWatermarkImage = true;
 
 - As in mPDF, nothing is drawn unless the `show…` property is true.
 - Watermarks cover every page. `watermarkTextAlpha`, `watermarkImageAlpha` (both 0.2), `watermarkAngle` (45), `watermark_font` and `watermarkImgBehind` can be set.
+- The opacity is above 0 (faint) and at most 1 (solid). One given to `SetWatermark…()` is put in `watermarkTextAlpha` or `watermarkImageAlpha`, so the one set last counts; without one, the property stays as it is.
+- `\Mpdf\WatermarkText` and `\Mpdf\WatermarkImage` objects are not supported.
 - The size is `'D'`, the image's pixels at 96 per inch, or `'P'`, fitted to the page. The position is always the middle of the page.
 - The image must be a local file. A relative path starts from the working directory, not from the folder given to the constructor.
 
@@ -155,7 +161,7 @@ $mpdf->Output(__DIR__.'/invoice.pdf', Destination::FILE); // "F": writes a file
 $bytes = $mpdf->Output('', Destination::STRING_RETURN);   // "S"
 ```
 
-- Without a destination the file goes to the browser, even if a name is given. Say `'F'` to save.
+- As mPDF documents, without a destination the file goes to the browser, even if a name is given. Say `'F'` to save. `null` stands for an empty name or destination.
 - `F` writes local paths only: no `phar://`, `php://`, other stream wrappers or network shares.
 - `I` and `D` send the headers and the file. They throw if the response has already started. On the command line they print the PDF.
 - File names with control characters throw.
