@@ -8,6 +8,7 @@ use Papyrus\Compat\Destination;
 use Papyrus\Compat\HTMLParserMode;
 use Papyrus\Compat\Mpdf;
 use Papyrus\PapyrusException;
+use Papyrus\Tests\CpuTime;
 use Papyrus\Tests\EndToEnd\PdfInspector;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -245,12 +246,12 @@ final class MpdfAdapterTest extends TestCase
     public function testUnterminatedMarkupIsReadInLinearTime(string $unit): void
     {
         $html = str_repeat($unit, intdiv(400_000, strlen($unit)));
-        $start = hrtime(true);
-        $mpdf = new Mpdf();
-        $mpdf->WriteHTML($html);
-        (new Mpdf())->WriteHTML($html, HTMLParserMode::HEADER_CSS);
+        $seconds = CpuTime::of(static function () use ($html): void {
+            (new Mpdf())->WriteHTML($html);
+            (new Mpdf())->WriteHTML($html, HTMLParserMode::HEADER_CSS);
+        });
 
-        self::assertLessThan(2.0, (hrtime(true) - $start) / 1e9);
+        self::assertLessThan(2.0, $seconds);
     }
 
     public function testMarkupAfterAQuoteInAnUnquotedValueIsStillSeen(): void
@@ -744,7 +745,7 @@ final class MpdfAdapterTest extends TestCase
     {
         $mpdf = new Mpdf();
         $mpdf->WriteHTML('a<!--mpdfoo secret mpdf--><!--mpdf secret xmpdf--><!-- mpdf secret mpdf-->b'
-            .'<!--mpdf <!-- note --> <pagebreak> mpdf-->c<!--mpdf<pagebreak>mpdf-->d<!--mpdf unended -->e');
+            .'<!--mpdf <!-- note --> <pagebreak> mpdf-->c<!--mpdf<pagebreak>mpdf-->d<!--mpdf unended -->e<!--MPDF secret MPDF-->');
 
         self::assertSame([['ab'], ['c'], ['de']], $this->words((string) $mpdf->Output('', 'S')));
     }
@@ -764,10 +765,7 @@ final class MpdfAdapterTest extends TestCase
     #[DataProvider('manyMarkers')]
     public function testMpdfMarkersAreReadInLinearTime(string $html): void
     {
-        $start = hrtime(true);
-        (new Mpdf())->WriteHTML($html);
-
-        self::assertLessThan(2.0, (hrtime(true) - $start) / 1e9);
+        self::assertLessThan(2.0, CpuTime::of(static fn () => (new Mpdf())->WriteHTML($html)));
     }
 
     public function testNullStandsForEmptyWhereMpdfCodeOftenPassesIt(): void

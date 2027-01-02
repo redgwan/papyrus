@@ -29,9 +29,9 @@ final class Markup
      * "<!--mpdf ... mpdf-->", which may hold whole comments but no other "-->". Nothing in it reaches
      * past the next "<!--mpdf", so that many which are never closed are read in linear time.
      */
-    private const string MPDF_COMMENT = '<!--mpdf(?=[\s<])(?<mpdf>(?:[^<\-m]++'
+    private const string MPDF_COMMENT = '(?-i:<!--mpdf(?=[\s<])(?<mpdf>(?:[^<\-m]++'
         .'|<!--(?!mpdf)(?:[^<\-]++|<(?!!--mpdf)|-(?!->))*+-->'
-        .'|<(?!!--)|-(?!->)|m(?!pdf-->))*+)(?<=[\s>])mpdf-->';
+        .'|<(?!!--)|-(?!->)|m(?!pdf-->))*+)(?<=[\s>])mpdf-->)';
 
     /**
      * Comments, doctypes, elements whose content is text, and tags. Attributes are consumed with
