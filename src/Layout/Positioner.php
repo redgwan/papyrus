@@ -27,7 +27,7 @@ final class Positioner
     /** @var list<Waiting> For pages to come */
     private array $waiting = [];
 
-    /** @var array<int, list<Waiting>> For this page, by the containing block they are in */
+    /** @var array<int, array<int, Waiting>> For this page, by the containing block they are in */
     private array $due = [];
 
     /** @var \WeakMap<object, float> Height of the parts of each containing block on earlier pages */

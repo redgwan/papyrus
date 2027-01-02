@@ -31,7 +31,7 @@ final class Painter
     /** Whether the page positions something, so that boxes are painted by their stacking context */
     private bool $positions = false;
 
-    /** @var list<array{int, list<Command>}|null> Positioned boxes and layers of the stacking context being painted */
+    /** @var array<int, array{int, list<Command>}|null> Positioned boxes and layers of the stacking context being painted */
     private array $found = [];
 
     /** How many commands the page had after the background of the box last painted as a whole */
