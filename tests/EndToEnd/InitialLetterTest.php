@@ -103,7 +103,9 @@ final class InitialLetterTest extends TestCase
         self::assertLessThan(0.0, $ink[2]);
         $words = PdfInspector::pages($result->bytes())[0]['words'];
         $second = array_values(array_unique(array_column($words, 'y0')))[1];
-        $end = max(array_column(array_filter($words, static fn (array $word): bool => $word['y0'] === $second), 'x1'));
+        $ends = array_column(array_filter($words, static fn (array $word): bool => $word['y0'] === $second), 'x1');
+        self::assertNotSame([], $ends);
+        $end = max([0.0, ...$ends]);
         self::assertEqualsWithDelta($cap['x'] + $ink[2] * $cap['size'], $end, 0.05);
     }
 
