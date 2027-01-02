@@ -6,6 +6,7 @@ namespace Papyrus\Tests\Unit\Text;
 
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\Pdf\PhpPdfFont;
+use Papyrus\Tests\CpuTime;
 use Papyrus\Text\Font;
 use Papyrus\Text\FontRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -161,11 +162,10 @@ final class FontRegistryTest extends TestCase
         $this->registry->addBytes('big', $bytes.str_repeat("\0", 8_000_000));
         $this->registry->primary(['big'], 400, false);
 
-        $start = hrtime(true);
-        $this->registry->runs(str_repeat("a\u{4E2D}", 500), ['big'], 400, false);
+        $seconds = CpuTime::of(fn () => $this->registry->runs(str_repeat("a\u{4E2D}", 500), ['big'], 400, false));
 
         // Hashing 8 MB for each of the thousand clusters takes several times this.
-        self::assertLessThan(0.4, (hrtime(true) - $start) / 1e9);
+        self::assertLessThan(0.4, $seconds);
     }
 
     public function testBytesAreNeverReadAsAPath(): void

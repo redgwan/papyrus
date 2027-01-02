@@ -7,6 +7,7 @@ namespace Papyrus\Tests\Integration;
 use Papyrus\Limits;
 use Papyrus\Papyrus;
 use Papyrus\PdfResult;
+use Papyrus\Tests\CpuTime;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -77,19 +78,10 @@ final class CounterHostileTest extends TestCase
     #[Test]
     public function a_table_of_contents_costs_no_more_for_deeply_nested_headings(): void
     {
-        // Computing time: other programs on the machine do not count.
-        $cpu = static function (): float {
-            $usage = getrusage();
-            self::assertIsArray($usage);
-
-            return $usage['ru_utime.tv_sec'] + $usage['ru_utime.tv_usec'] / 1e6;
-        };
-        $seconds = static function (int $depth) use ($cpu): float {
+        $seconds = static function (int $depth): float {
             $body = str_repeat('<div>', $depth).str_repeat('<h1>a</h1>', 300).str_repeat('</div>', $depth);
-            $start = $cpu();
-            Papyrus::html($body)->tableOfContents()->render();
 
-            return $cpu() - $start;
+            return CpuTime::of(static fn () => Papyrus::html($body)->tableOfContents()->render());
         };
         $seconds(0);
         $flat = $deep = INF;
@@ -99,7 +91,8 @@ final class CounterHostileTest extends TestCase
             $deep = min($deep, $seconds(190));
         }
 
-        self::assertLessThan(2.2 * $flat, $deep);
+        // The nesting itself makes it 2.0 times; with the styles computed again for each row it was 5.1.
+        self::assertLessThan(3.2 * $flat, $deep);
     }
 
     #[Test]

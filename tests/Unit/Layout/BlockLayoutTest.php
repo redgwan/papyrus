@@ -11,6 +11,7 @@ use Papyrus\Layout\Constraints;
 use Papyrus\Layout\Fragment;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Style\Length;
+use Papyrus\Tests\CpuTime;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -255,9 +256,7 @@ final class BlockLayoutTest extends TestCase
         for ($i = 0; $i < 150; $i++) {
             $root = self::div(['marginTop' => 1], $root);
         }
-        $start = hrtime(true);
-        self::pages(self::div([], $root));
-        self::assertLessThan(2.0, (hrtime(true) - $start) / 1e9);
+        self::assertLessThan(2.0, CpuTime::of(static fn () => self::pages(self::div([], $root))));
     }
 
     #[Test]

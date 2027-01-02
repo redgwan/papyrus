@@ -1,29 +1,53 @@
-# The designs of floats and footnotes, before they are finished
+# Floats and tables, as they are built now
 
-This request is about two designs: ADR 0019 (floats) and ADR 0025 (footnotes). Nobody outside the project has reviewed them. Building floats has just started and footnotes follow, so a wrong decision is still cheap to change. Neither is in the source yet: `src/` shows the code they build on, and the designs are [docs/adr/0019-floats.md](../adr/0019-floats.md) and [docs/adr/0025-footnotes.md](../adr/0025-footnotes.md), also in full below. The comparison link above covers only this request; other changes since the last review are not in scope.
+Floats were reviewed as a design on 30 December 2026 (see "Earlier findings") and have been built since. The layout of tables was changed for speed and for nested tables in the same days. Nobody outside the project has read this code. The designs are `docs/adr/0012-table-layout.md` and `docs/adr/0019-floats.md`, in full below. Footnotes, named pages and positioned boxes will build on it, so a fault found now is cheap to fix.
 
-The most serious fault would be text that is lost, printed twice, or a document that never ends. Please look for a *concrete document* that breaks a design: HTML, CSS and a page height, worked through step by step with the rules of the ADR. One such document is worth more than any general remark. If you find none, name the hardest ones you tried and what the rules did with them.
+The most serious fault would be text that is lost, printed twice, or a document that never ends. Please look for a *concrete document* that shows a fault: HTML, CSS and a page height, worked through step by step in the code. One such document is worth more than any general remark. If you find none, name the hardest ones you tried and what the code did with them.
 
 Questions:
 
-1. ADR 0019, question 1: is one list of open floats on the formatting context enough, or must a finished block ever be opened again on the next page? Try floats in nested blocks with backgrounds, `break-inside: avoid` and `clear`.
-2. ADR 0019, question 2: does every page make progress when the context is not at the top of its page, or has less room on every page than its first float needs? Try a cell under a repeated header, and a float in a float.
-3. ADR 0019, question 3: does a dropped fragment always end its context's page, so that `FloatArea` needs no undo? Is a float's place independent of its height, with negative margins too?
-4. Do the existing rules of `BlockLayout` still hold beside floats: orphans and widows, `break-after: avoid`, forced breaks, percentage heights, and the empty end of a box with a set height?
-5. ADR 0025, questions 1 and 2: is one height for the whole page enough? Does the document always end with every note printed, if the flow is refused on a page and tried again with another height?
-6. ADR 0025, questions 3 to 5: are the choices right for a reader of the document, compared with CSS GCPM and what print formatters do?
-7. Do the two designs fit together? Take a float that holds a footnote call, on a page that is laid out several times: is a note ever lost, doubled or numbered wrongly?
-8. What can a hostile document cost: many floats, floats in floats, many notes, up to nine layouts for each page? Name the step that would grow faster than the document does.
+1. Is text ever lost or printed twice when a page ends beside a float? Follow the break tokens through `BlockLayout`, `FloatContext` and `LinesBesideFloats` for: a float that is split, a float moved to the next page, `clear` after either, nested blocks with backgrounds, and `break-inside: avoid`. Finding A2 of the last review asked whether a fragment that is dropped always ends its page: does the code keep that rule everywhere?
+2. Does every page make progress with tables: a row higher than a page, a cell with a split float, `rowspan` over a page end, a repeated header that fills most of the page, a table in a cell of a table? Is a repeated header or footer ever missing or printed once too often?
+3. Which step in these files grows faster than the document does, in time or memory? Name the document that shows it.
 
 Files:
 
-- `src/Layout/*.php`
+- `src/Layout/BlockLayout.php`
+- `src/Layout/FloatContext.php`
+- `src/Layout/FloatArea.php`
+- `src/Layout/FloatPlacement.php`
+- `src/Layout/FloatRoom.php`
+- `src/Layout/FloatEdge.php`
+- `src/Layout/LinesBesideFloats.php`
+- `src/Layout/Floats.php`
+- `src/Layout/FloatSpace.php`
+- `src/Layout/OpenFloat.php`
+- `src/Layout/WaitingFloats.php`
+- `src/Layout/Resume.php`
+- `src/Layout/PageNeeds.php`
+- `src/Layout/LinePlacement.php`
+- `src/Layout/LineComposer.php`
+- `src/Layout/LineSteps.php`
+- `src/Layout/LineBuilder.php`
+- `src/Layout/TableLayout.php`
+- `src/Layout/TableBreakToken.php`
+- `src/Layout/OpenCell.php`
+- `src/Layout/TableModels.php`
+- `src/Layout/TableColumns.php`
+- `src/Layout/TableGrid.php`
+- `src/Layout/TablePart.php`
+- `src/Layout/TableShape.php`
+- `src/Layout/TableBorders.php`
+- `src/Layout/Box.php`
+- `src/Layout/BoxSizes.php`
+- `src/Layout/BoxNotes.php`
+- `src/Layout/Fragment.php`
+- `src/Layout/BreakToken.php`
+- `src/Layout/Constraints.php`
+- `src/Layout/InlineCollector.php`
+- `src/Html/TableFixup.php`
 - `src/Paged/PageRenderer.php`
-- `src/Paged/LineCache.php`
-- `src/Paged/PageMarks.php`
-- `src/Html/BoxBuilder.php`
-- `src/Html/PercentageHeights.php`
-- `src/Html/LooseMarks.php`
 - `src/Budget.php`
 - `src/Limits.php`
+- `tests/Unit/Layout/FloatFuzzTest.php`
 - `tests/Unit/Layout/TableFuzzTest.php`
