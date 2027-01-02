@@ -1,0 +1,139 @@
+name: CI
+
+on:
+  push:
+    # Task branches get checks without a pull request; the working branch is covered by its draft PR.
+    branches: [main, 'claude/task-*']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5', '8.6']
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: dom, mbstring, zlib, gd
+          coverage: none
+
+      - name: Install poppler-utils and qpdf
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils qpdf
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      # The chosen web-platform-tests run once, in their own job.
+      - name: Run tests
+        run: composer test -- --exclude-group wpt
+
+      - name: Keep the pictures of failed visual tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-php-${{ matrix.php }}
+          path: build/visual/
+          if-no-files-found: ignore
+
+  wpt:
+    name: Web-platform-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: dom, mbstring, zlib, gd
+          coverage: none
+
+      - name: Install poppler-utils
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Run the chosen web-platform-tests
+        run: vendor/bin/phpunit --testsuite wpt --group wpt
+
+  benchmark:
+    name: Benchmark
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: dom, mbstring, zlib, gd
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Run benchmark
+        run: composer bench
+
+  static-analysis:
+    name: Static analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: dom, mbstring, zlib, gd
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Validate composer.json
+        run: composer validate
+
+      - name: Static analysis
+        run: composer analyse
+
+      - name: Licences and dependencies
+        run: composer deps
+
+  pdfa:
+    name: PDF/A (veraPDF)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: dom, mbstring, zlib, gd
+          coverage: none
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Install veraPDF
+        run: tools/install-verapdf.sh "$RUNNER_TEMP/verapdf"
+
+      # The test also breaks a file and fails if veraPDF still accepts it.
+      - name: Check the PDF/A samples
+        run: PAPYRUS_VERAPDF="$RUNNER_TEMP/verapdf/verapdf" vendor/bin/phpunit --filter VeraPdfTest

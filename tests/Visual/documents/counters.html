@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Counters, contents and running headers</title>
+<style>
+@page { size: 120mm 130mm; margin: 16mm 12mm 14mm;
+  @top-left { content: element(mark); font-size: 8pt }
+  @top-right { content: string(chapter); font-size: 8pt; color: #345 }
+  @bottom-center { content: counter(page); font-size: 8pt } }
+body { margin: 0; font-size: 9pt; line-height: 1.35; counter-reset: chapter figure }
+.mark { position: running(mark); color: #a33; font-weight: bold }
+h1 { font-size: 13pt; margin: 4mm 0 2mm; counter-increment: chapter; counter-reset: section;
+  string-set: chapter counter(chapter, upper-roman) ". " content() }
+h1::before { content: counter(chapter, upper-roman) ". " }
+h2 { font-size: 10pt; margin: 3mm 0 1mm; counter-increment: section }
+h2::before { content: counter(chapter) "." counter(section) "\a0 " }
+p { margin: 0 0 2mm }
+table { width: 100%; border-collapse: collapse }
+td { padding: 1mm 0; border-bottom: 1px solid #bbc }
+td.n { width: 10mm; text-align: right }
+a { color: #036; text-decoration: none }
+.title::after { content: target-text(attr(href), before) target-text(attr(href)) }
+.n a::after { content: target-counter(attr(href), page) }
+ol.steps { list-style-type: none; padding-left: 6mm; counter-reset: step }
+ol.steps li { counter-increment: step }
+ol.steps li::before { content: counters(step, ".") "\a0 " }
+.fig { counter-increment: figure }
+.fig::before { content: "Figure " counter(figure) ": " }
+.see::after { content: " (page " target-counter(attr(href), page) ")" }
+</style>
+</head>
+<body>
+<div class="mark">Papyrus</div>
+<table>
+<tr><td><a class="title" href="#a"></a></td><td class="n"><a href="#a"></a></td></tr>
+<tr><td><a class="title" href="#b"></a></td><td class="n"><a href="#b"></a></td></tr>
+<tr><td><a class="title" href="#b1"></a></td><td class="n"><a href="#b1"></a></td></tr>
+<tr><td><a class="title" href="#c"></a></td><td class="n"><a href="#c"></a></td></tr>
+</table>
+<h1 id="a" style="break-before: page">Beginnings</h1>
+<p>Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again.</p>
+<ol class="steps"><li>Read<ol class="steps"><li>the tags</li><li>the styles</li></ol></li><li>Lay out</li></ol>
+<p>Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again.</p>
+<p>See <a class="see" href="#c">the last chapter</a> and <a class="see" href="#fig">the figure</a>.</p>
+<p>Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again.</p>
+<p>Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again.</p>
+<h1 id="b">A chapter in the middle of a page</h1>
+<p>Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again.</p>
+<h2 id="b1">A section</h2>
+<p>Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again.</p>
+<p>Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again.</p>
+<p>Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again.</p>
+<p>Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again.</p>
+<h1 id="c">Endings</h1>
+<p id="fig" class="fig">where the counting stops</p>
+<p>Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again. Layout runs one page at a time, and a number that depends on a later page is filled in by laying the document out again.</p>
+</body>
+</html>

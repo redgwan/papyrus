@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CSS features</title>
+<style>
+  @layer base, theme;
+  :root { --gap: 6pt; --accent: oklch(55% 0.15 250); --unit: 4px; --edge: calc(var(--unit) * 2) }
+  @page { size: A5; margin: 16mm;
+    @top-left { content: "Features"; font-size: 8pt }
+    @top-right { content: "Sheet " counter(page, upper-roman) " of " counter(pages, lower-alpha); font-size: 8pt }
+    @bottom-center { content: counter(page, decimal-leading-zero); font-size: 8pt } }
+  @layer theme {
+    h1 { color: var(--accent); font-size: calc(14pt + 4pt) }
+  }
+  @layer base {
+    body { margin: 0; font-size: 10pt; line-height: 1.4 }
+    h1 { color: red; font-size: 30pt; margin: 0 0 var(--gap) }
+    p { margin: 0 0 var(--gap) }
+  }
+  .card { border: 1px solid var(--accent); padding: var(--edge); margin: 0 0 var(--gap);
+    & h2 { font-size: 12pt; margin: 0 0 var(--gap) }
+    > p:last-child { margin-bottom: 0 }
+    & + .card { background-color: oklch(96% 0.02 250) }
+  }
+  :is(.card, aside) em { color: oklch(50% 0.2 30) }
+  .card:has(> .flag) { border-left-width: calc(var(--unit) + 2px) }
+  .card:has(> .flag) h2::after { content: " (flagged)" }
+  p:where(.note):not(.plain) { text-indent: 2em }
+  li:nth-child(odd) { background-color: #f4f4f4 }
+  .upper { text-transform: uppercase; letter-spacing: 0.05em }
+  .fallback { width: calc(100% - 8em); background-color: var(--missing, #ffeecc) }
+  @media print { .screen { display: none } }
+  @media screen { .print-only { display: none } }
+</style>
+</head>
+<body>
+<h1>CSS features</h1>
+<div class="card">
+  <h2>Variables and nesting</h2>
+  <p>The padding of this card comes from a <em>custom property</em> inside calc.</p>
+</div>
+<div class="card">
+  <h2 data-expect="Layers (flagged)">Layers</h2>
+  <span class="flag"></span>
+  <p>The heading above is blue because the later layer wins, even over a rule written after it.</p>
+</div>
+<p class="note">A paragraph matched by where and not, with a first line indented by two ems.</p>
+<p class="screen" data-expect="">This text is for screens and must not appear.</p>
+<p class="print-only">This text is printed.</p>
+<p class="upper" data-expect="SMALL CAPITALS BY TRANSFORM">small capitals by transform</p>
+<p class="fallback">A fallback colour sits behind this narrow paragraph.</p>
+<ul>
+  <li>First entry of the list</li>
+  <li>Second entry of the list</li>
+  <li>Third entry of the list</li>
+</ul>
+<p>The margin boxes count pages in roman numerals and letters.</p>
+<div class="card">
+  <h2>Keeping together</h2>
+  <p>Cards after cards take a faint tint.</p>
+  <p>A second page is reached by this block of text if the sheet is short enough, which it is.</p>
+</div>
+<p>Further remarks follow so that the document runs onto a second sheet. Each sentence is plain, and the words are checked against the source in the order in which they were written.</p>
+<p>Calculated lengths, nested rules, cascade layers and relative selectors all have their own unit tests; here they only have to work together on one page without a warning.</p>
+<p>The last paragraph closes the sheet.</p>
+</body>
+</html>

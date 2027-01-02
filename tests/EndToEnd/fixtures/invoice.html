@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Invoice 2041</title>
+<style>
+  @page { size: A4; margin: 20mm 18mm;
+    @bottom-center { content: "Page " counter(page) " of " counter(pages); font-size: 8pt; color: #666 } }
+  body { margin: 0; font-size: 10pt; line-height: 1.4; color: #222 }
+  h1 { font-size: 22pt; margin: 0 0 6pt }
+  h2 { font-size: 12pt; margin: 18pt 0 6pt; border-bottom: 1px solid #999 }
+  .meta, .total { text-align: right }
+  .item { border-bottom: 1px solid #ddd; padding: 4pt 0; break-inside: avoid }
+  .item p { margin: 0 }
+  .amount { text-align: right; font-weight: bold }
+  .total { background-color: #eef2ff; padding: 8pt; font-size: 13pt }
+  address { font-style: normal }
+</style>
+</head>
+<body>
+<h1 id="top-of-invoice">Invoice 2041</h1>
+<p class="meta">Issued 14 March 2025<br>Due 13 April 2025</p>
+<address>Harbour Lane Bindery<br>7 Quay Street<br>Portsmouth PO1 3AB<br>
+<a href="mailto:accounts@harbourlane.example">accounts@harbourlane.example</a></address>
+<h2>Billed to</h2>
+<p>Ms Ada Fernsby, Fernsby &amp; Daughters Ltd, 22 Orchard Row, Winchester</p>
+<h2>Items</h2>
+<div class="item"><p>Case binding, cloth spine, 40 copies of the parish history</p><p class="amount">€ 1,180.00</p></div>
+<div class="item"><p>Gold foil title blocking on front board and spine</p><p class="amount">€ 210.00</p></div>
+<div class="item"><p>Endpapers printed in two colours from the 1882 survey map</p><p class="amount">€ 96.50</p></div>
+<div class="item"><p>Courier delivery, insured, next working day</p><p class="amount">€ 34.00</p></div>
+<p class="total">Total due: € 1,520.50</p>
+<h2 id="terms">Payment terms</h2>
+<p>Please pay within thirty days. Quote <strong>invoice 2041</strong> with your transfer. Our <a href="https://harbourlane.example/terms">full terms</a> are online, and the <a href="#top-of-invoice">summary</a> is at the top.</p>
+</body>
+</html>
