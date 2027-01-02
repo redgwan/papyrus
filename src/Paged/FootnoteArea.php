@@ -118,7 +118,7 @@ final class FootnoteArea
         $x = $style->borderLeftWidth + $style->paddingLeft->resolve($this->pageWidth);
         $y = $this->above - $this->marginTop;
         foreach ($notes as [$note, $used, $margin]) {
-            $note->x = $x + BoxSizes::offsetX($note->box->style, $this->width, $note->width, false, $note->box->style->direction === 'rtl');
+            $note->x = $x + BoxSizes::offsetX($note->box->style, $this->width, $note->width, 'start', $note->box->style->direction === 'rtl');
             $note->y = $y + $margin;
             $area->children[] = $note;
             $y += $used;
