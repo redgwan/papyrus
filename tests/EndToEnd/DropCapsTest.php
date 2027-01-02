@@ -153,6 +153,21 @@ final class DropCapsTest extends TestCase
     }
 
     #[Test]
+    public function from_right_to_left_the_letter_is_read_from_a_span_that_has_width(): void
+    {
+        // PDFium skips a span without width, and one blank glyph alone has none.
+        foreach (['שלום עולם' => 1, '“שלום” אמר' => 2] as $text => $characters) {
+            $content = PdfInspector::contents(self::render("<p class=\"cap\" dir=\"rtl\">$text</p>")->bytes())[0]['content'];
+            preg_match_all('/ActualText <FEFF(?:05E9|201C)>>> BDC\s+\[([^\]]*)\] TJ/i', $content, $spans);
+
+            self::assertCount($characters, $spans[1], $text);
+            foreach ($spans[1] as $span) {
+                self::assertSame(2, preg_match_all('/<[0-9A-F]{4}>/i', $span), $text);
+            }
+        }
+    }
+
+    #[Test]
     public function the_character_that_stands_for_a_joiner_cannot_come_from_the_document(): void
     {
         $result = self::render("<p>a\u{FDD0}b</p>");

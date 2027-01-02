@@ -381,7 +381,9 @@ final class Page
             $from = $pen + (str_ends_with($readBefore, ' ') ? 300 : 0);
             foreach (array_reverse(mb_str_split(rtrim($readBefore), 1, 'UTF-8')) as $i => $character) {
                 $operations[] = ['begin', $character];
-                $show($pad, $from + $i, 0);
+                $origin = $from + ($font->widthOfGlyphPdfUnits($pad) + 1) * $i;
+                $show($pad, $origin, 0);
+                $show($pad, $origin + 1, 0);
                 $operations[] = ['end', ''];
             }
         }
