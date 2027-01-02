@@ -82,8 +82,14 @@ foreach ($checks as $name => [$command, $lines]) {
     $running[$name] = [$process, $output, $lines];
 }
 $packet .= "\n## Checks\n\n| Check | Result | Last lines |\n|---|---|---|\n";
-$row = static fn (string $name, int $status, string $output, int $lines): string => "| $name | ".($status === 0 ? 'Passed' : '**Failed**').' | '
-    .str_replace(["\n", '|'], ['<br>', '\|'], $last((string) preg_replace('/\e\[[\d;]*m/', '', $output), $lines))." |\n";
+$row = static function (string $name, int $status, string $output, int $lines) use ($last): string {
+    $output = (string) preg_replace('/\e\[[\d;]*m/', '', $output);
+    // Which tests failed, at most ten of them
+    $failed = $status === 0 ? [] : array_slice(preg_grep('/^\d+\) /', explode("\n", $output)) ?: [], 0, 10);
+    $text = implode("\n", [...array_map(static fn (string $line): string => mb_strimwidth($line, 0, 200, '...'), $failed), $last($output, $lines)]);
+
+    return "| $name | ".($status === 0 ? 'Passed' : '**Failed**').' | '.str_replace(["\n", '|'], ['<br>', '\|'], $text)." |\n";
+};
 foreach ($running as $name => [$process, $output, $lines]) {
     $status = proc_close($process);
     rewind($output);
@@ -151,11 +157,15 @@ $source = "# Papyrus: source to review\n\nCommit `$commit`. ".count($included).'
 
 $design = '';
 $documents = ['docs/architecture.md', 'docs/css-support.md'];
-foreach (glob("$root/docs/adr/[0-9]*.md") ?: [] as $file) {
+// The decisions that the focus names; without any, all that are still proposed
+preg_match_all('~docs/adr/[0-9][\w-]+\.md~', $focus, $match);
+$named = array_values(array_unique($match[0]));
+foreach ($named === [] ? (glob("$root/docs/adr/[0-9]*.md") ?: []) : [] as $file) {
     if (preg_match('/^- Status: Proposed/m', (string) file_get_contents($file)) === 1) {
-        $documents[] = 'docs/adr/'.basename($file);
+        $named[] = 'docs/adr/'.basename($file);
     }
 }
+array_push($documents, ...$named);
 foreach ($documents as $path) {
     $design .= "\n## $path\n\n````markdown\n".trim($run('git show '.escapeshellarg("$commit:$path"))[1])."\n````\n";
 }

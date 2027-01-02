@@ -1,6 +1,6 @@
 # Floats and tables, as they are built now
 
-Floats were reviewed as a design on 30 December 2026 ([report](reports/2026-12-30-floats-and-footnotes.md)) and have been built since. The layout of tables was changed for speed and for nested tables in the same days. Nobody outside the project has read this code. Footnotes, named pages and positioned boxes will build on it, so a fault found now is cheap to fix.
+Floats were reviewed as a design on 30 December 2026 (see "Earlier findings") and have been built since. The layout of tables was changed for speed and for nested tables in the same days. Nobody outside the project has read this code. The designs are `docs/adr/0012-table-layout.md` and `docs/adr/0019-floats.md`, in full below. Footnotes, named pages and positioned boxes will build on it, so a fault found now is cheap to fix.
 
 The most serious fault would be text that is lost, printed twice, or a document that never ends. Please look for a *concrete document* that shows a fault: HTML, CSS and a page height, worked through step by step in the code. One such document is worth more than any general remark. If you find none, name the hardest ones you tried and what the code did with them.
 
