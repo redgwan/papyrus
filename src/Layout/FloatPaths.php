@@ -63,7 +63,7 @@ final class FloatPaths
         foreach (array_reverse($path) as $inner) {
             $style = $inner->style;
             $border = BoxSizes::borderBoxWidth($style, $width);
-            $left += BoxSizes::offsetX($style, $width, $border, $box->style->textAlign === '-webkit-center', $box->style->direction === 'rtl')
+            $left += BoxSizes::offsetX($style, $width, $border, $box->style->textAlign, $box->style->direction === 'rtl')
                 + $style->borderLeftWidth + $style->paddingLeft->resolve($width);
             $width = max(0.0, $border - BoxSizes::horizontalEdges($style, $width));
             $areas[$inner] = [$left, $width];
