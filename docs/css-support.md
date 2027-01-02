@@ -249,10 +249,15 @@ p.chapter-start::first-letter {
 }
 ```
 
-It works the same in other scripts. In Bangla and Devanagari the headline of the letter is level with the headline of the first line:
+It works the same in other scripts. In Bangla and Devanagari the headline of the letter is level with the headline of the first line, and the whole letter is enlarged, with its vowel signs:
 
 ```html
-<p class="chapter-start" lang="bn">ছোট একটি নৌকা ভোরের কুয়াশায় ধীরে ধীরে ঘাট ছেড়ে চলে গেল।</p>
+<style>
+    p.chapter-start::first-letter { initial-letter: 3; margin-right: 6px; color: #8a1c1c }
+</style>
+<p class="chapter-start" lang="bn">ছোট একটি নৌকা ভোরের কুয়াশায় ধীরে ধীরে ঘাট ছেড়ে নদীর মাঝখানে চলে গেল।
+মাঝি বৈঠা তুলে আকাশের দিকে তাকাল, দূরে তখনও একটি তারা জ্বলছিল। ওপারের গ্রামে কেউ উনুন ধরিয়েছে,
+তার ধোঁয়া সোজা উপরে উঠছে। ঘাটে বসে থাকা ছেলেটি হাত নেড়ে বলল, সন্ধ্যার আগে ফিরে এসো।</p>
 ```
 
 - `initial-letter: 3` is three lines high and stands on the baseline of the third line. `3 1` (or `3 raise`) is a raised initial on the first line, and `3 2` sinks two lines. The second number is a whole number or `drop`, the same as none.
@@ -262,7 +267,7 @@ It works the same in other scripts. In Bangla and Devanagari the headline of the
 - A paragraph shorter than the letter does not get higher: the next one runs beside the letter. Put `clear: left` (`right` in right-to-left text) on the paragraphs that must start below it.
 - `-webkit-initial-letter` works too. It needs a `::first-letter` rule: on other elements it is ignored with a warning.
 
-Where you want to choose every measure yourself, float the letter instead:
+The second way, where you want to choose every measure yourself, is to float the letter:
 
 ```css
 p.chapter-start::first-letter {
@@ -273,7 +278,7 @@ p.chapter-start::first-letter {
 }
 ```
 
-With the default font and `line-height` this letter is three lines high. The right numbers depend on the font and on the line height of the text. A quotation mark makes a drop cap taller than a letter alone. In right-to-left text use `float: right`.
+With the default font and `line-height` this letter is three lines high. The right numbers depend on the font and on the line height of the text. A quotation mark makes a drop cap wider than a letter alone. In right-to-left text use `float: right`.
 
 Either way, a drop cap and the lines beside it go to the next page together.
 
