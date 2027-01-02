@@ -31,7 +31,7 @@ h3 { font-size: 1.17em; margin: 1em 0 }
 h4 { margin: 1.33em 0 }
 h5 { font-size: .83em; margin: 1.67em 0 }
 h6 { font-size: .67em; margin: 2.33em 0 }
-hr { overflow: hidden; border: 1px solid #808080; margin: .5em 0 }
+hr { overflow: hidden; color: #808080; border: 1px solid; margin: .5em auto }
 b, strong, th { font-weight: bold }
 i, em, cite, var, dfn, address { font-style: italic }
 u, ins { text-decoration: underline }

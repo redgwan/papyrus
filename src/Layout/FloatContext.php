@@ -36,6 +36,12 @@ final class FloatContext
     /** @var list<array{Box, Side, float, float, float}> The floats on this page in order: box, side, inner edge, top and bottom */
     private array $placed = [];
 
+    /** @var list<float> The bottom of the lowest of the floats up to each in $placed */
+    private array $lowest = [];
+
+    /** @var array{array{Side, float, float}, int, float|null}|null What intrusion() was asked last: the place, the number of floats, and the innermost edge found */
+    private ?array $asked = null;
+
     /** Where the lowest float ends, without a margin below it */
     private float $bottom = 0.0;
 
@@ -99,6 +105,7 @@ final class FloatContext
         $side = $float->side();
         $this->area->occupy($side, $x, $y, $width, $height);
         $this->placed[] = [$float->box, $side, $side === Side::Left ? $x + $width : $x, $y, $y + $height];
+        $this->lowest[] = max($y + $height, $this->lowest === [] ? -INF : $this->lowest[count($this->lowest) - 1]);
     }
 
     /**
@@ -124,16 +131,27 @@ final class FloatContext
     /** How far the first $count floats reach into a container from one of its sides, at some height. */
     public function intrusion(Side $side, float $edge, float $y, float $height, int $count): float
     {
-        $result = 0.0;
-        for ($i = 0; $i < $count; $i++) {
-            [, $on, $end, $top, $bottom] = $this->placed[$i];
-            if ($on === $side && $top < $y + $height - 0.01 && $bottom > $y + 0.01) {
-                $result = max($result, $side === Side::Left ? $end - $edge : $edge - $end);
+        [$i, $inner] = [0, null];
+        if ($this->asked !== null && $this->asked[0] === [$side, $y, $height] && $this->asked[1] <= $count) {
+            // Many items may begin at one height, each with a few more floats before it.
+            [, $i, $inner] = $this->asked;
+        } else {
+            // The first floats that have all ended above are passed over at once.
+            for ($end = $count; $i < $end;) {
+                $middle = ($i + $end) >> 1;
+                [$i, $end] = $this->lowest[$middle] > $y + 0.01 ? [$i, $middle] : [$middle + 1, $end];
             }
         }
+        for (; $i < $count; $i++) {
+            [, $on, $end, $top, $bottom] = $this->placed[$i];
+            if ($on === $side && $top < $y + $height - 0.01 && $bottom > $y + 0.01) {
+                $inner = $side === Side::Left ? max($inner ?? $end, $end) : min($inner ?? $end, $end);
+            }
+        }
+        $this->asked = [[$side, $y, $height], $count, $inner];
         Budget::check();
 
-        return $result;
+        return $inner === null ? 0.0 : max(0.0, $side === Side::Left ? $inner - $edge : $edge - $inner);
     }
 
     /** A float leaves its ancestors behind when it moves on, but not their effects. */

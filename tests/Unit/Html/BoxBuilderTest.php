@@ -447,9 +447,9 @@ final class BoxBuilderTest extends HtmlTestCase
     #[Test]
     public function equal_elements_with_different_hints_do_not_share_a_style(): void
     {
-        $body = $this->body('<p align=right>a</p><p align=center>b</p><p>c</p>');
+        $body = $this->body('<p align=right>a</p><p align=center>b</p><p>c</p><p align=justify>d</p>');
 
-        self::assertSame(['-webkit-right', '-webkit-center', 'start'], array_map(static fn (Box $p): string => $p->style->textAlign, $body->children));
+        self::assertSame(['-webkit-right', '-webkit-center', 'start', 'justify'], array_map(static fn (Box $p): string => $p->style->textAlign, $body->children));
     }
 
     #[Test]

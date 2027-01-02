@@ -261,13 +261,13 @@ final class CssSupportTest extends TestCase
     {
         $image = '<img style="display:block;width:100px;height:40px" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==">';
         $places = [];
-        foreach (['<div align="left">', '<center>', '<div align="right">', '<div style="text-align:right">'] as $tag) {
-            $bytes = Papyrus::html('<style>@page { size: 400px 300px; margin: 50px }</style>'.$tag.$image)->render()->bytes();
+        foreach (['<div align="left">', '<center>', '<div align="right">', '<div style="text-align:right">', '<div align="right"><!-- auto -->'] as $tag) {
+            $bytes = Papyrus::html('<style>@page { size: 400px 300px; margin: 50px }</style>'.$tag.(str_contains($tag, 'auto') ? str_replace('display:block', 'display:block;margin:auto', $image) : $image))->render()->bytes();
             preg_match('/\b75 0 0 30 (\S+) /', PdfInspector::contents($bytes)[0]['content'], $match);
             $places[] = (float) ($match[1] ?? -1);
         }
 
-        self::assertSame([37.5, 112.5, 187.5, 37.5], $places);
+        self::assertSame([37.5, 112.5, 187.5, 37.5, 112.5], $places);
     }
 
     /** @return iterable<string, array{0: string, 1: string, 2?: string}> CSS, part of the warning, body */
