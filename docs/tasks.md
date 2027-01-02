@@ -4,9 +4,9 @@ Models: **H** = Haiku, **S** = Sonnet, **O** = Opus 5.6. Fable is not used.
 
 ## In progress
 
-A new lead session took over on 31 December 2026 from the handover on `claude/handoff`. The lead session hands out the tasks and merges; builders and reviewers are separate agents, each in its own worktree. Task agents run on OpenCode's free models; O, S and H below describe the weight of a task.
+The lead session hands out the tasks and merges; builders and reviewers are separate agents, each in its own worktree.
 
-| Task | Branch | State on 2026-12-31 |
+| Task | Branch | State on 2027-01-02 |
 |---|---|---|
 | 4.3, 4.4 | merged | Done |
 | 2.8, 2.9 | merged | Done |
