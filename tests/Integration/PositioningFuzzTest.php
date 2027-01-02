@@ -14,7 +14,7 @@ use Random\Randomizer;
 /**
  * Random documents with positioned boxes and inline-blocks, on random page heights: every word of
  * the flow stands on the paper once, every word of a fixed box once on every page, and what is
- * positioned in a repeated table header once on every page that shows the header.
+ * positioned in a repeated table header as often as the header is shown.
  * PAPYRUS_POSITION_DOCUMENTS=2000 makes a long run of it, and PAPYRUS_POSITION_SEED=n starts elsewhere.
  */
 final class PositioningFuzzTest extends TestCase
@@ -67,7 +67,8 @@ final class PositioningFuzzTest extends TestCase
         for ($i = 0; $i < $this->words; $i++) {
             $word = "w$i.";
             if (isset($this->headers[$word])) {
-                self::assertSame($seen[$this->headers[$word]] ?? [], $seen[$word] ?? [], "seed $seed, $word on pages of $height: $body");
+                // Not always on the same page: a header in an inline-block may run off the page.
+                self::assertCount(count($seen[$this->headers[$word]] ?? []), $seen[$word] ?? [], "seed $seed, $word on pages of $height: $body");
 
                 continue;
             }
