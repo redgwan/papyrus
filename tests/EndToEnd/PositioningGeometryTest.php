@@ -71,14 +71,20 @@ final class PositioningGeometryTest extends TestCase
         // The baseline of the text beside them is where an inline-block with only a margin edge stands.
         $empty = '<i class="i k2" style="width:10px;height:10px"></i>';
         $two = '<i class="i k1" style="width:30px">a<br>b</i>';
-        yield 'the baseline of an inline-block is that of its last line' => ['<p>'.$two.$empty.'</p>', [1 => [[0, 0, 30, 40], [30, null, 10, 10]]]];
+        yield 'the baseline of an inline-block is that of its last line' => ['<p>'.$two.$empty.'</p>', [1 => [[0, 0, 30, 40], [30, 23.5, 10, 10]]]];
         yield 'with overflow, its bottom edge' => ['<p><i class="i k1" style="width:30px;overflow:hidden">a<br>b</i>'.$empty.'</p>', [1 => [[0, 0, 30, 40], [30, 30, 10, 10]]]];
         $tall = '<i class="i" style="width:5px;height:60px"></i>';
         $aligned = static fn (string $align): string => '<p>'.$tall.'<i class="i k1" style="width:10px;height:10px;vertical-align:'.$align.'"></i></p>';
         yield 'vertical-align top' => [$aligned('top'), [1 => [[5, 0, 10, 10]]]];
         yield 'vertical-align bottom' => [$aligned('bottom'), [1 => [[5, 56, 10, 10]]]];
-        // 60px above the baseline, which the middle of the box is a quarter of the font size above.
-        yield 'vertical-align middle' => [$aligned('middle'), [1 => [[5, 52.5, 10, 10]]]];
+        // The baseline is 60px down, and the middle of the box a quarter of the font size above it.
+        yield 'vertical-align middle' => [str_replace('height:10px;vertical', 'height:30px;vertical', $aligned('middle')), [1 => [[5, 42.5, 10, 30]]]];
+        yield 'a box placed from the bottom waits for the last page of its block' => [
+            '<div class="r">'.$box('bottom:0;width:20px;height:10px').str_repeat('<p>a</p>', 15).'</div>', [2 => [[0, 90, 20, 10]]],
+        ];
+        yield 'a percentage width of a picture is one of the containing block' => [
+            self::CB.'<img class="a k1" style="right:0;width:25%" src="'.self::PICTURE.'"></div>', [1 => [[150, 0, 50, 50]]],
+        ];
     }
 
     private const string PICTURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';

@@ -47,10 +47,16 @@ final class PositioningTest extends TestCase
             str_repeat('<p>a</p>', 8).'<div style="position:relative">'.str_repeat('<p>b</p>', 4).'<div style="position:absolute;bottom:0;left:100px">A</div></div>',
             ['A' => [2, 100, 20]],
         ];
+        yield 'a table row does not contain' => ['<table style="margin-left:40px"><tr style="position:relative"><td style="height:60px">a<div style="position:absolute;top:100px;left:0">A</div></td></tr></table>', ['A' => [1, 0, 100]]];
         yield 'an inline-block' => ['<p>a <span style="display:inline-block;width:100px;margin-left:10px">A</span> B</p>', ['A' => [1, 18, 0], 'B' => [1, 120, 0]]];
         yield 'inline-blocks that wrap' => ['<div><span style="display:inline-block;width:200px">A</span> <span style="display:inline-block;width:200px">B</span></div>', ['A' => [1, 0, 0], 'B' => [1, 0, 20]]];
         yield 'an inline-block on the next page' => [str_repeat('<p>a</p>', 9).'<p><span style="display:inline-block">A<br>C</span></p>', ['A' => [2, 0, 0], 'C' => [2, 0, 20]]];
         yield 'an inline-table' => ['<p>a <span style="display:inline-table"><span style="display:table-row"><span style="display:table-cell">A</span></span></span></p>', ['A' => [1, 8, 0]]];
+        yield 'an inline-table, with the baseline of its first row' => [
+            '<p><span style="display:inline-block;width:20px">a</span><span style="display:inline-table"><span style="display:table-row"><span style="display:table-cell">A</span></span>'
+                .'<span style="display:table-row"><span style="display:table-cell;height:80px">B</span></span></span></p>',
+            ['a' => [1, 0, 0], 'A' => [1, 20, 0]],
+        ];
     }
 
     /** @param array<string, array{int, int, int}> $expected */
@@ -147,6 +153,25 @@ final class PositioningTest extends TestCase
             .'<div class="h"><div style="position:relative;width:200px;height:40px">a<div style="position:absolute;right:0;bottom:0">H</div></div></div><p>1</p><p style="break-before:page">2</p>');
 
         self::assertCount(2, self::found($result)['H']);
+    }
+
+    #[Test]
+    public function what_a_fixed_box_shows_counts_once(): void
+    {
+        $result = self::render('<h1 style="position:fixed;bottom:0;font-size:10px;margin:0">Seen</h1><p>a</p><p style="break-before:page">b</p>');
+
+        self::assertCount(2, self::found($result)['Seen']);
+        self::assertSame(['Seen'], PdfInspector::outline($result->bytes()));
+    }
+
+    #[Test]
+    public function a_header_without_a_positioned_ancestor_positions_in_its_own_band(): void
+    {
+        $result = self::render('<style>@page { @top-center { content: element(head) } } .h { position: running(head) }</style>'
+            .'<div class="h">a<div style="position:absolute;top:0;left:0">H</div></div><p>b</p>');
+
+        // The band is the top margin, 50px above the page area.
+        self::assertLessThan(0.0, self::found($result)['H'][0][2]);
     }
 
     #[Test]
