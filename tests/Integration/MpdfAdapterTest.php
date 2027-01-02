@@ -40,6 +40,15 @@ final class MpdfAdapterTest extends TestCase
     {
         yield 'suffix' => [['format' => 'A4-L']];
         yield 'array' => [['format' => [210, 297], 'orientation' => 'L']];
+        yield 'orientation with the default format' => [['orientation' => 'L']];
+    }
+
+    public function testAPortraitOrientationBesideALandscapeFormatGivesAWarning(): void
+    {
+        $mpdf = new Mpdf(['format' => 'A4-L', 'orientation' => 'P']);
+        $mpdf->WriteHTML('x');
+
+        self::assertStringContainsString('"orientation"', implode("\n", $mpdf->warnings()));
     }
 
     public function testPortraitSuffix(): void
@@ -61,7 +70,7 @@ final class MpdfAdapterTest extends TestCase
         yield 'unknown key' => [['fontDir' => []], '"fontDir" is not supported'];
         yield 'known setting' => [['autoScriptToLang' => true], 'recognises scripts'];
         yield 'mode' => [['mode' => 'c'], 'utf-8'];
-        yield 'orientation beside a name' => [['orientation' => 'L'], 'A4-L'];
+        yield 'orientation beside a name' => [['format' => 'A4', 'orientation' => 'L'], 'A4-L'];
         yield 'negative margin' => [['margin_top' => -1], 'margin_top'];
         yield 'margin text' => [['margin_left' => '1cm'], 'margin_left'];
         yield 'format' => [['format' => 'A0'], 'Unknown page size'];
@@ -159,6 +168,10 @@ final class MpdfAdapterTest extends TestCase
     public static function refused(): iterable
     {
         yield 'method' => [static fn (Mpdf $m) => self::call($m, 'SetProtection'), 'method SetProtection() is not supported. Passwords'];
+        foreach (['OutputBinaryData' => 'STRING_RETURN', 'OutputFile' => 'FILE', 'OutputHttpDownload' => 'DOWNLOAD', 'OutputHttpInline' => 'INLINE'] as $method => $destination) {
+            yield "method $method" => [static fn (Mpdf $m) => self::call($m, $method), "Use Output() with Destination::$destination."];
+        }
+        yield 'orientation beside -P' => [static fn () => new Mpdf(['format' => 'A4-P', 'orientation' => 'L']), 'write "A4-L".'];
         yield 'method, unknown' => [static fn (Mpdf $m) => self::call($m, 'Frobnicate'), 'method Frobnicate()'];
         yield 'property set' => [static fn (Mpdf $m) => self::assign($m, 'autoLangToFont'), 'property $autoLangToFont'];
         yield 'property read' => [static fn (Mpdf $m) => self::read($m, 'page'), 'property $page'];
@@ -186,6 +199,10 @@ final class MpdfAdapterTest extends TestCase
         yield 'destination' => [static fn (Mpdf $m) => $m->Output('a.pdf', 'E'), 'destination'];
         yield 'watermark size' => [static fn (Mpdf $m) => $m->SetWatermarkImage('a.png', -1, 'F'), 'size'];
         yield 'watermark opacity' => [static fn (Mpdf $m) => $m->SetWatermarkText('x', 2), 'opacity'];
+        yield 'watermark text object' => [static fn (Mpdf $m) => $m->SetWatermarkText(new \stdClass()), 'only a string'];
+        yield 'watermark image object' => [static fn (Mpdf $m) => $m->SetWatermarkImage(new \stdClass()), 'only the path'];
+        yield 'mPDF tag in an mPDF comment' => [static fn (Mpdf $m) => $m->WriteHTML('<!--mpdf <htmlpageheader name="a">x</htmlpageheader> mpdf-->'), '<htmlpageheader>'];
+        yield 'mPDF comment in a header' => [static fn (Mpdf $m) => $m->SetHTMLHeader('<!--mpdf <columns> mpdf-->'), '<columns>'];
         yield 'watermark URL' => [static fn (Mpdf $m) => $m->SetWatermarkImage('http://example.com/a.png'), 'cannot be read'];
     }
 
@@ -576,6 +593,223 @@ final class MpdfAdapterTest extends TestCase
 
         self::assertStringContainsString('file access is disabled', implode("\n", $closed->warnings()));
         self::assertSame([], $open->warnings());
+    }
+
+    /** mPDF's documented default destination is "I", whether or not a name is given. */
+    public function testOutputWithANameAndNoDestinationGoesToTheBrowser(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('x');
+        ob_start();
+        $mpdf->Output($this->dir.'/named.pdf');
+
+        self::assertStringStartsWith('%PDF-', (string) ob_get_clean());
+        self::assertFileDoesNotExist($this->dir.'/named.pdf');
+    }
+
+    public function testOutputTakesNullForItsArguments(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('x');
+
+        self::assertStringStartsWith('%PDF-', (string) $mpdf->Output(null, 'S'));
+        ob_start();
+        $mpdf->Output(null, null);
+        self::assertStringStartsWith('%PDF-', (string) ob_get_clean());
+    }
+
+    public function testASelfClosedBarcodeKeepsWhatFollows(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->SetHTMLHeader('<barcode type="qr" value="1" />HEAD');
+        $mpdf->WriteHTML('<barcode type="qr" value="2" />after<barcode type="qr" value="3"/><p>next</p>');
+        $mpdf->WriteHTML('<barcode type="qr" value="4"></barcode><p>last</p>');
+
+        self::assertSame(['after', 'next', 'last', 'HEAD'], $this->words((string) $mpdf->Output('', 'S'))[0]);
+        self::assertSame([], $mpdf->warnings());
+    }
+
+    public function testEntitiesInATextHeaderOrFooterAreRead(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->SetHeader('Tom &amp; Co|&copy;&nbsp;2026|a&#124;b');
+        $mpdf->SetFooter('&lt;b&gt; "q" R&D {DATE Y}');
+        $mpdf->WriteHTML('x');
+
+        $words = implode(' ', $this->words((string) $mpdf->Output('', 'S'))[0]);
+        self::assertStringContainsString('Tom & Co', $words);
+        self::assertStringContainsString('© 2026', str_replace("\u{A0}", ' ', $words));
+        self::assertStringContainsString('a|b', $words);
+        self::assertStringContainsString('<b> "q" R&D '.date('Y'), $words);
+    }
+
+    public function testAnEmptyArrayClearsHeaderAndFooter(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->SetHeader('HEAD');
+        $mpdf->SetHTMLFooter('FOOT');
+        $mpdf->SetHeader([]);
+        $mpdf->SetHTMLFooter([]);
+        $mpdf->WriteHTML('x');
+
+        self::assertSame(['x'], $this->words((string) $mpdf->Output('', 'S'))[0]);
+    }
+
+    public function testTheLastOpacitySetForAWatermarkCounts(): void
+    {
+        file_put_contents($this->dir.'/w.png', self::png());
+        $opacities = static function (Mpdf $mpdf): array {
+            $mpdf->WriteHTML('x');
+            preg_match_all('~/ca ([0-9.]+)~', (string) $mpdf->Output('', 'S'), $found);
+
+            return $found[1];
+        };
+
+        foreach (['Text', 'Image'] as $kind) {
+            $make = function (?float $argument, ?float $property) use ($kind): Mpdf {
+                $mpdf = new Mpdf();
+                $source = $kind === 'Text' ? 'DRAFT' : $this->dir.'/w.png';
+                $argument === null ? $mpdf->{"SetWatermark$kind"}($source) : $mpdf->{"SetWatermark$kind"}($source, $argument);
+                $mpdf->{"showWatermark$kind"} = true;
+                if ($property !== null) {
+                    $mpdf->{"watermark{$kind}Alpha"} = $property;
+                }
+
+                return $mpdf;
+            };
+            self::assertSame(['0.2'], $opacities($make(null, null)), $kind);
+            self::assertSame(['0.5'], $opacities($make(0.5, null)), $kind);
+            self::assertSame(['0.7'], $opacities($make(null, 0.7)), $kind);
+            self::assertSame(['0.7'], $opacities($make(0.5, 0.7)), $kind);
+        }
+    }
+
+    public function testMpdfCommentsAreProcessed(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('<p title="<!--mpdf <toc> mpdf-->">a</p><!--mpdf <pagebreak /> mpdf--><!-- mpdf <toc> -->b');
+
+        self::assertSame([['a'], ['b']], $this->words((string) $mpdf->Output('', 'S')));
+    }
+
+    public function testMpdfTableAttributesGiveAWarning(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('<table autosize="1" rotate="90" repeat_header="1"><tr><td>a</td></tr></table><img rotate="90" alt="i">');
+
+        $warnings = implode("\n", $mpdf->warnings());
+        foreach (['"autosize"', '"rotate"', '"repeat_header"'] as $name) {
+            self::assertStringContainsString($name, $warnings);
+        }
+    }
+
+    /** @return iterable<string, array{string, int, string}> */
+    public static function manyBarcodes(): iterable
+    {
+        foreach (['<barcode>', '<barcode/>'] as $tag) {
+            foreach ([12, 16, 18, 20, 24] as $megabytes) {
+                yield "$megabytes MB of $tag" => [$tag, $megabytes, '$m->WriteHTML($in);'];
+            }
+            yield "header of $tag" => [$tag, 8, '$m->SetHTMLHeader($in); $m->WriteHTML("x");'];
+            yield "UTF-16 $tag" => [$tag, 9, '$m->WriteHTML("\xFF\xFE".mb_convert_encoding($in, "UTF-16LE", "UTF-8"));'];
+        }
+    }
+
+    /** Closing each barcode makes the HTML longer, which counts against the memory too. */
+    #[DataProvider('manyBarcodes')]
+    public function testManyBarcodesEndInAPdfOrAnException(string $tag, int $megabytes, string $write): void
+    {
+        $script = 'require '.var_export(dirname(__DIR__, 2).'/vendor/autoload.php', true).';'
+            .'$in = str_repeat('.var_export($tag, true).', '.intdiv($megabytes * 1048576, strlen($tag)).');'
+            .'try { $m = new Papyrus\Compat\Mpdf(); '.$write.' $m->Output("", "S"); echo "pdf"; } catch (Papyrus\PapyrusException $e) { echo "caught"; }';
+        $output = (string) shell_exec(escapeshellarg(PHP_BINARY).' -d memory_limit=128M -r '.escapeshellarg($script).' 2>&1');
+
+        self::assertContains($output, ['pdf', 'caught']);
+    }
+
+    public function testWhatCharacterReferencesSpellIsNoPlaceholder(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->SetHeader('&#123;DATE '.str_repeat('Y', 65).'}|&#x7b;PAGENO}|&#123;page}');
+        $mpdf->SetFooter('{pa&#103;es} &lbrace;nb&rbrace; {PAGENO}/{nb} {page}/{pages}');
+        $mpdf->WriteHTML('x');
+
+        $words = implode('', $this->words((string) $mpdf->Output('', 'S'))[0]);
+        foreach (['{DATE'.str_repeat('Y', 65).'}', '{PAGENO}', '{page}', '{pages}', '{nb}1/11/1'] as $text) {
+            self::assertStringContainsString($text, $words);
+        }
+    }
+
+    public function testOnlyTheMarkersOfMpdfAreRead(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('a<!--mpdfoo secret mpdf--><!--mpdf secret xmpdf--><!-- mpdf secret mpdf-->b'
+            .'<!--mpdf <!-- note --> <pagebreak> mpdf-->c<!--mpdf<pagebreak>mpdf-->d<!--mpdf unended -->e');
+
+        self::assertSame([['ab'], ['c'], ['de']], $this->words((string) $mpdf->Output('', 'S')));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function manyMarkers(): iterable
+    {
+        yield 'openings without an end' => [str_repeat('<!--mpdf -->', 30_000)];
+        yield 'an end that is none' => [str_repeat('<!--mpdf -->', 30_000).'xmpdf-->'];
+        yield 'openings after the end' => [' mpdf-->'.str_repeat('<!--mpdf -->', 30_000)];
+        yield 'ends that are none' => [str_repeat('<!--mpdf xmpdf-->', 30_000)];
+        yield 'comments in openings, then a stray end' => [str_repeat('<!--mpdf <!--x--> ', 20_000).'--> mpdf-->'];
+        yield 'openings holding an unended comment' => [str_repeat('<!--mpdf <!--x ', 20_000).'mpdf-->'];
+        yield 'one long block' => ['<!--mpdf '.str_repeat('> m ', 300_000).' mpdf-->'];
+    }
+
+    #[DataProvider('manyMarkers')]
+    public function testMpdfMarkersAreReadInLinearTime(string $html): void
+    {
+        $start = hrtime(true);
+        (new Mpdf())->WriteHTML($html);
+
+        self::assertLessThan(2.0, (hrtime(true) - $start) / 1e9);
+    }
+
+    public function testNullStandsForEmptyWhereMpdfCodeOftenPassesIt(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->SetTitle(null);
+        $mpdf->SetAuthor(null);
+        $mpdf->SetSubject(null);
+        $mpdf->SetKeywords(null);
+        $mpdf->SetHeader('H', null);
+        $mpdf->SetFooter('F', null);
+        $mpdf->SetHTMLHeader('HH', null);
+        $mpdf->SetHTMLFooter('FF', null);
+        $mpdf->WriteHTML(null);
+        $mpdf->WriteHTML('x');
+
+        self::assertSame(['x', 'HH', 'FF'], $this->words((string) $mpdf->Output('', 'S'))[0]);
+    }
+
+    public function testNullTextAndOpacityOfAWatermark(): void
+    {
+        file_put_contents($this->dir.'/w.png', self::png());
+        $mpdf = new Mpdf();
+        $mpdf->showWatermarkText = $mpdf->showWatermarkImage = true;
+        $mpdf->SetWatermarkText('DRAFT', null);
+        $mpdf->SetWatermarkImage($this->dir.'/w.png', null);
+        $mpdf->WriteHTML('x');
+        preg_match_all('~/ca ([0-9.]+)~', (string) $mpdf->Output('', 'S'), $found);
+        self::assertSame(['0.2'], $found[1]);
+
+        $mpdf->SetWatermarkText(null);
+        self::assertStringNotContainsString('DRAFT', implode('', $this->words((string) $mpdf->Output('', 'S'))[0]));
+    }
+
+    /** A "</barcode>" appended to an unended tag would end it, and draw what was not there. */
+    public function testAnUnendedBarcodeTagIsLeftAsItIs(): void
+    {
+        $mpdf = new Mpdf();
+        $mpdf->WriteHTML('<p>a</p><barcode type="qr" value=1');
+
+        self::assertStringNotContainsString(' re', implode('', array_column(PdfInspector::objects((string) $mpdf->Output('', 'S')), 'stream')));
+        self::assertSame([], $mpdf->warnings());
     }
 
     public function testSavesToAFile(): void
