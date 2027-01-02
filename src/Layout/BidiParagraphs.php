@@ -190,6 +190,9 @@ final class BidiParagraphs
                 continue;
             } elseif ($piece->kind === InlinePieceKind::Break) {
                 $piece->level = $base;
+            } elseif ($piece->kind === InlinePieceKind::Place) {
+                // Like a neutral character: the direction of the text on both sides, else that of the block.
+                $piece->level = min($at > 0 ? $levels[$at - 1] : $base, $at < $length ? $levels[$at] : $base);
             }
             $this->result[] = $piece;
         }

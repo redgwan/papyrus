@@ -6,6 +6,7 @@ namespace Papyrus\Layout;
 
 use Papyrus\Budget;
 use Papyrus\Style\ComputedStyle;
+use Papyrus\Style\Placement;
 
 /**
  * Lays out tables one page at a time. See docs/adr/0012-table-layout.md.
@@ -729,8 +730,14 @@ final class TableLayout
             }
             $cells[] = $fragment;
             $columns = $grid->columnBoxes[$cell->column] ?? [null, null];
+            // The backgrounds of relative rows and groups move with their cells.
+            $shifts = $fragment->box->notes->shifts ?? [];
             foreach ([$columns[1], $columns[0], $grid->groups[$grid->groupOf[$cell->row]][0], $grid->rows[$cell->row]] as $level => $box) {
-                $layer = $box === null ? null : $this->models->layer($box->style);
+                $layer = $box === null ? null : $this->models->layer($box->style, match (true) {
+                    $shifts === [] || $level < 2 => [],
+                    $level === 3 => $shifts,
+                    default => array_values(array_filter($shifts, static fn (Placement $shift): bool => $shift === $box->style->placement)),
+                });
                 if ($layer !== null) {
                     $backgrounds[$level][] = new Fragment($layer, $fragment->x, $fragment->y, $fragment->width, $fragment->height);
                 }

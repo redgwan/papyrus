@@ -431,7 +431,8 @@ final class LineComposer
                     ? new AtomicItem($run->box, $x + $image->before, $width - $image->before - $image->after, $shift, $image->height, $image->fragment)
                     : new LineItem($run->box, $x + $image->before, $width - $image->before - $image->after, $shift, '', null, $image->height);
             } elseif ($run->box->kind === BoxKind::Positioned) {
-                $items[] = new LineItem($run->box, $x, 0.0, $run->shift);
+                // Its direction says which of its edges stands here.
+                $items[] = new LineItem($run->box, $x, 0.0, $run->shift, rtl: ($run->level & 1) === 1);
             } elseif ($run->font !== null) {
                 $items[] = new LineItem($run->box, $x, $width, $run->shift, $run->text, $run->font, 0.0, ($run->level & 1) === 1);
             }

@@ -107,13 +107,16 @@ final class PositioningTest extends TestCase
         yield 'by z-index' => ['#a { position: relative; z-index: 2 } #b { position: relative; z-index: 1 }', 'BA'];
         yield 'a negative one under the flow' => ['#b { position: relative; z-index: -1 }', 'BA'];
         yield 'in the order of the document among equals' => ['#a, #b { position: relative }', 'AB'];
+        yield 'a box with opacity keeps its z-index inside' => ['#a { opacity: 0.9 } #a p { position: relative; z-index: 9 } #b { position: relative; z-index: 1 }', 'AB'];
+        yield 'so does a transformed box' => ['#a { transform: translate(0, 0) } #a p { position: relative; z-index: 9 } #b { position: relative; z-index: 1 }', 'AB'];
+        yield 'a z-index of auto does not' => ['#a { position: relative } #a p { position: relative; z-index: 9 } #b { position: relative; z-index: 1 }', 'BA'];
     }
 
     #[Test]
     #[DataProvider('orders')]
     public function boxes_are_painted_in_the_order_of_z_index(string $css, string $order): void
     {
-        $result = self::render('<style>'.$css.'</style><div id="a">A</div><div id="b">B</div>');
+        $result = self::render('<style>'.$css.'</style><div id="a"><p style="margin:0">A</p></div><div id="b">B</div>');
         $words = array_column(PdfInspector::pages($result->bytes())[0]['words'], 'text');
 
         self::assertSame($order, implode('', $words));

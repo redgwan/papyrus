@@ -336,15 +336,19 @@ final class Positioner
             $changed = false;
             $hasContent = false;
             $lineTop = $top + $line->y;
-            foreach ($line->items as $item) {
+            foreach ($line->items as $i => $item) {
                 [$dx, $dy] = $moved[$item->box] ?? [0.0, 0.0];
                 if ($item->box->kind === BoxKind::Positioned) {
                     $holder = $item->box;
-                    $static[$holder] = $holder->style->display === 'block'
-                        ? [$rtl ? $left + $width + $dx : $left + $dx, $lineTop + ($hasContent ? $line->height : 0.0) + $dy, $rtl]
-                        : [$left + $item->x + $dx, $lineTop + $dy, $rtl];
+                    if ($holder->style->display === 'block') {
+                        // What comes before it in the text stands at its right, from right to left.
+                        $isBelow = $rtl ? self::hasContent(array_slice($line->items, $i + 1)) : $hasContent;
+                        $static[$holder] = [$rtl ? $left + $width + $dx : $left + $dx, $lineTop + ($isBelow ? $line->height : 0.0) + $dy, $rtl];
+                    } else {
+                        $static[$holder] = [$left + $item->x + $dx, $lineTop + $dy, $item->rtl];
+                    }
                 } else {
-                    $hasContent = $hasContent || $item->text !== '' || $item->width > 0;
+                    $hasContent = $hasContent || self::hasContent([$item]);
                 }
                 if ($item instanceof AtomicItem) {
                     $at = $lineTop + $line->baseline - $item->baselineShift - $item->height;
@@ -393,10 +397,12 @@ final class Positioner
                 $aligned = $holder->style->display === 'block' ? null : $box->style->textAlign;
                 // A block that never has a line, as nothing else is in it.
                 if ($isEmpty && $fragment->isFirst) {
+                    // The indent of the first line moves what would have stood on it.
+                    $indent = $aligned === null ? 0.0 : $box->style->textIndent->resolve($width);
                     $at = [match (true) {
-                        $aligned === 'center' || $aligned === '-webkit-center' => $left + $width / 2,
-                        $aligned === 'right' || ($rtl && $aligned !== 'left') => $left + $width,
-                        default => $left,
+                        $aligned === 'center' || $aligned === '-webkit-center' => $left + ($width + ($rtl ? -$indent : $indent)) / 2,
+                        $aligned === 'right' || ($rtl && $aligned !== 'left') => $left + $width - ($rtl ? $indent : 0.0),
+                        default => $left + ($rtl ? 0.0 : $indent),
                     }, $top, $rtl];
                 } elseif ($isTrailing && $fragment->breakToken === null && $fragment->lines !== []) {
                     $last = $fragment->lines[count($fragment->lines) - 1];
@@ -435,6 +441,12 @@ final class Positioner
         }
 
         return $isChanged ? $lines : $fragment->lines;
+    }
+
+    /** @param list<LineItem> $items */
+    private static function hasContent(array $items): bool
+    {
+        return array_any($items, static fn (LineItem $item): bool => $item->box->kind !== BoxKind::Positioned && ($item->text !== '' || $item->width > 0));
     }
 
     /**
@@ -646,6 +658,13 @@ final class Positioner
         foreach (['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'] as $name) {
             if ($style->$name->percent !== 0.0) {
                 $changes[$name] = new Length(max(0.0, $style->$name->resolve($across)));
+            }
+        }
+        // A table is laid out in the room there is, which is not what its percentages refer to.
+        foreach ($style->display === 'table' ? ['minWidth', 'maxWidth'] : [] as $name) {
+            $length = $style->$name;
+            if ($length !== null && $length->percent !== 0.0) {
+                $changes[$name] = new Length(max(0.0, $length->resolve($across)));
             }
         }
         $marginTop = $style->marginTop?->resolve($across);

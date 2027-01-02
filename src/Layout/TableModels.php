@@ -10,6 +10,7 @@ use Papyrus\Limits;
 use Papyrus\Style\BorderStyle;
 use Papyrus\Style\ComputedStyle;
 use Papyrus\Style\Length;
+use Papyrus\Style\Placement;
 use Papyrus\Style\Side;
 
 /**
@@ -42,6 +43,9 @@ final class TableModels
     /** @var \WeakMap<ComputedStyle, Box> */
     private \WeakMap $layers;
 
+    /** @var \WeakMap<Box, array<string, Box>> Layers that move with a relative row or group */
+    private \WeakMap $shifted;
+
     /** @var \WeakMap<Box, float> Heights of cells that did not fit where they were first tried */
     public \WeakMap $tall;
 
@@ -71,6 +75,7 @@ final class TableModels
         $this->shapes = new \WeakMap;
         $this->bordered = new \WeakMap;
         $this->layers = new \WeakMap;
+        $this->shifted = new \WeakMap;
         $this->tall = new \WeakMap;
         $this->least = new \WeakMap;
         $this->unrepeatable = new \WeakMap;
@@ -110,13 +115,14 @@ final class TableModels
     }
 
     /** A box with nothing but the backgrounds of a row, row group or column; null when it has none. */
-    public function layer(ComputedStyle $style): ?Box
+    /** @param list<Placement> $shifts How a relative row or group moves its background */
+    public function layer(ComputedStyle $style, array $shifts = []): ?Box
     {
         if ($style->backgroundColor->alpha <= 0 && array_filter($style->backgroundImage) === []) {
             return null;
         }
 
-        return $this->layers[$style] ??= new Box(BoxKind::Block, new ComputedStyle(...[
+        $layer = $this->layers[$style] ??= new Box(BoxKind::Block, new ComputedStyle(...[
             'display' => 'block',
             ...array_filter(
                 get_object_vars($style),
@@ -124,6 +130,20 @@ final class TableModels
                 ARRAY_FILTER_USE_KEY,
             ),
         ]));
+        if ($shifts === []) {
+            return $layer;
+        }
+        // One and the same for a row, so that the backgrounds of its cells can be joined.
+        $key = implode(' ', array_map('spl_object_id', $shifts));
+        $known = $this->shifted[$layer][$key] ?? null;
+        if ($known === null) {
+            $known = new Box(BoxKind::Block, $layer->style);
+            $known->notes = new BoxNotes;
+            $known->notes->shifts = $shifts;
+            $this->shifted[$layer] = [...$this->shifted[$layer] ?? [], $key => $known];
+        }
+
+        return $known;
     }
 
     public function shape(Box $table, float $container): TableShape

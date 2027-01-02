@@ -170,6 +170,9 @@ final class Atomics
             return $style->borderTopWidth + $style->paddingTop->resolve($container) + $line->y + $line->baseline;
         }
         $width = BoxSizes::contentWidthFor($style, $container);
+        if (! $last && $style->display === 'table') {
+            return self::rowBaseline($fragment, $width);
+        }
         $count = count($fragment->children);
         for ($i = 0; $i < $count; $i++) {
             $child = $fragment->children[$last ? $count - 1 - $i : $i];
@@ -180,5 +183,54 @@ final class Atomics
         }
 
         return null;
+    }
+
+    /**
+     * The baseline of the first row of a table (CSS 2.2, 17.5.3): that of a cell aligned to it,
+     * or else the bottom of the content of the lowest cell.
+     */
+    private static function rowBaseline(Fragment $table, float $width): ?float
+    {
+        $cells = self::cells($table, 0.0);
+        if ($cells === []) {
+            return null;
+        }
+        $top = min(array_column($cells, 1));
+        $row = array_filter($cells, static fn (array $cell): bool => $cell[1] - $top < 0.01);
+        if ($row === []) {
+            return null;
+        }
+        // Cells that span further rows are higher than the others.
+        $height = min(array_map(static fn (array $cell): float => $cell[0]->height, $row));
+        $bottom = null;
+        foreach ($row as [$cell, $y]) {
+            Budget::check();
+            $style = $cell->box->style;
+            if ($style->verticalAlign === 'baseline' && ($found = self::baseline($cell, $width, false)) !== null) {
+                return $y + $found;
+            }
+            if ($cell->height - $height < 0.01) {
+                $bottom = max($bottom ?? 0.0, $y + $cell->height - $style->borderBottomWidth - $style->paddingBottom->resolve($width));
+            }
+        }
+
+        return $bottom;
+    }
+
+    /** @return list<array{Fragment, float}> The cells in a table's fragment, each with its distance from the top */
+    private static function cells(Fragment $fragment, float $top): array
+    {
+        $cells = [];
+        foreach ($fragment->children as $child) {
+            if ($child->box->style->display === 'table-cell') {
+                $cells[] = [$child, $top + $child->y];
+            } else {
+                foreach (self::cells($child, $top + $child->y) as $cell) {
+                    $cells[] = $cell;
+                }
+            }
+        }
+
+        return $cells;
     }
 }
