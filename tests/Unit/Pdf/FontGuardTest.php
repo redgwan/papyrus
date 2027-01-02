@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Papyrus\Tests\Unit\Pdf;
 
-use Papyrus\Pdf\Engine\Font\Ttf\TtfFile;
 use Papyrus\Diagnostics\Warnings;
 use Papyrus\PapyrusException;
+use Papyrus\Pdf\Engine\Font\Ttf\TtfFile;
 use Papyrus\Pdf\FontGuard;
 use Papyrus\Pdf\PhpPdfFont;
+use Papyrus\Tests\CpuTime;
 use Papyrus\Text\FontRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -20,9 +21,8 @@ final class FontGuardTest extends TestCase
         $files = glob(dirname(__DIR__, 3).'/resources/fonts/*.ttf') ?: [];
         self::assertCount(24, $files);
         foreach ($files as $file) {
-            $start = hrtime(true);
-            FontGuard::check((string) file_get_contents($file));
-            self::assertLessThan(200, (hrtime(true) - $start) / 1e6, $file);
+            $seconds = CpuTime::of(static fn () => FontGuard::check((string) file_get_contents($file)));
+            self::assertLessThan(0.2, $seconds, $file);
         }
     }
 
