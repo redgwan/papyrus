@@ -79,7 +79,7 @@ $mpdf->WriteHTML('<html><head><style>h1 { color: navy }</style></head><body><h1>
 - Errors in the HTML show when the document is rendered, that is, in `Output()`.
 - A page cannot be broken, by `<pagebreak>` or `AddPage()`, inside an open table: close it first, or use CSS `break-before: page` on a row.
 - A comment, `<style>` or tag left open by one call throws at the next, as it would swallow it.
-- As in mPDF, what stands in `<!--mpdf … mpdf-->` is read as HTML.
+- As in mPDF, what stands in `<!--mpdf … mpdf-->` is read as HTML. There must be white space or a tag on both sides, between the markers and what they hold; any other comment stays a comment.
 - The attributes `autosize`, `rotate` and `repeat_header` of mPDF on a `<table>` (and `rotate` on an `<img>`) are ignored with a warning. Header rows in `<thead>` repeat by themselves.
 - `<pagebreak>` without attributes starts a new page. Other mPDF tags, such as `<htmlpageheader>`, `<sethtmlpageheader>`, `<tocpagebreak>`, `<columns>` and `<watermarktext>`, throw.
 - `{PAGENO}`, `{nb}` and `{DATE …}` are replaced only in headers and footers. In the body they stay as text, with an entry in `warnings()`.
@@ -110,8 +110,10 @@ $mpdf->SetHTMLHeader('<div style="text-align: right">Invoice 1042</div>');
 $mpdf->SetHTMLFooter('<div style="text-align: center">Page {PAGENO} of {nbpg}</div>');
 ```
 
-- In the text form, HTML character references such as `&copy;` and `&amp;` stand for their characters; tags stay text. `&#124;` is a `|` that does not split. mPDF's documentation does not say how it reads them.
+- A text header or footer has no `|` or exactly two; any other number throws. Write a `|` that comes from data as `&#124;`, for example with `str_replace('|', '&#124;', $name)`.
+- In the text form, HTML character references such as `&copy;` and `&amp;` stand for their characters; tags stay text. mPDF's documentation does not say how it reads them. What references spell is never a placeholder: `&#123;nb}` prints as `{nb}`. A `{DATE …}` format is taken as written.
 - `null`, `''` and `[]` remove a header or footer.
+- `null` is accepted, as an empty string, by `WriteHTML()`, `SetTitle()`, `SetAuthor()`, `SetSubject()`, `SetKeywords()` and for the side of a header or footer.
 - `{PAGENO}` is the page number, `{nb}` and `{nbpg}` the number of pages, and `{DATE format}` today in the format of PHP's `date()`. A format has at most 64 bytes.
 - `{PAGENO}` follows the CSS `page` counter, which your CSS can now change: `counter-reset: page 1` starts it again, and `counter-increment: page` on an element adds to it. `counter-reset: page` without a number starts at 1, with a warning. See [Page numbers](css-support.md#page-numbers).
 - A text header or footer has at most 64 KiB, an HTML one 8 MiB. mPDF tags throw there too.

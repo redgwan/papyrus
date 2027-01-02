@@ -202,7 +202,7 @@ final class Mpdf
             if ($named) {
                 // mPDF documents "orientation" as ignored beside a named format; either guess would surprise.
                 if ($landscape && ! str_ends_with(strtoupper($format), '-L')) {
-                    throw new PapyrusException("Mpdf: \"orientation\" does not apply to a named format; write \"$format-L\".");
+                    throw new PapyrusException("Mpdf: \"orientation\" does not apply to a named format; write \"".preg_replace('/-[LP]$/iD', '', $format).'-L".');
                 }
                 $suffix = str_ends_with(strtoupper($format), '-L');
                 if ($turned && $suffix && $orientation !== '' && ! $landscape) {
@@ -226,8 +226,9 @@ final class Mpdf
      * Adds HTML. With HTMLParserMode::HEADER_CSS the string is CSS, or HTML of which only the
      * style and link elements are used.
      */
-    public function WriteHTML(string $html, int $mode = HTMLParserMode::DEFAULT_MODE, bool $init = true, bool $close = true): void
+    public function WriteHTML(?string $html, int $mode = HTMLParserMode::DEFAULT_MODE, bool $init = true, bool $close = true): void
     {
+        $html ??= '';
         if ($mode !== HTMLParserMode::DEFAULT_MODE && $mode !== HTMLParserMode::HEADER_CSS && $mode !== HTMLParserMode::HTML_BODY) {
             throw new PapyrusException("Mpdf::WriteHTML(): mode $mode is not supported; use HTMLParserMode::DEFAULT_MODE, HEADER_CSS or HTML_BODY.");
         }
@@ -264,47 +265,47 @@ final class Mpdf
      * A header in the form "left|center|right", or one string, which stands at the right.
      * {PAGENO}, {nb}, {nbpg} and {DATE format} are replaced.
      */
-    public function SetHeader(mixed $content = '', string $side = '', bool $write = false): void
+    public function SetHeader(mixed $content = '', ?string $side = '', bool $write = false): void
     {
         $this->header = $this->band('SetHeader', false, $content, $side, $this->header, $write);
         $this->result = null;
     }
 
     /** See SetHeader(). */
-    public function SetFooter(mixed $content = '', string $side = ''): void
+    public function SetFooter(mixed $content = '', ?string $side = ''): void
     {
         $this->footer = $this->band('SetFooter', false, $content, $side, $this->footer, null);
         $this->result = null;
     }
 
-    public function SetHTMLHeader(mixed $html = '', string $side = '', bool $write = false): void
+    public function SetHTMLHeader(mixed $html = '', ?string $side = '', bool $write = false): void
     {
         $this->header = $this->band('SetHTMLHeader', true, $html, $side, $this->header, $write);
         $this->result = null;
     }
 
-    public function SetHTMLFooter(mixed $html = '', string $side = ''): void
+    public function SetHTMLFooter(mixed $html = '', ?string $side = ''): void
     {
         $this->footer = $this->band('SetHTMLFooter', true, $html, $side, $this->footer, null);
         $this->result = null;
     }
 
-    public function SetTitle(string $title): void
+    public function SetTitle(?string $title): void
     {
         $this->describe('title', $title);
     }
 
-    public function SetAuthor(string $author): void
+    public function SetAuthor(?string $author): void
     {
         $this->describe('author', $author);
     }
 
-    public function SetSubject(string $subject): void
+    public function SetSubject(?string $subject): void
     {
         $this->describe('subject', $subject);
     }
 
-    public function SetKeywords(string $keywords): void
+    public function SetKeywords(?string $keywords): void
     {
         $this->describe('keywords', $keywords);
     }
@@ -431,9 +432,9 @@ final class Mpdf
         throw new PapyrusException("Mpdf: the $what is not supported. $hint");
     }
 
-    private function describe(string $field, string $value): void
+    private function describe(string $field, ?string $value): void
     {
-        $this->metadata[$field] = $this->utf8($value);
+        $this->metadata[$field] = $this->utf8($value ?? '');
         $this->result = null;
     }
 
@@ -442,8 +443,9 @@ final class Mpdf
      * @param  bool|null  $write  null for a footer
      * @return array{bool, string}|null
      */
-    private function band(string $method, bool $isHtml, mixed $content, string $side, ?array $old, ?bool $write): ?array
+    private function band(string $method, bool $isHtml, mixed $content, ?string $side, ?array $old, ?bool $write): ?array
     {
+        $side ??= '';
         // mPDF documents null and an empty array as ways to clear, beside the empty string.
         $content = $content === [] ? '' : $content;
         if ($content !== null && ! is_string($content)) {
@@ -463,7 +465,7 @@ final class Mpdf
         }
         if ($isHtml) {
             $this->bounded(function () use (&$content, $method): void {
-                Budget::need(4 * strlen($content));
+                Budget::need(4 * (strlen($content) + Markup::barcodeBytes($content)));
                 $content = Markup::scan(Markup::uncomment($content), function (array $match) use ($method): string {
                     $this->checkMpdfMarkup($match, $method);
                     if (strtolower($match['name'] ?? '') === 'pagebreak') {
@@ -506,6 +508,11 @@ final class Mpdf
         // The text, the copies that the patterns make, and the longer collected string.
         Budget::need(4 * strlen($html) + strlen($this->body) + strlen($this->styles));
         $html = Markup::uncomment($this->utf8($html));
+        $added = $isCss ? 0 : Markup::barcodeBytes($html);
+        if ($added > 0) {
+            $this->checkSize(strlen($html) + $added);
+            Budget::need(4 * (strlen($html) + $added) + strlen($this->body) + strlen($this->styles));
+        }
         if ($isCss) {
             // CSS may mention "<style>" in a comment or a string: only markup starts with "<".
             $styles = str_starts_with(ltrim($html), '<') ? Markup::stylesIn($html) : '';

@@ -36,32 +36,31 @@ final class HeaderFooter
     {
         [$isHtml, $content] = $band;
         $left = self::MAX_DATES;
-        // Dates first, then escaping, so that a format with quotes comes out right.
-        $dates = static function (string $text, bool $escape) use (&$left): string {
-            return (string) preg_replace_callback('/\{DATE ([^{}]*+)\}/', static function (array $match) use (&$left, $escape): string {
-                $date = date($match[1]);
-                $left -= strlen($date);
-                if ($left < 0) {
-                    throw new PapyrusException('Mpdf: the dates of a header or footer are longer than '.self::MAX_DATES.' bytes together.');
-                }
+        $date = static function (string $format) use (&$left): string {
+            $date = date($format);
+            $left -= strlen($date);
+            if ($left < 0) {
+                throw new PapyrusException('Mpdf: the dates of a header or footer are longer than '.self::MAX_DATES.' bytes together.');
+            }
 
-                return $escape ? htmlspecialchars($date, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') : $date;
-            }, $text);
+            return $date;
         };
-        $numbers = ['{PAGENO}' => '{page}', '{nb}' => '{pages}', '{nbpg}' => '{pages}'];
         if ($isHtml) {
             Budget::need(3 * strlen($content));
+            // Dates first, then escaping, so that a format with quotes comes out right.
+            $content = (string) preg_replace_callback(
+                '/\{DATE ([^{}]*+)\}/',
+                static fn (array $match): string => htmlspecialchars($date($match[1]), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+                $content,
+            );
 
-            return strtr($dates($content, true), $numbers);
+            return strtr($content, ['{PAGENO}' => '{page}', '{nb}' => '{pages}', '{nbpg}' => '{pages}']);
         }
         $parts = explode('|', $content);
         $parts = count($parts) === 3 ? $parts : ['', '', $content];
         $cells = '';
         foreach (['left', 'center', 'right'] as $i => $align) {
-            // The text is not HTML, but "&copy;" and the like stand for their characters. Read
-            // after splitting, so that "&#124;" is a "|" in the text.
-            $part = html_entity_decode($parts[$i], ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            $part = strtr(htmlspecialchars($dates($part, false), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $numbers);
+            $part = self::text($parts[$i], $date);
             $cells .= '<papyrus-cell style="'.self::BOX."display:table-cell!important;width:33.33%!important;text-align:$align!important;"
                 ."border-$line:1px solid #000!important\">$part</papyrus-cell>";
         }
@@ -69,6 +68,39 @@ final class HeaderFooter
         return '<papyrus-line style="'.self::BOX.'display:table!important;width:100%!important;table-layout:fixed!important;'
             .'border-collapse:collapse!important;font-size:8pt!important;font-weight:bold!important;font-style:italic!important">'
             ."$cells</papyrus-line>";
+    }
+
+    /**
+     * One part of a text header, as HTML. Placeholders count only where they are written as such:
+     * character references are read in what lies between, and what they make stays text.
+     *
+     * @param  \Closure(string): string  $date
+     */
+    private static function text(string $part, \Closure $date): string
+    {
+        $pieces = preg_split('/(\{DATE [^{}]*+\}|\{PAGENO\}|\{nbpg\}|\{nb\}|\{pages?\})/', $part, -1, PREG_SPLIT_DELIM_CAPTURE)
+            ?: throw new PapyrusException('Mpdf: the header or footer could not be read.');
+        $html = $text = '';
+        // Document replaces "{page}" in the text of one element, so an empty one parts the brace from the rest.
+        $flush = static function () use (&$html, &$text): void {
+            $escaped = htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $html .= preg_replace('/\{(?=pages?\})/', '{<papyrus-gap style="'.self::BOX.'"></papyrus-gap>', $escaped);
+            $text = '';
+        };
+        foreach ($pieces as $i => $piece) {
+            if ($i % 2 === 0) {
+                $text .= html_entity_decode($piece, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            } elseif (str_starts_with($piece, '{DATE ')) {
+                // The format is taken as written, as it was counted against its limit.
+                $text .= $date(substr($piece, 6, -1));
+            } else {
+                $flush();
+                $html .= $piece === '{PAGENO}' || $piece === '{page}' ? '{page}' : '{pages}';
+            }
+        }
+        $flush();
+
+        return $html;
     }
 
     /** As high as the top margin, so that the header starts margin_header below the edge of the page. */

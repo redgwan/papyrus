@@ -26,6 +26,14 @@ final class Markup
     private const string CLOSED_TAG = '~\A<(?:[^>=]++|=\s*+(?:"[^"]*+"|\'[^\']*+\'|(?![\s"\'])))*+>~';
 
     /**
+     * "<!--mpdf ... mpdf-->", which may hold whole comments but no other "-->". Nothing in it reaches
+     * past the next "<!--mpdf", so that many which are never closed are read in linear time.
+     */
+    private const string MPDF_COMMENT = '<!--mpdf(?=[\s<])(?<mpdf>(?:[^<\-m]++'
+        .'|<!--(?!mpdf)(?:[^<\-]++|<(?!!--mpdf)|-(?!->))*+-->'
+        .'|<(?!!--)|-(?!->)|m(?!pdf-->))*+)(?<=[\s>])mpdf-->';
+
+    /**
      * Comments, doctypes, elements whose content is text, and tags. Attributes are consumed with
      * their tag, so that nothing written inside one is taken for markup.
      */
@@ -60,7 +68,9 @@ final class Markup
     }
 
     /**
-     * mPDF reads what stands in "<!--mpdf ... mpdf-->", which hides its tags from browsers.
+     * mPDF reads what stands in "<!--mpdf ... mpdf-->", which hides its tags from browsers: both
+     * markers are taken away, with white space or a tag between them and the word, and what lies
+     * between is read, comments of its own included. Any other comment stays one.
      */
     public static function uncomment(string $html): string
     {
@@ -68,9 +78,28 @@ final class Markup
             return $html;
         }
 
-        return self::scan($html, static fn (array $match): string => strlen($match[0]) >= 15
-            && str_starts_with($match[0], '<!--mpdf') && str_ends_with($match[0], 'mpdf-->')
-            ? trim(substr($match[0], 8, -7)) : $match[0]);
+        $read = preg_replace_callback('~'.self::MPDF_COMMENT.'|'.substr(self::MARKUP, 1), static function (array $match): string {
+            Budget::check();
+
+            return ($match['mpdf'] ?? '') !== '' ? trim($match['mpdf']) : $match[0];
+        }, $html);
+
+        return $read ?? throw new PapyrusException('Mpdf: the HTML could not be read.');
+    }
+
+    /**
+     * How many bytes closeBarcode() adds at most. To be counted before anything is copied: a text
+     * of nothing but barcodes doubles. Read in pieces, so that no copy of the whole is made.
+     */
+    public static function barcodeBytes(string $html): int
+    {
+        $count = 0;
+        for ($at = 0, $length = strlen($html); $at < $length; $at += 65536) {
+            // Seven bytes more, so that a name across two pieces is counted, and only once.
+            $count += substr_count(strtolower(substr($html, $at, 65536 + 7)), '<barcode');
+        }
+
+        return $count * strlen('</barcode>');
     }
 
     /**
