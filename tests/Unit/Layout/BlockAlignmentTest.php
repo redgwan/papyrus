@@ -84,6 +84,7 @@ final class BlockAlignmentTest extends FloatTestCase
         yield 'thin' => ['<hr size=1>', '0 400×1'];
         yield 'size' => ['<hr size=5>', '0 400×5'];
         yield 'no number as size' => ['<hr size=x>', '0 400×1'];
+        yield 'size with a plus' => ['<hr size=+5>', '0 400×5'];
         yield 'aligned block' => ['<div align=right><hr width=100></div>', '149 102×2'];
         yield 'aligned block, no margin' => ['<div align=right><hr width=100 style="margin:0"></div>', '298 102×2'];
         yield 'center element' => ['<center><hr width=100></center>', '149 102×2'];
@@ -116,6 +117,19 @@ final class BlockAlignmentTest extends FloatTestCase
         }
 
         self::assertSame([null, [1.0, 0.0, true], [0.5, 0.5, true], [0.0, 1.0, true]], $colours);
+    }
+
+    #[Test]
+    public function a_rule_is_the_colour_of_its_text(): void
+    {
+        $colours = [];
+        foreach ($this->body('<hr><hr style="color:red"><div style="color:red"><hr></div><hr noshade color="">')->children as $child) {
+            $rule = $child->children[0] ?? $child;
+            $border = $rule->style->borderTopColor;
+            $colours[] = [round($border->red, 1), round($border->blue, 1), $rule->style->backgroundColor->alpha];
+        }
+
+        self::assertSame([[0.5, 0.5, 0.0], [1.0, 0.0, 0.0], [0.5, 0.5, 0.0], [0.5, 0.5, 0.0]], $colours);
     }
 
     private static function block(string $word, string $style = ''): string

@@ -237,12 +237,15 @@ final class PresentationalHints
         if ($align === 'left' || $align === 'right') {
             $css[] = "margin-$align:0";
         }
-        $color = self::color($element->getAttribute('color')) ?? ($element->hasAttribute('noshade') ? '#808080' : null);
+        // An empty color attribute is no colour, but noshade then fills nothing either.
+        $color = self::color($element->getAttribute('color'))
+            ?? ($element->hasAttribute('noshade') && $element->getAttribute('color') !== '' ? '#808080' : null);
         if ($color !== null) {
             array_push($css, "border-color:$color", "background-color:$color");
         }
-        $size = self::pixels($element, 'size', 0);
-        if ($size !== null) {
+        $value = $element->getAttribute('size');
+        if ($value !== null) {
+            $size = preg_match('/^\s*\+?(\d{1,5})/', $value, $match) === 1 ? (int) $match[1] : 0;
             // The size includes both borders.
             $css[] = $size <= 1 ? 'border-bottom-width:0' : 'height:'.($size - 2).'px';
         }
