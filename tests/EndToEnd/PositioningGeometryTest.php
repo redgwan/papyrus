@@ -41,12 +41,8 @@ final class PositioningGeometryTest extends TestCase
             '<div class="r" style="direction:rtl;width:200px;height:100px;margin-left:80px">'.$box('left:10px;right:10px;width:250px;height:10px').'</div>',
             [1 => [[20, 0, 250, 10]]],
         ];
-        yield 'static position from right to left' => ['<div class="r" style="direction:rtl;width:200px">'.$box('width:20px;height:10px').'cccc</div>', [1 => [[180, 0, 20, 10]]]];
+        yield 'static position from right to left' => ['<div class="r" style="direction:rtl;width:200px"><span class="a k1" style="width:20px;height:10px"></span>cccc</div>', [1 => [[180, 0, 20, 10]]]];
         yield 'static position of a block after text from right to left' => ['<div class="r" style="direction:rtl;width:200px">cccc'.$box('width:20px;height:10px').'</div>', [1 => [[180, 20, 20, 10]]]];
-        yield 'static position in Latin text from right to left' => [
-            '<div class="r" style="direction:rtl;width:200px"><i class="i" style="width:30px">a</i> <span class="a k1" style="width:20px;height:10px"></span> <i class="i" style="width:30px">b</i></div>',
-            [1 => [[null, 0, 20, 10]]],
-        ];
         yield 'static position after the indent of an empty block' => [
             '<div class="r" style="text-indent:30px;width:200px;height:20px"><span class="a k1" style="width:20px;height:10px"></span></div>', [1 => [[30, 0, 20, 10]]],
         ];
@@ -67,6 +63,10 @@ final class PositioningGeometryTest extends TestCase
         yield 'a fixed box is not split' => ['<div class="k1" style="position:fixed;top:190px;width:20px;height:50px"></div><p>a</p>', [1 => [[0, 190, 20, 50]]]];
         yield 'a fixed box without top or bottom stands at the top before its own page' => [
             str_repeat('<p>a</p>', 14).'<div class="k1" style="position:fixed;width:20px;height:10px"></div>', [1 => [[0, 0, 20, 10]], 2 => [[0, 80, 20, 10]]],
+        ];
+        yield 'cells that are not aligned to it give an inline-table the bottom of its first row as baseline' => [
+            '<div><i class="i k2" style="width:10px;height:30px"></i><table class="k1" style="display:inline-table"><tr><td style="padding-bottom:10px">a</td></tr></table></div>',
+            [1 => [[10, 10, null, 30], [0, 0, 10, 30]]],
         ];
         // The baseline of the text beside them is where an inline-block with only a margin edge stands.
         $empty = '<i class="i k2" style="width:10px;height:10px"></i>';
@@ -106,6 +106,15 @@ final class PositioningGeometryTest extends TestCase
                 }
             }
         }
+    }
+
+    #[Test]
+    public function in_latin_text_from_right_to_left_a_static_position_follows_the_word_before_it(): void
+    {
+        $boxes = self::rectangles('<div class="r" style="direction:rtl;width:200px"><i class="k2">aaaa</i> <span class="a k1" style="width:20px;height:10px"></span> <i>b</i></div>')[0];
+
+        // Its left edge stands a space after the first word; from the right edge it would lie over it.
+        self::assertGreaterThan($boxes[2][0][0] + $boxes[2][0][2], $boxes[1][0][0]);
     }
 
     #[Test]
